@@ -460,6 +460,199 @@ class StudioProjectStoreTest {
         assertTrue(store.projectFile.isFile)
     }
 
+    @Test
+    fun monotonicSequenceAllocationInitializesFromExistingJournalAndAdvancesAcrossInstances() {
+        val dir = tempFolder.newFolder("studio-monotonic-seq")
+        val existingLine1 = """{"sequence":5,"timestampUtc":"2026-01-01T00:00:00Z","localId":1,"editKind":"CREATE","beforeJson":"","afterJson":"{}","sessionId":"s1"}"""
+        val existingLine2 = """{"sequence":9,"timestampUtc":"2026-01-01T00:00:01Z","localId":1,"editKind":"UPDATE","beforeJson":"{}","afterJson":"{}","sessionId":"s1"}"""
+        val corruptLine = """{"sequence":999,"broken":"""
+        java.io.File(dir, StudioProjectStore.JOURNAL_FILE_NAME).writeText(
+            "$existingLine1\n$existingLine2\n$corruptLine\n",
+        )
+
+        val firstStore = StudioProjectStore(projectDir = dir)
+        assertEquals(10L, firstStore.nextJournalSequence())
+
+        val appended1 = firstStore.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 2L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = """{"v":1}""",
+                sessionId = "s2",
+            ),
+        )
+        assertEquals(11L, appended1.sequence)
+
+        val secondStore = StudioProjectStore(projectDir = dir)
+        val appended2 = secondStore.appendJournalEntryAssigningSequence(
+            StudioJournalEntry(
+                sequence = 0L,
+                localId = 2L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = """{"v":1}""",
+                afterJson = """{"v":2}""",
+                sessionId = "s2",
+            ),
+        )
+        assertEquals(12L, appended2.sequence)
+        assertEquals(listOf(5L, 9L, 11L, 12L), secondStore.readJournal().entries.map { it.sequence })
+
+        // Clearing the journal preserves monotonic sequence progression in the directory lock.
+        secondStore.clearJournal()
+        assertEquals(13L, firstStore.nextJournalSequence())
+    }
+
+    @Test
+    fun saveAtomicWithSessionWatermarkPrunesPriorAndLegacySessionsWhileRetainingPostWatermarkEdits() {
+        val store = StudioProjectStore(projectDir = tempFolder.newFolder("studio-session-watermark"))
+        val legacyEntry = StudioJournalEntry(
+            sequence = 5L,
+            localId = 1L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+            beforeJson = "",
+            afterJson = """{"v":1}""",
+            sessionId = null,
+        )
+        val priorSessionEntry = StudioJournalEntry(
+            sequence = 10L,
+            localId = 2L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+            beforeJson = "",
+            afterJson = """{"v":2}""",
+            sessionId = "session-1",
+        )
+        val currentIncluded = StudioJournalEntry(
+            sequence = 1L,
+            localId = 3L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+            beforeJson = "",
+            afterJson = """{"v":3}""",
+            sessionId = "session-2",
+        )
+        val currentPostWatermark = StudioJournalEntry(
+            sequence = 2L,
+            localId = 3L,
+            editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+            beforeJson = """{"v":3}""",
+            afterJson = """{"v":4}""",
+            sessionId = "session-2",
+        )
+        store.appendJournalEntry(legacyEntry)
+        store.appendJournalEntry(priorSessionEntry)
+        store.appendJournalEntry(currentIncluded)
+        store.appendJournalEntry(currentPostWatermark)
+
+        val _ = store.saveAtomic(
+            project = sampleProject("Session 2 Snapshot", x = 100f),
+            clearJournal = true,
+            clearJournalThroughSequence = 1L,
+            clearJournalSessionId = "session-2",
+        )
+
+        assertEquals(listOf(currentPostWatermark), store.readJournal().entries)
+    }
+
+    @Test
+    fun replayJournalEntriesPreservesSessionOrderAcrossCollidingLegacySequencesWhileSortingWithinEachRun() {
+        val primV1 = LocalScenePrim(
+            localId = 10L,
+            name = "Prim",
+            x = 100f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val primV2 = primV1.copy(x = 200f)
+        val primV3 = primV1.copy(x = 300f)
+        val primV4 = primV1.copy(x = 400f)
+
+        // Legacy colliding journal: [1L (session1), 2L (session1), 1L (session2)].
+        val collidingEntries = listOf(
+            StudioJournalEntry(
+                sequence = 1L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV1),
+                sessionId = "session-1",
+            ),
+            StudioJournalEntry(
+                sequence = 2L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV1),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV2),
+                sessionId = "session-1",
+            ),
+            StudioJournalEntry(
+                sequence = 1L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV2),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV3),
+                sessionId = "session-2",
+            ),
+        )
+        val collidingReplay = StudioProjectStore.replayJournalEntries(
+            project = null,
+            entries = collidingEntries,
+        )
+        assertEquals(
+            listOf("session-1" to 1L, "session-1" to 2L, "session-2" to 1L),
+            collidingReplay.appliedEntries.map { it.sessionId to it.sequence },
+        )
+        assertEquals(300f, collidingReplay.project!!.prims.single().x, 1e-4f)
+
+        // Out-of-order entries within each contiguous session run are still sorted by sequence.
+        val outOfOrderRuns = listOf(
+            StudioJournalEntry(
+                sequence = 2L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV1),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV2),
+                sessionId = "session-1",
+            ),
+            StudioJournalEntry(
+                sequence = 1L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV1),
+                sessionId = "session-1",
+            ),
+            StudioJournalEntry(
+                sequence = 2L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV3),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV4),
+                sessionId = "session-2",
+            ),
+            StudioJournalEntry(
+                sequence = 1L,
+                localId = 10L,
+                editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV2),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV3),
+                sessionId = "session-2",
+            ),
+        )
+        val sortedRunsReplay = StudioProjectStore.replayJournalEntries(
+            project = null,
+            entries = outOfOrderRuns,
+        )
+        assertEquals(
+            listOf("session-1" to 1L, "session-1" to 2L, "session-2" to 1L, "session-2" to 2L),
+            sortedRunsReplay.appliedEntries.map { it.sessionId to it.sequence },
+        )
+        assertEquals(400f, sortedRunsReplay.project!!.prims.single().x, 1e-4f)
+    }
+
     private fun sampleProject(name: String, x: Float): PrimforgeProject = PrimforgeProject(
         manifest = PfsManifest(projectName = name),
         regionName = "Studio Region",

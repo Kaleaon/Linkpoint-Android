@@ -135,8 +135,9 @@
         // uLocalProbeWeight > 0.001 enables local-probe sampling of
         // uLocalProbeMap using orthonormal local axes (uLocalProbeAxisX/Y/Z),
         // positive half-extents (uLocalProbeHalfExtents), world center
-        // (uLocalProbeCenter), and uLocalProbeParams = (maxMipLevel, iblIntensity, isSphere, 0),
-        // where isSphere > 0.5 selects spherical/ellipsoidal radial falloff and ray-ellipsoid parallax.
+        // (uLocalProbeCenter), and uLocalProbeParams = (maxMipLevel, iblIntensity, isSphere, useNativeIbl),
+        // where isSphere > 0.5 selects spherical/ellipsoidal radial falloff and ray-ellipsoid parallax,
+        // and useNativeIbl > 0.5 skips postLightingColor replacement for settled camera probes.
         { type : float,  name : uLocalProbeWeight },
         { type : float3, name : uLocalProbeCenter },
         { type : float3, name : uLocalProbeAxisX },

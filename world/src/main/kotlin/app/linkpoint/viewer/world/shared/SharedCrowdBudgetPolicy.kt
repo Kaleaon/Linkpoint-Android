@@ -47,9 +47,13 @@ object SharedCrowdBudgetPolicy {
         )
         val clampedUserCap = RenderSettingBounds.clampMaxNonImpostorAvatars(userMaxNonImpostorAvatars)
         val effectiveMaxNonImpostors = when (clampedUserCap) {
-            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO,
-            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED,
-            -> tierEffectiveMaxNonImpostors
+            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> tierEffectiveMaxNonImpostors
+
+            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+                tierEffectiveMaxNonImpostors
+            } else {
+                RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS
+            }
 
             else -> minOf(clampedUserCap, tierEffectiveMaxNonImpostors)
         }
@@ -61,6 +65,7 @@ object SharedCrowdBudgetPolicy {
             ),
             minWorldGeometryShare = tierPolicy.resolveEffectiveMinWorldGeometryShare(
                 floorShare = budget.minWorldGeometryShareFloor,
+                degradationPriority = budget.degradationPriority,
             ),
             cullWorldAnimeshByScreenSize = tierPolicy.tier == DeviceTier.CONSTRAINED ||
                 budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,

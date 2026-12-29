@@ -140,6 +140,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
@@ -162,6 +163,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -174,6 +176,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -1107,11 +1110,8 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // Winamp chassis elements render on desktop; mobile start rail & dock are suppressed.
-        val _ = composeRule.onNodeWithTag("shell_winamp_root").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("shell_winamp_titlebar").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertIsDisplayed()
+        // Winamp desktop mode routes through DesktopWorkspaceShell with sharp-bevel menu bar and taskbar.
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
@@ -1120,28 +1120,20 @@ class DesktopChromeComposeRobolectricTest {
             "Winamp desktop taskbar height must be >= 48.dp, got ${taskbarBounds.height}",
             taskbarBounds.height >= DESKTOP_CHROME_TASKBAR_HEIGHT - 1.dp,
         )
+        composeRule.onNodeWithTag("shell_winamp_root").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_led_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_dock").assertDoesNotExist()
 
-        // Duplicate balance and Theme Studio controls are omitted from the LED strip on desktop.
+        // Duplicate mobile header action icons are absent in DesktopWorkspaceShell.
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
-
-        // Non-duplicated session controls remain visible, interactive, and meet 48dp touch targets in the LED strip.
-        for (tag in listOf("topbar_sound_button", "topbar_notifications_button", "topbar_account_hub_button")) {
-            val node = composeRule.onNodeWithTag(tag)
-            val _ = node.assertIsDisplayed()
-            val bounds = node.getUnclippedBoundsInRoot()
-            assertTrue(
-                "Winamp desktop $tag must have width >= 48.dp, got ${bounds.width}",
-                bounds.width >= 48.dp,
-            )
-            assertTrue(
-                "Winamp desktop $tag must have height >= 48.dp, got ${bounds.height}",
-                bounds.height >= 48.dp,
-            )
-        }
+        composeRule.onNodeWithTag("topbar_sound_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_notifications_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("topbar_account_hub_button").assertDoesNotExist()
 
         // Single L$ balance and Theme Studio controls live in the desktop menu telemetry strip.
         composeRule.onAllNodesWithTag("desktop_status_balance").assertCountEquals(1)
@@ -1151,11 +1143,11 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1, balanceClicks)
         assertEquals(1, themeClicks)
 
-        // Desktop LED strip with standard 48dp touch targets keeps total Winamp top bar within 128dp at 1x font scale with 48dp menu bar.
-        val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
+        // Desktop top chrome stays within a single DesktopMenuBar row (48..54dp at 1x font scale).
+        val topBarBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Winamp desktop top bar with titlebar must be <= 128.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 128.dp,
+            "Winamp desktop menu bar must stay within 48..54dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height in 47.dp..54.dp,
         )
 
         // ThemedDropdownMenu opens from View header with dynamic floater checkmarks.
@@ -1190,23 +1182,6 @@ class DesktopChromeComposeRobolectricTest {
         var balanceClicks = 0
         var themeClicks = 0
 
-        assertTrue(
-            shouldShowWinampTitlebar(
-                isWide = true,
-                isCompactHeight = false,
-                selectedDestination = NavDestination.WORLD,
-                isDesktopMode = true,
-            ),
-        )
-        assertFalse(
-            shouldShowWinampTitlebar(
-                isWide = true,
-                isCompactHeight = true,
-                selectedDestination = NavDestination.WORLD,
-                isDesktopMode = true,
-            ),
-        )
-
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.byKey("winamp_classic"),
@@ -1230,15 +1205,16 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("shell_winamp_root").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_led_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_sound_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         composeRule.onNodeWithTag("win95_start_button").assertDoesNotExist()
 
@@ -1249,10 +1225,68 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1, balanceClicks)
         assertEquals(1, themeClicks)
 
-        val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
+        val topBarBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Compact-height Winamp desktop top bar without titlebar must be <= 106.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 106.dp,
+            "Compact-height Winamp desktop menu bar must stay within 48..54dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height in 47.dp..54.dp,
+        )
+    }
+
+    @Test
+    fun win95ClassicShell_compactHeightDesktopModeRoutesThroughDesktopWorkspaceShell() {
+        var balanceClicks = 0
+        var themeClicks = 0
+        var selectedDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("win95_classic"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 420.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            isCompactHeight = true,
+                            selectedDestination = selectedDestination,
+                            onSelectDestination = { selectedDestination = it },
+                            desktopChrome = DesktopChromeState(enabled = true, clockText = "14:25"),
+                            onOpenBalance = { balanceClicks++ },
+                            onOpenAppearance = { themeClicks++ },
+                        ),
+                    ) {
+                        Text("Compact Win95 Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shell_win95_root").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_titlebar_icon").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_compact_rail").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.MORE, selectedDestination)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_dropdown_file").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_status_balance").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").performClick()
+        assertEquals(1, balanceClicks)
+        assertEquals(1, themeClicks)
+
+        val topBarBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact-height Win95 desktop menu bar must stay within 48..54dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height in 47.dp..54.dp,
         )
     }
 
@@ -1297,6 +1331,7 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_winamp_led_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("topbar_appearance_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").assertDoesNotExist()
 
         composeRule.runOnIdle { useOverflowOptOut = true }
@@ -1462,12 +1497,16 @@ class DesktopChromeComposeRobolectricTest {
         var shaded by mutableStateOf(false)
         var minimisedCount = 0
         var closedCount = 0
+        var capturedView: View? = null
+        var capturedDensity: Density? = null
 
         composeRule.setContent {
             LinkpointTheme(
                 palette = decoPalette,
                 layout = LayoutPacks.RULE_RAIL,
             ) {
+                capturedView = LocalView.current
+                capturedDensity = LocalDensity.current
                 Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
                     FloaterWindowFrame(
                         panelId = "chat",
@@ -1491,12 +1530,25 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+        val density = requireNotNull(capturedDensity)
 
         val _ = composeRule.onNodeWithTag("desktop_floater_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+
+        val focusedExpandedSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_chat",
+            density = density,
+            shaded = false,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = focusedExpandedSamples,
+            stateLabel = "focused expanded",
+        )
 
         // Switching to unfocused preserves the Art Deco frame and divider while muting metallic trim.
         focused = false
@@ -1505,6 +1557,21 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
 
+        val unfocusedExpandedSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_chat",
+            density = density,
+            shaded = false,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = unfocusedExpandedSamples,
+            stateLabel = "unfocused expanded",
+        )
+        assertTrue(
+            "Focused Art Deco corner brackets must differ visually from unfocused state",
+            focusedExpandedSamples.cornerPixels != unfocusedExpandedSamples.cornerPixels,
+        )
+
         // Shaded unfocused Art Deco floater hides the divider while keeping the stepped outer frame.
         shaded = true
         composeRule.waitForIdle()
@@ -1512,6 +1579,17 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+
+        val unfocusedShadedSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_chat",
+            density = density,
+            shaded = true,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = unfocusedShadedSamples,
+            stateLabel = "unfocused shaded",
+        )
 
         // Restore focused + unshaded state to exercise caption controls.
         focused = true
@@ -1533,6 +1611,21 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_art_deco_divider_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_titlebar_chat").assertIsDisplayed()
+
+        val focusedShadedSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_chat",
+            density = density,
+            shaded = true,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = focusedShadedSamples,
+            stateLabel = "focused shaded",
+        )
+        assertTrue(
+            "Focused shaded Art Deco corner brackets must differ visually from unfocused shaded state",
+            focusedShadedSamples.cornerPixels != unfocusedShadedSamples.cornerPixels,
+        )
 
         val _ = composeRule.onNodeWithTag("floater_minimise_chat").performClick()
         val _ = composeRule.onNodeWithTag("floater_close_chat").performClick()
@@ -1649,38 +1742,114 @@ class DesktopChromeComposeRobolectricTest {
         assertFalse("High contrast must degrade metallic gradient to solid gold", highContrastStyle.useGradient)
         assertEquals(listOf(Color(0xFFD4AF37)), highContrastStyle.gradientStops)
 
+        var decorativeMotionAllowed by mutableStateOf(true)
+        var capturedView: View? = null
+        var capturedDensity: Density? = null
+        var capturedWindowSurface: Color? = null
+
         composeRule.setContent {
-            LinkpointTheme(
-                palette = decoPalette,
-                layout = LayoutPacks.RULE_RAIL,
-                decorativeMotionAllowed = false,
+            CompositionLocalProvider(
+                LocalReduceMotionPreference provides !decorativeMotionAllowed,
             ) {
-                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
-                    FloaterWindowFrame(
-                        panelId = "reduced_chat",
-                        title = "Nearby Chat",
-                        rect = LpRect(24, 24, 360, 260),
-                        viewport = LpViewport(1024, 768),
-                        stackIndex = 1,
-                        isFocused = true,
-                        shaded = false,
-                        canMinimise = true,
-                        canClose = true,
-                        onFocus = {},
-                        onRectChange = {},
-                        onToggleShade = {},
-                        onMinimise = {},
-                        onClose = {},
-                    ) {
-                        Text("Reduced Motion Body")
+                LinkpointTheme(
+                    palette = decoPalette,
+                    layout = LayoutPacks.RULE_RAIL,
+                    decorativeMotionAllowed = decorativeMotionAllowed,
+                ) {
+                    capturedView = LocalView.current
+                    capturedDensity = LocalDensity.current
+                    capturedWindowSurface = LocalLinkpointLook.current.resolveFloaterChrome(
+                        isActive = true,
+                        isShaded = false,
+                    ).windowSurface
+                    Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        FloaterWindowFrame(
+                            panelId = "reduced_chat",
+                            title = "Nearby Chat",
+                            rect = LpRect(24, 24, 360, 260),
+                            viewport = LpViewport(1024, 768),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text("Reduced Motion Body")
+                        }
                     }
                 }
             }
         }
         composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+        val density = requireNotNull(capturedDensity)
+        val windowSurface = requireNotNull(capturedWindowSurface)
 
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_reduced_chat").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floater_art_deco_divider_reduced_chat").assertIsDisplayed()
+
+        val normalMotionSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_reduced_chat",
+            density = density,
+            shaded = false,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = normalMotionSamples,
+            stateLabel = "normal motion",
+        )
+        assertNotEquals(
+            "Normal motion diagonal linear gradient must render distinct colors across top-left and bottom-right corners",
+            normalMotionSamples.topLeftCorner,
+            normalMotionSamples.bottomRightCorner,
+        )
+        assertNotEquals(
+            "Normal motion diagonal linear gradient must render distinct colors across top-right and bottom-left corners",
+            normalMotionSamples.topRightCorner,
+            normalMotionSamples.bottomLeftCorner,
+        )
+
+        composeRule.runOnIdle {
+            decorativeMotionAllowed = false
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_reduced_chat").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_divider_reduced_chat").assertIsDisplayed()
+
+        val reducedMotionSamples = captureArtDecoFramePixelSamples(
+            rootView = rootView,
+            tag = "floater_art_deco_frame_reduced_chat",
+            density = density,
+            shaded = false,
+        )
+        assertArtDecoSteppedFrameVisible(
+            samples = reducedMotionSamples,
+            stateLabel = "reduced motion",
+        )
+        val expectedReducedGoldArgb = resolveArtDecoMetallicStyle(
+            metallic = metallic,
+            fallbackAccent = Color(0xFFD4AF37),
+            reducedMotion = true,
+            highContrast = false,
+            isFocused = true,
+            surfaceBackground = windowSurface,
+        ).solidColor.toArgb()
+        assertEquals(
+            "Reduced motion must render uniform solid gold across all four corner brackets",
+            setOf(expectedReducedGoldArgb),
+            reducedMotionSamples.cornerPixels.toSet(),
+        )
+        assertNotEquals(
+            "Reduced motion solid gold brackets must remain distinct from the surface background",
+            reducedMotionSamples.interiorFill,
+            expectedReducedGoldArgb,
+        )
     }
 
     @Test
@@ -1821,19 +1990,28 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
 
-        // 2. WinampClassicShell
+        // 2. WINAMP_CLASSIC routed through DesktopWorkspaceShell
         composeRule.runOnIdle { activeShell = NavChrome.WINAMP_CLASSIC }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("shell_winamp_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_titlebar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_winamp_led_strip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
 
-        // 3. Win95ClassicShell
+        // 3. WIN95_CLASSIC routed through DesktopWorkspaceShell
         composeRule.runOnIdle { activeShell = NavChrome.WIN95_CLASSIC }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("shell_win95_compact_rail").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_titlebar_icon").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
     }
 
     @Test
@@ -2065,11 +2243,7 @@ class DesktopChromeComposeRobolectricTest {
                 }
                 composeRule.waitForIdle()
 
-                val barTag = when (chrome) {
-                    NavChrome.WINAMP_CLASSIC -> "shell_winamp_desktop_menu_bar"
-                    NavChrome.WIN95_CLASSIC -> "desktop_menu_buttons_row"
-                    else -> "desktop_menu_bar"
-                }
+                val barTag = "desktop_menu_bar"
                 val minFloor = DESKTOP_MENU_BAR_HEIGHT
                 val barBounds = composeRule.onNodeWithTag(barTag).getUnclippedBoundsInRoot()
                 assertTrue(
@@ -2655,7 +2829,7 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val menuBar1x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
+        val menuBar1x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
             "Winamp desktop menu bar height at 1.0x must be 48..54dp, got ${menuBar1x.height}",
             menuBar1x.height in 47.dp..54.dp,
@@ -2664,7 +2838,7 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.runOnIdle { fontScale = 2.0f }
         composeRule.waitForIdle()
 
-        val menuBar20x = composeRule.onNodeWithTag("shell_winamp_desktop_menu_bar").getUnclippedBoundsInRoot()
+        val menuBar20x = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
         assertTrue(
             "Winamp desktop menu bar must remain >= 48.dp at 2.0x font scale, got ${menuBar20x.height}",
             menuBar20x.height >= 48.dp - 1.dp,
@@ -4962,10 +5136,15 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selectedDestination)
 
-        // Win95ClassicShell desktop mode renders DesktopMenuTelemetryStrip beside menu buttons
-        // without duplicate HeaderActionIcons (Balance / Theme Studio / Mute) stealing horizontal width.
+        // Win95 desktop mode routes through DesktopWorkspaceShell with a single DesktopMenuBar,
+        // DesktopTaskbar + win95_start_button, and no outer Win95 titlebar.
+        composeRule.onNodeWithTag("shell_win95_root").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_win95_titlebar_icon").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertTextContains("L$ 2,500")
         val _ = composeRule.onNodeWithTag("desktop_status_region").assertTextContains("Ahern [G]")
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertTextContains("60 FPS")
@@ -5410,7 +5589,7 @@ class DesktopChromeComposeRobolectricTest {
             resolveDesktopDropdownMenuItemShape(cyberpunkLook),
         )
 
-        // Win95ClassicShell desktop mode renders desktop_menu_status_strip alongside desktop_menu_buttons_row
+        // Win95 desktop mode routes through DesktopWorkspaceShell and renders desktop_menu_bar + desktop_menu_status_strip
         var desktopModeEnabled by mutableStateOf(true)
         composeRule.setContent {
             LinkpointTheme(
@@ -5435,6 +5614,8 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("shell_win95_top_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
@@ -5442,11 +5623,14 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_clock").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_theme_trigger").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("win95_start_button").assertIsDisplayed()
 
-        // Compact / non-desktop mode omits desktop_menu_status_strip so Win95MenuBarStrip behavior stays unchanged
+        // Compact / non-desktop mode omits desktop_menu_bar and desktop_menu_status_strip so Win95MenuBarStrip behavior stays unchanged
         composeRule.runOnIdle { desktopModeEnabled = false }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("desktop_menu_status_strip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_win95_top_bar").assertIsDisplayed()
     }
 
     @Test
@@ -7343,15 +7527,15 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.runOnIdle { glassEnabled = false }
         composeRule.waitForIdle()
 
-        val expectedOrbitalShadowPx = with(composeRule.density) { 4.dp.toPx() }
+        val expectedOrbitalShadowPx = with(composeRule.density) { 6.dp.toPx() }
         assertEquals(
-            "ORBITAL_HUD fallback menu bar must restore 4.dp drop shadow",
+            "ORBITAL_HUD fallback menu bar must restore 6.dp drop shadow",
             expectedOrbitalShadowPx,
             nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
             0.01f,
         )
         assertEquals(
-            "ORBITAL_HUD fallback taskbar must restore 4.dp drop shadow",
+            "ORBITAL_HUD fallback taskbar must restore 6.dp drop shadow",
             expectedOrbitalShadowPx,
             nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
             0.01f,
@@ -7445,15 +7629,15 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.runOnIdle { highContrast = true }
         composeRule.waitForIdle()
 
-        val expectedOrbitalPx = with(composeRule.density) { 4.dp.toPx() }
+        val expectedOrbitalPx = with(composeRule.density) { 6.dp.toPx() }
         assertEquals(
-            "High Contrast ORBITAL_HUD menu bar must restore 4.dp drop shadow",
+            "High Contrast ORBITAL_HUD menu bar must restore 6.dp drop shadow",
             expectedOrbitalPx,
             nodeShadowElevations("desktop_menu_bar").maxOrNull() ?: 0f,
             0.01f,
         )
         assertEquals(
-            "High Contrast ORBITAL_HUD taskbar must restore 4.dp drop shadow",
+            "High Contrast ORBITAL_HUD taskbar must restore 6.dp drop shadow",
             expectedOrbitalPx,
             nodeShadowElevations("desktop_taskbar").maxOrNull() ?: 0f,
             0.01f,
@@ -8488,6 +8672,86 @@ class DesktopChromeComposeRobolectricTest {
         val width = kotlin.math.round(bounds.width).toInt().coerceIn(1, fullBitmap.width - left)
         val height = kotlin.math.round(bounds.height).toInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private data class ArtDecoFramePixelSamples(
+        val topLeftCorner: Int,
+        val topRightCorner: Int,
+        val bottomLeftCorner: Int,
+        val bottomRightCorner: Int,
+        val topPerimeter: Int,
+        val bottomPerimeter: Int,
+        val leftPerimeter: Int,
+        val rightPerimeter: Int,
+        val interiorFill: Int,
+    ) {
+        val cornerPixels: List<Int>
+            get() = listOf(topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner)
+
+        val perimeterPixels: List<Int>
+            get() = listOf(topPerimeter, bottomPerimeter, leftPerimeter, rightPerimeter)
+    }
+
+    private fun captureArtDecoFramePixelSamples(
+        rootView: View,
+        tag: String,
+        density: Density,
+        shaded: Boolean,
+    ): ArtDecoFramePixelSamples {
+        val bitmap = captureNodeBitmap(rootView, tag)
+        return try {
+            with(density) {
+                val w = bitmap.width.toFloat()
+                val h = bitmap.height.toFloat()
+                val bracketPx = 1.5.dp.toPx().coerceIn(1f, 2.dp.toPx())
+                val halfBracket = bracketPx / 2f
+                val maxCornerSpan = (minOf(w, h) * 0.22f).coerceAtLeast(2f)
+                val outerLen = 10.dp.toPx().coerceAtMost(maxCornerSpan)
+                val insetPx = 3.dp.toPx().coerceAtMost(maxCornerSpan * 0.45f)
+                val armOffset = (halfBracket + minOf(outerLen * 0.5f, insetPx.coerceAtLeast(1f)))
+                    .roundToInt()
+                    .coerceIn(1, (bitmap.width / 2 - 1).coerceAtLeast(1))
+                val topEdgeY = (halfBracket * 0.5f).toInt().coerceIn(0, bitmap.height - 1)
+                val bottomEdgeY = (bitmap.height - 1 - topEdgeY).coerceIn(0, bitmap.height - 1)
+                val leftEdgeX = (halfBracket * 0.5f).toInt().coerceIn(0, bitmap.width - 1)
+                val rightEdgeX = (bitmap.width - 1 - leftEdgeX).coerceIn(0, bitmap.width - 1)
+                val interiorY = if (shaded) bitmap.height / 2 else (bitmap.height * 3) / 4
+
+                ArtDecoFramePixelSamples(
+                    topLeftCorner = bitmap.getPixel(armOffset, topEdgeY),
+                    topRightCorner = bitmap.getPixel(bitmap.width - 1 - armOffset, topEdgeY),
+                    bottomLeftCorner = bitmap.getPixel(armOffset, bottomEdgeY),
+                    bottomRightCorner = bitmap.getPixel(bitmap.width - 1 - armOffset, bottomEdgeY),
+                    topPerimeter = bitmap.getPixel(bitmap.width / 2, topEdgeY),
+                    bottomPerimeter = bitmap.getPixel(bitmap.width / 2, bottomEdgeY),
+                    leftPerimeter = bitmap.getPixel(leftEdgeX, bitmap.height / 2),
+                    rightPerimeter = bitmap.getPixel(rightEdgeX, bitmap.height / 2),
+                    interiorFill = bitmap.getPixel(bitmap.width / 2, interiorY),
+                )
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun assertArtDecoSteppedFrameVisible(
+        samples: ArtDecoFramePixelSamples,
+        stateLabel: String,
+    ) {
+        samples.cornerPixels.forEachIndexed { index, pixel ->
+            assertNotEquals(
+                "Art Deco corner bracket #$index ($stateLabel) must differ from interior surface fill",
+                samples.interiorFill,
+                pixel,
+            )
+        }
+        samples.perimeterPixels.forEachIndexed { index, pixel ->
+            assertNotEquals(
+                "Art Deco outer perimeter edge #$index ($stateLabel) must differ from interior surface fill",
+                samples.interiorFill,
+                pixel,
+            )
+        }
     }
 
     @Test

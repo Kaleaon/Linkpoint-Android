@@ -125,6 +125,10 @@ object RenderSettingBounds {
     const val MAX_AVATAR_PHYSICS_DETAIL: Float = 1.0f
     const val DEFAULT_AVATAR_PHYSICS_DETAIL: Float = 0.75f
 
+    const val MAX_AVATAR_COMPLEXITY_UNLIMITED: Int = 0
+    const val MIN_MAX_AVATAR_COMPLEXITY: Int = 15_000
+    const val MAX_MAX_AVATAR_COMPLEXITY: Int = 350_000
+
     const val MAX_NON_IMPOSTOR_AVATARS_AUTO: Int = -1
     const val MAX_NON_IMPOSTOR_AVATARS_UNLIMITED: Int = 0
     const val MIN_MAX_NON_IMPOSTOR_AVATARS: Int = 1
@@ -143,6 +147,12 @@ object RenderSettingBounds {
         detail.coerceIn(MIN_AVATAR_PHYSICS_DETAIL, MAX_AVATAR_PHYSICS_DETAIL)
     } else {
         DEFAULT_AVATAR_PHYSICS_DETAIL
+    }
+
+    fun clampMaxAvatarComplexity(limit: Int): Int = if (limit <= MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+        MAX_AVATAR_COMPLEXITY_UNLIMITED
+    } else {
+        limit.coerceIn(MIN_MAX_AVATAR_COMPLEXITY, MAX_MAX_AVATAR_COMPLEXITY)
     }
 
     fun clampMaxNonImpostorAvatars(limit: Int): Int = when {
@@ -200,7 +210,7 @@ data class GraphicsQualitySnapshot(
         shadowResolutionScale = shadowResolutionScale.coerceIn(0.5f, 1.5f),
         bounceLightLevel = bounceLightLevel.coerceIn(0, 2),
         vramBudgetMb = vramBudgetMb.coerceIn(64, 1024),
-        maxAvatarComplexity = maxAvatarComplexity.coerceIn(20_000, 350_000),
+        maxAvatarComplexity = RenderSettingBounds.clampMaxAvatarComplexity(maxAvatarComplexity),
         maxTextureDimension = RenderSettingBounds.clampMaxTextureDimension(maxTextureDimension),
         avatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail),
         maxNonImpostorAvatars = RenderSettingBounds.clampMaxNonImpostorAvatars(maxNonImpostorAvatars),

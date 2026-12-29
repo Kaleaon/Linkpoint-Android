@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +20,14 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import androidx.compose.ui.semantics.role as semanticsRole
 
 internal const val SAFE_LIST_SLOT_LEADING = "safe_list_leading"
 internal const val SAFE_LIST_SLOT_CONTENT = "safe_list_content"
@@ -175,8 +180,13 @@ fun SafeListItem(
     verticalPadding: Dp = LocalLinkpointLook.current.densityTokens.rowVerticalPadding,
     itemSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     minHeight: Dp = 56.dp,
-    // Visual state only; the caller continues to own action enablement and semantics.
+    // Visual state when onClick is null; controls both visual state and click enablement when onClick is non-null.
     enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    playInteractionSound: Boolean = true,
 ) {
     val disabledTokens = if (!enabled) rememberThemedControlStateTokens() else null
     val measurePolicy = remember(horizontalPadding, verticalPadding, itemSpacing, minHeight) {
@@ -188,62 +198,96 @@ fun SafeListItem(
         )
     }
 
-    ThemedSurface(
-        modifier = modifier.fillMaxWidth(),
-        containerColor = containerColor,
-        contentColor = disabledTokens?.listRowDisabledTitleColor ?: contentColor,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Layout(
-                modifier = Modifier.fillMaxWidth(),
-                measurePolicy = measurePolicy,
-                content = {
-                    if (leadingContent != null) {
-                        Box(
-                            modifier = Modifier.layoutId(SAFE_LIST_SLOT_LEADING),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CompositionLocalProvider(
-                                LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: LocalContentColor.current),
+    val rowContent: @Composable () -> Unit = {
+        val resolvedTitleColor = disabledTokens?.listRowDisabledTitleColor ?: LocalContentColor.current
+        CompositionLocalProvider(LocalContentColor provides resolvedTitleColor) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Layout(
+                    modifier = Modifier.fillMaxWidth(),
+                    measurePolicy = measurePolicy,
+                    content = {
+                        if (leadingContent != null) {
+                            Box(
+                                modifier = Modifier.layoutId(SAFE_LIST_SLOT_LEADING),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                leadingContent()
-                            }
-                        }
-                    }
-                    Column(
-                        modifier = Modifier.layoutId(SAFE_LIST_SLOT_CONTENT),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
-                            headlineContent()
-                        }
-                        if (supportingContent != null) {
-                            CompositionLocalProvider(
-                                LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: MaterialTheme.colorScheme.onSurfaceVariant),
-                            ) {
-                                ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-                                    supportingContent()
+                                CompositionLocalProvider(
+                                    LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: LocalContentColor.current),
+                                ) {
+                                    leadingContent()
                                 }
                             }
                         }
-                    }
-                    if (trailingContent != null) {
-                        Box(
-                            modifier = Modifier.layoutId(SAFE_LIST_SLOT_TRAILING),
-                            contentAlignment = Alignment.CenterEnd,
+                        Column(
+                            modifier = Modifier.layoutId(SAFE_LIST_SLOT_CONTENT),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
-                            CompositionLocalProvider(
-                                LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: LocalContentColor.current),
-                            ) {
-                                trailingContent()
+                            ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
+                                headlineContent()
+                            }
+                            if (supportingContent != null) {
+                                CompositionLocalProvider(
+                                    LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: MaterialTheme.colorScheme.onSurfaceVariant),
+                                ) {
+                                    ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                        supportingContent()
+                                    }
+                                }
                             }
                         }
-                    }
-                },
-            )
-            if (bottomContent != null) {
-                bottomContent()
+                        if (trailingContent != null) {
+                            Box(
+                                modifier = Modifier.layoutId(SAFE_LIST_SLOT_TRAILING),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                CompositionLocalProvider(
+                                    LocalContentColor provides (disabledTokens?.listRowDisabledIconColor ?: LocalContentColor.current),
+                                ) {
+                                    trailingContent()
+                                }
+                            }
+                        }
+                    },
+                )
+                if (bottomContent != null) {
+                    bottomContent()
+                }
             }
         }
+    }
+
+    if (onClick != null) {
+        val interactiveSemanticsModifier = if (role != null || onClickLabel != null) {
+            Modifier.semantics {
+                if (role != null) {
+                    this.semanticsRole = role
+                }
+                if (onClickLabel != null) {
+                    onClick(label = onClickLabel, action = null)
+                }
+            }
+        } else {
+            Modifier
+        }
+        ThemedSurface(
+            onClick = onClick,
+            modifier = modifier
+                .fillMaxWidth()
+                .then(interactiveSemanticsModifier),
+            enabled = enabled,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            useDefaultBorder = containerColor != Color.Transparent,
+            interactionSource = interactionSource,
+            playInteractionSound = playInteractionSound,
+            content = rowContent,
+        )
+    } else {
+        ThemedSurface(
+            modifier = modifier.fillMaxWidth(),
+            containerColor = containerColor,
+            contentColor = disabledTokens?.listRowDisabledTitleColor ?: contentColor,
+            content = rowContent,
+        )
     }
 }
