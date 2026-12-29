@@ -82,6 +82,9 @@ import java.util.UUID
  * - **PBR Materials**: glTF 2.0 PBR material JSON (`AT_MATERIAL = 57`).
  * - **Notecards & LSL Scripts**: `.txt` and `.lsl` UTF-8 assets.
  */
+private const val UPLOAD_CAMERA_ACTION_CAPTURE = "capture_camera"
+private const val UPLOAD_CAMERA_ACTION_SCAN_PBR = "scan_pbr_material"
+
 @Composable
 fun AssetUploadScreen(
     host: ViewerHost,
@@ -660,24 +663,30 @@ fun AssetUploadScreen(
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.TEXTURE_CAPTURE,
+        onGranted = { actionKey ->
+            when (actionKey) {
+                UPLOAD_CAMERA_ACTION_SCAN_PBR -> showPbrScannerDialog = true
+                else -> showCameraCaptureDialog = true
+            }
+        },
+        onDenied = { parseError = ctx.getString(R.string.upload_camera_permission_denied) },
     )
 
     // On-demand RECORD_AUDIO permission (never requested unless the user taps Record Mic)
     val micPermissionRequester = rememberMicrophonePermissionRequester(
         host = host,
         reason = MicrophonePermissionReason.SOUND_UPLOAD,
+        onGranted = { showMicRecordDialog = true },
+        onDenied = { parseError = ctx.getString(R.string.upload_mic_permission_denied) },
     )
 
-    fun requestCameraCapture(onGranted: () -> Unit = { showCameraCaptureDialog = true }) {
+    fun requestCameraCapture(actionKey: String = UPLOAD_CAMERA_ACTION_CAPTURE) {
         parseError = null
         if (!hasCameraHardware(ctx)) {
             parseError = ctx.getString(R.string.upload_camera_unavailable)
             return
         }
-        cameraPermissionRequester.request(
-            onGranted = onGranted,
-            onDenied = { parseError = ctx.getString(R.string.upload_camera_permission_denied) },
-        )
+        cameraPermissionRequester.request(actionKey)
     }
 
     fun applyStagedPbrPack(staged: Result<PbrPackUploadSession?>) {
@@ -735,10 +744,7 @@ fun AssetUploadScreen(
 
     fun requestMicRecord() {
         parseError = null
-        micPermissionRequester.request(
-            onGranted = { showMicRecordDialog = true },
-            onDenied = { parseError = ctx.getString(R.string.upload_mic_permission_denied) },
-        )
+        micPermissionRequester.request()
     }
 
     fun ingestCapturedImageBytes(
@@ -1408,8 +1414,8 @@ fun AssetUploadScreen(
                         parseError = ctx.getString(R.string.picker_photo_unavailable)
                     }
                 },
-                onCaptureCamera = { requestCameraCapture() },
-                onScanPbrMaterial = { requestCameraCapture { showPbrScannerDialog = true } },
+                onCaptureCamera = { requestCameraCapture(UPLOAD_CAMERA_ACTION_CAPTURE) },
+                onScanPbrMaterial = { requestCameraCapture(UPLOAD_CAMERA_ACTION_SCAN_PBR) },
                 onRecordMic = { requestMicRecord() },
                 onPickDocument = {
                     val filter = if (kind == UploadAssetKind.IMAGE) arrayOf("image/*", "*/*") else mimeFilterForKind(kind)

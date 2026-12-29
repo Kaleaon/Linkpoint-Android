@@ -139,6 +139,15 @@ fun EepEditorDialog(
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.EEP_LIGHTING_MATCH,
+        onGranted = {
+            if (!envLockedByRlva) {
+                errorText = null
+                showCameraMatcher = true
+            }
+        },
+        onDenied = {
+            errorText = eepContext.getString(R.string.world_eep_match_camera_permission_denied)
+        },
     )
 
     LaunchedEffect(activeTab) {
@@ -432,17 +441,7 @@ fun EepEditorDialog(
                         if (!hasCameraHardware(eepContext)) {
                             errorText = eepContext.getString(R.string.upload_camera_unavailable)
                         } else {
-                            cameraPermissionRequester.request(
-                                onGranted = {
-                                    if (!envLockedByRlva) {
-                                        errorText = null
-                                        showCameraMatcher = true
-                                    }
-                                },
-                                onDenied = {
-                                    errorText = eepContext.getString(R.string.world_eep_match_camera_permission_denied)
-                                },
-                            )
+                            cameraPermissionRequester.request()
                         }
                     },
                     onUpdateDraftAndPreview = ::updateDraftAndPreview,

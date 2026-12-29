@@ -179,9 +179,14 @@ internal fun WorldCommandPaletteSheet(
         }
     }
 
+    val performHaptic = rememberHapticPerformer()
     val micRequester = rememberMicrophonePermissionRequester(
         host = host,
         reason = MicrophonePermissionReason.DICTATION,
+        onGranted = {
+            performHaptic(HapticEffect.TOGGLE_ON)
+            dictationController.startListening()
+        },
     )
     val speechRecognitionAvailable = remember(context) {
         AndroidSpeechRecognizerClient.isRecognitionAvailable(context)
@@ -215,8 +220,8 @@ internal fun WorldCommandPaletteSheet(
                 quickRoutineStatus = quickRoutineStatus,
                 speechRecognitionAvailable = speechRecognitionAvailable,
                 startVoiceOnOpen = startVoiceOnOpen,
-                onRequestVoiceListening = { onGranted ->
-                    micRequester.request(onGranted = onGranted)
+                onRequestVoiceListening = {
+                    micRequester.request()
                 },
                 onExecuteTool = { toolName, args ->
                     host.executeCommandPaletteTool(toolName, args)
@@ -258,7 +263,7 @@ internal fun CommandPaletteSheetContent(
     quickRoutineStatus: QuickRoutineStatus = QuickRoutineStatus.Idle,
     speechRecognitionAvailable: Boolean = true,
     startVoiceOnOpen: Boolean = false,
-    onRequestVoiceListening: ((onGranted: () -> Unit) -> Unit)? = null,
+    onRequestVoiceListening: (() -> Unit)? = null,
     onExecuteTool: suspend (toolName: String, arguments: JsonObject) -> McpExecutionResult,
     onStartRoutine: (QuickRoutine) -> QuickRoutineStartResult,
     onDispatchShortcut: (String) -> Unit,
@@ -319,14 +324,11 @@ internal fun CommandPaletteSheetContent(
             controller.stopListening()
             return
         }
-        val launchListening = {
+        if (onRequestVoiceListening != null) {
+            onRequestVoiceListening()
+        } else {
             performHaptic(HapticEffect.TOGGLE_ON)
             controller.startListening()
-        }
-        if (onRequestVoiceListening != null) {
-            onRequestVoiceListening(launchListening)
-        } else {
-            launchListening()
         }
     }
 
