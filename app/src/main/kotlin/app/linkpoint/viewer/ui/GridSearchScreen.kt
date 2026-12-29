@@ -53,7 +53,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
-import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder

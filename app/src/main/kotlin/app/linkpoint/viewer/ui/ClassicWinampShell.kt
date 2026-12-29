@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -37,6 +38,8 @@ import app.linkpoint.viewer.ui.components.WinampEqMath
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.fromLiveTelemetry
+import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.retroBevelChrome
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.Locale
@@ -395,13 +398,27 @@ private fun WinampTransportTabButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val tabInteractionSource = remember(destination) { MutableInteractionSource() }
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(indicatorShape)
             .background(if (active) cs.background else cs.surfaceContainer)
-            .bevel3DFrame(sunken = active, doubleBevel = false) // guardrail-allow-raw-bevel3d: WinampClassicShell 1.25dp single bevel
-            .shellTabSelectable(selected = active, shape = indicatorShape, onClick = onClick)
+            .shellTabSelectable(
+                selected = active,
+                shape = indicatorShape,
+                onClick = onClick,
+                interactionSource = tabInteractionSource,
+            )
+            .retroBevelChrome(
+                look = look,
+                polarity = rememberRetroBevelPolarity(
+                    look = look,
+                    interactionSource = tabInteractionSource,
+                    selectedOrChecked = active,
+                ),
+            )
             .padding(horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.microSpacing, vertical = if (isCompressed) 2.dp else 3.dp)
             .testTag("nav_tab_${destination.testTagKey}"),
         contentAlignment = Alignment.Center,

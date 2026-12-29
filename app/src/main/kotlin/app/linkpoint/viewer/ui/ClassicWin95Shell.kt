@@ -302,12 +302,32 @@ internal fun Win95ClassicShell(
                                 softWrap = false,
                             ).size.width
                         }
+                        val startBadgeCount = state.badgeCount(NavDestination.MORE)
+                        val startBadgeLabel = formatShellBadgeCount(startBadgeCount)
+                        val startBadgeExtraWidthDp = if (startBadgeLabel != null) {
+                            val badgeTextWidthPx = remember(startBadgeLabel, win95TabLabelStyle, win95StartTextMeasurer) {
+                                win95StartTextMeasurer.measure(
+                                    text = startBadgeLabel,
+                                    style = win95TabLabelStyle,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                ).size.width
+                            }
+                            val badgePillWidthDp = (
+                                with(win95Density) { badgeTextWidthPx.toDp() } +
+                                    LocalLinkpointDensity.current.microSpacing * 2
+                                ).coerceAtLeast(16.dp)
+                            badgePillWidthDp + LocalLinkpointLook.current.densityTokens.microSpacing
+                        } else {
+                            0.dp
+                        }
                         val win95StartReservedWidthDp = (
                             with(win95Density) { win95StartTextWidthPx.toDp() } +
                                 14.dp +
                                 LocalLinkpointLook.current.densityTokens.microSpacing +
                                 LocalLinkpointDensity.current.compactSpacing * 2 +
-                                4.dp
+                                4.dp +
+                                startBadgeExtraWidthDp
                             ).coerceAtLeast(48.dp)
                         AdaptiveCompactNavBar(
                             items = taskbarItems,
@@ -375,6 +395,11 @@ internal fun Win95ClassicShell(
                                         color = cs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                    ShellTabBadge(
+                                        count = startBadgeCount,
+                                        destination = NavDestination.MORE,
+                                        active = startSelected,
                                     )
                                 }
                             },

@@ -3228,8 +3228,11 @@ class LookTokenAndControlContractTest {
                         assertNull("$tag frosted card must route solid caller border into rim instead of Surface", explicitBorderPolicy.surfaceBorder)
                         assertEquals("$tag frosted card must route caller border color to rim", scheme.primary, explicitBorderPolicy.frostedRimBorderColor)
                         assertEquals("$tag frosted card must route caller border width to rim", 2.dp, explicitBorderPolicy.frostedRimBorderWidth)
+                        assertNull("$tag frosted card must leave glossRimBorderColor null", explicitBorderPolicy.glossRimBorderColor)
                     } else {
-                        assertEquals("$tag gloss card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                        assertNull("$tag gloss card must route solid caller border into rim instead of Surface", explicitBorderPolicy.surfaceBorder)
+                        assertEquals("$tag gloss card must route caller border color to gloss rim", scheme.primary, explicitBorderPolicy.glossRimBorderColor)
+                        assertNull("$tag gloss card with no caller border must leave glossRimBorderColor null", defaultPolicy.glossRimBorderColor)
                     }
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
@@ -3345,8 +3348,11 @@ class LookTokenAndControlContractTest {
                             assertNull("$tag ThemedSurface($role) frosted must route solid caller border into rim", explicitSurfacePolicy.surfaceBorder)
                             assertEquals("$tag ThemedSurface($role) frosted must route caller border color to rim", scheme.primary, explicitSurfacePolicy.frostedRimBorderColor)
                             assertEquals("$tag ThemedSurface($role) frosted must route caller border width to rim", 2.dp, explicitSurfacePolicy.frostedRimBorderWidth)
+                            assertNull("$tag ThemedSurface($role) frosted must leave glossRimBorderColor null", explicitSurfacePolicy.glossRimBorderColor)
                         } else {
-                            assertEquals("$tag ThemedSurface($role) gloss must preserve caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                            assertNull("$tag ThemedSurface($role) gloss must route solid caller border into rim", explicitSurfacePolicy.surfaceBorder)
+                            assertEquals("$tag ThemedSurface($role) gloss must route caller border color to gloss rim", scheme.primary, explicitSurfacePolicy.glossRimBorderColor)
+                            assertNull("$tag ThemedSurface($role) gloss without caller border must leave glossRimBorderColor null", surfacePolicy.glossRimBorderColor)
                         }
                         assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
                     } else {
@@ -3439,8 +3445,11 @@ class LookTokenAndControlContractTest {
                         assertNull("$tag Dropdown frosted must route solid caller border into rim", explicitDropdownPolicy.surfaceBorder)
                         assertEquals("$tag Dropdown frosted must route caller border color to rim", scheme.primary, explicitDropdownPolicy.frostedRimBorderColor)
                         assertEquals("$tag Dropdown frosted must route caller border width to rim", 2.dp, explicitDropdownPolicy.frostedRimBorderWidth)
+                        assertNull("$tag Dropdown frosted must leave glossRimBorderColor null", explicitDropdownPolicy.glossRimBorderColor)
                     } else {
-                        assertEquals("$tag Dropdown gloss must preserve explicit caller border", callerBorder, explicitDropdownPolicy.surfaceBorder)
+                        assertNull("$tag Dropdown gloss must route solid caller border into rim", explicitDropdownPolicy.surfaceBorder)
+                        assertEquals("$tag Dropdown gloss must route caller border color to gloss rim", scheme.primary, explicitDropdownPolicy.glossRimBorderColor)
+                        assertNull("$tag Dropdown gloss without caller border must leave glossRimBorderColor null", dropdownPolicy.glossRimBorderColor)
                     }
                     assertEquals("$tag Dropdown shader with caller border must zero shadow", 0.dp, explicitDropdownPolicy.shadowElevation)
                 } else {

@@ -28,6 +28,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
@@ -50,12 +51,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.HingeSafeOverlayVerticalAnchor
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
-import app.linkpoint.viewer.ui.components.AudioBackHandler
+import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -65,6 +68,8 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.viewportOverlayBottomSafeAreaPadding
@@ -167,14 +172,50 @@ fun VisualLensCropOverlay(
         ),
     )
 
-    AudioBackHandler(
+    val motion = LocalLinkpointMotion.current
+    val reducedMotion = rememberReducedMotionEnabled() || motion.isMotionCollapsed
+    val previewState = rememberPredictiveBackPreviewState()
+
+    AudioPredictiveBackHandler(
         sound = null,
-        onBack = { cancelWithAudio(performUiAudio = currentPerformUiAudio) },
+        onProgress = { event ->
+            previewState.onEvent(
+                event = event,
+                reducedMotion = reducedMotion,
+            )
+        },
+        onCancel = {
+            previewState.onCancelled(
+                reducedMotion = reducedMotion,
+                animationSpec = motion.settleSpec(),
+            )
+        },
+        onCommit = {
+            cancelWithAudio(performUiAudio = currentPerformUiAudio)
+            previewState.onCompleted()
+        },
     )
+
+    val currentProgress = previewState.progress
+    val currentEdge = previewState.swipeEdge
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer {
+                if (currentProgress > 0f && !reducedMotion) {
+                    val transform = PredictiveBackDefaults.computeContentHostTransform(
+                        progress = currentProgress,
+                        swipeEdge = currentEdge,
+                        widthPx = size.width,
+                        reducedMotion = false,
+                    )
+                    translationX = transform.translationX
+                    scaleX = transform.scale
+                    scaleY = transform.scale
+                    alpha = transform.alpha
+                }
+            }
             .background(cs.scrim)
             .accessibleOverlayPane(title = cropTitle)
             .onKeyEvent { event ->

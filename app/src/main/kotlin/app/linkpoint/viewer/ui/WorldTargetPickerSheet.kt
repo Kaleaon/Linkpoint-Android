@@ -203,11 +203,6 @@ internal fun WorldTargetPickerSheet(
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
 
     var selectedFilter by rememberSaveable { mutableStateOf(TargetPickerFilter.ALL) }
-    val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
-        TargetPickerFilter.OBJECTS
-    } else {
-        selectedFilter
-    }
     var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
 
@@ -348,7 +343,6 @@ internal fun WorldTargetPickerSheetContent(
             TargetPickerFilterChip(
                 label = stringResource(R.string.world_area_search_avatars),
                 selected = canShowNearby && selectedFilter == TargetPickerFilter.AVATARS,
-                enabled = canShowNearby,
                 onClick = { onSelectFilter(TargetPickerFilter.AVATARS) },
                 modifier = Modifier.testTag("world_target_picker_filter_avatars"),
             )

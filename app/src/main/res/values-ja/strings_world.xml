@@ -4745,6 +4745,8 @@
     <string name="world_rlva_location_locked_message">現在、有効なRLVaセッションによりリージョンの場所情報が非表示になっています。</string>
     <string name="world_rlva_location_locked_title">場所が非表示</string>
     <string name="world_rlva_locked_state">RLVaによりロック中</string>
+    <string name="world_rlva_minimap_locked_message">現在、有効なRLVaセッションによりミニマップへのアクセスが制限されています。</string>
+    <string name="world_rlva_minimap_locked_title">ミニマップ</string>
     <string name="world_rlva_texture_view_locked_message">現在、有効なRLVaセッションによりテクスチャのプレビューが制限されています。</string>
     <string name="world_rlva_world_map_locked_message">現在、有効なRLVaセッションによりワールドマップへのアクセスが制限されています。</string>
     <string name="world_rlva_world_map_locked_title">ワールドマップ</string>

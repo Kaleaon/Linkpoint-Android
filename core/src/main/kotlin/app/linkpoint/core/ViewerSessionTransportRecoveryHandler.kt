@@ -304,8 +304,7 @@ internal suspend fun ViewerSession.enterSimulator(
                     pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
                 }
                 if (departedRlvaObjectIds.isNotEmpty() && rlva.releaseObjects(departedRlvaObjectIds)) {
-                    _rlvaRestrictions.value = rlva.activeRestrictions()
-                    _rlvaVisionSphere.value = rlva.visionSphereState()
+                    publishRlvaRestrictionsState()
                 }
                 teleportAskedAt = 0
                 arrivedAt = monotonicClock()

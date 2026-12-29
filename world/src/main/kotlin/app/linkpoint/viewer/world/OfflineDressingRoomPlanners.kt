@@ -492,10 +492,8 @@ fun resolveOfflineAttachmentFace(
         isBom = resolvedBase.isBom,
         bomSlot = resolvedBase.bomSlot,
         pbr = pbr,
-        legacyMaterial = legacyMaterial,
         hud = false,
         fullbright = faceApp.fullbright,
-        shininess = faceApp.shininess,
     )
     val emissiveMask = resolveDiffuseAlphaEmissiveMask(
         pbr = pbr,

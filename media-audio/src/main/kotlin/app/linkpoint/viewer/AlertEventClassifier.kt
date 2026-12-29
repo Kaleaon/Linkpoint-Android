@@ -122,7 +122,7 @@ object AlertEventClassifier {
         }
         if (isVipIm) {
             return AlertClassification(
-                soundEffect = UiSoundEffect.IM_RECEIVED,
+                soundEffect = UiSoundEffect.VIP_FRIEND_IM,
                 backgroundChannel = AlertBackgroundChannel.VIP_FRIEND_IM,
                 senderId = senderId,
                 respectDoNotDisturb = false,
@@ -149,7 +149,7 @@ object AlertEventClassifier {
             )
         }
         return AlertClassification(
-            soundEffect = UiSoundEffect.IM_RECEIVED,
+            soundEffect = UiSoundEffect.GROUP_CHAT_MESSAGE,
             backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
             senderId = entry.fromId,
             priority = AlertPriority.NORMAL,
@@ -172,7 +172,7 @@ object AlertEventClassifier {
             )
         }
         return AlertClassification(
-            soundEffect = UiSoundEffect.IM_RECEIVED,
+            soundEffect = UiSoundEffect.CONFERENCE_CHAT_MESSAGE,
             backgroundChannel = AlertBackgroundChannel.PRIVATE_IM,
             senderId = entry.fromId,
             priority = AlertPriority.HIGH,
@@ -336,6 +336,17 @@ object AlertEventClassifier {
         NotificationKind.MISSED_VOICE_CALL,
         -> null
     }
+
+    /** Classifies a companion alt disconnect (auto-reconnect stopped) alert. */
+    fun classifyCompanionDisconnect(): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
+        senderId = null,
+        respectDoNotDisturb = true,
+        bypassSystemDnd = false,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.ALERT,
+    )
 
     private fun parseUuidOrNull(raw: String?): UUID? = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 }

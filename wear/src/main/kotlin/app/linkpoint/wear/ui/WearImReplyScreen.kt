@@ -119,6 +119,7 @@ internal fun WearImReplyScreen(
                         timeColor = palette.online,
                     ),
                     transformation = SurfaceTransformation(transformationSpec),
+                    audioCue = null,
                     title = {
                         Text(
                             text = thread.peerName,
@@ -151,6 +152,7 @@ internal fun WearImReplyScreen(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
+                audioCue = null,
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
@@ -352,6 +354,7 @@ internal fun WearImThreadScreen(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
+                audioCue = null,
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
