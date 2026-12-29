@@ -762,7 +762,7 @@ internal fun BuildStudioContentsTab(
                                 val isStatusKnown = runStatus != null
                                 val isScriptRunning = runStatus?.running == true
                                 val canEditScript = if (!backend.isLiveSession) {
-                                    true
+                                    !isOfflineLocked
                                 } else {
                                     ObjectPermissionsLogic.canModifyTaskItem(
                                         inspectInfo = inspectInfo,
@@ -864,7 +864,7 @@ internal fun BuildStudioContentsTab(
                                     )
                                 }
                                 ThemedButton(
-                                    enabled = backend.isLiveSession && rlvaAllowsViewScript,
+                                    enabled = if (!backend.isLiveSession) true else rlvaAllowsViewScript,
                                     onClick = { onEditScript(item) },
                                     modifier =
                                     Modifier
@@ -885,7 +885,7 @@ internal fun BuildStudioContentsTab(
                                 }
                             } else if (item.isNotecard) {
                                 ThemedButton(
-                                    enabled = backend.isLiveSession && rlvaAllowsViewNote,
+                                    enabled = if (!backend.isLiveSession) true else rlvaAllowsViewNote,
                                     onClick = { onViewNotecard(item) },
                                     modifier =
                                     Modifier
