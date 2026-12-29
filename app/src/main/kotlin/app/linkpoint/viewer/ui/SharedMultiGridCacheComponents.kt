@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -266,7 +267,13 @@ private fun SharedSessionAwareCacheClearDialog(
             color = cs.onSurfaceVariant,
         )
         ThemedSurface(
-            containerColor = lp.warn.copy(alpha = 0.14f),
+            containerColor = AccessibleControlsDefaults.resolveTintedSurfaceColors(
+                parentSurface = cs.surface,
+                tintSource = lp.warn,
+                blendFraction = 0.14f,
+                rawText = cs.onSurface,
+                highContrast = look.highContrast,
+            ).containerColor,
             border = look.borderStroke(color = lp.warn, width = look.controlBorderWidth),
             contentPadding = PaddingValues(densityTokens.sectionSpacing),
             modifier = Modifier

@@ -493,6 +493,7 @@ internal fun OfflineLslScriptEditorModal(
                     }
                 },
                 readOnly = readOnly,
+                accessibilityLabel = scriptName,
                 minLines = 8,
                 maxLines = 14,
                 modifier = Modifier
@@ -708,6 +709,7 @@ private fun OfflineScriptSearchBar(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
             singleLine = true,
+            accessibilityLabel = stringResource(R.string.world_lsl_script_editor_find_placeholder),
             placeholder = { Text(stringResource(R.string.world_lsl_script_editor_find_placeholder)) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -751,6 +753,7 @@ private fun OfflineScriptSearchBar(
                 value = replaceQuery,
                 onValueChange = onReplaceQueryChange,
                 singleLine = true,
+                accessibilityLabel = stringResource(R.string.world_lsl_script_editor_replace_placeholder),
                 placeholder = { Text(stringResource(R.string.world_lsl_script_editor_replace_placeholder)) },
                 modifier = Modifier
                     .fillMaxWidth()

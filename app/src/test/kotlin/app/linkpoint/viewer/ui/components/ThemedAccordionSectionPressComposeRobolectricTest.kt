@@ -341,6 +341,17 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
         val headerBounds = headerNode.getUnclippedBoundsInRoot()
         val bodyBounds = composeRule.onNodeWithTag(bodyTag).getUnclippedBoundsInRoot()
         val titleBounds = composeRule.onNodeWithText("Controls", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val leadingBounds = if (pack == LayoutPacks.M3_EXPRESSIVE) {
+            val pillBounds = composeRule.onNodeWithTag("section_title_m3_expressive_pill", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "${pack.key} accordion title must appear after M3 expressive leading pill",
+                titleBounds.left > pillBounds.right,
+            )
+            pillBounds
+        } else {
+            titleBounds
+        }
 
         assertTrue(
             "${pack.key} accordion header must preserve >= 48.dp touch target height",
@@ -349,7 +360,7 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
         assertEquals(
             "${pack.key} accordion title must retain screenPadding horizontal inset",
             look.densityTokens.screenPadding.value,
-            (titleBounds.left - headerBounds.left).value,
+            (leadingBounds.left - headerBounds.left).value,
             1.5f,
         )
         assertEquals(

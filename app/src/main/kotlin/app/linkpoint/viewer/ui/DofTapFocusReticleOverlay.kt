@@ -132,7 +132,7 @@ internal fun DofTapFocusReticleOverlay(
                     )
                 }
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CHIP,
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = reticleGlassSurface,
                     borderColor = cs.onSurface.copy(alpha = 0.14f),
@@ -218,7 +218,7 @@ internal fun DofTapFocusReticleOverlay(
                 }
 
                 ThemedSurface(
-                    role = ThemedSurfaceRole.CHIP,
+                    role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = reticleGlassSurface,
                     borderColor = reticleAccent.copy(alpha = 0.48f),
@@ -246,7 +246,7 @@ internal fun DofTapFocusReticleOverlay(
                 if (tapTarget.isTrackableEntity) {
                     ThemedSurface(
                         onClick = onToggleTrackSubject,
-                        role = ThemedSurfaceRole.CHIP,
+                        role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
                         containerColor = if (isTracking) reticleAccent.copy(alpha = 0.22f) else reticleGlassSurface,
                         borderColor = if (isTracking) {
@@ -279,7 +279,7 @@ internal fun DofTapFocusReticleOverlay(
                             Text(
                                 text = stringResource(
                                     if (isTracking) {
-                                        R.string.world_phototools_dof_tracking_active
+                                        R.string.world_phototools_dof_track_subject
                                     } else {
                                         R.string.world_phototools_dof_track_subject
                                     },
@@ -304,7 +304,7 @@ internal fun DofTapFocusReticleOverlay(
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             ThemedSurface(
-                role = ThemedSurfaceRole.BAR,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.badgeShape,
                 containerColor = reticleGlassSurface,
                 borderColor = cs.onSurface.copy(alpha = 0.14f),
@@ -325,9 +325,9 @@ internal fun DofTapFocusReticleOverlay(
                     ),
                 ) {
                     val promptRes = when (captureSlot) {
-                        DofTapFocusCaptureSlot.ACTIVE -> R.string.world_phototools_dof_tap_prompt
-                        DofTapFocusCaptureSlot.POINT_A -> R.string.world_phototools_dof_tap_prompt_a
-                        DofTapFocusCaptureSlot.POINT_B -> R.string.world_phototools_dof_tap_prompt_b
+                        DofTapFocusCaptureSlot.ACTIVE -> R.string.world_phototools_dof_tap_focus_prompt
+                        DofTapFocusCaptureSlot.POINT_A -> R.string.world_phototools_dof_tap_focus_prompt_a
+                        DofTapFocusCaptureSlot.POINT_B -> R.string.world_phototools_dof_tap_focus_prompt_b
                     }
                     Text(
                         text = stringResource(promptRes),
@@ -338,7 +338,7 @@ internal fun DofTapFocusReticleOverlay(
                     )
                     ThemedSurface(
                         onClick = onDoneTapFocus,
-                        role = ThemedSurfaceRole.CHIP,
+                        role = ThemedSurfaceRole.BADGE,
                         shape = look.buttonShape,
                         containerColor = cs.onSurface.copy(alpha = 0.14f),
                         borderColor = cs.onSurface.copy(alpha = 0.14f),
@@ -356,7 +356,7 @@ internal fun DofTapFocusReticleOverlay(
                             ),
                         ) {
                             Text(
-                                text = stringResource(R.string.world_phototools_dof_tap_done),
+                                text = stringResource(R.string.world_phototools_dof_done),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = reticlePrimaryInk,

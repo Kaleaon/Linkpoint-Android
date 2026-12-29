@@ -885,9 +885,12 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
-    // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
-    // to app compileClasspath without introducing unverified transitive lifecycle-service 2.1.0 POM.
-    implementation(libs.androidx.work.runtime) {
+    // WorkManager is already pulled in transitively at runtime by
+    // androidx.glance:glance-appwidget; compileOnly exposes it to the app
+    // compileClasspath (ScheduledGroupNoticeWorker/Coordinator) without a
+    // forbidden main implementation dependency or unverified transitive
+    // lifecycle-service 2.1.0 POM.
+    compileOnly(libs.androidx.work.runtime) {
         isTransitive = false
     }
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -933,6 +936,9 @@ dependencies {
         testImplementation(libs.filament.android)
         testImplementation(libs.androidx.appsearch)
         testImplementation(libs.androidx.biometric)
+        testImplementation(libs.androidx.work.runtime) {
+            isTransitive = false
+        }
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
