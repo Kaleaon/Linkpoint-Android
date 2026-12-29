@@ -239,10 +239,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     measuredMacroStripHeightDp = measuredMacroStripHeightDp,
                     macroStripScale = hudOverlayLayout.macroStripScale,
                 )
+                val macroStripInDefaultSlot = defaultSlotOccupancy.isMacroStripOccupyingDefaultSlot(showMacroStrip)
                 val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
                     baseBottomCenterPadding = baseInlineBottomPadding,
                     isSeated = isSeated,
-                    hudMacroStripVisible = showMacroStrip,
+                    hudMacroStripVisible = macroStripInDefaultSlot,
                     macroStripBottomPadding = bottomCenterBandBottomPadding,
                     macroStripHeight = effectiveMacroStripHeightDp,
                 ).coerceAtMost(maxSafeInlineBottomPadding)
@@ -250,7 +251,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     hudTopClearance = hudTopClearance,
                     minimapTopClearance = minimapClearance.minimapTopClearance,
                     activeTopBannerHeightDp = activeTopBannerHeightDp,
-                    minimapVisible = miniMapState.visible,
+                    minimapVisible = defaultSlotOccupancy.isMinimapOccupyingDefaultSlot(miniMapState.visible),
                     minimapHeightDp = minimapClearance.minimapBudget.totalHeightDp,
                 )
                 val availableInlineVerticalClearance = computeWorldInlineAvailableVerticalClearance(
@@ -279,7 +280,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         hasQuickTouchBanner = banner != null,
                         hud2dEditLayoutMode = hud2dEditLayoutMode,
                         isOneHandedActive = isOneHandedActive,
-                        hudMacroStripVisible = showMacroStrip,
+                        hudMacroStripVisible = macroStripInDefaultSlot,
                         hasMacroStripClearance = hasInlineVerticalClearance,
                         hasVerticalClearance = hasInlineVerticalClearance,
                     )
@@ -565,12 +566,21 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             val showChatBarContent = chatBarVisible &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
+            val showChatBarInDefaultSlot = defaultSlotOccupancy.isChatBarOccupyingDefaultSlot(showChatBarContent)
             if (showLiveCaptionsOverlay || showLiveCaptionsPlaceholder) {
-                val chatClusterHeightDp = hud2dClusterSizesDp[Hud2dClusterId.CHAT_BAR]?.second?.dp ?: 0.dp
+                val chatClusterHeightDp = if (showChatBarInDefaultSlot) {
+                    hud2dClusterSizesDp[Hud2dClusterId.CHAT_BAR]?.second?.dp ?: 0.dp
+                } else {
+                    0.dp
+                }
                 val captionBottomPadding = computePromotedVoiceCaptionBottomPadding(
-                    showChatBar = showChatBarContent,
+                    showChatBar = showChatBarInDefaultSlot,
                     chatBarMinHeight = chatBarMinHeight,
-                    measuredChatBarHeight = with(density) { chatInputBarHeightPxState.intValue.toDp() },
+                    measuredChatBarHeight = if (showChatBarInDefaultSlot) {
+                        with(density) { chatInputBarHeightPxState.intValue.toDp() }
+                    } else {
+                        0.dp
+                    },
                     measuredChatClusterHeight = chatClusterHeightDp,
                     extraHudBottomPadding = extraHudPadBottom,
                 )
