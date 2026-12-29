@@ -106,7 +106,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioToggleable
-import app.linkpoint.viewer.ui.components.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -1883,7 +1882,6 @@ internal fun ConferenceParticipantPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 60.dp)
-                                .linkpointFocusRingIndicator(rowInteractionSource, shape = tileShape)
                                 .themedInteractiveState(
                                     interactionSource = rowInteractionSource,
                                     enabled = !isSubmitting,
