@@ -564,4 +564,44 @@ class LocalScenePrimMapperTest {
         assertEquals(0, reExportedById.getValue(4004L).linkOrder)
         assertNull(reExportedById.getValue(4004L).inspectInfo)
     }
+
+    @Test
+    fun collectReferencedLocalTextureAssetsIncludesPbrExtensionTextureSlots() {
+        val store = StudioLocalAssetStore(
+            projectDir = tempFolder.newFolder("pbr-ext-local-assets"),
+            pngCodec = MinimalRgbaPngCodec,
+            autoLoad = false,
+        )
+        fun registerSwatch(label: String, byteVal: Int): UUID {
+            val rgba = ByteArray(2 * 2 * 4) { byteVal.toByte() }
+            val (entry, _) = store.register(
+                displayName = label,
+                width = 2,
+                height = 2,
+                rgbaBottomUp = rgba,
+                hasAlpha = false,
+                pngBytes = MinimalRgbaPngCodec.encodePng(rgba, 2, 2),
+            )
+            return entry.id
+        }
+
+        val specTexId = registerSwatch("spec.png", 10)
+        val specColorTexId = registerSwatch("spec-color.png", 20)
+        val transTexId = registerSwatch("trans.png", 30)
+        val thickTexId = registerSwatch("thick.png", 40)
+        val matId = UUID.randomUUID()
+        val pbrMaterial = GltfMaterial(
+            specularTextureId = specTexId,
+            specularColorTextureId = specColorTexId,
+            transmissionTextureId = transTexId,
+            thicknessTextureId = thickTexId,
+        )
+
+        val bundled = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+            prims = emptyList(),
+            textureStore = store,
+            pbrMaterials = mapOf(matId to pbrMaterial),
+        )
+        assertEquals(setOf(specTexId, specColorTexId, transTexId, thickTexId), bundled.keys)
+    }
 }

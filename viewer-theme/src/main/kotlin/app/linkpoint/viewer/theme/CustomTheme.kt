@@ -4,8 +4,8 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -23,64 +23,64 @@ object CustomThemeCodec {
     val EDITABLE_THEME_TOKENS: List<EditableThemeToken> get() = CustomThemeJsonCodec.EDITABLE_THEME_TOKENS
 
     val CUSTOM_THEME_CONTRAST_PAIRS: List<ThemeContrastPair> = listOf(
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_BG), "ink", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURF), "ink", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURF2), "ink", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_BG), "ink", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURF), "ink", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURF2), "ink", "surf2"),
         ThemeContrastPair(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER_LOW),
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER_LOW),
             "ink",
             "surfaceContainerLow",
         ),
         ThemeContrastPair(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER),
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER),
             "ink",
             "surfaceContainer",
         ),
         ThemeContrastPair(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER_HIGH),
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_SURFACE_CONTAINER_HIGH),
             "ink",
             "surfaceContainerHigh",
         ),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_PRIC), "ink", "priC"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_BG), "ink2", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF), "ink2", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF2), "ink2", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK_PRIC), "ink", "priC"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_BG), "ink2", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF), "ink2", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURF2), "ink2", "surf2"),
         ThemeContrastPair(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER_LOW),
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER_LOW),
             "ink2",
             "surfaceContainerLow",
         ),
         ThemeContrastPair(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER),
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER),
             "ink2",
             "surfaceContainer",
         ),
         ThemeContrastPair(
-            ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER_HIGH),
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_INK2_SURFACE_CONTAINER_HIGH),
             "ink2",
             "surfaceContainerHigh",
         ),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_BG), "muted", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_SURF), "muted", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_SURF2), "muted", "surf2"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_PRI_BG), "pri", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_PRI_SURF), "pri", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC_BG), "sec", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC_SURF), "sec", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC2_BG), "sec2", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC2_SURF), "sec2", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_BG), "ok", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_SURF), "ok", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_SURF2), "ok", "surf2"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_BG), "warn", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_SURF), "warn", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_SURF2), "warn", "surf2"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_BG), "err", "bg"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_SURF), "err", "surf"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_SURF2), "err", "surf2"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONOK_OK), "onok", "ok"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONWARN_WARN), "onwarn", "warn"),
-        ThemeContrastPair(ViewerHostBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONERR_ERR), "onerr", "err"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_BG), "muted", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_SURF), "muted", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_MUTED_SURF2), "muted", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_PRI_BG), "pri", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_PRI_SURF), "pri", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC_BG), "sec", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC_SURF), "sec", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC2_BG), "sec2", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_SEC2_SURF), "sec2", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_BG), "ok", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_SURF), "ok", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_OK_SURF2), "ok", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_BG), "warn", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_SURF), "warn", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_WARN_SURF2), "warn", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_BG), "err", "bg"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_SURF), "err", "surf"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ERR_SURF2), "err", "surf2"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONOK_OK), "onok", "ok"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONWARN_WARN), "onwarn", "warn"),
+        ThemeContrastPair(ViewerResourceBridge.stringRes(ViewerHostStringKey.THEME_STUDIO_CONTRAST_ONERR_ERR), "onerr", "err"),
     )
 
     fun normalizeHexColor(hex: String): String = CustomThemeJsonCodec.normalizeHexColor(hex)

@@ -159,7 +159,12 @@ object RlvaImGate {
         session: ViewerSession,
         invitees: Collection<UUID>,
     ): Boolean {
-        if (canStartConference(session.rlva, invitees) { id -> session.names[id] }) return true
+        val friendsSnapshot = session._friends.value
+        val allowed = canStartConference(session.rlva, invitees) { id ->
+            session.names[id]?.takeIf { it.isNotBlank() }
+                ?: friendsSnapshot.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
+        }
+        if (allowed) return true
         emitImRestrictedNotice(session)
         return false
     }

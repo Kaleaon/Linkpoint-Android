@@ -1298,7 +1298,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
 
         composeRule.setContent {
             val palette = if (useLight) lightPalette() else darkPalette()
-            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH, highContrast = true) {
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH, highContrastOverride = true) {
                 val look = LocalLinkpointLook.current
                 Column(
                     modifier = Modifier.fillMaxWidth(),

@@ -544,6 +544,14 @@ class StudioPlanRezzerTest {
             sentLightImages += localId to params
         }
 
+        val sentSculpts = ArrayList<Pair<Long, SculptInfo?>>()
+
+        override fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
+            callLog += "sculpt:$localId:${sculpt?.assetId}:${sculpt?.type}"
+            sentSculpts += localId to sculpt
+            scene.updateObjectLocal(localId) { it.copy(sculpt = sculpt) }
+        }
+
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) {
             callLog += "flexible:$localId"
         }
@@ -8610,6 +8618,410 @@ class StudioPlanRezzerTest {
         assertTrue(completed.hasMaterialOrMediaWarnings)
         assertTrue(completed.hasWarnings)
         assertFalse(completed.hasLinksetWarnings)
+    }
+
+    @Test
+    fun rezzingAndUpdatingGridSculptAppliesUpdatesClearsAndGuardsMeshAndUnresolvedAssets() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(session, manifestStore = manifestStore, accountScope = "agni_sculpt_sync")
+        val anchor = Vec3(128f, 128f, 25f)
+
+        val gridSculptA = UUID.fromString("11111111-2222-4333-8444-555555555551")
+        val gridSculptB = UUID.fromString("11111111-2222-4333-8444-555555555552")
+        val meshAssetId = UUID.fromString("11111111-2222-4333-8444-555555555553")
+        val bundledSculptId = UUID.fromString("11111111-2222-4333-8444-555555555554")
+        val (localSculptEntry, _) = session.localTextures.register(
+            displayName = "LocalSculpt",
+            width = 1,
+            height = 1,
+            rgbaBottomUp = byteArrayOf(1, 2, 3, 4),
+            hasAlpha = false,
+            pngBytes = byteArrayOf(1),
+        )
+        val localSculptId = localSculptEntry.id
+
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-sculpt-sync", projectName = "Sculpt Sync Build"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "GridSculpt",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = gridSculptA, type = 1),
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "MeshPrim",
+                    x = 130f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = meshAssetId, type = 5),
+                ),
+                LocalScenePrim(
+                    localId = 3L,
+                    name = "LocalSculptPrim",
+                    x = 132f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = localSculptId, type = 1),
+                ),
+                LocalScenePrim(
+                    localId = 4L,
+                    name = "BundledSculptPrim",
+                    x = 134f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = bundledSculptId, type = 1),
+                ),
+            ),
+            assets = mapOf(
+                bundledSculptId to PfsBundledAsset(
+                    id = bundledSculptId,
+                    extension = "sculpt",
+                    bytes = byteArrayOf(9, 8, 7),
+                    kind = PfsAssetKind.SCULPT,
+                ),
+            ),
+        )
+
+        val rezOutcome = coordinator.rezOrReconcileProject(initialProject, anchorOverride = anchor)
+        assertTrue("Expected Completed, got $rezOutcome", rezOutcome is StudioPlanRezOutcome.Completed)
+        val manifest = requireNotNull(coordinator.findMatchingManifest(initialProject))
+        val sculptLiveLocalId = requireNotNull(manifest.prims[1L]?.lastGridLocalId)
+        val meshLiveLocalId = requireNotNull(manifest.prims[2L]?.lastGridLocalId)
+
+        // Only the grid-hosted SculptKind.SCULPT prim should invoke updateObjectSculpt on initial rez.
+        assertEquals(
+            listOf(sculptLiveLocalId to SculptInfo(assetId = gridSculptA, type = 1)),
+            session.sentSculpts,
+        )
+
+        // Changing sculpt asset ID / type offline triggers UPDATE_IN_PLACE and sends updated sculpt.
+        val updatedSculptProject = initialProject.copy(
+            prims = initialProject.prims.map { p ->
+                if (p.localId == 1L) p.copy(sculpt = SculptInfo(assetId = gridSculptB, type = 2)) else p
+            },
+        )
+        val updatePlan = requireNotNull(coordinator.planTrustedReconciliation(updatedSculptProject, anchorOverride = anchor))
+        assertEquals(
+            StudioBuildReconcileActionKind.UPDATE_IN_PLACE,
+            updatePlan.items.first { it.prim.localId == 1L }.kind,
+        )
+        session.sentSculpts.clear()
+        val updateOutcome = coordinator.rezOrReconcileTrustedProject(
+            updatedSculptProject,
+            anchorOverride = anchor,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(
+            listOf(sculptLiveLocalId to SculptInfo(assetId = gridSculptB, type = 2)),
+            session.sentSculpts,
+        )
+
+        // Clearing sculpt offline calls updateObjectSculpt(localId, null), updates manifest hash,
+        // and does NOT clear sculpt extra-params on a live SculptKind.MESH object.
+        session.scene.updateObjectLocal(meshLiveLocalId) {
+            it.copy(sculpt = SculptInfo(assetId = meshAssetId, type = 5))
+        }
+        val manifestBeforeClear = requireNotNull(coordinator.findMatchingManifest(updatedSculptProject))
+        val meshRecordBeforeClear = requireNotNull(manifestBeforeClear.prims[2L])
+        val meshLiveObj = requireNotNull(session.scene.get(meshLiveLocalId))
+        val meshLiveProps = meshLiveObj.fullId?.let { session.objectProperties.value[it] }
+        manifestStore.save(
+            manifestBeforeClear.copy(
+                prims = manifestBeforeClear.prims + (
+                    2L to meshRecordBeforeClear.copy(
+                        lastLivePropertyHash = computeLiveObjectHash(meshLiveObj, session.scene, meshLiveProps),
+                    )
+                    ),
+            ),
+        )
+        val clearedProject = updatedSculptProject.copy(
+            prims = updatedSculptProject.prims.map { p ->
+                when (p.localId) {
+                    1L, 2L -> p.copy(sculpt = null)
+                    else -> p
+                }
+            },
+        )
+        session.sentSculpts.clear()
+        val clearOutcome = coordinator.rezOrReconcileTrustedProject(
+            clearedProject,
+            anchorOverride = anchor,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed, got $clearOutcome", clearOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(
+            listOf(sculptLiveLocalId to null),
+            session.sentSculpts,
+        )
+        assertNull(session.scene.get(sculptLiveLocalId)?.sculpt)
+        assertEquals(SculptKind.MESH, session.scene.get(meshLiveLocalId)?.sculpt?.kind)
+        val manifestAfterClear = requireNotNull(coordinator.findMatchingManifest(clearedProject))
+        assertNotEquals(
+            manifestBeforeClear.prims[1L]?.lastSyncedPropertyHash,
+            manifestAfterClear.prims[1L]?.lastSyncedPropertyHash,
+        )
+    }
+
+    @Test
+    fun inPlaceUpdateWithNullTexturesSendsDefaultBlankTextureEntryBeforePersistingHash() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(session, manifestStore = manifestStore, accountScope = "agni_tex_clear")
+        val anchor = Vec3(128f, 128f, 25f)
+        val customTexId = UUID.fromString("77777777-1111-4111-8111-111111111111")
+
+        val texturedProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-tex-clear", projectName = "Texture Clear Build"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "PaintedWall",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = customTexId,
+                            color = floatArrayOf(0.8f, 0.2f, 0.2f, 1f),
+                            repeatU = 2f,
+                            repeatV = 3f,
+                            glow = 0.25f,
+                        ),
+                        faces = mapOf(
+                            0 to FaceAppearance(
+                                textureId = customTexId,
+                                color = floatArrayOf(0.1f, 0.9f, 0.1f, 1f),
+                                repeatU = 4f,
+                                repeatV = 4f,
+                                glow = 0.5f,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val rezOutcome = coordinator.rezOrReconcileProject(texturedProject, anchorOverride = anchor)
+        assertTrue("Expected Completed, got $rezOutcome", rezOutcome is StudioPlanRezOutcome.Completed)
+        val manifestBefore = requireNotNull(coordinator.findMatchingManifest(texturedProject))
+        val liveLocalId = requireNotNull(manifestBefore.prims[1L]?.lastGridLocalId)
+
+        val clearedProject = texturedProject.copy(
+            prims = listOf(texturedProject.prims.single().copy(textures = null)),
+        )
+        session.sentTextureEntries.clear()
+        val updateOutcome = coordinator.rezOrReconcileTrustedProject(
+            clearedProject,
+            anchorOverride = anchor,
+            approveInPlaceUpdates = true,
+        )
+        assertTrue("Expected Completed, got $updateOutcome", updateOutcome is StudioPlanRezOutcome.Completed)
+        assertEquals(1, session.sentTextureEntries.size)
+        val (sentLocalId, sentTe) = session.sentTextureEntries.single()
+        assertEquals(liveLocalId, sentLocalId)
+        assertEquals(FaceAppearance.BLANK_ID, sentTe.default.textureId)
+        assertArrayEquals(floatArrayOf(1f, 1f, 1f, 1f), sentTe.default.color, 1e-6f)
+        assertEquals(1f, sentTe.default.repeatU, 1e-6f)
+        assertEquals(1f, sentTe.default.repeatV, 1e-6f)
+        assertEquals(0f, sentTe.default.glow, 1e-6f)
+        assertTrue(sentTe.explicitFaces.isEmpty())
+
+        val manifestAfter = requireNotNull(coordinator.findMatchingManifest(clearedProject))
+        assertNotEquals(
+            manifestBefore.prims[1L]?.lastSyncedPropertyHash,
+            manifestAfter.prims[1L]?.lastSyncedPropertyHash,
+        )
+        assertTrue(manifestAfter.prims[1L]?.lastSyncedPropertyHash.orEmpty().isNotEmpty())
+    }
+
+    @Test
+    fun remoteLiveSculptDriftTriggersConflictAndLegacyV4HashStillSkipsUnchanged() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(session, manifestStore = manifestStore, accountScope = "agni_sculpt_drift")
+        val anchor = Vec3(128f, 128f, 25f)
+        val sculptUuidA = UUID.fromString("88888888-1111-4111-8111-111111111111")
+        val sculptUuidB = UUID.fromString("88888888-2222-4222-8222-222222222222")
+
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-sculpt-drift", projectName = "Sculpt Drift Build"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "SculptedVase",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = sculptUuidA, type = 1),
+                ),
+            ),
+        )
+
+        val firstOutcome = coordinator.rezOrReconcileProject(project, anchorOverride = anchor)
+        assertTrue("Expected Completed, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Completed)
+        val manifest = requireNotNull(coordinator.findMatchingManifest(project))
+        val record = requireNotNull(manifest.prims[1L])
+        val liveLocalId = requireNotNull(record.lastGridLocalId)
+
+        // Remote sculpt change on grid must trigger CONFLICT_REMOTE_DRIFT.
+        session.scene.updateObjectLocal(liveLocalId) {
+            it.copy(sculpt = SculptInfo(assetId = sculptUuidB, type = 2))
+        }
+        val driftPlan = requireNotNull(coordinator.planTrustedReconciliation(project, anchorOverride = anchor))
+        assertEquals(StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT, driftPlan.items.single().kind)
+
+        // Restore live sculpt and persist legacy v4 live hash: unchanged prim classifies as SKIP_UNCHANGED.
+        session.scene.updateObjectLocal(liveLocalId) {
+            it.copy(sculpt = SculptInfo(assetId = sculptUuidA, type = 1))
+        }
+        val restoredObj = requireNotNull(session.scene.get(liveLocalId))
+        val liveProps = restoredObj.fullId?.let { session.objectProperties.value[it] }
+        val legacyV4Hash = computeLiveObjectHashV4(restoredObj, session.scene, liveProps)
+        manifestStore.save(
+            manifest.copy(
+                prims = manifest.prims + (1L to record.copy(lastLivePropertyHash = legacyV4Hash)),
+            ),
+        )
+        val v4Plan = requireNotNull(coordinator.planTrustedReconciliation(project, anchorOverride = anchor))
+        assertEquals(StudioBuildReconcileActionKind.SKIP_UNCHANGED, v4Plan.items.single().kind)
+    }
+
+    @Test
+    fun evaluateProjectCompatibilityAllowsGridSculptsAndWarnsOnlyOnNonWireSyncableSculpts() {
+        val localTextures = LocalTextureRegistry()
+        val gridSculptId = UUID.fromString("99999999-1111-4111-8111-111111111111")
+        val meshId = UUID.fromString("99999999-2222-4222-8222-222222222222")
+        val bundledSculptId = UUID.fromString("99999999-3333-4333-8333-333333333333")
+        val (localSculptEntry, _) = localTextures.register(
+            displayName = "LocalSculpt",
+            width = 1,
+            height = 1,
+            rgbaBottomUp = byteArrayOf(1, 2, 3, 4),
+            hasAlpha = false,
+            pngBytes = byteArrayOf(1),
+        )
+        val localSculptId = localSculptEntry.id
+
+        val gridOnlyProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "compat-grid-sculpt", projectName = "Grid Sculpt"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "GridSculpt",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = gridSculptId, type = 1),
+                ),
+            ),
+        )
+        val gridSummary = evaluateProjectCompatibility(gridOnlyProject)
+        assertFalse(gridSummary.hasWarnings)
+
+        val mixedProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "compat-mixed-sculpt", projectName = "Mixed Sculpt"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "GridSculpt",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = gridSculptId, type = 1),
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "MeshAsset",
+                    x = 1f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = meshId, type = 5),
+                ),
+                LocalScenePrim(
+                    localId = 3L,
+                    name = "NilSculpt",
+                    x = 2f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = Llsd.NIL_UUID, type = 1),
+                ),
+                LocalScenePrim(
+                    localId = 4L,
+                    name = "LocalSculpt",
+                    x = 3f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = localSculptId, type = 1),
+                ),
+                LocalScenePrim(
+                    localId = 5L,
+                    name = "BundledSculpt",
+                    x = 4f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    sculpt = SculptInfo(assetId = bundledSculptId, type = 1),
+                ),
+            ),
+            assets = mapOf(
+                bundledSculptId to PfsBundledAsset(
+                    id = bundledSculptId,
+                    extension = "sculpt",
+                    bytes = byteArrayOf(1, 2, 3),
+                    kind = PfsAssetKind.SCULPT,
+                ),
+            ),
+        )
+        val mixedSummary = evaluateProjectCompatibility(mixedProject)
+        assertEquals(
+            listOf(StudioPlanCompatibilityWarningKind.SCULPT_ASSET),
+            mixedSummary.warnings.map { it.kind },
+        )
+        assertEquals(
+            listOf("MeshAsset", "NilSculpt", "LocalSculpt", "BundledSculpt"),
+            mixedSummary.warnings.single().affectedPrimNames,
+        )
     }
 
     companion object {

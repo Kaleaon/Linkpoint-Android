@@ -68,7 +68,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -252,21 +251,46 @@ object ParcelAudioBarLogic {
 
 /**
  * Resolves the corner radius for [ParcelAudioBar]. Returns [LayoutPack.cornerLarge] when the bar
- * floats as a World overlay beneath Liquid Glass chrome, and `0.dp` for docked or non-Liquid Glass
- * surfaces so docked screens remain flush and rectangular.
+ * floats as a World overlay beneath frosted capsule floater chrome (`NavChrome.LIQUID_GLASS` or
+ * `NavChrome.ORBITAL_HUD`), and `0.dp` for docked or non-capsule surfaces so docked screens remain
+ * flush and rectangular.
  */
 internal fun resolveParcelAudioBarCornerRadius(
     floatingOverlay: Boolean,
     layout: LayoutPack,
-): Dp = if (floatingOverlay && layout.navChrome == NavChrome.LIQUID_GLASS) {
+): Dp = if (floatingOverlay && LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
     layout.cornerLarge
 } else {
     0.dp
 }
 
 /**
+ * Resolves the horizontal padding for [ParcelAudioBar] rows. When floating as a rounded capsule
+ * (`floatingOverlay && barCornerRadius > 0.dp`), raises [baseHorizontalPadding] to at least
+ * [LookResolver.resolveCapsuleEndcapHorizontalInset] for the bar's collapsed height so leading
+ * and trailing controls clear the rounded capsule endcaps without clipping corners or focus rings.
+ */
+internal fun resolveParcelAudioBarHorizontalPadding(
+    baseHorizontalPadding: Dp,
+    floatingOverlay: Boolean,
+    barCornerRadius: Dp,
+    minRowHeight: Dp,
+    verticalPadding: Dp,
+): Dp = if (floatingOverlay && barCornerRadius > 0.dp) {
+    maxOf(
+        baseHorizontalPadding,
+        LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = minRowHeight + verticalPadding * 2,
+            verticalPadding = verticalPadding,
+        ),
+    )
+} else {
+    baseHorizontalPadding
+}
+
+/**
  * Resolves the surface clip [Shape] for [ParcelAudioBar]. Preserves [RoundedCornerShape] when
- * [barCornerRadius] is positive (floating Liquid Glass pill), uses [CutCornerShape] matching
+ * [barCornerRadius] is positive (floating frosted capsule pill), uses [CutCornerShape] matching
  * [chamferSize] when Stargate tactical framing is active so the background does not bleed past
  * diagonal corner brackets, and falls back to [RectangleShape] otherwise.
  */
@@ -407,10 +431,20 @@ fun ParcelAudioBarContent(
         surfaceTreatment = look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
+    val barCornerRadius = resolveParcelAudioBarCornerRadius(
+        floatingOverlay = floatingOverlay,
+        layout = layout,
+    )
     val minTouchTarget = densityTokens.minTouchTarget
     val minRowHeight = packGeometry.toolbarHeightDp.dp.coerceAtLeast(minTouchTarget)
-    val horizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp)
     val verticalPadding = (densityTokens.rowVerticalPadding * 0.5f).coerceIn(3.dp, 8.dp)
+    val horizontalPadding = resolveParcelAudioBarHorizontalPadding(
+        baseHorizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp),
+        floatingOverlay = floatingOverlay,
+        barCornerRadius = barCornerRadius,
+        minRowHeight = minRowHeight,
+        verticalPadding = verticalPadding,
+    )
     val itemSpacing = (densityTokens.listSpacing * 0.75f).coerceIn(4.dp, 10.dp)
 
     var expanded by rememberSaveable(compact) { mutableStateOf(initialExpanded) }
@@ -505,10 +539,6 @@ fun ParcelAudioBarContent(
         (look.surfaceTreatment == SurfaceTreatment.GLOSS || look.surfaceTreatment == SurfaceTreatment.FROSTED)
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
-    val barCornerRadius = resolveParcelAudioBarCornerRadius(
-        floatingOverlay = floatingOverlay,
-        layout = layout,
-    )
     val stargateChamferSize = layout.cornerSmall.coerceAtLeast(4.dp)
     val barShape = resolveParcelAudioBarShape(
         barCornerRadius = barCornerRadius,

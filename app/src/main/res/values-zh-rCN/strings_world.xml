@@ -1763,7 +1763,7 @@
         <item quantity="other">%1$d 个图元包含无法通过协议同步的粒子系统，将被忽略。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="other">%1$d 个图元使用无法通过协议同步的雕刻几何体，将被忽略。</item>
+        <item quantity="other">%1$d 个图元使用了无法通过协议同步的网格、本地或未上传的雕刻资源，将被忽略。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="other">%1$d 个图元包含暂存内容（脚本或记事卡），无法在网格同步期间直接上传，将被忽略。</item>
@@ -4752,6 +4752,8 @@
     <string name="world_rlva_location_locked_message">当前有效的 RLVa 会话隐藏了区域位置详情。</string>
     <string name="world_rlva_location_locked_title">位置已隐藏</string>
     <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
+    <string name="world_rlva_minimap_locked_message">当前有效的 RLVa 会话限制了小地图访问。</string>
+    <string name="world_rlva_minimap_locked_title">小地图</string>
     <string name="world_rlva_texture_view_locked_message">当前有效的 RLVa 会话限制了纹理预览。</string>
     <string name="world_rlva_world_map_locked_message">当前有效的 RLVa 会话限制了世界地图访问。</string>
     <string name="world_rlva_world_map_locked_title">世界地图</string>

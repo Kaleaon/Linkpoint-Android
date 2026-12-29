@@ -1026,7 +1026,7 @@ class FilamentVulkanBackendTest {
 
     @Test
     fun `software OpenGL ES hardens arena budget and async tuning without affecting hardware GLES or Vulkan`() {
-        val defaultProfile = MemoryBudgetProfile(
+        val defaultProfile = MemoryBudgetProfile.forDevice(
             vramBudgetMb = MemoryBudgetProfile.DEFAULT_VRAM_BUDGET_MB,
             isLowRamDevice = false,
             totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
