@@ -43,30 +43,32 @@ class GroupOfficerTriageComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                GroupMembersInactivityFilterRow(
-                    inactivityFilter = filter,
-                    onInactivityFilterChange = { filter = it },
-                    sortMode = sortMode,
-                    onSortModeChange = { sortMode = it },
-                    canBulkTriage = true,
-                    selectionMode = selectionMode,
-                    onToggleSelectionMode = { selectionMode = !selectionMode },
-                    eligibleVisibleCount = 3,
-                    allEligibleSelected = selectedCount == 3,
-                    onToggleSelectAllVisible = { selectedCount = if (selectedCount == 3) 0 else 3 },
-                )
-                if (selectionMode) {
-                    GroupMembersBulkActionBar(
-                        selectedCount = selectedCount,
-                        canManageRoles = true,
-                        canEject = true,
-                        canBan = true,
-                        isConnected = true,
-                        applyOverlayBottomPadding = false,
-                        onBulkRoles = { rolesClicked++ },
-                        onBulkEject = { ejectClicked++ },
-                        onBulkBan = { banClicked++ },
+                androidx.compose.foundation.layout.Column {
+                    GroupMembersInactivityFilterRow(
+                        inactivityFilter = filter,
+                        onInactivityFilterChange = { filter = it },
+                        sortMode = sortMode,
+                        onSortModeChange = { sortMode = it },
+                        canBulkTriage = true,
+                        selectionMode = selectionMode,
+                        onToggleSelectionMode = { selectionMode = !selectionMode },
+                        eligibleVisibleCount = 3,
+                        allEligibleSelected = selectedCount == 3,
+                        onToggleSelectAllVisible = { selectedCount = if (selectedCount == 3) 0 else 3 },
                     )
+                    if (selectionMode) {
+                        GroupMembersBulkActionBar(
+                            selectedCount = selectedCount,
+                            canManageRoles = true,
+                            canEject = true,
+                            canBan = true,
+                            isConnected = true,
+                            applyOverlayBottomPadding = false,
+                            onBulkRoles = { rolesClicked++ },
+                            onBulkEject = { ejectClicked++ },
+                            onBulkBan = { banClicked++ },
+                        )
+                    }
                 }
             }
         }

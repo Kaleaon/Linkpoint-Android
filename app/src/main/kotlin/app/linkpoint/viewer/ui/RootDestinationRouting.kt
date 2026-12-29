@@ -786,77 +786,85 @@ internal fun ShellScaffoldFrame(
     } else {
         modifier
     }
-    Scaffold(
-        modifier = scaffoldModifier,
-        containerColor = containerColor,
-        contentWindowInsets = safeAreaChromeInsets(),
-        snackbarHost = {
-            if (showSnackbarHost) {
-                LinkpointSnackbarHost(
-                    hostState = state.snack,
-                    windowInsets = WindowInsets.ime
-                        .exclude(safeAreaChromeInsets())
-                        .only(WindowInsetsSides.Bottom),
-                )
-            }
-        },
-        topBar = {
-            if (!mergeHeaderIntoRail) {
-                topBar()
-            }
-        },
-        bottomBar = {
-            val docReaderState by state.host.documentAudioReader.state.collectAsStateWithLifecycle()
-            val showMiniPlayer = docReaderState.isActive && !imeVisible
-            val showNavBottomBar = bottomBar != null &&
-                (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
-                (!hideBottomBarOnIme || !imeVisible)
-            val showSoftKeyBar = keypadActive && !imeVisible
-            if (showMiniPlayer || showNavBottomBar || showSoftKeyBar) {
-                Column(Modifier.fillMaxWidth()) {
-                    if (showMiniPlayer) {
-                        DocumentAudioMiniPlayerBar(
-                            state = docReaderState,
-                            onPlayPause = {
-                                if (docReaderState.isPlaying) {
-                                    state.host.documentAudioReader.pause()
-                                } else {
-                                    state.host.documentAudioReader.resume()
-                                }
-                            },
-                            onNextParagraph = { state.host.documentAudioReader.nextParagraph() },
-                            onClose = { state.host.documentAudioReader.stop() },
-                        )
-                    }
-                    if (showNavBottomBar) {
-                        bottomBar()
-                    }
-                    if (showSoftKeyBar) {
-                        SoftKeyBar()
+    val worldSnackbarBottomClearanceState =
+        app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState.current
+            ?: remember { app.linkpoint.viewer.ui.components.WorldSnackbarBottomClearanceState() }
+    CompositionLocalProvider(
+        app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState provides worldSnackbarBottomClearanceState,
+    ) {
+        Scaffold(
+            modifier = scaffoldModifier,
+            containerColor = containerColor,
+            contentWindowInsets = safeAreaChromeInsets(),
+            snackbarHost = {
+                if (showSnackbarHost) {
+                    LinkpointSnackbarHost(
+                        hostState = state.snack,
+                        windowInsets = WindowInsets.ime
+                            .exclude(safeAreaChromeInsets())
+                            .only(WindowInsetsSides.Bottom),
+                        applyWorldBottomClearance = true,
+                    )
+                }
+            },
+            topBar = {
+                if (!mergeHeaderIntoRail) {
+                    topBar()
+                }
+            },
+            bottomBar = {
+                val docReaderState by state.host.documentAudioReader.state.collectAsStateWithLifecycle()
+                val showMiniPlayer = docReaderState.isActive && !imeVisible
+                val showNavBottomBar = bottomBar != null &&
+                    (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
+                    (!hideBottomBarOnIme || !imeVisible)
+                val showSoftKeyBar = keypadActive && !imeVisible
+                if (showMiniPlayer || showNavBottomBar || showSoftKeyBar) {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (showMiniPlayer) {
+                            DocumentAudioMiniPlayerBar(
+                                state = docReaderState,
+                                onPlayPause = {
+                                    if (docReaderState.isPlaying) {
+                                        state.host.documentAudioReader.pause()
+                                    } else {
+                                        state.host.documentAudioReader.resume()
+                                    }
+                                },
+                                onNextParagraph = { state.host.documentAudioReader.nextParagraph() },
+                                onClose = { state.host.documentAudioReader.stop() },
+                            )
+                        }
+                        if (showNavBottomBar) {
+                            bottomBar()
+                        }
+                        if (showSoftKeyBar) {
+                            SoftKeyBar()
+                        }
                     }
                 }
-            }
-        },
-    ) { pad ->
-        val bottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
-            measuredBottomPaddingDp = pad.calculateBottomPadding(),
-            imeVisible = imeVisible,
-            state.layout.key,
-            state.packGeometry,
-            compactPolicy,
-            keypadActive,
-            bottomBar != null,
-            hideBottomBarOnWide,
-            hideBottomBarOnIme,
-            LocalDensity.current,
-        )
-        CompositionLocalProvider(LocalShellBottomChromeHeightDp provides bottomChromeHeightDp) {
-            bodyWrapper(pad) {
-                ShellCompactMergedHeaderContent(
-                    host = state.host,
-                    merged = mergeHeaderIntoRail,
-                    content = content,
-                )
+            },
+        ) { pad ->
+            val bottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+                measuredBottomPaddingDp = pad.calculateBottomPadding(),
+                imeVisible = imeVisible,
+                state.layout.key,
+                state.packGeometry,
+                compactPolicy,
+                keypadActive,
+                bottomBar != null,
+                hideBottomBarOnWide,
+                hideBottomBarOnIme,
+                LocalDensity.current,
+            )
+            CompositionLocalProvider(LocalShellBottomChromeHeightDp provides bottomChromeHeightDp) {
+                bodyWrapper(pad) {
+                    ShellCompactMergedHeaderContent(
+                        host = state.host,
+                        merged = mergeHeaderIntoRail,
+                        content = content,
+                    )
+                }
             }
         }
     }

@@ -118,7 +118,7 @@ fun resolveThemedDividerStyle(
         }
 
         ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = if (effectiveHighContrast) {
+            val subtleThickness = if (effectiveHighContrast || look.chromeProfile == ChromeProfile.BRUTALIST) {
                 baseThickness
             } else {
                 (baseThickness * 0.5f).coerceAtLeast(0.5.dp)

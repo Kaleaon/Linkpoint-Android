@@ -1453,8 +1453,18 @@ internal fun Main(
         val _ = snack.showSnackbar(message)
     }
 
+    val worldSnackbarBottomClearanceState = remember {
+        app.linkpoint.viewer.ui.components.WorldSnackbarBottomClearanceState()
+    }
+    LaunchedEffect(destination) {
+        if (destination != NavDestination.WORLD) {
+            worldSnackbarBottomClearanceState.clearanceDp = 0.dp
+        }
+    }
+
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState provides worldSnackbarBottomClearanceState,
         LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,

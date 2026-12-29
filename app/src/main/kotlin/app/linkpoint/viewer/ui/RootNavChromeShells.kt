@@ -27,13 +27,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +53,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -68,7 +65,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -128,6 +124,11 @@ internal fun PolishedGlassShell(
     val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
         windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
+    )
+    val polishedPreferNonScrollWhenLabelsFit = shouldPreferNonScrollMicroFloatingDock(
+        bookDockWidthDp = bookDockWidthDp,
+        dockAvailableWidthDp = dockAvailableWidthDp,
+        itemCount = state.navLayout.compactItems.size,
     )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
@@ -359,6 +360,7 @@ internal fun PolishedGlassShell(
                             },
                         ),
                         windowInsets = snackbarWindowInsets,
+                        applyWorldBottomClearance = true,
                     )
                     if (showBottomDock) {
                         val dockPillRadius = 999.dp
@@ -413,6 +415,8 @@ internal fun PolishedGlassShell(
                                     overflowFadeColor = cs.surfaceContainerHigh,
                                     overflowChevronInset = 8.dp,
                                     overflowChevronTint = chromeFg,
+                                    overflowTabHorizontalPadding = 2.dp,
+                                    preferNonScrollWhenLabelsFit = polishedPreferNonScrollWhenLabelsFit,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                     val badgeCount = state.badgeCount(dest)
@@ -461,46 +465,6 @@ internal fun PolishedGlassShell(
             content = content,
         )
     }
-}
-
-@Immutable
-internal data class TerminalShellChromeTokens(
-    val ruleWidth: Dp,
-    val railDividerColor: Color,
-    val barDividerColor: Color,
-)
-
-private fun blendSrgbOpaque(
-    background: Color,
-    foreground: Color,
-    alpha: Float,
-): Color = Color(
-    red = background.red + (foreground.red - background.red) * alpha,
-    green = background.green + (foreground.green - background.green) * alpha,
-    blue = background.blue + (foreground.blue - background.blue) * alpha,
-    alpha = 1f,
-)
-
-internal fun resolveTerminalShellChromeTokens(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): TerminalShellChromeTokens {
-    val surfaceBackgrounds = listOf(colorScheme.surface, colorScheme.background).distinct()
-    val railDividerColor = ColorContrast.ensureMinContrastAgainstAll(
-        fg = blendSrgbOpaque(colorScheme.background, colorScheme.primary, 0.5f),
-        backgrounds = surfaceBackgrounds,
-        minRatio = look.chromeFloor,
-    )
-    val barDividerColor = ColorContrast.ensureMinContrast(
-        fg = blendSrgbOpaque(colorScheme.surface, colorScheme.primary, 0.65f),
-        bg = colorScheme.surface,
-        minRatio = look.chromeFloor,
-    )
-    return TerminalShellChromeTokens(
-        ruleWidth = look.controlBorderWidth,
-        railDividerColor = railDividerColor,
-        barDividerColor = barDividerColor,
-    )
 }
 
 /** 2. Terminal: crisp wireframe chrome, monospace status readout, `>` active command tabs. */
@@ -961,6 +925,13 @@ internal fun MetroPivotShell(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
+                        val metroInlineIconSpacing = LocalLinkpointLook.current.densityTokens.microSpacing
+                        val metroPerTabBadgeExtraWidthDp = state.navLayout.compactItems.associateWith { dest ->
+                            rememberInlineBadgedTabIconExtraWidthDp(
+                                badgeCount = state.badgeCount(dest),
+                                iconSize = 16.dp,
+                            )
+                        }
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -974,6 +945,8 @@ internal fun MetroPivotShell(
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
                             overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
+                            overflowInlineIconReservedWidthDp = 16.dp + metroInlineIconSpacing,
+                            overflowPerTabInlineReservedWidthDp = { dest -> metroPerTabBadgeExtraWidthDp[dest] ?: 0.dp },
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             val badgeCount = state.badgeCount(dest)

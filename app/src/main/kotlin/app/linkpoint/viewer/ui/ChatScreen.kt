@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,6 +44,7 @@ import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
@@ -359,7 +361,7 @@ fun ChatScreen(host: ViewerHost) {
                 when {
                     peer != null -> ChatDetailSelection.Im(peer.peerId, peer.peerName)
                     confId != null -> ChatDetailSelection.Conference(confId, activeImThreadName.orEmpty())
-                    else -> ChatDetailSelection.Local
+                    else -> ChatDetailSelection.ImList
                 }
             }
 
@@ -368,7 +370,7 @@ fun ChatScreen(host: ViewerHost) {
                 if (grp != null) {
                     ChatDetailSelection.Group(grp.groupId, grp.groupName)
                 } else {
-                    ChatDetailSelection.Local
+                    ChatDetailSelection.GroupList
                 }
             }
 
@@ -916,6 +918,49 @@ internal fun BubbleChatPanel(
                         onActiveConversationChanged = onActiveConversationChanged,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ChatDetailListContextCard(
+    isConnected: Boolean,
+    @StringRes countLabelRes: Int,
+    count: Int,
+    @StringRes secondaryLabelRes: Int,
+    secondaryCount: Int,
+    @StringRes emptyMessageRes: Int,
+    showEmpty: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedCard(modifier = Modifier.fillMaxWidth().testTag("detail_chat_context_card")) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        ) {
+            DetailMetadataRow(
+                label = stringResource(R.string.transactions_receipt_label_status),
+                value = stringResource(
+                    if (isConnected) R.string.presence_status_online else R.string.presence_status_offline,
+                ),
+            )
+            DetailMetadataRow(
+                label = stringResource(countLabelRes),
+                value = LocaleFormatters.formatInteger(count),
+            )
+            DetailMetadataRow(
+                label = stringResource(secondaryLabelRes),
+                value = LocaleFormatters.formatInteger(secondaryCount),
+            )
+            if (showEmpty) {
+                ThemedHorizontalDivider()
+                Text(
+                    text = stringResource(emptyMessageRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
             }
         }
     }
