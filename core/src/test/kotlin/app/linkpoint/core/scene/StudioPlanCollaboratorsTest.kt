@@ -2,6 +2,7 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec

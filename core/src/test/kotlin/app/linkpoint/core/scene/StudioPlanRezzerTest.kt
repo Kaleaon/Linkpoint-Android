@@ -7980,7 +7980,7 @@ class StudioPlanRezzerTest {
         val outcome = coordinator.rezPlan(
             plan = plan,
             uploadLocalTextures = true,
-            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedUploads = quote.quotesByLocalId,
             approvedUploadFeeLinden = quote.totalUploadPrice,
         )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
