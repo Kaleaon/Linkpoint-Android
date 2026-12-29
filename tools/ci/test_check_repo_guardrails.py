@@ -54,6 +54,7 @@ FIXTURE_FILES = (
     "app/src/test/resources/robolectric.properties",
     "compose_stability.conf",
     "core/build.gradle.kts",
+    "core/src/main/kotlin/app/linkpoint/core/diagnostics/PerfettoTraceCatalog.kt",
     "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
@@ -202,6 +203,24 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             compose_stability_path = root / "compose_stability.conf"
             compose_stability_path.write_text(
                 "// Stub compose_stability.conf for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            shard_timings_path = root / "tools/ci/app_test_shard_timings.json"
+            shard_timings_path.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "source": "app/build/test-results/testDebugUnitTest",
+                        "classCount": 1,
+                        "totalSeconds": 0.1,
+                        "classTimingsSeconds": {
+                            "app/linkpoint/viewer/NoWallClockPollingGuardrailTest": 0.1,
+                        },
+                    },
+                    indent=2,
+                )
+                + "\n",
                 encoding="utf-8",
             )
 
@@ -680,7 +699,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("android-spotless", "    name: Android Spotless\n", "    needs: [detect-changes]\n"),
             ("app-compile-debug", "    name: Android App Debug Compile Warm-Up\n", "    needs: [detect-changes]\n"),
             ("app-checks", "    name: Android App Checks & Library Unit Tests\n", "    needs: [detect-changes, app-compile-debug]\n"),
-            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/3)\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-unit-tests", "    name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
@@ -6286,13 +6305,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ),
             (
                 "app-unit-tests",
-                "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.testShardCount=4 \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n"
+                "            -Plinkpoint.testShardCount=4 \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.excludeRoborazzi=true \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
@@ -6332,20 +6351,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         cases = (
             (
                 "fail-fast enabled",
-                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2]\n",
-                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2]\n",
+                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
                 "job app-unit-tests): strategy.fail-fast must be false",
             ),
             (
                 "wrong shard matrix",
+                "        shard_index: [0, 1, 2, 3]\n",
                 "        shard_index: [0, 1, 2]\n",
-                "        shard_index: [0, 1]\n",
-                "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2]",
+                "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3]",
             ),
             (
                 "unit-tests missing excludeRoborazzi flag",
-                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
-                "            -Plinkpoint.testShardCount=3 \\\n            -Plinkpoint.enableSpotless=false \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n            -Plinkpoint.excludeRoborazzi=true \\\n",
+                "            -Plinkpoint.testShardCount=4 \\\n            -Plinkpoint.enableSpotless=false \\\n",
                 "job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true",
             ),
             (

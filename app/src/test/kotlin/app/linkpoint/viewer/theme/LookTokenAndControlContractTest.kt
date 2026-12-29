@@ -2987,6 +2987,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must match FROSTED", frostedLook.panelSurface, softLook.panelSurface)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must match FROSTED", frostedLook.cardElevation, softLook.cardElevation)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp cardBorder floor", softLook.cardBorder)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp panelBorder floor", softLook.panelBorder)
                 assertTrue(
@@ -3031,6 +3033,8 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
                 assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
                 assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must equal FROSTED", frostedLook.cardElevation, softLook.cardElevation)
             }
         }
     }
@@ -5407,10 +5411,11 @@ class LookTokenAndControlContractTest {
             DesktopHeaderStyle.GLASS,
             aeroPack.desktopAdaptation.windowChrome.headerStyle,
         )
-        assertEquals(aeroPack.cornerLarge, aeroPack.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(16.dp, aeroPack.desktopAdaptation.windowChrome.panelRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.windowChrome.controlRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.buttonRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertEquals(10.dp, aeroPack.desktopAdaptation.cameraHud.buttonRadius)
         assertTrue("LayoutPacks.ALL must expose overridden FRUTIGER_AERO", LayoutPacks.ALL.contains(aeroPack))
 
         for (palette in Palettes.ALL) {
@@ -5423,6 +5428,14 @@ class LookTokenAndControlContractTest {
 
             assertTrue("${palette.key} active must resolve glass chrome", activeExpanded.isGlassChrome)
             assertTrue("${palette.key} inactive must resolve glass chrome", inactiveExpanded.isGlassChrome)
+            assertEquals("${palette.key} active shadow must be neutral black", Color(0x38000000), activeExpanded.shadow.color)
+            assertEquals("${palette.key} inactive shadow red must stay neutral black", 0f, inactiveExpanded.shadow.color.red, 0f)
+            assertEquals("${palette.key} inactive shadow green must stay neutral black", 0f, inactiveExpanded.shadow.color.green, 0f)
+            assertEquals("${palette.key} inactive shadow blue must stay neutral black", 0f, inactiveExpanded.shadow.color.blue, 0f)
+            assertTrue(
+                "${palette.key} inactive shadow alpha must scale down cleanly",
+                inactiveExpanded.shadow.color.alpha > 0f && inactiveExpanded.shadow.color.alpha < activeExpanded.shadow.color.alpha,
+            )
             assertTrue(
                 "${palette.key} active titleBarBackground must be translucent (got alpha=${activeExpanded.titleBarBackground.alpha})",
                 activeExpanded.titleBarBackground.alpha < 1f,
@@ -9302,6 +9315,59 @@ class LookTokenAndControlContractTest {
                     resolvedDark.controlTrackOn,
                     expectedTextFloor,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun macAquaStructuralIdentityFlagsStayTrueInHighContrastAndStayIsolatedToMacAqua() {
+        val palette = Palettes.byKey("aqua_pinstripe")
+        for (pack in LayoutPacks.ALL) {
+            val expectedMacAqua = pack.navChrome == NavChrome.MAC_AQUA
+            assertEquals(
+                "LookResolver.usesMacAquaControls(${pack.key})",
+                expectedMacAqua,
+                LookResolver.usesMacAquaControls(pack),
+            )
+            assertEquals(
+                "LookResolver.usesMacAquaFloatingDock(${pack.key})",
+                expectedMacAqua,
+                LookResolver.usesMacAquaFloatingDock(pack),
+            )
+
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            for (highContrast in listOf(false, true)) {
+                val resolved = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "ResolvedLook.usesMacAquaControls(${pack.key}, hc=$highContrast)",
+                    expectedMacAqua,
+                    resolved.usesMacAquaControls,
+                )
+                assertEquals(
+                    "ResolvedLook.usesMacAquaFloatingDock(${pack.key}, hc=$highContrast)",
+                    expectedMacAqua,
+                    resolved.usesMacAquaFloatingDock,
+                )
+                if (expectedMacAqua) {
+                    val expectedTreatment = if (highContrast) {
+                        SurfaceTreatment.STANDARD
+                    } else {
+                        SurfaceTreatment.AQUA_PORCELAIN
+                    }
+                    assertEquals(
+                        "MAC_AQUA surfaceTreatment (hc=$highContrast)",
+                        expectedTreatment,
+                        resolved.surfaceTreatment,
+                    )
+                }
             }
         }
     }

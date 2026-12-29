@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.content.Context
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.core.model.ConnectionState
@@ -232,6 +233,11 @@ class ViewerHostPerformanceDeckController(
 
     private val lock = Any()
     private var activeAccountKey: String = ""
+    private var hydratedAccountKey: String? = null
+    private var hydratingAccountKey: String? = null
+    private var hydrationJob: Job? = null
+    private var openPanelCount: Int = 0
+    private var configModifiedSinceBind: Boolean = false
     private val pendingSaveJobs = HashMap<String, Job>()
     private val seenNoticeIdsBeforeOrDuringSet = HashSet<Long>()
     private var latestSessionNoticeIds: Set<Long> = emptySet()
@@ -241,31 +247,120 @@ class ViewerHostPerformanceDeckController(
     val state: StateFlow<PerformanceDeckUiState> = _state.asStateFlow()
 
     /**
-     * Binds [accountKey] as the active account, loading its persisted [PerformanceDeckConfig] and
-     * explicitly resetting in-memory live-set tip totals and active set state on account switch.
+     * Binds [accountKey] as the active account without reading disk files, cancelling any
+     * in-flight hydration and resetting in-memory live-set state on account switch.
+     * Call [ensureHydrated] when opening the Performance Deck UI.
      */
     fun bindAccount(accountKey: String) {
         val normalized = accountKey.trim()
         synchronized(lock) {
-            val loadedConfig = if (normalized.isNotEmpty()) store.load(normalized) else PerformanceDeckConfig()
             val accountChanged = activeAccountKey != normalized
             activeAccountKey = normalized
-            if (accountChanged) {
+            hydrationJob?.cancel()
+            hydrationJob = null
+            hydratingAccountKey = null
+            if (accountChanged || normalized.isEmpty()) {
+                hydratedAccountKey = null
+                configModifiedSinceBind = false
                 seenNoticeIdsBeforeOrDuringSet.clear()
                 latestSessionNoticeIds = emptySet()
                 // Never carry prior-account stream metadata or bookmark selection into a
-                // different account's deck. Only that account's persisted config survives.
-                _state.value = PerformanceDeckUiState(config = loadedConfig)
-            } else {
-                _state.value = _state.value.copy(config = loadedConfig)
+                // different account's deck.
+                _state.value = PerformanceDeckUiState()
             }
         }
         publishNotificationSummaryIfChanged()
     }
 
+    /**
+     * Idempotently hydrates persisted [PerformanceDeckConfig] for the currently bound account off
+     * the calling thread. Stale results after an account switch, reset, or trim are discarded.
+     */
+    fun ensureHydrated() {
+        synchronized(lock) {
+            ensureHydratedLocked()
+        }
+    }
+
+    /** Marks the Performance Deck panel as open and triggers asynchronous hydration if needed. */
+    fun onPanelOpened() {
+        synchronized(lock) {
+            openPanelCount += 1
+            ensureHydratedLocked()
+        }
+    }
+
+    /** Marks the Performance Deck panel as closed so aggressive trims may dehydrate idle config. */
+    fun onPanelClosed() {
+        synchronized(lock) {
+            if (openPanelCount > 0) {
+                openPanelCount -= 1
+            }
+        }
+    }
+
+    /**
+     * Trims idle Performance Deck memory according to [tier] while preserving any active live set
+     * state or open panel state, and never deleting persisted files.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        var shouldPublishNotification = false
+        synchronized(lock) {
+            val cur = _state.value
+            if (cur.isSetActive || openPanelCount > 0) {
+                return
+            }
+            if (tier.isAggressive) {
+                hydrationJob?.cancel()
+                hydrationJob = null
+                hydratingAccountKey = null
+                hydratedAccountKey = null
+                configModifiedSinceBind = false
+                _state.value = PerformanceDeckUiState()
+                shouldPublishNotification = true
+            } else if (cur.lastFeedback != null) {
+                _state.value = cur.copy(lastFeedback = null)
+            }
+        }
+        if (shouldPublishNotification) {
+            publishNotificationSummaryIfChanged()
+        }
+    }
+
+    private fun ensureHydratedLocked() {
+        val targetKey = activeAccountKey
+        if (targetKey.isEmpty()) return
+        if (hydratedAccountKey == targetKey) return
+        if (hydrationJob?.isActive == true && hydratingAccountKey == targetKey) return
+        hydrationJob?.cancel()
+        hydratingAccountKey = targetKey
+        hydrationJob = scope.launch(ioDispatcher) {
+            val loadedConfig = store.load(targetKey)
+            var updated = false
+            synchronized(lock) {
+                if (activeAccountKey != targetKey || hydratingAccountKey != targetKey) return@launch
+                hydratedAccountKey = targetKey
+                hydratingAccountKey = null
+                hydrationJob = null
+                if (!configModifiedSinceBind) {
+                    _state.value = _state.value.copy(config = loadedConfig)
+                    updated = true
+                }
+            }
+            if (updated) {
+                publishNotificationSummaryIfChanged()
+            }
+        }
+    }
+
     /** Resets transient live-set state back to idle defaults (e.g. on logout/account removal). */
     fun reset() {
         synchronized(lock) {
+            hydrationJob?.cancel()
+            hydrationJob = null
+            hydratingAccountKey = null
+            hydratedAccountKey = null
+            configModifiedSinceBind = false
             activeAccountKey = ""
             seenNoticeIdsBeforeOrDuringSet.clear()
             latestSessionNoticeIds = emptySet()
@@ -285,6 +380,11 @@ class ViewerHostPerformanceDeckController(
             if (activeAccountKey.isNotEmpty() &&
                 PerformanceDeckStore.sanitizeScope(activeAccountKey) == targetScope
             ) {
+                hydrationJob?.cancel()
+                hydrationJob = null
+                hydratingAccountKey = null
+                hydratedAccountKey = null
+                configModifiedSinceBind = false
                 activeAccountKey = ""
                 seenNoticeIdsBeforeOrDuringSet.clear()
                 latestSessionNoticeIds = emptySet()
@@ -311,6 +411,11 @@ class ViewerHostPerformanceDeckController(
                 }
             }
             if (PerformanceDeckStore.matchesGrid(activeAccountKey, normalized)) {
+                hydrationJob?.cancel()
+                hydrationJob = null
+                hydratingAccountKey = null
+                hydratedAccountKey = null
+                configModifiedSinceBind = false
                 activeAccountKey = ""
                 seenNoticeIdsBeforeOrDuringSet.clear()
                 latestSessionNoticeIds = emptySet()
@@ -380,8 +485,10 @@ class ViewerHostPerformanceDeckController(
         synchronized(lock) {
             val sanitized = transform(_state.value.config).sanitized()
             _state.value = _state.value.copy(config = sanitized)
+            configModifiedSinceBind = true
             val accountToSave = activeAccountKey
             if (accountToSave.isNotEmpty()) {
+                hydratedAccountKey = accountToSave
                 val scopeKey = PerformanceDeckStore.sanitizeScope(accountToSave)
                 previousJob = pendingSaveJobs.remove(scopeKey)
                 val expectedEpoch = store.reserveWriteEpoch(accountToSave)
