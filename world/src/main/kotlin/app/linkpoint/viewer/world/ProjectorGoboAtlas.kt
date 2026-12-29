@@ -618,6 +618,7 @@ internal fun shouldForceSyncOnOptionalMaterialAttachImpl(materialName: String): 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
     -> true

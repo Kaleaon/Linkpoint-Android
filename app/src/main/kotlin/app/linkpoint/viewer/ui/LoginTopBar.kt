@@ -73,6 +73,7 @@ internal fun LoginTopBar(
         ThemedButton(
             onClick = onOpenLanguagePicker,
             variant = ThemedButtonVariant.OUTLINED,
+            playInteractionSound = false,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -98,6 +99,7 @@ internal fun LoginTopBar(
     val appearanceButton: @Composable (Modifier) -> Unit = { btnMod ->
         ThemedButton(
             onClick = onOpenAppearance,
+            playInteractionSound = false,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = btnMod
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -123,6 +125,7 @@ internal fun LoginTopBar(
             } else {
                 ThemedButtonVariant.OUTLINED
             },
+            playInteractionSound = false,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -148,6 +151,7 @@ internal fun LoginTopBar(
     val settingsButton: @Composable () -> Unit = {
         ThemedButton(
             onClick = onOpenSettings,
+            playInteractionSound = false,
             contentPadding = LocalLinkpointLook.current.densityTokens.cardContentPadding,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)

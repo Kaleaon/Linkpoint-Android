@@ -795,7 +795,8 @@ class OfflineDressingRoomLegacyMaterialTest {
             ).useBomSkinSubsurface,
         )
 
-        // Fullbright, glossy shininess, explicit PBR, and LegacyMaterial must all disable BoM skin subsurface.
+        // Fullbright and explicit PBR must disable BoM skin subsurface, while legacy shininess and
+        // LegacyMaterial remain eligible (alpha-blended legacy materials still route to BLEND_LIT).
         assertFalse(
             resolveOfflineAttachmentFace(
                 faceApp = faceFor(AvatarTextureSlots.BOM_HEAD, fullbright = true),
@@ -807,7 +808,7 @@ class OfflineDressingRoomLegacyMaterialTest {
                 isRigged = true,
             ).useBomSkinSubsurface,
         )
-        assertFalse(
+        assertTrue(
             resolveOfflineAttachmentFace(
                 faceApp = faceFor(AvatarTextureSlots.BOM_HEAD, shininess = 1),
                 pbr = null,
@@ -829,7 +830,7 @@ class OfflineDressingRoomLegacyMaterialTest {
                 isRigged = true,
             ).useBomSkinSubsurface,
         )
-        assertFalse(
+        assertTrue(
             resolveOfflineAttachmentFace(
                 faceApp = faceFor(AvatarTextureSlots.BOM_HEAD),
                 pbr = null,
@@ -841,6 +842,26 @@ class OfflineDressingRoomLegacyMaterialTest {
                 isRigged = true,
             ).useBomSkinSubsurface,
         )
+        val blendedLegacySkin = resolveOfflineAttachmentFace(
+            faceApp = faceFor(AvatarTextureSlots.BOM_HEAD),
+            pbr = null,
+            appearance = null,
+            avatarObjectTextures = null,
+            decodedTextures = mapOf(
+                bakedTexId to TextureData(
+                    width = 4,
+                    height = 4,
+                    hasAlpha = true,
+                    levels = listOf(ByteArray(4 * 4 * 4) { 0x80.toByte() }),
+                    isFullyTransparent = false,
+                    isTopDown = true,
+                ),
+            ),
+            bakedSlotTextures = bakedSlots,
+            legacyMaterial = LegacyMaterial(diffuseAlphaMode = LegacyAlphaMode.BLEND),
+            isRigged = true,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT, blendedLegacySkin.shader)
     }
 
     @Test

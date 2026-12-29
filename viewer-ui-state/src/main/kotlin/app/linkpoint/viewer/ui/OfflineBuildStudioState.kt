@@ -39,8 +39,8 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsWorkspaceSettings
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -54,11 +54,11 @@ enum class OfflinePrimShapePreset(
     @param:StringRes val labelRes: Int,
     val testTagSuffix: String,
 ) {
-    BOX(0x10, 1, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX), "box"),
-    CYLINDER(0x10, 0, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER), "cylinder"),
-    SPHERE(0x20, 5, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE), "sphere"),
-    PRISM(0x10, 3, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM), "prism"),
-    TORUS(0x20, 0, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS), "torus"),
+    BOX(0x10, 1, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX), "box"),
+    CYLINDER(0x10, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER), "cylinder"),
+    SPHERE(0x20, 5, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE), "sphere"),
+    PRISM(0x10, 3, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM), "prism"),
+    TORUS(0x20, 0, ViewerResourceBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS), "torus"),
     ;
 
     companion object {
@@ -1485,7 +1485,7 @@ class OfflineBuildStudioState(
         val nextEntry = if (faceIndex < 0) {
             val newDefault = transform(baseEntry.default)
             val updatedExplicit = LinkedHashMap<Int, FaceAppearance>()
-            val targetIndices = BuildStudioTextureLogic.resolveTargetFaces(faceIndex, faceCount).toSet() +
+            val targetIndices = BuildStudioTextureContracts.resolveTargetFaces(faceIndex, faceCount).toSet() +
                 baseEntry.explicitFaces
             for (idx in targetIndices) {
                 val updated = transform(baseEntry.face(idx))
@@ -1954,15 +1954,15 @@ fun sampleOfflineBuildStudioFaceSwatch(
 ): BuildStudioStatus {
     val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hitObj)
         ?: return BuildStudioStatus(
-            message = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
+            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
             isError = true,
         )
     val sampleFaceIdx = hitFaceIndex.coerceAtLeast(0)
     val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
     val label = if (objName != null) {
-        ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
+        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
     } else {
-        ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
+        ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
     }
     val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
         obj = liveObj,
@@ -1975,14 +1975,14 @@ fun sampleOfflineBuildStudioFaceSwatch(
     return when (val addResult = swatchSession.add(sampled)) {
         is SwatchAddResult.Added -> BuildStudioStatus(
             message = ctx.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
+                ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
                 addResult.added.label,
             ),
             isError = false,
         )
 
         is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
-            message = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
+            message = ctx.getString(ViewerResourceBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
             isError = true,
         )
     }

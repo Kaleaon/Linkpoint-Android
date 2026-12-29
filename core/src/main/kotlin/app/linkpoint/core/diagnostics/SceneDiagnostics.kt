@@ -13,6 +13,42 @@ import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 
+/** Logical UI grouping for 3D Render Metadata diagnostic overlays. */
+enum class RenderMetadataOverlayGroup {
+    GEOMETRY,
+    AVATAR_RIGGING,
+    LIGHTING_AND_PROBES,
+    PERFORMANCE_AND_TEXTURES,
+}
+
+/**
+ * Second Life / Firestorm–style 3D Render Metadata diagnostic overlays, backed by a compact
+ * bitmask on [RenderDebugFilter.renderMetadataMask] for zero-allocation hot-path checks.
+ */
+enum class RenderMetadataOverlay(
+    val bit: Int,
+    val group: RenderMetadataOverlayGroup,
+    val isProjectedLabel: Boolean = false,
+) {
+    BOUNDING_BOXES(1 shl 0, RenderMetadataOverlayGroup.GEOMETRY),
+    SURFACE_NORMALS(1 shl 1, RenderMetadataOverlayGroup.GEOMETRY),
+    AVATAR_JOINTS(1 shl 2, RenderMetadataOverlayGroup.AVATAR_RIGGING),
+    COLLISION_SKELETON(1 shl 3, RenderMetadataOverlayGroup.AVATAR_RIGGING),
+    LIGHTS(1 shl 4, RenderMetadataOverlayGroup.LIGHTING_AND_PROBES),
+    REFLECTION_PROBES(1 shl 5, RenderMetadataOverlayGroup.LIGHTING_AND_PROBES),
+    RAYCAST(1 shl 6, RenderMetadataOverlayGroup.GEOMETRY),
+    LOD_INFO(1 shl 7, RenderMetadataOverlayGroup.PERFORMANCE_AND_TEXTURES, isProjectedLabel = true),
+    TRIANGLE_COUNT(1 shl 8, RenderMetadataOverlayGroup.PERFORMANCE_AND_TEXTURES, isProjectedLabel = true),
+    TEXTURE_DENSITY(1 shl 9, RenderMetadataOverlayGroup.PERFORMANCE_AND_TEXTURES, isProjectedLabel = true),
+    ;
+
+    companion object {
+        val ALL_MASK: Int = entries.fold(0) { acc, entry -> acc or entry.bit }
+        val GEOMETRY_3D_MASK: Int = entries.filterNot { it.isProjectedLabel }.fold(0) { acc, entry -> acc or entry.bit }
+        val PROJECTED_LABEL_MASK: Int = entries.filter { it.isProjectedLabel }.fold(0) { acc, entry -> acc or entry.bit }
+    }
+}
+
 /** Live non-destructive layer and per-object visibility filter controlled by the 3D Diagnostics Inspector. */
 data class RenderDebugFilter(
     val showSelfAvatar: Boolean = true,
@@ -51,6 +87,9 @@ data class RenderDebugFilter(
     val highlightTransparent: Boolean = false,
     val showWireframe: Boolean = false,
     val showPhysicsShapes: Boolean = false,
+    /** Bitmask of active [RenderMetadataOverlay] flags (0 = all Render Metadata overlays disabled). */
+    val renderMetadataMask: Int = 0,
+    val renderMetadataRangeMeters: Float = DEFAULT_RENDER_METADATA_RANGE_METERS,
     val showPropertyLines: Boolean = false,
     val showLandOwners: Boolean = false,
     val banLineMode: BanLineMode = BanLineMode.HIDE,
@@ -79,8 +118,47 @@ data class RenderDebugFilter(
     val hasActiveCategoryBeacons: Boolean
         get() = enabledBeaconCategoryMask != 0
 
+    /** Effective [RenderMetadataOverlay] bitmask including legacy [showReflectionProbes] wiring. */
+    val effectiveRenderMetadataMask: Int
+        get() = (renderMetadataMask and RenderMetadataOverlay.ALL_MASK) or
+            (if (showReflectionProbes) RenderMetadataOverlay.REFLECTION_PROBES.bit else 0)
+
+    val hasActiveRenderMetadataOverlays: Boolean
+        get() = effectiveRenderMetadataMask != 0
+
+    val hasActiveRenderMetadataGeometry: Boolean
+        get() = (effectiveRenderMetadataMask and RenderMetadataOverlay.GEOMETRY_3D_MASK) != 0
+
+    val hasActiveRenderMetadataLabels: Boolean
+        get() = (effectiveRenderMetadataMask and RenderMetadataOverlay.PROJECTED_LABEL_MASK) != 0
+
+    val activeRenderMetadataCount: Int
+        get() = Integer.bitCount(effectiveRenderMetadataMask)
+
+    fun isRenderMetadataEnabled(overlay: RenderMetadataOverlay): Boolean = (effectiveRenderMetadataMask and overlay.bit) != 0
+
+    fun withRenderMetadataOverlay(
+        overlay: RenderMetadataOverlay,
+        enabled: Boolean,
+    ): RenderDebugFilter {
+        val nextMask = if (enabled) {
+            (renderMetadataMask and RenderMetadataOverlay.ALL_MASK) or overlay.bit
+        } else {
+            (renderMetadataMask and RenderMetadataOverlay.ALL_MASK) and overlay.bit.inv()
+        }
+        return if (overlay == RenderMetadataOverlay.REFLECTION_PROBES) {
+            copy(renderMetadataMask = nextMask, showReflectionProbes = enabled)
+        } else {
+            copy(renderMetadataMask = nextMask)
+        }
+    }
+
     val hasActiveDiagnosticOverlays: Boolean
-        get() = hasActiveCategoryBeacons || highlightTransparent || showWireframe || showPhysicsShapes
+        get() = hasActiveCategoryBeacons ||
+            highlightTransparent ||
+            showWireframe ||
+            showPhysicsShapes ||
+            hasActiveRenderMetadataOverlays
 
     fun isBeaconCategoryEnabled(category: BeaconCategory): Boolean = when (category) {
         BeaconCategory.SCRIPTED -> showScriptedBeacons
@@ -110,6 +188,8 @@ data class RenderDebugFilter(
         highlightTransparent = false,
         showWireframe = false,
         showPhysicsShapes = false,
+        renderMetadataMask = 0,
+        showReflectionProbes = false,
     )
 
     val hasActiveOverrides: Boolean
@@ -138,7 +218,8 @@ data class RenderDebugFilter(
             hasActiveCategoryBeacons ||
             highlightTransparent ||
             showWireframe ||
-            showPhysicsShapes
+            showPhysicsShapes ||
+            hasActiveRenderMetadataOverlays
 
     companion object {
         const val DEFAULT_BEACON_WIDTH_METERS: Float = 0.22f
@@ -153,6 +234,9 @@ data class RenderDebugFilter(
         const val DEFAULT_PHYSICS_OVERLAY_OPACITY: Float = 0.35f
         const val MIN_PHYSICS_OVERLAY_OPACITY: Float = 0.10f
         const val MAX_PHYSICS_OVERLAY_OPACITY: Float = 0.85f
+        const val DEFAULT_RENDER_METADATA_RANGE_METERS: Float = 64f
+        const val MIN_RENDER_METADATA_RANGE_METERS: Float = 8f
+        const val MAX_RENDER_METADATA_RANGE_METERS: Float = 128f
     }
 
     /**
@@ -188,7 +272,7 @@ data class RenderDebugFilter(
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
         if (localId in hiddenLocalIds) return false
-        if (isReflectionProbe && !showReflectionProbes) return false
+        if (isReflectionProbe && !isRenderMetadataEnabled(RenderMetadataOverlay.REFLECTION_PROBES)) return false
         if (isAvatar) {
             if (isSelfAvatar) {
                 if (!showSelfAvatar) return false

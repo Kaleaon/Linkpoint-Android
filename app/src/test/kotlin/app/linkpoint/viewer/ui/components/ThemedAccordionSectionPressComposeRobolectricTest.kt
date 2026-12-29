@@ -34,7 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.subtleContainerTint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -221,7 +221,7 @@ class ThemedAccordionSectionPressComposeRobolectricTest {
         val headerNode = composeRule.onNodeWithTag("press_danger_header")
         val badgeNode = composeRule.onNodeWithTag("press_danger_count_badge", useUnmergedTree = true)
 
-        val dangerBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        val dangerBg = cs.subtleContainerTint(ContainerTone.ERROR)
         val dangerRuleStyle = resolveThemedSurfaceRuleStyle(
             look = look,
             role = ThemedSurfaceRole.CARD,

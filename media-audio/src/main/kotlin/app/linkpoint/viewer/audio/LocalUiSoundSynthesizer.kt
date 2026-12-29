@@ -14,22 +14,28 @@ import kotlin.math.sin
 
 internal object LocalUiSoundSynthesizer {
     fun notificationChannelFor(effect: UiSoundEffect): BackgroundNotificationChannel? = when (effect) {
-        UiSoundEffect.IM_RECEIVED -> BackgroundNotificationChannel.PRIVATE_IM
+        UiSoundEffect.IM_RECEIVED,
+        UiSoundEffect.CONFERENCE_CHAT_MESSAGE,
+        -> BackgroundNotificationChannel.PRIVATE_IM
 
-        UiSoundEffect.GROUP_NOTICE -> BackgroundNotificationChannel.GROUP_CHAT
+        UiSoundEffect.VIP_FRIEND_IM -> BackgroundNotificationChannel.VIP_FRIEND_IM
+
+        UiSoundEffect.GROUP_CHAT_MESSAGE,
+        UiSoundEffect.GROUP_NOTICE,
+        -> BackgroundNotificationChannel.GROUP_CHAT
 
         UiSoundEffect.CHAT_MESSAGE -> BackgroundNotificationChannel.LOCAL_CHAT
 
         UiSoundEffect.OFFER_RECEIVED -> BackgroundNotificationChannel.INVENTORY_OFFERS
 
-        UiSoundEffect.FRIEND_ONLINE,
-        UiSoundEffect.FRIEND_OFFLINE,
-        UiSoundEffect.ALERT,
-        -> BackgroundNotificationChannel.WORLD_ALERTS
+        UiSoundEffect.ALERT -> BackgroundNotificationChannel.WORLD_ALERTS
 
         UiSoundEffect.KEYWORD_ALERT -> BackgroundNotificationChannel.KEYWORD_ALERTS
 
-        UiSoundEffect.MONEY_INCREASE,
+        UiSoundEffect.MONEY_INCREASE -> BackgroundNotificationChannel.LINDEN_SALES
+
+        UiSoundEffect.FRIEND_ONLINE,
+        UiSoundEffect.FRIEND_OFFLINE,
         UiSoundEffect.MONEY_DECREASE,
         UiSoundEffect.INVENTORY_UNPACKED,
         UiSoundEffect.TELEPORT,
@@ -42,6 +48,9 @@ internal object LocalUiSoundSynthesizer {
         UiSoundEffect.CHAT_MESSAGE -> 150L
         UiSoundEffect.SNAPSHOT_SHUTTER -> 150L
         UiSoundEffect.IM_RECEIVED -> 200L
+        UiSoundEffect.VIP_FRIEND_IM -> 200L
+        UiSoundEffect.GROUP_CHAT_MESSAGE -> 200L
+        UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> 200L
         UiSoundEffect.GROUP_NOTICE -> 200L
         UiSoundEffect.OFFER_RECEIVED -> 200L
         UiSoundEffect.MONEY_INCREASE -> 200L
@@ -57,6 +66,9 @@ internal object LocalUiSoundSynthesizer {
 
     fun durationMsFor(effect: UiSoundEffect): Long = when (effect) {
         UiSoundEffect.IM_RECEIVED -> 290L
+        UiSoundEffect.VIP_FRIEND_IM -> 280L
+        UiSoundEffect.GROUP_CHAT_MESSAGE -> 220L
+        UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> 250L
         UiSoundEffect.CHAT_MESSAGE -> 45L
         UiSoundEffect.GROUP_NOTICE -> 260L
         UiSoundEffect.OFFER_RECEIVED -> 280L
@@ -76,6 +88,9 @@ internal object LocalUiSoundSynthesizer {
 
     internal fun synthesizeWithGain(effect: UiSoundEffect, gain: Float): ShortArray = when (effect) {
         UiSoundEffect.IM_RECEIVED -> UiSoundWaveforms.twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
+        UiSoundEffect.VIP_FRIEND_IM -> UiSoundWaveforms.chordSweep(doubleArrayOf(587.33, 880.0, 1174.66), 0.28, gain)
+        UiSoundEffect.GROUP_CHAT_MESSAGE -> UiSoundWaveforms.twoToneChime(493.88, 659.25, 0.09, 0.13, gain * 0.78f)
+        UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> UiSoundWaveforms.twoToneChime(523.25, 783.99, 0.10, 0.15, gain * 0.85f)
         UiSoundEffect.CHAT_MESSAGE -> UiSoundWaveforms.singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
         UiSoundEffect.GROUP_NOTICE -> UiSoundWaveforms.twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
         UiSoundEffect.OFFER_RECEIVED -> UiSoundWaveforms.chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)

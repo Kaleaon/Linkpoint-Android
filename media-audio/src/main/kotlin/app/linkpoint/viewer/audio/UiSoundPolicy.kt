@@ -29,7 +29,12 @@ enum class UiSoundCooldownBucket(val category: UiSoundCategory) {
         fun defaultFor(effect: UiSoundEffect): UiSoundCooldownBucket = when (effect) {
             UiSoundEffect.CHAT_MESSAGE -> LOCAL_CHAT
 
+            UiSoundEffect.VIP_FRIEND_IM -> VIP_FRIEND_IM
+
+            UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> PRIVATE_IM
+
             UiSoundEffect.IM_RECEIVED,
+            UiSoundEffect.GROUP_CHAT_MESSAGE,
             UiSoundEffect.GROUP_NOTICE,
             -> IM_AND_GROUPS
 
