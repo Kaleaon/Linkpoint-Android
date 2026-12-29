@@ -6,6 +6,7 @@ import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -13,6 +14,9 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -31,7 +35,10 @@ import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.image.DecodedLocalTextureRgba
+import app.linkpoint.core.image.LocalTexturePngCodec
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
@@ -64,6 +71,7 @@ import app.linkpoint.core.scene.StudioPlan
 import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.scene.StudioPlanLocalTexture
 import app.linkpoint.core.scene.StudioPlanPrim
+import app.linkpoint.core.scene.StudioPlanRezCoordinator
 import app.linkpoint.core.scene.StudioPlanRezPhase
 import app.linkpoint.core.scene.StudioPlanRezProgress
 import app.linkpoint.core.scene.StudioPlanRezSession
@@ -71,6 +79,8 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.canonicalRegionIdentity
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsAssetKind
+import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PfsReadLimits
 import app.linkpoint.core.sim.PrimforgeProject
@@ -81,8 +91,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,8 +106,10 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -1525,6 +1539,221 @@ class RezStudioPlanWizardComposeRobolectricTest {
             assertTrue("Trim must not delete the source file", file.isFile)
         } finally {
             val _ = file.delete()
+        }
+    }
+
+    @Test
+    fun aggressiveTrimClearsTranscodedCacheAndSubsequentRezRetranscodesCleanly() {
+        val workerName = "robolectric-studio-transcode"
+        val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, workerName).apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        try {
+            val session = FakeUiRezSession(createTrimTestParcel())
+            val decodeCount = AtomicInteger(0)
+            val decodeThreads = Collections.synchronizedList(ArrayList<String>())
+            val countingCodec = object : LocalTexturePngCodec {
+                override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+                override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                    val _ = decodeCount.incrementAndGet()
+                    val _ = decodeThreads.add(Thread.currentThread().name)
+                    return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+                }
+            }
+            val coordinator = StudioPlanRezCoordinator(
+                session = session,
+                pngCodec = countingCodec,
+                transcodeDispatcher = dispatcher,
+            )
+            val texId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111111")
+            val pngBytes = MinimalRgbaPngCodec.encodePng(ByteArray(4 * 4 * 4) { 0x7F.toByte() }, width = 4, height = 4)
+            val project = PrimforgeProject(
+                manifest = PfsManifest(projectId = "trim-cache-evict", projectName = "Trim Cache Evict"),
+                prims = listOf(
+                    LocalScenePrim(
+                        localId = 1L,
+                        name = "TexturedBox",
+                        x = 0f,
+                        y = 0f,
+                        z = 0f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 1f,
+                        textures = TextureEntry(
+                            default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = emptyMap(),
+                        ),
+                    ),
+                ),
+                assets = mapOf(
+                    texId to PfsBundledAsset(texId, "png", pngBytes, PfsAssetKind.TEXTURE),
+                ),
+            )
+            val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RezStudioPlanWizardDialog(
+                        rezSession = session,
+                        rlvaAllowsRez = true,
+                        onDismiss = {},
+                        initialProject = project,
+                        deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+                        trimMemoryEvent = trimFlow,
+                        coordinatorOverride = coordinator,
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 3_000L) {
+                decodeCount.get() == 1 && runCatching {
+                    composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$10", substring = true)
+                    true
+                }.getOrDefault(false)
+            }
+            val mainThreadName = Looper.getMainLooper().thread.name
+            assertEquals(listOf(workerName), decodeThreads.toList())
+            assertTrue("Texture transcode must not run on main thread", decodeThreads.none { it == mainThreadName })
+
+            // Aggressive trim evicts transcodedCache and clears the quote.
+            trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.AGGRESSIVE)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("rez_studio_plan_quote_total").assertDoesNotExist()
+
+            // Re-quoting must re-transcode from source bytes since cache was cleared.
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_quote_button").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 3_000L) {
+                decodeCount.get() == 2 && runCatching {
+                    composeRule.onNodeWithTag("rez_studio_plan_quote_total").performScrollTo().assertTextContains("L$10", substring = true)
+                    true
+                }.getOrDefault(false)
+            }
+
+            // Approving fee and starting rez reuses the freshly cached transcode without a third decode.
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_approve_upload_fee_toggle").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("rez_studio_plan_rez_button").assertIsEnabled().performClick()
+            composeRule.waitUntil(timeoutMillis = 3_000L) {
+                runCatching {
+                    composeRule.onNodeWithTag("rez_studio_plan_outcome_banner").performScrollTo().assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            assertEquals(2, decodeCount.get())
+        } finally {
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun projectSwitchAndDialogDisposalClearTranscodedCache() {
+        val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "robolectric-studio-dispose").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        try {
+            val session = FakeUiRezSession(createTrimTestParcel())
+            val decodeCountA = AtomicInteger(0)
+            val decodeCountB = AtomicInteger(0)
+            val pngA = MinimalRgbaPngCodec.encodePng(ByteArray(4 * 4 * 4) { 0x22.toByte() }, width = 4, height = 4)
+            val pngB = MinimalRgbaPngCodec.encodePng(ByteArray(4 * 4 * 4) { 0x66.toByte() }, width = 4, height = 4)
+            val countingCodec = object : LocalTexturePngCodec {
+                override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+                override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                    if (pngBytes.contentEquals(pngA)) {
+                        val _ = decodeCountA.incrementAndGet()
+                    } else if (pngBytes.contentEquals(pngB)) {
+                        val _ = decodeCountB.incrementAndGet()
+                    }
+                    return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+                }
+            }
+            val coordinator = StudioPlanRezCoordinator(
+                session = session,
+                pngCodec = countingCodec,
+                transcodeDispatcher = dispatcher,
+            )
+            val texA = UUID.fromString("eeeeeeee-2222-4222-8222-222222222221")
+            val texB = UUID.fromString("eeeeeeee-2222-4222-8222-222222222222")
+            val projectA = PrimforgeProject(
+                manifest = PfsManifest(projectId = "proj-switch-a", projectName = "Project A"),
+                prims = listOf(
+                    LocalScenePrim(
+                        localId = 1L,
+                        name = "BoxA",
+                        x = 0f,
+                        y = 0f,
+                        z = 0f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 1f,
+                        textures = TextureEntry(
+                            default = FaceAppearance(texA, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = emptyMap(),
+                        ),
+                    ),
+                ),
+                assets = mapOf(texA to PfsBundledAsset(texA, "png", pngA, PfsAssetKind.TEXTURE)),
+            )
+            val projectB = PrimforgeProject(
+                manifest = PfsManifest(projectId = "proj-switch-b", projectName = "Project B"),
+                prims = listOf(
+                    LocalScenePrim(
+                        localId = 1L,
+                        name = "BoxB",
+                        x = 0f,
+                        y = 0f,
+                        z = 0f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 1f,
+                        textures = TextureEntry(
+                            default = FaceAppearance(texB, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = emptyMap(),
+                        ),
+                    ),
+                ),
+                assets = mapOf(texB to PfsBundledAsset(texB, "png", pngB, PfsAssetKind.TEXTURE)),
+            )
+
+            var activeProject by mutableStateOf(projectA)
+            var showDialog by mutableStateOf(true)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showDialog) {
+                        RezStudioPlanWizardDialog(
+                            rezSession = session,
+                            rlvaAllowsRez = true,
+                            onDismiss = { showDialog = false },
+                            initialProject = activeProject,
+                            deviceTierDefaults = DeviceTierDefaults.CONSTRAINED,
+                            coordinatorOverride = coordinator,
+                        )
+                    }
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 3_000L) { decodeCountA.get() == 1 }
+
+            // Switching to Project B clears Project A's cached transcode.
+            activeProject = projectB
+            composeRule.waitUntil(timeoutMillis = 3_000L) { decodeCountB.get() == 1 }
+
+            // Switching back to Project A must re-transcode A because the cache was cleared.
+            activeProject = projectA
+            composeRule.waitUntil(timeoutMillis = 3_000L) { decodeCountA.get() == 2 }
+
+            // Disposing the dialog clears transcodedCache via DisposableEffect.
+            showDialog = false
+            composeRule.waitForIdle()
+
+            val postDisposeQuote = runBlocking { coordinator.quoteAssetUploads(projectA) }
+            assertEquals(setOf(texA), postDisposeQuote.quotesByLocalId.keys)
+            assertEquals("Expected dialog disposal to clear transcodedCache", 3, decodeCountA.get())
+        } finally {
+            dispatcher.close()
         }
     }
 
