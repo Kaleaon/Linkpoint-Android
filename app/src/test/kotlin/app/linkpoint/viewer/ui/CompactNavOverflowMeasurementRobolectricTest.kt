@@ -393,6 +393,7 @@ class CompactNavOverflowMeasurementRobolectricTest {
         RuntimeEnvironment.setQualifiers("w390dp-h844dp")
         RuntimeEnvironment.setFontScale(1.0f)
         val shells = listOf(
+            NavChrome.BOTTOM_DOCK to "shell_polished_dock",
             NavChrome.M3_EXPRESSIVE to "shell_m3_expressive_dock",
             NavChrome.COMPACT_DOCK to "shell_compact_bar",
             NavChrome.SKEUOMORPH to "shell_skeuomorph_dock",
@@ -426,6 +427,47 @@ class CompactNavOverflowMeasurementRobolectricTest {
             ).fetchSemanticsNodes()
             assertTrue(
                 "Expected $chrome ($barTag) to stay non-scrollable at 390dp 1.0x with default short labels",
+                scrollableNodes.isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun floatingGlassDocks_at360dp1x_remainEqualWeightNonScrollable() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp")
+        RuntimeEnvironment.setFontScale(1.0f)
+        val shells = listOf(
+            NavChrome.BOTTOM_DOCK to "shell_polished_dock",
+            NavChrome.LIQUID_GLASS to "shell_liquid_glass_dock",
+            NavChrome.MAC_AQUA to "shell_mac_aqua_dock",
+        )
+        var activeChrome by mutableStateOf(shells.first().first)
+        composeRule.setContent {
+            val layoutPack = LayoutPacks.ALL.first { it.navChrome == activeChrome }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layoutPack) {
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(viewportWidthDp = 360.dp, compactItems = NavDestination.COMPACT_ITEMS),
+                    ) {
+                        Text("$activeChrome 360dp default")
+                    }
+                }
+            }
+        }
+        for ((chrome, barTag) in shells) {
+            composeRule.runOnUiThread { activeChrome = chrome }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag(barTag).assertExists()
+            composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+            composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+            val scrollableNodes = composeRule.onAllNodes(
+                matcher = hasAnyAncestor(hasTestTag(barTag)) and
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+            ).fetchSemanticsNodes()
+            assertTrue(
+                "Expected $chrome ($barTag) to stay non-scrollable at 360dp 1.0x with default short labels",
                 scrollableNodes.isEmpty(),
             )
         }

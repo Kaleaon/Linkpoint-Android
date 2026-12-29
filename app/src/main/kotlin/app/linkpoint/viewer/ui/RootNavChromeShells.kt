@@ -130,6 +130,21 @@ internal fun PolishedGlassShell(
         windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
+    val polishedDockContentPadding = LocalLinkpointDensity.current.microContentPadding
+    val polishedDockArrangement = LocalLinkpointDensity.current.microArrangement
+    val polishedTabHorizontalPadding = 2.dp
+    val polishedItemCount = state.navLayout.compactItems.size.coerceAtLeast(1)
+    val polishedBarHorizontalPadding = polishedDockContentPadding.calculateStartPadding(layoutDirection) +
+        polishedDockContentPadding.calculateEndPadding(layoutDirection)
+    val polishedEqualSlotWidthDp = (
+        dockAvailableWidthDp - polishedBarHorizontalPadding -
+            polishedDockArrangement.spacing * (polishedItemCount - 1)
+        ) / polishedItemCount
+    // Inner capsule width (336dp at a 360dp viewport) trips the compact scroll threshold
+    // even when every label fits an equal slot; keep the six-tab bar fully visible when
+    // labels fit. Book posture keeps threshold scroll.
+    val polishedPreferNonScrollWhenLabelsFit = bookDockWidthDp == null &&
+        polishedEqualSlotWidthDp >= LocalLinkpointDensity.current.minTouchTarget
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
@@ -406,14 +421,16 @@ internal fun PolishedGlassShell(
                                 AdaptiveCompactNavBar(
                                     items = state.navLayout.compactItems,
                                     selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
-                                    contentPadding = LocalLinkpointDensity.current.microContentPadding,
-                                    horizontalArrangement = LocalLinkpointDensity.current.microArrangement,
-                                    scrollHorizontalArrangement = LocalLinkpointDensity.current.microArrangement,
+                                    contentPadding = polishedDockContentPadding,
+                                    horizontalArrangement = polishedDockArrangement,
+                                    scrollHorizontalArrangement = polishedDockArrangement,
                                     verticalAlignment = Alignment.CenterVertically,
                                     forceScroll = forceScrollBookDock,
                                     overflowFadeColor = cs.surfaceContainerHigh,
                                     overflowChevronInset = 8.dp,
                                     overflowChevronTint = chromeFg,
+                                    overflowTabHorizontalPadding = polishedTabHorizontalPadding,
+                                    preferNonScrollWhenLabelsFit = polishedPreferNonScrollWhenLabelsFit,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                     val badgeCount = state.badgeCount(dest)
@@ -431,7 +448,7 @@ internal fun PolishedGlassShell(
                                                 shape = dockPillShape,
                                                 onClick = { state.onSelectDestination(dest) },
                                             )
-                                            .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                            .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else polishedTabHorizontalPadding)
                                             .testTag("nav_tab_${dest.testTagKey}"),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.Center,

@@ -41,11 +41,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -514,11 +517,19 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         val navRadiusDp = polishedPack.navIndicatorRadius.topStart.value
         assertEquals("POLISHED navIndicatorRadius must remain 12.dp", 12f, navRadiusDp, 0.01f)
 
-        // 360dp viewport minus 24dp outer panelGap margins gives a 336dp inner dock width (< 360dp),
-        // activating horizontal scrolling. Because MORE is selected at the end, the start overflow
-        // indicator is displayed while the end overflow indicator is absent.
-        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed()
+        // 360dp viewport minus 24dp outer panelGap margins gives a 336dp inner dock width.
+        // With 6.dp bar padding and 6.dp inter-tab spacing, each equal slot is 49.dp (>= 48.dp)
+        // and all six default short labels fit without horizontal scrolling or overflow chevrons.
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
         composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        val scrollableNodes = composeRule.onAllNodes(
+            matcher = hasAnyAncestor(hasTestTag("shell_polished_dock")) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected shell_polished_dock to stay non-scrollable at 360dp 1.0x",
+            scrollableNodes.isEmpty(),
+        )
 
         for (dest in NavDestination.COMPACT_ITEMS) {
             val tabBounds = composeRule
@@ -537,8 +548,10 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 tabBounds.height.value >= 48f - 0.5f,
             )
             assertTrue(
-                "Tab ${dest.testTagKey} vertical bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
-                tabBounds.top.value >= dockBounds.top.value - 0.5f &&
+                "Tab ${dest.testTagKey} bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
+                tabBounds.left.value >= dockBounds.left.value - 0.5f &&
+                    tabBounds.right.value <= dockBounds.right.value + 0.5f &&
+                    tabBounds.top.value >= dockBounds.top.value - 0.5f &&
                     tabBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
             )
             assertTrue(
@@ -548,20 +561,13 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                     badgeBounds.top.value >= tabBounds.top.value - 0.5f &&
                     badgeBounds.bottom.value <= tabBounds.bottom.value + 0.5f,
             )
-            if (dest == NavDestination.MORE) {
-                assertTrue(
-                    "Selected tab ${dest.testTagKey} bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
-                    tabBounds.left.value >= dockBounds.left.value - 0.5f &&
-                        tabBounds.right.value <= dockBounds.right.value + 0.5f,
-                )
-                assertTrue(
-                    "Badge on selected ${dest.testTagKey} ($badgeBounds) must sit inside outer dock bounds ($dockBounds)",
-                    badgeBounds.left.value >= dockBounds.left.value - 0.5f &&
-                        badgeBounds.right.value <= dockBounds.right.value + 0.5f &&
-                        badgeBounds.top.value >= dockBounds.top.value - 0.5f &&
-                        badgeBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
-                )
-            }
+            assertTrue(
+                "Badge on ${dest.testTagKey} ($badgeBounds) must sit inside outer dock bounds ($dockBounds)",
+                badgeBounds.left.value >= dockBounds.left.value - 0.5f &&
+                    badgeBounds.right.value <= dockBounds.right.value + 0.5f &&
+                    badgeBounds.top.value >= dockBounds.top.value - 0.5f &&
+                    badgeBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+            )
 
             // Verify the rounded badge pill (radius = badgeHeight / 2) clears the concentric 999dp tab capsule top-right arc.
             val tabRadiusDp = tabBounds.height.value / 2f
