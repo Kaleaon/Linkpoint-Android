@@ -732,7 +732,12 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 if (search != null) {
                     for (b in m.blocks) {
                         if (b.x == 0 && b.y == 0 && b.name.isBlank()) continue
-                        if (MapTiles.isBlockOnline(b) && b.name.contains(search.query, ignoreCase = true)) {
+                        val eligible = if (search.includeOffline) {
+                            b.name.isNotBlank() && b.access != 255
+                        } else {
+                            MapTiles.isBlockOnline(b)
+                        }
+                        if (eligible && b.name.contains(search.query, ignoreCase = true)) {
                             search.results[b.x to b.y] = b
                         }
                     }

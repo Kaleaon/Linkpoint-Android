@@ -401,6 +401,7 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     lindenLedger.trimMemory(tier)
     performanceDeckController.trimMemory(tier)
     hopItineraryController.trimMemory(tier)
+    regionTrackerController.trimMemory(tier)
     shoppingWishlistControllerIfCreated()?.trimMemory(tier)
     landWatchdog.trimMemory(tier)
     trimRecentPeopleMemory(tier)

@@ -159,9 +159,14 @@ fun PlacesDrawer(
     )
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-    DisposableEffect(host.hopItineraryController) {
+    val regionTrackerState by host.regionTrackerController.state.collectAsStateWithLifecycle()
+    DisposableEffect(host.hopItineraryController, host.regionTrackerController) {
         host.hopItineraryController.onPanelOpened()
-        onDispose { host.hopItineraryController.onPanelClosed() }
+        host.regionTrackerController.onPanelOpened()
+        onDispose {
+            host.hopItineraryController.onPanelClosed()
+            host.regionTrackerController.onPanelClosed()
+        }
     }
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
@@ -1076,6 +1081,37 @@ fun PlacesDrawer(
                         },
                     )
                 }
+
+                PlacesTab.TRACKER -> {
+                    PlacesRegionTrackerTabContent(
+                        state = regionTrackerState,
+                        isConnected = isConnected,
+                        canTeleport = canLocationTeleport,
+                        onVisibilityChanged = host.regionTrackerController::onTrackerVisibilityChanged,
+                        onRefreshNow = host.regionTrackerController::refreshNow,
+                        onSelectSortMode = host.regionTrackerController::setSortMode,
+                        onAddRegion = { regionName, customLabel ->
+                            host.regionTrackerController.trackRegion(
+                                regionName = regionName,
+                                customLabel = customLabel,
+                            )
+                        },
+                        onEditLabel = host.regionTrackerController::updateLabel,
+                        onRemoveRegion = host.regionTrackerController::removeRegion,
+                        onTeleportRegion = { item ->
+                            host.teleportToLocation(item.entry.regionName)
+                            onDismiss()
+                        },
+                        onOpenOnMap = { item ->
+                            host.previewRegionOnMap(item.entry.regionName)
+                            onDismiss()
+                        },
+                        onStatusMessage = { msg, isErr ->
+                            statusMessage = msg
+                            statusIsError = isErr
+                        },
+                    )
+                }
             }
         }
     }
@@ -1419,13 +1455,22 @@ private fun PlacesTabStrip(
     val historyLabel = stringResource(R.string.world_places_tab_history)
     val destinationsLabel = stringResource(R.string.world_places_tab_destinations)
     val itinerariesLabel = stringResource(R.string.world_places_tab_itineraries)
-    val tabEntries = remember(favoritesLabel, landmarksLabel, historyLabel, destinationsLabel, itinerariesLabel) {
+    val trackerLabel = stringResource(R.string.world_places_tab_tracker)
+    val tabEntries = remember(
+        favoritesLabel,
+        landmarksLabel,
+        historyLabel,
+        destinationsLabel,
+        itinerariesLabel,
+        trackerLabel,
+    ) {
         listOf(
             SubViewEntry(id = "favorites", label = favoritesLabel),
             SubViewEntry(id = "landmarks", label = landmarksLabel),
             SubViewEntry(id = "history", label = historyLabel),
             SubViewEntry(id = "destinations", label = destinationsLabel),
             SubViewEntry(id = "itineraries", label = itinerariesLabel),
+            SubViewEntry(id = "tracker", label = trackerLabel),
         )
     }
     ThemedSegmentedSubViewBar(

@@ -69,6 +69,8 @@ interface ViewerHostWorldNavigationDomain {
     val hopItineraryStore: app.linkpoint.viewer.data.HopItineraryStore
     val shoppingWishlistStore: app.linkpoint.viewer.data.ShoppingWishlistStore
     val hopItineraryController: HopItineraryController
+    val regionTrackerStore: app.linkpoint.viewer.data.RegionTrackerStore
+    val regionTrackerController: RegionTrackerController
     val hypergridPassportStore: app.linkpoint.viewer.data.HypergridPassportStore
     val hypergridPassportController: HypergridPassportController
     val pendingCrossGridTeleportTarget: MutableStateFlow<SlurlDestination?>
@@ -530,6 +532,18 @@ internal class ViewerHostWorldNavigationDomainImpl(
     )
 
     override val hypergridPassportStore = HypergridPassportStore(app)
+
+    override val regionTrackerStore = RegionTrackerStore(app)
+
+    override val regionTrackerController = RegionTrackerController(
+        store = regionTrackerStore,
+        isConnectedProvider = { with(host) { session.state.value == ConnectionState.CONNECTED } },
+        queryRegionByNameIfIdle = { regionName ->
+            with(host) { session.queryTrackedRegionByNameIfIdle(regionName) }
+        },
+        scope = scope,
+        ioDispatcher = persistenceIoDispatcher,
+    )
 
     override val hypergridPassportController = HypergridPassportController(
         store = hypergridPassportStore,

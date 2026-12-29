@@ -16,6 +16,7 @@ import app.linkpoint.viewer.data.HypergridPassportStore
 import app.linkpoint.viewer.data.OfflineInventorySnapshotStore
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.PerformanceDeckStore
+import app.linkpoint.viewer.data.RegionTrackerStore
 import app.linkpoint.viewer.data.ShoppingWishlistStore
 import app.linkpoint.viewer.data.TrackJournalStore
 import app.linkpoint.viewer.data.addCustomGrid
@@ -374,6 +375,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
             hopItineraryController.clearAccountAndAwait(accountScope)
         }
     }
+    regionTrackerController.clearGridAndAwait(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!RegionTrackerStore.matchesGrid(accountScope, gridCacheKey)) {
+            regionTrackerController.clearAccountAndAwait(accountScope)
+        }
+    }
     hypergridPassportController.clearGridAndAwait(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!HypergridPassportStore.matchesGrid(accountScope, gridCacheKey)) {
@@ -514,6 +521,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 landWatchdog.clearAccountAndAwait(accountScope)
                                 notecardDraftStore.clearAccount(accountScope)
                                 hopItineraryController.clearAccountAndAwait(accountScope)
+                                regionTrackerController.clearAccountAndAwait(accountScope)
                                 hypergridPassportController.clearAccountAndAwait(accountScope)
                                 shoppingWishlistController.clearAccountAndAwait(accountScope)
                                 studioBuildSyncManifestStore.clearAccount(accountScope)
