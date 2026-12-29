@@ -614,6 +614,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 maxAvatarComplexity = effectiveMaxAvatarComplexity(),
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
+                maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
             )
             gizmoController.updateFrame(
                 pose = pose,
