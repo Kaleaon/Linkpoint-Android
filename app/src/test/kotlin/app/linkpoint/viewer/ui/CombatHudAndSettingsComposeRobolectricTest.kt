@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -31,9 +34,11 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.CombatDeathAction
 import app.linkpoint.core.model.CombatLogEntry
 import app.linkpoint.core.model.CombatLogEventKind
+import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -43,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 class CombatHudAndSettingsComposeRobolectricTest {
@@ -418,5 +424,153 @@ class CombatHudAndSettingsComposeRobolectricTest {
         val invulnError = invulnInput.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Error)
         assertNotNull(invulnError)
         assertTrue("Expected invulnerability range in error: $invulnError", invulnError!!.contains("0 and 300"))
+    }
+
+    @Test
+    fun combatLogRowLocalizesStructuredEntriesAndRecomputesTimestampOnLocaleSwitch() {
+        val sampleTimestampMs = 1_700_000_000_000L
+        var activeLocale by mutableStateOf(Locale.US)
+        val entries = listOf(
+            CombatLogEntry(
+                id = 10L,
+                timestampMs = sampleTimestampMs,
+                kind = CombatLogEventKind.DAMAGE,
+                deltaHealth = -18f,
+                resultingHealth = 82f,
+            ),
+            CombatLogEntry(
+                id = 11L,
+                timestampMs = sampleTimestampMs,
+                kind = CombatLogEventKind.COLLISION,
+                deltaHealth = 0f,
+                resultingHealth = 82f,
+                sourceName = "Turret Alpha",
+                collisionType = MeanCollisionType.PHYSICAL_OBJECT,
+            ),
+            CombatLogEntry(
+                id = 12L,
+                timestampMs = sampleTimestampMs,
+                kind = CombatLogEventKind.HEAL,
+                deltaHealth = 6f,
+                resultingHealth = 88f,
+            ),
+            CombatLogEntry(
+                id = 13L,
+                timestampMs = sampleTimestampMs,
+                kind = CombatLogEventKind.DEATH,
+                deltaHealth = -88f,
+                resultingHealth = 0f,
+            ),
+        )
+
+        composeRule.setContent {
+            val baseConfig = LocalConfiguration.current
+            val localizedConfig = Configuration(baseConfig).apply { setLocale(activeLocale) }
+            CompositionLocalProvider(LocalConfiguration provides localizedConfig) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    CombatStatusSheetContent(
+                        health = 82f,
+                        regionCombatSettings = RegionCombatSettings(
+                            allowDamage = true,
+                            hpsRegenRate = 1.5f,
+                            dpsThrottle = 12.5f,
+                            onDeathAction = CombatDeathAction.TELEPORT_HOME,
+                            supportsCombat2 = true,
+                            loaded = true,
+                        ),
+                        combatLog = entries,
+                        damageAlertSoundOn = true,
+                        healthReductionThreshold = 10,
+                        onToggleDamageAlertSound = {},
+                        onSelectThreshold = {},
+                        onOpenRegionCombatSettings = {},
+                    )
+                }
+            }
+        }
+
+        val usTime = LocaleFormatters.formatLocalizedShortTime(sampleTimestampMs, locale = Locale.US)
+        val _ = composeRule.onNodeWithTag("combat_log_row_10").assertTextContains(usTime, substring = true)
+        val _ = composeRule.onNodeWithTag("combat_log_row_10").assertTextContains("Damage -18 HP", substring = true)
+        val _ = composeRule.onNodeWithTag("combat_log_row_11")
+            .assertTextContains("Turret Alpha (hit you with a physical object)", substring = true)
+        val _ = composeRule.onNodeWithTag("combat_log_row_12").assertTextContains("Health Regen", substring = true)
+        val _ = composeRule.onNodeWithTag("combat_log_row_13").assertTextContains("Incapacitated", substring = true)
+        assertEquals("1.5", formatCombatRate(1.5f, Locale.US))
+        assertEquals("1,5", formatCombatRate(1.5f, Locale.GERMANY))
+        assertEquals("2", formatCombatRate(2.0f, Locale.GERMANY))
+
+        // Switch locale to Germany -> timestamp recomputes to 24-hour German short time
+        activeLocale = Locale.GERMANY
+        composeRule.waitForIdle()
+
+        val deTime = LocaleFormatters.formatLocalizedShortTime(sampleTimestampMs, locale = Locale.GERMANY)
+        val _ = composeRule.onNodeWithTag("combat_log_row_10").assertTextContains(deTime, substring = true)
+    }
+
+    @Test
+    fun combatSettingsDialogFormatsAndAcceptsCommaDecimalInputsInGermanLocale() {
+        var appliedSettings: RegionCombatSettings? = null
+        assertEquals("1,5", formatNumericField(1.5f, Locale.GERMANY))
+        assertEquals("1.5", formatNumericField(1.5f, Locale.US))
+        assertEquals("50", formatNumericField(50f, Locale.GERMANY))
+
+        composeRule.setContent {
+            val baseConfig = LocalConfiguration.current
+            val deConfig = Configuration(baseConfig).apply { setLocale(Locale.GERMANY) }
+            CompositionLocalProvider(LocalConfiguration provides deConfig) {
+                LinkpointTheme(palette = Palettes.ALL.first { !it.light }) {
+                    CombatSettingsDialogContent(
+                        initialSettings = RegionCombatSettings(
+                            allowDamage = true,
+                            dpsThrottle = 12.5f,
+                            damageLimit = 99.5f,
+                            hpsRegenRate = 2.5f,
+                            invulnerabilityTimeSeconds = 1.5f,
+                            supportsCombat2 = true,
+                            loaded = true,
+                        ),
+                        canEdit = true,
+                        canManageEstate = true,
+                        onDismiss = {},
+                        onApply = { appliedSettings = it },
+                    )
+                }
+            }
+        }
+
+        val dpsInput = composeRule.onNodeWithTag("combat_settings_dps_throttle_input")
+        val _ = dpsInput.performScrollTo()
+        val _ = dpsInput.assertTextContains("12,5", substring = true)
+        dpsInput.performTextClearance()
+        dpsInput.performTextInput("1,5")
+
+        val limitInput = composeRule.onNodeWithTag("combat_settings_damage_limit_input")
+        val _ = limitInput.performScrollTo()
+        limitInput.performTextClearance()
+        limitInput.performTextInput("75,5")
+
+        val hpsInput = composeRule.onNodeWithTag("combat_settings_hps_regen_input")
+        val _ = hpsInput.performScrollTo()
+        hpsInput.performTextClearance()
+        hpsInput.performTextInput("3,5")
+
+        val invulnInput = composeRule.onNodeWithTag("combat_settings_invuln_time_input")
+        val _ = invulnInput.performScrollTo()
+        invulnInput.performTextClearance()
+        invulnInput.performTextInput("4.5")
+
+        val applyBtn = composeRule.onNodeWithTag("combat_settings_apply_btn")
+        val _ = applyBtn.performScrollTo()
+        val _ = applyBtn.performClick()
+        composeRule.waitForIdle()
+
+        val saved = requireNotNull(appliedSettings) {
+            "Comma-decimal and dot-decimal inputs must save in German locale"
+        }
+        assertEquals(1.5f, saved.dpsThrottle, 0.001f)
+        assertEquals(75.5f, saved.damageLimit, 0.001f)
+        assertEquals(3.5f, saved.hpsRegenRate, 0.001f)
+        assertEquals(4.5f, saved.invulnerabilityTimeSeconds, 0.001f)
     }
 }

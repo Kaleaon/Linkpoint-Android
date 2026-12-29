@@ -6,11 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -77,6 +75,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -84,12 +83,13 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -1039,8 +1039,11 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 180.dp)
-                        .verticalScroll(rememberScrollState())
+                        .adaptiveViewportMaxHeight(
+                            viewportFraction = 0.30f,
+                            fallbackMaxHeight = 180.dp,
+                        )
+                        .compactChromeAdaptiveVerticalScroll()
                         .selectableGroup(),
                 ) {
                     if (parsedLocalCoordinates != null) {
@@ -1104,11 +1107,10 @@ internal fun WorldMapFloatingSearchResultsOverlay(
                 borderColor = cs.error,
                 modifier = modifier.fillMaxWidth(),
             ) {
-                val innerCs = MaterialTheme.colorScheme
-                ThemedInlineStatusText(
-                    text = searchError,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = innerCs.error,
+                ThemedInlineStatusBanner(
+                    message = searchError,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier
                         .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)

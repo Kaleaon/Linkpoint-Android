@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.scene.CameraBookmark
+import app.linkpoint.core.scene.CameraBookmarkCodec
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRail
 import app.linkpoint.core.scene.CameraRailCodec
@@ -357,5 +358,44 @@ class CameraRailTest {
             "180° Arc CCW (12s)",
             CameraRailPreset.ARC_180.defaultRailName(12f, CameraRailDirection.COUNTER_CLOCKWISE),
         )
+    }
+
+    @Test
+    fun bookmarkCodecAndRailPlayerInterpolateOptionalDofFocusDistanceBackwardCompatibly() {
+        // Legacy JSON without dofFocusDistanceMeters decodes with null (backward compatible).
+        val legacyJson = """[{"id":"legacy","name":"Old","yaw":0.1,"pitch":0.2,"distance":5.0,"fovDegrees":60.0,"mode":"ORBIT"}]"""
+        val legacyDecoded = CameraBookmarkCodec.decode(legacyJson)
+        assertEquals(1, legacyDecoded.size)
+        assertEquals(null, legacyDecoded[0].dofFocusDistanceMeters)
+
+        // Keyframes with optional dofFocusDistanceMeters round-trip and interpolate via Catmull-Rom during playback.
+        val rail = CameraRail(
+            id = "dof-rail",
+            name = "Rack Focus Dolly",
+            keyframes = listOf(
+                bookmark("1", yaw = 0f, distance = 4f).copy(dofFocusDistanceMeters = 2.0f),
+                bookmark("2", yaw = 0.5f, distance = 6f).copy(dofFocusDistanceMeters = 6.0f),
+                bookmark("3", yaw = 1.0f, distance = 8f).copy(dofFocusDistanceMeters = 10.0f),
+            ),
+            durationSeconds = 2f,
+            easing = CameraRailEasing.LINEAR,
+        )
+        val roundTripped = CameraRailCodec.decode(CameraRailCodec.encode(listOf(rail))).single()
+        assertEquals(2.0f, roundTripped.keyframes[0].dofFocusDistanceMeters!!, 1e-4f)
+        assertEquals(6.0f, roundTripped.keyframes[1].dofFocusDistanceMeters!!, 1e-4f)
+        assertEquals(10.0f, roundTripped.keyframes[2].dofFocusDistanceMeters!!, 1e-4f)
+
+        val rig = CameraRig()
+        assertTrue(rig.startCameraRail(roundTripped))
+        assertTrue(rig.stepCameraRail(1.0f))
+        val midDof = rig.currentRailDofFocusDistanceMeters
+        assertTrue("Expected rail DoF near midpoint 6.0m, got $midDof", midDof != null && abs(midDof - 6.0f) < 0.25f)
+        assertEquals(midDof, rig.railPlaybackFlow.value.activeDofFocusDistanceMeters)
+
+        // Completing the rail clears active rail DoF focus override.
+        assertTrue(rig.stepCameraRail(1.0f))
+        assertFalse(rig.railPlaybackFlow.value.isPlaying)
+        assertEquals(null, rig.currentRailDofFocusDistanceMeters)
+        assertEquals(null, rig.railPlaybackFlow.value.activeDofFocusDistanceMeters)
     }
 }

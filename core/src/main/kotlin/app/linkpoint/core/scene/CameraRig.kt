@@ -259,8 +259,8 @@ class CameraRig {
     val railPlayer: CameraRailPlayer = CameraRailPlayer()
 
     /** Reactive stream of active [CameraRailPlaybackState] for Phototools UI. */
-    val railPlaybackFlow: StateFlow<CameraRailPlaybackState>
-        get() = railPlayer.stateFlow
+    val railPlaybackFlow: StateFlow<CameraRailPlaybackState> get() = railPlayer.stateFlow
+    val currentRailDofFocusDistanceMeters: Float? get() = railPlayer.currentDofFocusDistanceMeters
 
     /** Active normalized simulator camera collide plane `(nx, ny, nz, d)`, or null when unconstrained. */
     @Volatile

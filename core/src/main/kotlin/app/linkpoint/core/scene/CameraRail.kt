@@ -340,6 +340,7 @@ data class CameraRailPlaybackState(
     val elapsedSeconds: Float = 0f,
     val durationSeconds: Float = 0f,
     val recordingActive: Boolean = false,
+    val activeDofFocusDistanceMeters: Float? = null,
 )
 
 /**
@@ -356,6 +357,10 @@ class CameraRailPlayer {
 
     @Volatile
     private var activeRail: CameraRail? = null
+
+    @Volatile
+    var currentDofFocusDistanceMeters: Float? = null
+        private set
 
     private var unwrappedYaws: FloatArray = FloatArray(0)
     private var elapsedSeconds: Float = 0f
@@ -405,6 +410,9 @@ class CameraRailPlayer {
             null
         }
         activeRail = normalizedRail
+        currentDofFocusDistanceMeters = kfs.firstOrNull()?.dofFocusDistanceMeters
+            ?.takeIf { it.isFinite() }
+            ?.coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
         unwrappedYaws = yaws
         elapsedSeconds = 0f
         this.recordingActive = recordingActive
@@ -419,6 +427,7 @@ class CameraRailPlayer {
             elapsedSeconds = 0f,
             durationSeconds = safeDuration,
             recordingActive = recordingActive,
+            activeDofFocusDistanceMeters = currentDofFocusDistanceMeters,
         )
         return true
     }
@@ -430,6 +439,7 @@ class CameraRailPlayer {
         val savedPose = prePlaybackPose
         val targetRig = restoreTargetRig
         activeRail = null
+        currentDofFocusDistanceMeters = null
         unwrappedYaws = FloatArray(0)
         elapsedSeconds = 0f
         recordingActive = false
@@ -470,6 +480,7 @@ class CameraRailPlayer {
             val cb = onCompletedCallback
             val savedPose = prePlaybackPose
             activeRail = null
+            currentDofFocusDistanceMeters = null
             unwrappedYaws = FloatArray(0)
             elapsedSeconds = 0f
             recordingActive = false
@@ -490,6 +501,7 @@ class CameraRailPlayer {
                 elapsedSeconds = elapsedSeconds,
                 durationSeconds = rail.durationSeconds,
                 recordingActive = recordingActive,
+                activeDofFocusDistanceMeters = currentDofFocusDistanceMeters,
             )
         }
         return true
@@ -535,6 +547,25 @@ class CameraRailPlayer {
         } else {
             null
         }
+
+        val interpDofFocusDistance = if (k1.dofFocusDistanceMeters != null || k2.dofFocusDistanceMeters != null) {
+            val d1 = (k1.dofFocusDistanceMeters ?: k2.dofFocusDistanceMeters ?: CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS)
+            val d2 = (k2.dofFocusDistanceMeters ?: k1.dofFocusDistanceMeters ?: CinematicLook.DEFAULT_DOF_FOCUS_DISTANCE_METERS)
+            val d0 = k0.dofFocusDistanceMeters ?: d1
+            val d3 = k3.dofFocusDistanceMeters ?: d2
+            val sampled = catmullRom(d0, d1, d2, d3, u)
+            if (sampled.isFinite()) {
+                sampled.coerceIn(
+                    CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
+                    CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
+                )
+            } else {
+                null
+            }
+        } else {
+            null
+        }
+        currentDofFocusDistanceMeters = interpDofFocusDistance
 
         rig.applyRailPose(
             mode = targetMode,

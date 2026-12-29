@@ -40,6 +40,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -97,6 +98,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
+import app.linkpoint.viewer.theme.SectionTitleChromeTokens
 import app.linkpoint.viewer.theme.SectionTitleColorRole
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
@@ -1106,6 +1108,7 @@ fun ThemedToolPanel(
                     collapseToggleTestTag = collapseToggleTestTag,
                     leadingHeaderContent = leadingHeaderContent,
                     headerActions = effectiveHeaderActions,
+                    maxMeasure = maxMeasure,
                 )
             }
         }
@@ -1438,6 +1441,7 @@ internal fun PanelChromeHeader(
     topStripHeightOverride: Dp? = null,
     topStripTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
+    maxMeasure: Dp? = null,
 ) {
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
@@ -1499,22 +1503,20 @@ internal fun PanelChromeHeader(
         style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
             (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
         )
+    val clampedMaxMeasure = maxMeasure?.takeIf { it != Dp.Unspecified && it > 0.dp }
+    val measureModifier = clampedMaxMeasure?.let { Modifier.widthIn(max = it) } ?: Modifier
     val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .then(headerBgModifier)
-            .then(
-                if (reportHeaderHeight != null) {
-                    Modifier.onSizeChanged { size -> reportHeaderHeight(size.height) }
-                } else {
-                    Modifier
-                },
-            ),
+            .then(if (reportHeaderHeight != null) Modifier.onSizeChanged { reportHeaderHeight(it.height) } else Modifier),
+        contentAlignment = Alignment.TopCenter,
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
+        val effectiveHeaderWidth = clampedMaxMeasure?.let { maxWidth.coerceAtMost(it) } ?: maxWidth
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
-            maxWidth = maxWidth,
+            maxWidth = effectiveHeaderWidth,
             hasHeaderActions = headerActions != null,
             fontScale = effectiveFontScale,
         )
@@ -1527,23 +1529,11 @@ internal fun PanelChromeHeader(
                     accentColor = style.leadingBadgeColor,
                 )
             }
-            val horizontalBleed = if (hasFocusableHeaderPadding) {
-                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING
-            } else {
-                0.dp
-            }
+            val horizontalBleed = if (hasFocusableHeaderPadding) AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING else 0.dp
             val hasLeadingHeaderControl = leadingHeaderContent != null || style.leadingBadge != PanelLeadingBadge.NONE
             val hasTrailingHeaderControl = onClose != null || isCollapsible || (includeInlineActions && headerActions != null)
-            val startBleed = if (hasLeadingHeaderControl) {
-                horizontalBleed.coerceAtMost(style.headerSpacing)
-            } else {
-                horizontalBleed
-            }
-            val endBleed = if (hasTrailingHeaderControl) {
-                horizontalBleed.coerceAtMost(style.headerSpacing)
-            } else {
-                horizontalBleed
-            }
+            val startBleed = if (hasLeadingHeaderControl) horizontalBleed.coerceAtMost(style.headerSpacing) else horizontalBleed
+            val endBleed = if (hasTrailingHeaderControl) horizontalBleed.coerceAtMost(style.headerSpacing) else horizontalBleed
             val effectiveTitleModifier = if (startBleed > 0.dp || endBleed > 0.dp) {
                 Modifier
                     .bleedHeaderFocusPadding(startBleed = startBleed, endBleed = endBleed)
@@ -1609,9 +1599,7 @@ internal fun PanelChromeHeader(
         }
         if (useCompactTwoRowHeader && headerActions != null) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(style.headerPadding),
+                modifier = measureModifier.fillMaxWidth().testTag("tool_panel_chrome_header_content").padding(style.headerPadding),
                 verticalArrangement = if (style.headerSpacing > 0.dp) {
                     Arrangement.spacedBy(style.headerSpacing)
                 } else {
@@ -1646,8 +1634,9 @@ internal fun PanelChromeHeader(
             }
         } else {
             Row(
-                modifier = Modifier
+                modifier = measureModifier
                     .fillMaxWidth()
+                    .testTag("tool_panel_chrome_header_content")
                     .then(interactiveHeaderModifier)
                     .padding(style.headerPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1661,15 +1650,18 @@ internal fun PanelChromeHeader(
         PanelDividerRule(style)
         if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
             val formattedSubtitle = style.formatSubtitle(subtitle)
-            Text(
-                text = formattedSubtitle,
-                style = style.subtitleStyle,
-                color = style.subtitleColor,
-                modifier = Modifier
-                    .padding(style.subtitleBelowPadding)
-                    .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
-                    .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
-            )
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Text(
+                    text = formattedSubtitle,
+                    style = style.subtitleStyle,
+                    color = style.subtitleColor,
+                    modifier = measureModifier
+                        .fillMaxWidth()
+                        .padding(style.subtitleBelowPadding)
+                        .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
+                        .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
+                )
+            }
         }
     }
 }
@@ -1770,6 +1762,154 @@ internal fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle?
     -> null
 }
 
+@Immutable
+internal data class SectionTitlePresentation(
+    val text: String,
+    val textStyle: TextStyle,
+)
+
+/** Resolves the theme accent color for [SectionTitleColorRole]. */
+internal fun resolveSectionTitleColor(
+    role: SectionTitleColorRole,
+    colorScheme: ColorScheme,
+): Color = when (role) {
+    SectionTitleColorRole.SECONDARY -> colorScheme.secondary
+    SectionTitleColorRole.PRIMARY -> colorScheme.primary
+}
+
+/**
+ * Resolves formatted title text and typography for [ThemedSectionTitle] and [ThemedAccordionSection]
+ * from [sectionChrome], [headerLetterSpacing], and [uppercaseHeaders].
+ */
+internal fun resolveSectionTitlePresentation(
+    title: String,
+    sectionChrome: SectionTitleChromeTokens,
+    headerLetterSpacing: Float,
+    uppercaseHeaders: Boolean,
+    defaultStyle: TextStyle,
+    metroStyle: TextStyle,
+): SectionTitlePresentation = when (sectionChrome.typographyRole) {
+    SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> SectionTitlePresentation(
+        text = title.lowercase(),
+        textStyle = metroStyle.copy(
+            fontWeight = FontWeight.Light,
+            letterSpacing = headerLetterSpacing.sp,
+        ),
+    )
+
+    SectionTitleTypographyRole.LABEL_LARGE -> SectionTitlePresentation(
+        text = if (uppercaseHeaders) title.uppercase() else title,
+        textStyle = defaultStyle.copy(
+            letterSpacing = headerLetterSpacing.sp,
+        ),
+    )
+}
+
+/**
+ * Shared decorative leading indicator renderer for [ThemedSectionTitle] and [ThemedAccordionSection].
+ *
+ * Preserves existing test tags (`section_title_metro_bar`, `section_title_m3_expressive_pill`,
+ * or caller-supplied [testTag] such as `themed_accordion_lcars_pill_cap`) while excluding all
+ * decorative chrome from TalkBack via `clearAndSetSemantics {}`.
+ */
+@Composable
+internal fun SectionTitleLeadingIndicatorChrome(
+    indicator: SectionTitleLeadingIndicator,
+    color: Color,
+    look: ResolvedLook = LocalLinkpointLook.current,
+    headerLetterSpacing: Float = look.headerLetterSpacing,
+    testTag: String? = null,
+) {
+    val resolvedTag = testTag ?: when (indicator) {
+        SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> "section_title_m3_expressive_pill"
+        SectionTitleLeadingIndicator.METRO_BAR -> "section_title_metro_bar"
+        else -> null
+    }
+    val decorativeModifier = if (resolvedTag != null) {
+        Modifier.testTag(resolvedTag).clearAndSetSemantics {}
+    } else {
+        Modifier.clearAndSetSemantics {}
+    }
+    when (indicator) {
+        SectionTitleLeadingIndicator.LCARS_PILL_CAP -> {
+            val lcars = look.lcars
+            LcarsPillCap(
+                color = color,
+                width = lcars.sectionCapWidth,
+                height = lcars.sectionCapHeight,
+                shape = lcars.pillShape,
+                modifier = decorativeModifier,
+            )
+        }
+
+        SectionTitleLeadingIndicator.CIRCLE_DOT -> Box(
+            Modifier
+                .size(width = 8.dp, height = 8.dp)
+                .clip(look.hudStatusIndicatorShape)
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.STARGATE_CHEVRON -> Box(
+            Modifier
+                .size(width = 14.dp, height = 6.dp)
+                .clip(ChamferedCornerShape(2.dp))
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.ART_DECO_DIAMOND -> Text(
+            text = "◆",
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            modifier = decorativeModifier,
+        )
+
+        SectionTitleLeadingIndicator.TERMINAL_PROMPT -> Text(
+            text = ">",
+            style = MaterialTheme.typography.labelLarge.copy(
+                letterSpacing = headerLetterSpacing.sp,
+            ),
+            color = color,
+            modifier = decorativeModifier,
+        )
+
+        SectionTitleLeadingIndicator.WINAMP_LED_DOT -> Box(
+            Modifier
+                .size(6.dp)
+                .clip(look.hudStatusIndicatorShape)
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> Box(
+            Modifier
+                .size(width = 4.dp, height = 16.dp)
+                .clip(look.badgeShape)
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.CYBERPUNK_CHAMFER -> Box(
+            Modifier
+                .size(width = 12.dp, height = 8.dp)
+                .clip(ChamferedCornerShape(2.dp))
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.METRO_BAR -> Box(
+            Modifier
+                .size(width = 3.dp, height = 20.dp)
+                .clip(RectangleShape)
+                .background(color)
+                .then(decorativeModifier),
+        )
+
+        SectionTitleLeadingIndicator.NONE -> Unit
+    }
+}
+
 /** Theme-adapted section divider label inside tool panels and settings screens. */
 @Composable
 fun ThemedSectionTitle(
@@ -1782,24 +1922,18 @@ fun ThemedSectionTitle(
     val look = LocalLinkpointLook.current
     val sectionChrome = look.sectionTitleChrome
     val cs = MaterialTheme.colorScheme
-    val titleColor = colorOverride ?: when (sectionChrome.titleColorRole) {
-        SectionTitleColorRole.SECONDARY -> cs.secondary
-        SectionTitleColorRole.PRIMARY -> cs.primary
-    }
-    val text = when (sectionChrome.typographyRole) {
-        SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> title.lowercase()
-        SectionTitleTypographyRole.LABEL_LARGE -> if (pack.uppercaseHeaders) title.uppercase() else title
-    }
-    val textStyle = when (sectionChrome.typographyRole) {
-        SectionTitleTypographyRole.METRO_LIGHT_LOWERCASE -> MaterialTheme.typography.titleMedium.copy(
-            fontWeight = FontWeight.Light,
-            letterSpacing = pack.headerLetterSpacing.sp,
-        )
-
-        SectionTitleTypographyRole.LABEL_LARGE -> MaterialTheme.typography.labelLarge.copy(
-            letterSpacing = pack.headerLetterSpacing.sp,
-        )
-    }
+    val titleColor = colorOverride ?: resolveSectionTitleColor(
+        role = sectionChrome.titleColorRole,
+        colorScheme = cs,
+    )
+    val presentation = resolveSectionTitlePresentation(
+        title = title,
+        sectionChrome = sectionChrome,
+        headerLetterSpacing = pack.headerLetterSpacing,
+        uppercaseHeaders = pack.uppercaseHeaders,
+        defaultStyle = MaterialTheme.typography.labelLarge,
+        metroStyle = MaterialTheme.typography.titleMedium,
+    )
     val hasDivider = sectionChrome.dividerKind != SectionTitleDividerKind.NONE
     Column(
         modifier = modifier
@@ -1814,86 +1948,17 @@ fun ThemedSectionTitle(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            when (sectionChrome.leadingIndicator) {
-                SectionTitleLeadingIndicator.LCARS_PILL_CAP -> {
-                    val lcars = look.lcars
-                    LcarsPillCap(
-                        color = titleColor,
-                        width = lcars.sectionCapWidth,
-                        height = lcars.sectionCapHeight,
-                        shape = lcars.pillShape,
-                    )
-                }
-
-                SectionTitleLeadingIndicator.CIRCLE_DOT -> Box(
-                    Modifier
-                        .size(width = 8.dp, height = 8.dp)
-                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                        .background(titleColor),
-                )
-
-                SectionTitleLeadingIndicator.STARGATE_CHEVRON -> Box(
-                    Modifier
-                        .size(width = 14.dp, height = 6.dp)
-                        .clip(ChamferedCornerShape(2.dp))
-                        .background(titleColor),
-                )
-
-                SectionTitleLeadingIndicator.ART_DECO_DIAMOND -> Text(
-                    text = "◆",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = titleColor,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-
-                SectionTitleLeadingIndicator.TERMINAL_PROMPT -> Text(
-                    text = ">",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        letterSpacing = pack.headerLetterSpacing.sp,
-                    ),
-                    color = titleColor,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-
-                SectionTitleLeadingIndicator.WINAMP_LED_DOT -> Box(
-                    Modifier
-                        .size(6.dp)
-                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                        .background(titleColor),
-                )
-
-                SectionTitleLeadingIndicator.M3_EXPRESSIVE_PILL -> Box(
-                    Modifier
-                        .size(width = 4.dp, height = 16.dp)
-                        .clip(look.badgeShape)
-                        .background(titleColor)
-                        .testTag("section_title_m3_expressive_pill"),
-                )
-
-                SectionTitleLeadingIndicator.CYBERPUNK_CHAMFER -> Box(
-                    Modifier
-                        .size(width = 12.dp, height = 8.dp)
-                        .clip(ChamferedCornerShape(2.dp))
-                        .background(titleColor)
-                        .clearAndSetSemantics {},
-                )
-
-                SectionTitleLeadingIndicator.METRO_BAR -> Box(
-                    Modifier
-                        .size(width = 3.dp, height = 20.dp)
-                        .clip(RectangleShape)
-                        .background(titleColor)
-                        .testTag("section_title_metro_bar")
-                        .clearAndSetSemantics {},
-                )
-
-                SectionTitleLeadingIndicator.NONE -> Unit
-            }
+            SectionTitleLeadingIndicatorChrome(
+                indicator = sectionChrome.leadingIndicator,
+                color = titleColor,
+                look = look,
+                headerLetterSpacing = pack.headerLetterSpacing,
+            )
             Text(
-                text = text,
-                style = textStyle,
+                text = presentation.text,
+                style = presentation.textStyle,
                 color = titleColor,
             )
         }

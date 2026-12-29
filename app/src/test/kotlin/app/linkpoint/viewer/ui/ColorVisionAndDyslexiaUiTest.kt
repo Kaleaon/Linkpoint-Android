@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w360dp-h640dp")
+@Config(qualifiers = "w360dp-h800dp")
 class ColorVisionAndDyslexiaUiTest {
 
     @get:Rule

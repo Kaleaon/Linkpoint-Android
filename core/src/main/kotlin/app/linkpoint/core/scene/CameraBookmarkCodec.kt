@@ -38,6 +38,12 @@ object CameraBookmarkCodec {
                         b.focusTarget?.let { put("focusTarget", vecToJson(it)) }
                         put("freeOffset", vecToJson(b.freeOffset))
                         put("rollDegrees", b.rollDegrees.toDouble())
+                        b.dofFocusDistanceMeters
+                            ?.takeIf { it.isFinite() }
+                            ?.coerceIn(
+                                CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
+                                CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
+                            )?.let { put("dofFocusDistanceMeters", it.toDouble()) }
                     },
                 )
             }
@@ -76,6 +82,11 @@ object CameraBookmarkCodec {
                 freeOffset = (obj["freeOffset"] as? JsonObject)?.let { vecFromJson(it) } ?: Vec3.ZERO,
                 rollDegrees = (obj.floatOrNull("rollDegrees") ?: 0f)
                     .coerceIn(CameraRig.MIN_ROLL_DEGREES, CameraRig.MAX_ROLL_DEGREES),
+                dofFocusDistanceMeters = obj.floatOrNull("dofFocusDistanceMeters")
+                    ?.coerceIn(
+                        CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
+                        CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
+                    ),
             )
         }
         return out

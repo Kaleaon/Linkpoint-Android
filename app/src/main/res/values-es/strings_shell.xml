@@ -544,6 +544,7 @@
     <string name="offline_build_edit_kind_prim_params">Parámetros de forma</string>
     <string name="offline_build_edit_kind_rotation">Rotación</string>
     <string name="offline_build_edit_kind_scale">Escala</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">Edición de malla de subobjetos</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="one">Se rehízo %1$s (%2$d prim)</item>
         <item quantity="many">Se rehízo %1$s (%2$d prims)</item>
@@ -599,6 +600,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">Cambiar el visor al modo vista previa 3D</string>
     <string name="offline_build_studio_viewport_reset">Restablecer vista</string>
     <string name="offline_build_studio_viewport_reset_cd">Restablecer la cámara del visor 3D</string>
+    <string name="offline_build_sub_object_banner_converted">Convertido a malla editable. Los controles de forma paramétrica ahora están desactivados para este prim.</string>
+    <string name="offline_build_sub_object_banner_locked">Desbloquea este prim antes de convertir o editar la geometría de malla de subobjetos.</string>
+    <string name="offline_build_sub_object_banner_rigged">Las mallas con rig, pesos de piel o articulaciones no se pueden editar en modo de subobjetos.</string>
+    <string name="offline_build_sub_object_convert_action">Convertir a malla editable</string>
+    <string name="offline_build_sub_object_convert_confirm">Convertir</string>
+    <string name="offline_build_sub_object_convert_dialog_body">Convertir este prim paramétrico en una malla editable fija su forma actual en vértices, aristas y triángulos. Los controles de forma paramétrica dejarán de aplicarse, aunque puedes deshacer la conversión.</string>
+    <string name="offline_build_sub_object_convert_dialog_title">¿Convertir a malla editable?</string>
+    <string name="offline_build_sub_object_edit_enter">Editar subobjetos</string>
+    <string name="offline_build_sub_object_edit_exit">Salir del modo de subobjetos</string>
+    <string name="offline_build_sub_object_mode_edge">Arista</string>
+    <string name="offline_build_sub_object_mode_triangle">Triángulo</string>
+    <string name="offline_build_sub_object_mode_vertex">Vértice</string>
+    <string name="offline_build_sub_object_section_title">Editor de malla de subobjetos</string>
+    <string name="offline_build_sub_object_selection_hint">Toca un vértice, una arista o un triángulo en la vista y arrastra el gizmo para desplazarlo.</string>
+    <string name="offline_build_sub_object_selection_summary">Seleccionado: %1$d · V:%2$d A:%3$d T:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">La vista previa 3D no está disponible en este backend gráfico; se muestra la miniatura 2D del catálogo.</string>
     <string name="offline_dressing_room_close_cd">Cerrar vestidor</string>
     <string name="offline_dressing_room_light_neutral_daylight">Luz diurna</string>
@@ -2131,6 +2147,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_state_off">APAGADO</string>
     <string name="shell_state_on">ENCENDIDO</string>
     <string name="shell_subview_build_align_short">ALIN</string>
+    <string name="shell_subview_build_array_short">MAT</string>
     <string name="shell_subview_build_contents_short">CONT</string>
     <string name="shell_subview_build_create_short">NUEV</string>
     <string name="shell_subview_build_features_short">FUNC</string>

@@ -546,94 +546,99 @@ internal fun ParcelBudgetInspectorSheet(
         return scope == parcelKey && row.fullId != null && obj.fullId == row.fullId && scope.containsRoot(obj)
     }
 
-    if (returnRejected) {
-        Text(
-            text = stringResource(R.string.world_parcel_budget_return_rejected),
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-    }
-    if (isConnected && parcelKey == null) {
-        Text(
-            text = stringResource(R.string.world_parcel_budget_membership_unavailable),
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-    }
-
-    ParcelBudgetInspectorContent(
-        snapshot = snapshot,
-        parcelName = parcel?.name.orEmpty(),
-        parcelMaxPrims = parcel?.maxPrims?.takeIf { parcelKey != null },
-        parcelTotalPrims = parcel?.totalPrims?.takeIf { parcelKey != null },
-        activeMetric = activeMetric,
-        onSelectMetric = host::setObjectBudgetMetric,
-        xrayEnabled = xrayEnabled,
-        onToggleXRay = host::setObjectBudgetXRayEnabled,
-        isConnected = isConnected,
-        canManage = canManage,
-        scanProgress = scanProgress,
-        getObjectCostAvailable = hasObjectCostCap,
-        landResourcesAvailable = hasLandResourcesCap,
-        activeBeacon = activeBeacon,
-        highlightedLocalId = highlightedLocalId,
-        onRefresh = {
-            costScanFeedback = AsyncActionFeedback.Idle
-            landResourcesFeedback = AsyncActionFeedback.Idle
-            scanGeneration += 1
-        },
-        onFocusObject = onFocusObject?.let { focus ->
-            { row ->
-                if (currentRow(row)) {
-                    focus(row)
-                    onClose()
-                }
-            }
-        },
-        onToggleBeacon = { row ->
-            if (!currentRow(row)) return@ParcelBudgetInspectorContent
-            val isSame = activeBeacon?.localId == row.localId
-            if (isSame) {
-                host.setActiveBeacon(null)
-            } else {
-                val pos = row.worldPos ?: return@ParcelBudgetInspectorContent
-                val label = row.name.ifBlank { unnamedLabel }
-                host.setActiveBeacon(
-                    WorldBeacon(
-                        label = label,
-                        position = pos,
-                        localId = row.localId,
-                    ),
-                )
-            }
-        },
-        onInspectObject = onInspectObject?.let { inspect ->
-            { row ->
-                if (currentRow(row)) {
-                    inspect(row)
-                    onClose()
-                }
-            }
-        },
-        onRequestReturn = { row -> if (currentRow(row)) pendingReturnRow = row },
-        costScanFeedback = costScanFeedback,
-        onRetryCostScan = {
-            costScanFeedback = AsyncActionFeedback.Idle
-            scanGeneration += 1
-        },
-        onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
-        landResourcesFeedback = landResourcesFeedback,
-        onRetryLandResources = {
-            landResourcesFeedback = AsyncActionFeedback.Idle
-            scanGeneration += 1
-        },
-        onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
-        returnFeedback = returnFeedback,
-        onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
+    Column(
         modifier = if (LocalCompactChromeUnifiedScroll.current) {
             modifier
         } else {
             modifier.verticalScroll(rememberScrollState())
         },
-    )
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        if (returnRejected) {
+            Text(
+                text = stringResource(R.string.world_parcel_budget_return_rejected),
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+        if (isConnected && parcelKey == null) {
+            Text(
+                text = stringResource(R.string.world_parcel_budget_membership_unavailable),
+                modifier = Modifier.linkpointPoliteStatus(),
+            )
+        }
+
+        ParcelBudgetInspectorContent(
+            snapshot = snapshot,
+            parcelName = parcel?.name.orEmpty(),
+            parcelMaxPrims = parcel?.maxPrims?.takeIf { parcelKey != null },
+            parcelTotalPrims = parcel?.totalPrims?.takeIf { parcelKey != null },
+            activeMetric = activeMetric,
+            onSelectMetric = host::setObjectBudgetMetric,
+            xrayEnabled = xrayEnabled,
+            onToggleXRay = host::setObjectBudgetXRayEnabled,
+            isConnected = isConnected,
+            canManage = canManage,
+            scanProgress = scanProgress,
+            getObjectCostAvailable = hasObjectCostCap,
+            landResourcesAvailable = hasLandResourcesCap,
+            activeBeacon = activeBeacon,
+            highlightedLocalId = highlightedLocalId,
+            onRefresh = {
+                costScanFeedback = AsyncActionFeedback.Idle
+                landResourcesFeedback = AsyncActionFeedback.Idle
+                scanGeneration += 1
+            },
+            onFocusObject = onFocusObject?.let { focus ->
+                { row ->
+                    if (currentRow(row)) {
+                        focus(row)
+                        onClose()
+                    }
+                }
+            },
+            onToggleBeacon = { row ->
+                if (!currentRow(row)) return@ParcelBudgetInspectorContent
+                val isSame = activeBeacon?.localId == row.localId
+                if (isSame) {
+                    host.setActiveBeacon(null)
+                } else {
+                    val pos = row.worldPos ?: return@ParcelBudgetInspectorContent
+                    val label = row.name.ifBlank { unnamedLabel }
+                    host.setActiveBeacon(
+                        WorldBeacon(
+                            label = label,
+                            position = pos,
+                            localId = row.localId,
+                        ),
+                    )
+                }
+            },
+            onInspectObject = onInspectObject?.let { inspect ->
+                { row ->
+                    if (currentRow(row)) {
+                        inspect(row)
+                        onClose()
+                    }
+                }
+            },
+            onRequestReturn = { row -> if (currentRow(row)) pendingReturnRow = row },
+            costScanFeedback = costScanFeedback,
+            onRetryCostScan = {
+                costScanFeedback = AsyncActionFeedback.Idle
+                scanGeneration += 1
+            },
+            onDismissCostScan = { costScanFeedback = AsyncActionFeedback.Idle },
+            landResourcesFeedback = landResourcesFeedback,
+            onRetryLandResources = {
+                landResourcesFeedback = AsyncActionFeedback.Idle
+                scanGeneration += 1
+            },
+            onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
+            returnFeedback = returnFeedback,
+            onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 
     val returnTarget = pendingReturnRow
     if (returnTarget != null) {

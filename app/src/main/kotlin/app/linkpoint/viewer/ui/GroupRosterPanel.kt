@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -327,7 +326,10 @@ internal fun GroupRosterPanel(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp)
+                            .adaptiveViewportMaxHeight(
+                                viewportFraction = 0.55f,
+                                fallbackMaxHeight = 360.dp,
+                            )
                             .testTag("group_roster_list"),
                     ) {
                         items(filteredParticipants, key = { it.id }) { p ->
