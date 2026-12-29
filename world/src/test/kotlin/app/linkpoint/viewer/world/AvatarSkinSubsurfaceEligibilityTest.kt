@@ -4,10 +4,10 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.AvatarBodyMesh
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -28,16 +28,14 @@ class AvatarSkinSubsurfaceEligibilityTest {
     }
 
     @Test
-    fun `non-PBR BoM skin face eligibility excludes explicit PBR, legacy specular, shininess, HUD, and fullbright`() {
+    fun `non-PBR BoM skin face eligibility excludes explicit PBR, HUD, and fullbright`() {
         assertTrue(
             isNonPbrBomSkinFace(
                 isBom = true,
                 bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
-                legacyMaterial = null,
                 hud = false,
                 fullbright = false,
-                shininess = 0,
             ),
         )
         assertFalse(
@@ -45,10 +43,8 @@ class AvatarSkinSubsurfaceEligibilityTest {
                 isBom = false,
                 bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
-                legacyMaterial = null,
                 hud = false,
                 fullbright = false,
-                shininess = 0,
             ),
         )
         assertFalse(
@@ -56,10 +52,8 @@ class AvatarSkinSubsurfaceEligibilityTest {
                 isBom = true,
                 bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = LitMaterial.AVATAR_SKIN_PBR,
-                legacyMaterial = null,
                 hud = false,
                 fullbright = false,
-                shininess = 0,
             ),
         )
         assertFalse(
@@ -67,21 +61,8 @@ class AvatarSkinSubsurfaceEligibilityTest {
                 isBom = true,
                 bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
-                legacyMaterial = LegacyMaterial(),
-                hud = false,
-                fullbright = false,
-                shininess = 0,
-            ),
-        )
-        assertFalse(
-            isNonPbrBomSkinFace(
-                isBom = true,
-                bomSlot = AvatarTextureSlots.HEAD_BAKED,
-                pbr = null,
-                legacyMaterial = null,
                 hud = true,
                 fullbright = false,
-                shininess = 0,
             ),
         )
         assertFalse(
@@ -89,21 +70,8 @@ class AvatarSkinSubsurfaceEligibilityTest {
                 isBom = true,
                 bomSlot = AvatarTextureSlots.HEAD_BAKED,
                 pbr = null,
-                legacyMaterial = null,
                 hud = false,
                 fullbright = true,
-                shininess = 0,
-            ),
-        )
-        assertFalse(
-            isNonPbrBomSkinFace(
-                isBom = true,
-                bomSlot = AvatarTextureSlots.HEAD_BAKED,
-                pbr = null,
-                legacyMaterial = null,
-                hud = false,
-                fullbright = false,
-                shininess = 1,
             ),
         )
     }
@@ -120,14 +88,14 @@ class AvatarSkinSubsurfaceEligibilityTest {
         for (channel in AvatarTextureSlots.BOM_CHANNELS) {
             assertEquals(
                 knownSkinSlots.contains(channel.bakedSlot),
-                isNonPbrBomSkinFace(isBom = true, bomSlot = channel.bakedSlot, pbr = null, legacyMaterial = null),
+                isNonPbrBomSkinFace(isBom = true, bomSlot = channel.bakedSlot, pbr = null),
             )
         }
-        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = null, pbr = null, legacyMaterial = null))
+        assertFalse(isNonPbrBomSkinFace(isBom = true, bomSlot = null, pbr = null))
     }
 
     @Test
-    fun `isAvatarSkinSubsurfaceAllowed gates on tier policy and material readiness`() {
+    fun `isAvatarSkinSubsurfaceAllowed gates on tier policy, material readiness, power, budget, and thermal state`() {
         assertTrue(
             WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
                 tierPolicy = RenderTierPolicy.STANDARD,
@@ -140,6 +108,15 @@ class AvatarSkinSubsurfaceEligibilityTest {
                 materialReady = true,
             ),
         )
+        assertTrue(
+            WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+                tierPolicy = RenderTierPolicy.STANDARD,
+                materialReady = true,
+                batterySaverActive = false,
+                budgetTier = BudgetTier.BALANCED,
+                thermalThrottling = false,
+            ),
+        )
         assertFalse(
             WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
                 tierPolicy = RenderTierPolicy.CONSTRAINED,
@@ -150,6 +127,27 @@ class AvatarSkinSubsurfaceEligibilityTest {
             WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
                 tierPolicy = RenderTierPolicy.STANDARD,
                 materialReady = false,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+                tierPolicy = RenderTierPolicy.STANDARD,
+                materialReady = true,
+                batterySaverActive = true,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+                tierPolicy = RenderTierPolicy.STANDARD,
+                materialReady = true,
+                budgetTier = BudgetTier.CONSERVE,
+            ),
+        )
+        assertFalse(
+            WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
+                tierPolicy = RenderTierPolicy.STANDARD,
+                materialReady = true,
+                thermalThrottling = true,
             ),
         )
     }

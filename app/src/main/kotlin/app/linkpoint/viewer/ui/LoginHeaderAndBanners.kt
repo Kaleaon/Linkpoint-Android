@@ -42,7 +42,6 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
-import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -206,13 +205,16 @@ internal fun ColumnScope.LoginBrandHeader(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = stringResource(R.string.shell_login_linkpoint_os_sign_in),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Text(
                         text = stringResource(
@@ -220,6 +222,8 @@ internal fun ColumnScope.LoginBrandHeader(
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.secondary,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
                 ThemedHorizontalDivider()
@@ -227,36 +231,24 @@ internal fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.STARGATE_CHEVRONS -> {
-            val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
+            val stargateColors = stargateTacticalColors(cs, surfaceBackground = look.cardSurface)
+            val headerLabel = stringResource(R.string.shell_login_sgc_dialing_console_grid_link)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("login_header_stargate"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    repeat(7) { idx ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(if (idx == 3) 6.dp else 4.dp)
-                                .clip(ChamferedCornerShape(layout.cornerSmall / 2))
-                                .background(
-                                    if (idx == 0 || idx == 3 || idx == 6) {
-                                        stargateColors.chevronActive
-                                    } else {
-                                        stargateColors.chevronIdle
-                                    },
-                                ),
-                        )
-                    }
-                }
+                StargateChevronStrip(
+                    activeSector = StargateChevronSector.GATE_ROOM,
+                    destinationLabel = headerLabel,
+                    surfaceBackground = look.cardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp),
+                )
                 Text(
-                    text = stringResource(R.string.shell_login_sgc_dialing_console_grid_link),
+                    text = headerLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = stargateColors.labelColor,
                 )
@@ -431,6 +423,13 @@ internal fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.MAC_AQUA_TITLEBAR -> {
+            val pinstripeTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
+                base = cs.surfaceContainerHigh,
+                stripeColor = cs.onSurface,
+                preferred = cs.onSurface,
+                alternate = cs.onBackground,
+                minRatio = look.textFloor,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -445,7 +444,7 @@ internal fun ColumnScope.LoginBrandHeader(
                     text = stringResource(R.string.shell_login_linkpoint_aqua_sign_in),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = pinstripeTitleColor,
                 )
             }
         }
@@ -610,6 +609,7 @@ internal fun ColumnScope.LoginBrandHeader(
                 eyebrow = layout.localizedName().uppercase(),
                 subtitle = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
                 headerLetterSpacing = layout.headerLetterSpacing,
+                surfaceBackground = cs.background,
                 modifier = Modifier.testTag("login_header_artdeco"),
             )
         }

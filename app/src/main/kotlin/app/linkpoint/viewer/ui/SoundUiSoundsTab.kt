@@ -47,6 +47,7 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
+import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundUuidValidationResult
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -115,6 +117,9 @@ internal fun SoundScreenTabStrip(
 internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.CHAT_MESSAGE -> R.string.sound_ui_event_chat_message
     UiSoundEffect.IM_RECEIVED -> R.string.sound_ui_event_im_received
+    UiSoundEffect.VIP_FRIEND_IM -> R.string.sound_ui_event_vip_friend_im
+    UiSoundEffect.GROUP_CHAT_MESSAGE -> R.string.sound_ui_event_group_chat_message
+    UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> R.string.sound_ui_event_conference_chat_message
     UiSoundEffect.GROUP_NOTICE -> R.string.sound_ui_event_group_notice
     UiSoundEffect.OFFER_RECEIVED -> R.string.sound_ui_event_offer_received
     UiSoundEffect.FRIEND_ONLINE -> R.string.sound_ui_event_friend_online
@@ -255,7 +260,8 @@ internal fun SoundUiSoundsTabContent(
                 val customSoundName = customUuid?.let { soundNameByAssetId[it] }
                 val channel = effect.notificationChannelOrNull()
                 val channelToneUri = channel?.let { notificationToneUris[it] }
-                val hasCustomAndroidTone = !channelToneUri.isNullOrBlank() && !Prefs.isSilentNotificationTone(channelToneUri)
+                val isChannelSilent = Prefs.isSilentNotificationTone(channelToneUri)
+                val hasCustomAndroidTone = !channelToneUri.isNullOrBlank() && !isChannelSilent
                 val isExpanded = expandedEffectName == effect.name
 
                 UiSoundEventCard(
@@ -264,6 +270,7 @@ internal fun SoundUiSoundsTabContent(
                     customUuid = customUuid,
                     customSoundName = customSoundName,
                     hasCustomAndroidTone = hasCustomAndroidTone,
+                    isChannelSilent = isChannelSilent,
                     expanded = isExpanded,
                     onToggleExpand = {
                         expandedEffectName = if (isExpanded) null else effect.name
@@ -388,6 +395,7 @@ private fun UiSoundEventCard(
     customUuid: UUID?,
     customSoundName: String?,
     hasCustomAndroidTone: Boolean,
+    isChannelSilent: Boolean,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -401,7 +409,7 @@ private fun UiSoundEventCard(
     val tagSuffix = effect.name.lowercase()
     val perEventEnabled = effect !in cfg.mutedUiSoundEffects
     val parentEnabled = cfg.effectiveUiOn && cfg.isCategoryEnabled(effect.category)
-    val effectivelyEnabled = parentEnabled && perEventEnabled
+    val effectivelyEnabled = parentEnabled && perEventEnabled && !isChannelSilent
 
     var uuidDraft by remember(effect, customUuid) {
         mutableStateOf(customUuid?.toString().orEmpty())
@@ -421,6 +429,8 @@ private fun UiSoundEventCard(
         !parentEnabled -> stringResource(R.string.sound_ui_source_parent_muted)
 
         !perEventEnabled -> stringResource(R.string.sound_ui_source_muted)
+
+        isChannelSilent -> stringResource(R.string.sound_ui_source_android_tone_silent)
 
         customUuid != null && !customSoundName.isNullOrBlank() ->
             stringResource(R.string.sound_ui_source_custom_named, customSoundName)
@@ -606,6 +616,9 @@ internal fun UiSoundInventoryPickerDialog(
     onSelectSound: (UUID) -> Unit,
     onDismiss: () -> Unit,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds ->
+        val _ = host.session.fetchInventoryFoldersBatch(folderIds, requireAllRequested = false)
+    },
 ) {
     val density = LocalLinkpointDensity.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
@@ -628,9 +641,9 @@ internal fun UiSoundInventoryPickerDialog(
         val soundFolderIds = inventory.folders.values
             .filter { it.typeDefault == InventoryActionLogic.ASSET_SOUND && it.id !in inventory.loaded }
             .map { it.id }
-        for (folderId in soundFolderIds) {
+        if (soundFolderIds.isNotEmpty()) {
             try {
-                host.session.fetchInventoryFolder(folderId)
+                onFetchFolders(soundFolderIds)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -834,6 +847,8 @@ internal fun SpatialAndRadarControlsSection(
     host: ViewerHost,
 ) {
     val density = LocalLinkpointDensity.current
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val multiplierTemplate = stringResource(R.string.settings_controls_unit_multiplier)
     val spatialStatusSummary =
         when {
             !spatialStatus.supportedByOs -> stringResource(R.string.world_sound_spatial_status_unsupported)
@@ -863,6 +878,33 @@ internal fun SpatialAndRadarControlsSection(
         checked = cfg.environmentAcousticsEnabled,
         onCheckedChange = { on -> host.setAudio { it.copy(environmentAcousticsEnabled = on) } },
         modifier = Modifier.testTag("sound_environment_acoustics_switch"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_rolloff_factor),
+        value = cfg.effectiveRolloffFactor,
+        onValueChange = { v -> host.setAudio { it.copy(rolloffFactor = v) } },
+        valueRange = AudioSettings.MIN_ROLLOFF_FACTOR..AudioSettings.MAX_ROLLOFF_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_rolloff_factor_slider"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_underwater_rolloff_factor),
+        value = cfg.effectiveUnderwaterRolloffFactor,
+        onValueChange = { v -> host.setAudio { it.copy(underwaterRolloffFactor = v) } },
+        valueRange = AudioSettings.MIN_UNDERWATER_ROLLOFF_FACTOR..AudioSettings.MAX_UNDERWATER_ROLLOFF_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_underwater_rolloff_factor_slider"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_doppler_factor),
+        value = cfg.effectiveDopplerFactor,
+        onValueChange = { v -> host.setAudio { it.copy(dopplerFactor = v) } },
+        valueRange = AudioSettings.MIN_DOPPLER_FACTOR..AudioSettings.MAX_DOPPLER_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_doppler_factor_slider"),
     )
     SoundScreenBeatHapticsControls(host.haptics)
     SoundRadarModeSelector(

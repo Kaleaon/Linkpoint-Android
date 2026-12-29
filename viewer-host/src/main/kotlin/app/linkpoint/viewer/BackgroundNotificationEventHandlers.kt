@@ -616,7 +616,13 @@ internal fun BackgroundNotificationManager.onCompanionDisconnectAlertImpl(
     reason: CompanionDisconnectReason,
     detail: String? = null,
 ) {
-    if (appInForeground.value) return
+    if (appInForeground.value || !notifyWorldAlerts.value) return
+    val classification = AlertEventClassifier.classifyCompanionDisconnect()
+    if (classification.respectDoNotDisturb &&
+        (session.doNotDisturb.value || companionFilterPolicy.isDoNotDisturb(accountScope))
+    ) {
+        return
+    }
     val strings = stringsProvider()
     val privacyShieldActive = isPrivacyShieldActive()
     val title = if (privacyShieldActive) {
@@ -644,7 +650,7 @@ internal fun BackgroundNotificationManager.onCompanionDisconnectAlertImpl(
     val alertKey = "companion:$accountScope:status:${reason.name}:$timestampMs"
     val snapshot = store.appendMessage(
         conversationKey = companionStatusKey(accountScope),
-        baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+        baseChannel = classification.backgroundChannel.toNotificationChannel(),
         title = title,
         lineText = line,
         timestampMs = timestampMs,

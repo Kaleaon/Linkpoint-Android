@@ -154,7 +154,7 @@ internal fun LocalUiSounds.deleteCachedWavFiles(
     if (bytesToFree <= 0L) return PurgeResult()
     return synchronized(cacheIoLock) {
         if (!cacheDir.isDirectory) return@synchronized PurgeResult()
-        val versionSuffix = "_v$LocalUiSounds.SYNTH_CACHE_VERSION.wav"
+        val versionSuffix = "_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav"
         val candidates = cacheDir.listFiles()
             .orEmpty()
             .filter { it.isFile }
@@ -411,7 +411,7 @@ private fun LocalUiSounds.pruneCacheOnce() {
     synchronized(cacheIoLock) {
         if (cachePruned) return
         if (cacheDir.isDirectory) {
-            val versionSuffix = "_v$LocalUiSounds.SYNTH_CACHE_VERSION.wav"
+            val versionSuffix = "_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav"
             val files = cacheDir.listFiles()
             if (files != null) {
                 for (file in files) {
@@ -431,7 +431,7 @@ private fun LocalUiSounds.pruneCacheOnce() {
 
 private fun LocalUiSounds.writeCueWav(effect: UiSoundEffect): File {
     pruneCacheOnce()
-    val fileName = "${effect.name.lowercase(Locale.US)}_v$LocalUiSounds.SYNTH_CACHE_VERSION.wav"
+    val fileName = "${effect.name.lowercase(Locale.US)}_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav"
     val existing = File(cacheDir, fileName)
     if (LocalUiSounds.isValidMonoWavFile(existing)) {
         return existing
@@ -448,7 +448,7 @@ private fun LocalUiSounds.writeCueWav(effect: UiSoundEffect): File {
 
 private fun LocalUiSounds.writeInteractionWav(key: LocalUiSounds.CueCacheKey): File {
     pruneCacheOnce()
-    val fileName = "interaction_${key.profile.name.lowercase(Locale.US)}_${key.sound.name.lowercase(Locale.US)}_v$LocalUiSounds.SYNTH_CACHE_VERSION.wav"
+    val fileName = "interaction_${key.profile.name.lowercase(Locale.US)}_${key.sound.name.lowercase(Locale.US)}_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav"
     val existing = File(cacheDir, fileName)
     if (LocalUiSounds.isValidMonoWavFile(existing)) {
         return existing

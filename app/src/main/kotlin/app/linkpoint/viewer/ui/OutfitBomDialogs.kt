@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -74,7 +72,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -520,19 +517,20 @@ fun AttachmentPointPickerDialog(
                                 )
                             }
                         },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             .themedEnabledState(pointEnabled)
-                            .audioClickable(enabled = pointEnabled, role = Role.Button) {
-                                if (!pointEnabled) return@audioClickable
-                                if (!addMode && slot?.isOccupied == true && pendingReplacePoint?.first != ptId) {
-                                    pendingReplacePoint = ptId to ptName
-                                } else {
-                                    val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
-                                    onSelect(encoded, ptName, addMode)
-                                }
-                            }
                             .testTag("attach_picker_point_$ptId"),
+                        enabled = pointEnabled,
+                        role = Role.Button,
+                        onClick = {
+                            if (!pointEnabled) return@SafeListItem
+                            if (!addMode && slot?.isOccupied == true && pendingReplacePoint?.first != ptId) {
+                                pendingReplacePoint = ptId to ptName
+                            } else {
+                                val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
+                                onSelect(encoded, ptName, addMode)
+                            }
+                        },
                     )
                 }
             }
@@ -855,7 +853,7 @@ fun BomWearablesStatusCard(
                         Spacer(Modifier.size(6.dp))
                         Text(stringResource(R.string.settings_outfit_bom_dialogs_rebaking))
                     } else {
-                        Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(LinkpointIcons.Action.AutoFix, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(stringResource(R.string.settings_outfit_bom_dialogs_rebake))
                     }

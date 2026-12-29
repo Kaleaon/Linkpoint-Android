@@ -463,6 +463,90 @@ internal fun resolveLcarsRadioColors(
     )
 }
 
+internal data class LcarsSliderColors(
+    val thumbFill: Color,
+    val thumbBorder: Color,
+    val filledSegmentFill: Color,
+    val unfilledSegmentFill: Color,
+    val unfilledSegmentOutline: Color,
+)
+
+private fun lcarsSliderSurfaceEnvelope(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): List<Color> {
+    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+    return listOf(
+        lcarsOpaqueOverSurface(look.cardSurface, surfaceOpaque),
+        lcarsOpaqueOverSurface(colorScheme.background, surfaceOpaque),
+        surfaceOpaque,
+        lcarsOpaqueOverSurface(colorScheme.surfaceContainer, surfaceOpaque),
+        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHigh, surfaceOpaque),
+        lcarsOpaqueOverSurface(colorScheme.surfaceContainerHighest, surfaceOpaque),
+    )
+}
+
+internal fun resolveLcarsSliderColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    trackFill: Color,
+    trackOutline: Color,
+    stateTokens: ThemedControlStateTokens,
+    enabled: Boolean = true,
+    highContrast: Boolean = look.highContrast,
+): LcarsSliderColors {
+    val enabledColors = LcarsSliderColors(
+        thumbFill = colorScheme.primary,
+        thumbBorder = colorScheme.background,
+        filledSegmentFill = colorScheme.primary,
+        unfilledSegmentFill = trackFill,
+        unfilledSegmentOutline = trackOutline,
+    )
+    if (enabled) {
+        return enabledColors
+    }
+    val surfaceEnvelope = lcarsSliderSurfaceEnvelope(look, colorScheme)
+    val cardSurfaceOpaque = surfaceEnvelope.first()
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val disabledAlpha = stateTokens.disabledAlpha
+
+    val mutedUnfilledFill = resolveLcarsDisabledFill(
+        enabledFill = trackFill,
+        cardSurfaceOpaque = cardSurfaceOpaque,
+        disabledAlpha = disabledAlpha,
+    )
+    val enabledOutlineOpaque = lcarsOpaqueOverSurface(trackOutline, cardSurfaceOpaque)
+    val mutedOutlineSeed = ColorContrast.blend(cardSurfaceOpaque, enabledOutlineOpaque, disabledAlpha)
+    val disabledUnfilledOutline = ColorContrast.ensureMinContrastAgainstAll(
+        fg = mutedOutlineSeed,
+        backgrounds = listOf(mutedUnfilledFill) + surfaceEnvelope,
+        minRatio = chromeFloor,
+    )
+
+    val enabledPrimaryOpaque = lcarsOpaqueOverSurface(colorScheme.primary, cardSurfaceOpaque)
+    val mutedPrimarySeed = ColorContrast.blend(cardSurfaceOpaque, enabledPrimaryOpaque, disabledAlpha)
+    val disabledPrimary = ColorContrast.ensureMinContrastAgainstAll(
+        fg = mutedPrimarySeed,
+        backgrounds = surfaceEnvelope,
+        minRatio = chromeFloor,
+    )
+
+    val enabledThumbBorderOpaque = lcarsOpaqueOverSurface(colorScheme.background, cardSurfaceOpaque)
+    val disabledThumbBorder = ColorContrast.ensureMinContrast(
+        fg = enabledThumbBorderOpaque,
+        bg = disabledPrimary,
+        minRatio = chromeFloor,
+    )
+
+    return LcarsSliderColors(
+        thumbFill = disabledPrimary,
+        thumbBorder = disabledThumbBorder,
+        filledSegmentFill = disabledPrimary,
+        unfilledSegmentFill = mutedUnfilledFill,
+        unfilledSegmentOutline = disabledUnfilledOutline,
+    )
+}
+
 internal data class SegmentedPillSegmentLayout(
     val logicalIndex: Int,
     val visualIndex: Int,

@@ -39,6 +39,8 @@ import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
 import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.data.ParcelVenueProfile
+import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -466,6 +468,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         context = app,
         store = rentLeaseStore,
         scope = scope,
+        ioDispatcher = runtime.persistenceIoDispatcher,
     )
 
     override val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())

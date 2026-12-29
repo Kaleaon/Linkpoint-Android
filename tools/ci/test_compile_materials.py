@@ -426,11 +426,13 @@ class CompileMaterialsScriptTest(unittest.TestCase):
         # depth_only is bound exclusively by SceneDepthPass.kt, which disables
         # shadowing on the depth-pass view (SceneDepthPass.kt:L361) and restores
         # every entity's original material in finally (SceneDepthPass.kt:L695-L765).
+        # vision_sphere is bound solely by VisionSphereOverlayRenderer.kt with
+        # .castShadows(false) (world/src/main/kotlin/app/linkpoint/viewer/world/VisionSphereOverlayRenderer.kt:L283).
         non_casters = {
             "ar_camera_bg", "aurora_sky", "beacon", "clouds", "depth_only", "flat",
             "god_rays", "particle", "particle_add", "particle_multiply",
             "particle_screen", "probe_ggx_prefilter", "projector_gobo_blit",
-            "sky", "stars", "underwater", "water", "weather_precip",
+            "sky", "stars", "underwater", "vision_sphere", "water", "weather_precip",
         }
         materials = sorted((REPO_ROOT / "materials").glob("*.mat"))
         self.assertTrue(materials, "No canonical material sources found")

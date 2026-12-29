@@ -129,6 +129,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
+    "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
     "tools/ci/check_trace_catalog_parity.py"
     "tools/ci/promote_device_baselines.py"
@@ -744,9 +745,19 @@ if str(tools_ci_dir) not in sys.path:
     sys.path.insert(0, str(tools_ci_dir))
 
 _MODULE_CACHE = {}
+_FAILED_TOOLS: list[tuple[str, int]] = []
 
 
-def run_tool(script_name: str, argv: list[str]) -> None:
+def _format_tool_label(script_name: str, argv: list[str]) -> str:
+    for flag in ("--validate-baseline", "--validate-latency-baseline"):
+        if flag in argv:
+            idx = argv.index(flag)
+            if idx + 1 < len(argv):
+                return f"{script_name} ({Path(argv[idx + 1]).name})"
+    return script_name
+
+
+def run_tool(script_name: str, argv: list[str]) -> int:
     script_path = tools_ci_dir / script_name
     mod = _MODULE_CACHE.get(script_name)
     if mod is None:
@@ -769,10 +780,11 @@ def run_tool(script_name: str, argv: list[str]) -> None:
     finally:
         sys.argv = old_argv
 
+    sys.stdout.flush()
+    sys.stderr.flush()
     if rc:
-        sys.stdout.flush()
-        sys.stderr.flush()
-        sys.exit(rc)
+        _FAILED_TOOLS.append((_format_tool_label(script_name, argv), rc))
+    return rc
 
 
 def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
@@ -888,18 +900,15 @@ def run_scanners_parallel(scanners: tuple[tuple[str, list[str]], ...]) -> None:
             )
         results = [futures_by_index[idx].result() for idx in range(len(scanners))]
 
-    first_failure_rc = 0
-    for rc, out_text, err_text in results:
+    for (script_name, args), (rc, out_text, err_text) in zip(scanners, results):
         if out_text:
             sys.stdout.write(out_text)
         if err_text:
             sys.stderr.write(err_text)
-        if rc != 0 and first_failure_rc == 0:
-            first_failure_rc = rc
+        if rc != 0:
+            _FAILED_TOOLS.append((_format_tool_label(script_name, args), rc))
     sys.stdout.flush()
     sys.stderr.flush()
-    if first_failure_rc != 0:
-        sys.exit(first_failure_rc)
 
 
 run_scanners_parallel(
@@ -913,6 +922,7 @@ run_scanners_parallel(
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
@@ -953,7 +963,8 @@ if benchmark_record_path.is_file():
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
-        sys.exit(1)
+        sys.stderr.flush()
+        _FAILED_TOOLS.append(("benchmark-record.yml", 1))
 
 opensim_workload_args = [
     "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
@@ -1039,6 +1050,16 @@ opensim_latency_args = [
     "--require-run-provenance",
 ]
 run_tool("report_junit.py", opensim_latency_args)
+
+if _FAILED_TOOLS:
+    summary_items = ", ".join(f"{name} (exit {rc})" for name, rc in _FAILED_TOOLS)
+    print(
+        f"check_repo_guardrails error: {len(_FAILED_TOOLS)} Python guardrail check(s) failed: {summary_items}",
+        file=sys.stderr,
+    )
+    sys.stdout.flush()
+    sys.stderr.flush()
+    sys.exit(_FAILED_TOOLS[0][1] if len(_FAILED_TOOLS) == 1 else 1)
 PY
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
@@ -2401,14 +2422,6 @@ else
     end
   end
 
-  heavy_android_jobs = %w[
-    app-lint-release
-    app-build
-    app-instrumentation
-    app-macrobenchmark
-    import-build-compile
-    benchmarks
-  ]
   reusable_jobs.each do |job_id, job|
     next if job_id == "detect-changes" || job_id == "repo-guardrails"
     next unless job.is_a?(Hash)
@@ -2422,12 +2435,11 @@ else
     unless needs_list.include?("detect-changes")
       errors << "reusable-verify.yml (job #{job_id}): must declare needs: [detect-changes] (got #{raw_needs.inspect})"
     end
-    if heavy_android_jobs.include?(job_id)
-      unless needs_list.include?("repo-guardrails")
-        errors << "reusable-verify.yml (job #{job_id}): must gate on repo-guardrails in needs so guardrail failures do not allocate heavy Android runners (got #{raw_needs.inspect})"
-      end
-    elsif job_id != "verify-gate" && needs_list.include?("repo-guardrails")
-      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so lightweight jobs still report feedback on guardrail failures (got #{raw_needs.inspect})"
+    if job_id != "verify-gate" && needs_list.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so downstream verification jobs still report feedback on guardrail failures (got #{raw_needs.inspect})"
+    end
+    if job_id != "verify-gate" && job["if"].to_s.include?("needs.repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not reference needs.repo-guardrails in \"if\" so downstream verification jobs still report feedback on guardrail failures (got #{job["if"].inspect})"
     end
   end
 
@@ -2575,8 +2587,8 @@ else
     unless app_unit_strategy.is_a?(Hash) && app_unit_strategy["fail-fast"] == false
       errors << "reusable-verify.yml (job app-unit-tests): strategy.fail-fast must be false so all unit test shards report failures"
     end
-    if app_unit_shards != [0, 1, 2]
-      errors << "reusable-verify.yml (job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2] (got #{app_unit_shards.inspect})"
+    if app_unit_shards != [0, 1, 2, 3]
+      errors << "reusable-verify.yml (job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3] (got #{app_unit_shards.inspect})"
     end
     app_unit_steps = app_unit_tests_job["steps"].is_a?(Array) ? app_unit_tests_job["steps"] : []
     app_unit_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-unit-tests" }
@@ -2590,8 +2602,8 @@ else
       if app_unit_run.match?(/(?:^|\s):app:verifyRoborazziDebug(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must not run :app:verifyRoborazziDebug (isolated in app-roborazzi)"
       end
-      unless app_unit_run.include?("-Plinkpoint.testShardIndex=") && app_unit_run.include?("-Plinkpoint.testShardCount=3")
-        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.testShardIndex and -Plinkpoint.testShardCount=3"
+      unless app_unit_run.include?("-Plinkpoint.testShardIndex=") && app_unit_run.include?("-Plinkpoint.testShardCount=4")
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.testShardIndex and -Plinkpoint.testShardCount=4"
       end
       unless app_unit_run.include?("-Plinkpoint.excludeRoborazzi=true")
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true"
@@ -4889,12 +4901,8 @@ errors = []
 
 ci_path = File.join(repo_root, ".github", "workflows", "ci.yml")
 ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
-ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
-ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
-ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-expected_ci_cancel = "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
-unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while main pushes and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
+if ci_wf.is_a?(Hash) && ci_wf.key?("concurrency")
+  errors << "ci.yml: must not set top-level concurrency (use job-level concurrency on verify and main-static-guardrails so fast static guardrails on main pushes never queue behind APK builds)"
 end
 ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
 unless ci_perms == { "contents" => "read" }
@@ -4916,13 +4924,42 @@ ci_pr_types = ci_on.is_a?(Hash) && ci_on["pull_request"].is_a?(Hash) ? ci_on["pu
 unless ci_pr_types.is_a?(Array) && ci_pr_types.sort == %w[opened synchronize reopened ready_for_review closed].sort
   errors << "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events (got #{ci_pr_types.inspect})"
 end
+ci_verify_job = ci_jobs["verify"].is_a?(Hash) ? ci_jobs["verify"] : {}
+ci_conc = ci_verify_job["concurrency"]
+ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
+ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
+expected_ci_cancel = "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
+unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while main pushes and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
+end
 expected_ci_group = "${{ github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) || format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
 unless ci_group.gsub(/\s+/, " ").strip == expected_ci_group
   errors << "ci.yml: concurrency.group must use the stable workflow/PR-or-ref key for code events and dedicated dispatch key for workflow_dispatch (got #{ci_group.inspect})"
 end
-ci_verify_if = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) && ci_wf["jobs"]["verify"].is_a?(Hash) ? ci_wf["jobs"]["verify"]["if"].to_s : ""
+ci_verify_if = ci_verify_job["if"].to_s
 unless ci_verify_if.strip == "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)"
   errors << "ci.yml (job verify): open non-draft code events must run required verification independently of labels (got #{ci_verify_if.inspect})"
+end
+ci_guardrails_job = ci_jobs["main-static-guardrails"]
+if !ci_guardrails_job.is_a?(Hash)
+  errors << "ci.yml: must define job main-static-guardrails so fast static guardrails on main pushes are isolated from APK build concurrency queues"
+else
+  guardrails_if = ci_guardrails_job["if"].to_s.strip
+  unless guardrails_if == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    errors << "ci.yml (job main-static-guardrails): must run only on main pushes (got #{guardrails_if.inspect})"
+  end
+  guardrails_conc = ci_guardrails_job["concurrency"]
+  guardrails_group = guardrails_conc.is_a?(Hash) ? guardrails_conc["group"].to_s.strip : ""
+  unless guardrails_group.include?("github.run_id") && guardrails_group != ci_group.gsub(/\s+/, " ").strip
+    errors << "ci.yml (job main-static-guardrails): concurrency.group must be per-run (github.run_id) and distinct from verify (got #{guardrails_group.inspect})"
+  end
+  unless guardrails_conc.is_a?(Hash) && guardrails_conc["cancel-in-progress"] == false
+    errors << "ci.yml (job main-static-guardrails): concurrency.cancel-in-progress must be false (got #{guardrails_conc.inspect})"
+  end
+  guardrails_steps = ci_guardrails_job["steps"].is_a?(Array) ? ci_guardrails_job["steps"] : []
+  unless guardrails_steps.any? { |s| s.is_a?(Hash) && s["run"].to_s.include?("tools/ci/check_repo_guardrails.sh") }
+    errors << "ci.yml (job main-static-guardrails): must run tools/ci/check_repo_guardrails.sh"
+  end
 end
 
 prune_wf_path = File.join(repo_root, ".github", "workflows", "prune-actions-caches.yml")

@@ -19,9 +19,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -549,7 +546,7 @@ fun PhototoolsDrawer(
                                         R.string.phototools_action_360_pano
                                     },
                                 ),
-                                icon = Icons.Filled.PanoramaPhotosphere,
+                                icon = LinkpointIcons.Media.Panorama360,
                                 active = true,
                                 accent = cs.tertiary,
                                 onClick = { if (!capturing) onCapture360() },
@@ -578,7 +575,7 @@ fun PhototoolsDrawer(
                     PhototoolsCaptureMode.LENS -> {
                         ThemedChip(
                             label = stringResource(R.string.phototools_lens_capture),
-                            icon = Icons.Filled.DocumentScanner,
+                            icon = LinkpointIcons.Action.ScanDocument,
                             active = true,
                             accent = cs.primary,
                             enabled = !capturing,
@@ -934,7 +931,7 @@ private fun PhototoolsVideoCaptureBarRow(
             }
             ThemedChip(
                 label = recordLabel,
-                icon = if (activeVideoState.isRecording) LinkpointIcons.Media.Stop else Icons.Filled.FiberManualRecord,
+                icon = if (activeVideoState.isRecording) LinkpointIcons.Media.Stop else LinkpointIcons.Media.RecordDot,
                 checked = activeVideoState.isRecording,
                 enabled = videoRecordingSupported && !activeVideoState.isBusy,
                 accent = if (activeVideoState.isRecording) cs.error else cs.primary,

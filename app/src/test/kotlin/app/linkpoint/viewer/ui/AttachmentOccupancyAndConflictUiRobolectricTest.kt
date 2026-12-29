@@ -3,10 +3,17 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.AttachmentBodyRegion
@@ -25,10 +33,19 @@ import app.linkpoint.core.model.AttachmentSlotOccupancy
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OccupiedAttachmentEntry
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +66,7 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
     private fun buildSnapshot(
         entriesByPoint: Map<Int, List<OccupiedAttachmentEntry>>,
         totalWornOverride: Int? = null,
+        unknownPointItems: List<OccupiedAttachmentEntry> = emptyList(),
     ): AttachmentOccupancySnapshot {
         val slots = AttachmentPoint.ALL.map { pt ->
             AttachmentSlotOccupancy(
@@ -59,13 +77,65 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
                 items = entriesByPoint[pt.id].orEmpty(),
             )
         }
-        val total = totalWornOverride ?: entriesByPoint.values.sumOf { it.size }
+        val total = totalWornOverride ?: (entriesByPoint.values.sumOf { it.size } + unknownPointItems.size)
         return AttachmentOccupancySnapshot(
             totalWorn = total,
             maxAttachments = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
             slots = slots,
-            unknownPointItems = emptyList(),
+            unknownPointItems = unknownPointItems,
         )
+    }
+
+    private data class RenderedBorder(
+        val width: Dp,
+        val color: Color?,
+    )
+
+    private fun extractNodeBorders(layoutInfo: LayoutInfo): List<RenderedBorder> {
+        val borders = mutableListOf<RenderedBorder>()
+        for (info in layoutInfo.getModifierInfo()) {
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("BorderModifier")) continue
+            val widthField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                .mapNotNull { cls -> runCatching { cls.getDeclaredField("width") }.getOrNull() }
+                .firstOrNull()
+            val widthDp = widthField?.let { field ->
+                field.isAccessible = true
+                when (val value = field.get(modifier)) {
+                    is Dp -> value
+                    is Float -> value.dp
+                    else -> null
+                }
+            } ?: continue
+            val brushField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                .mapNotNull { cls -> runCatching { cls.getDeclaredField("brush") }.getOrNull() }
+                .firstOrNull()
+            val color = brushField?.let { field ->
+                field.isAccessible = true
+                ((field.get(modifier) as? Brush) as? SolidColor)?.value
+            }
+            borders += RenderedBorder(width = widthDp, color = color)
+        }
+        return borders
+    }
+
+    private fun extractSubtreeBorders(rootLayoutInfo: LayoutInfo): List<RenderedBorder> {
+        val borders = mutableListOf<RenderedBorder>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.addLast(rootLayoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            borders += extractNodeBorders(current)
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.addLast(child)
+                }
+            }
+        }
+        return borders
     }
 
     private fun sampleItem(
@@ -369,5 +439,231 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
             .assertIsEnabled()
             .performClick()
         assertTrue(retried)
+    }
+
+    @Test
+    fun terminalStandardSlotsAndBudgetMeterUsePrimaryBordersAndTwoLayerHudFraming() {
+        assertTerminalOccupancyBordersAndFraming(highContrast = false)
+    }
+
+    @Test
+    fun terminalHighContrastSlotsAndBudgetMeterUseTwoDpPrimaryBordersAndTwoLayerHudFraming() {
+        assertTerminalOccupancyBordersAndFraming(highContrast = true)
+    }
+
+    private fun assertTerminalOccupancyBordersAndFraming(highContrast: Boolean) {
+        val terminalPack = LayoutPacks.TERMINAL
+        assertEquals(NavChrome.BOTTOM_TERMINAL, terminalPack.navChrome)
+        val palette = Palettes.ALL.first { !it.light }
+
+        val hudOccupiedId = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val hudStackedAId = UUID.fromString("20000000-0000-4000-8000-000000000002")
+        val hudStackedBId = UUID.fromString("20000000-0000-4000-8000-000000000003")
+        val handId = UUID.fromString("20000000-0000-4000-8000-000000000004")
+        val unknownId = UUID.fromString("20000000-0000-4000-8000-000000000005")
+
+        val snapshot = buildSnapshot(
+            entriesByPoint = mapOf(
+                AttachmentPoint.HUD_TOP_RIGHT to listOf(
+                    OccupiedAttachmentEntry(itemId = hudOccupiedId, name = "Radar HUD"),
+                ),
+                AttachmentPoint.HUD_BOTTOM_LEFT to listOf(
+                    OccupiedAttachmentEntry(itemId = hudStackedAId, name = "AO HUD"),
+                    OccupiedAttachmentEntry(itemId = hudStackedBId, name = "Dance HUD"),
+                ),
+                RIGHT_HAND_ID to listOf(
+                    OccupiedAttachmentEntry(itemId = handId, name = "Cyber Watch"),
+                ),
+            ),
+            unknownPointItems = listOf(
+                OccupiedAttachmentEntry(itemId = unknownId, name = "Legacy Attachment"),
+            ),
+        )
+
+        var wornCount by mutableStateOf(12)
+        var capturedCs: ColorScheme? = null
+        var capturedLook: ResolvedLook? = null
+        var capturedOccupiedBg: Color? = null
+        var capturedStackedBg: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = terminalPack,
+                highContrastOverride = highContrast,
+            ) {
+                val csNow = MaterialTheme.colorScheme
+                capturedCs = csNow
+                capturedLook = LocalLinkpointLook.current
+                capturedOccupiedBg = csNow.themedSubtleContainerTint(ContainerTone.PRIMARY).compositeOver(csNow.surface)
+                capturedStackedBg = csNow.themedSubtleContainerTint(ContainerTone.TERTIARY).compositeOver(csNow.surface)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    AttachmentBudgetMeter(wornCount = wornCount)
+                    WornGroupPanel(
+                        title = "Attachments & HUDs",
+                        count = snapshot.totalWorn,
+                        testTag = "worn_group_attachments_huds",
+                    ) {
+                        AttachmentSlotsOccupancySection(
+                            snapshot = snapshot,
+                            canMutate = true,
+                            onMoveItemToFreeSlot = {},
+                            onDetachItem = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        val cs = requireNotNull(capturedCs)
+        val look = requireNotNull(capturedLook)
+        val expectedWidth = if (highContrast) 2.dp else 1.dp
+        val expectedPanelBorder = requireNotNull(look.panelBorder)
+        val expectedCardBorder = requireNotNull(look.cardBorder)
+        val expectedPanelColor = (expectedPanelBorder.brush as SolidColor).value
+        val expectedCardColor = (expectedCardBorder.brush as SolidColor).value
+        assertEquals(expectedWidth, expectedPanelBorder.width)
+        assertEquals(expectedWidth, expectedCardBorder.width)
+
+        // 1. WornGroupPanel draws the outer PANEL wireframe border (layer 1).
+        val panelBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("worn_group_attachments_huds").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, panelBorders.size)
+        assertEquals(expectedWidth, panelBorders.single().width)
+        assertEquals(expectedPanelColor, panelBorders.single().color)
+
+        // 2. HudAnchorsGridCard outer container and center placeholder cell draw NO borders,
+        //    leaving exactly the 8 interactive HUD anchor cells as layer 2 inside WornGroupPanel.
+        val hudGridNode = composeRule.onNodeWithTag("hud_anchor_grid").fetchSemanticsNode()
+        assertTrue(
+            "HudAnchorsGridCard outer surface must not draw a border inside WornGroupPanel",
+            extractNodeBorders(hudGridNode.layoutInfo).isEmpty(),
+        )
+        val hudGridSubtreeBorders = extractSubtreeBorders(hudGridNode.layoutInfo)
+        assertEquals(
+            "Only the 8 interactive HUD anchor cells should draw borders (not outer card or center placeholder)",
+            8,
+            hudGridSubtreeBorders.size,
+        )
+
+        // 3. Unoccupied HUD anchor cell inherits Terminal primary cardBorder (not muted outlineVariant).
+        val unoccupiedCellBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("hud_anchor_cell_${AttachmentPoint.HUD_TOP_LEFT}").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, unoccupiedCellBorders.size)
+        assertEquals(expectedWidth, unoccupiedCellBorders.single().width)
+        assertEquals(expectedCardColor, unoccupiedCellBorders.single().color)
+        assertNotEquals(cs.outlineVariant, unoccupiedCellBorders.single().color)
+
+        // 4. Occupied HUD anchor cell retains semantic primary border; stacked cell retains semantic tertiary border.
+        val occupiedBg = requireNotNull(capturedOccupiedBg)
+        val expectedOccupiedColor = (
+            look.borderStroke(
+                color = cs.primary,
+                containerColor = occupiedBg,
+                clampOpaque = true,
+            ).brush as SolidColor
+            ).value
+        val occupiedCellBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("hud_anchor_cell_${AttachmentPoint.HUD_TOP_RIGHT}").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, occupiedCellBorders.size)
+        assertEquals(expectedWidth, occupiedCellBorders.single().width)
+        assertEquals(expectedOccupiedColor, occupiedCellBorders.single().color)
+
+        val stackedBg = requireNotNull(capturedStackedBg)
+        val expectedStackedColor = (
+            look.borderStroke(
+                color = cs.tertiary,
+                containerColor = stackedBg,
+                clampOpaque = true,
+            ).brush as SolidColor
+            ).value
+        val stackedCellBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("hud_anchor_cell_${AttachmentPoint.HUD_BOTTOM_LEFT}").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, stackedCellBorders.size)
+        assertEquals(expectedWidth, stackedCellBorders.single().width)
+        assertEquals(expectedStackedColor, stackedCellBorders.single().color)
+
+        // Selecting a stacked HUD cell switches its border to semantic primary.
+        composeRule.onNodeWithTag("hud_anchor_cell_${AttachmentPoint.HUD_BOTTOM_LEFT}").performClick()
+        val expectedSelectedStackedColor = (
+            look.borderStroke(
+                color = cs.primary,
+                containerColor = stackedBg,
+                clampOpaque = true,
+            ).brush as SolidColor
+            ).value
+        val selectedStackedBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("hud_anchor_cell_${AttachmentPoint.HUD_BOTTOM_LEFT}").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, selectedStackedBorders.size)
+        assertEquals(expectedWidth, selectedStackedBorders.single().width)
+        assertEquals(expectedSelectedStackedColor, selectedStackedBorders.single().color)
+
+        // 5. BodyRegionOccupancyCard and UnknownPointOccupancyCard inherit Terminal primary cardBorder.
+        val bodyRegionBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("slot_region_card_head").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, bodyRegionBorders.size)
+        assertEquals(expectedWidth, bodyRegionBorders.single().width)
+        assertEquals(expectedCardColor, bodyRegionBorders.single().color)
+
+        val unknownCardBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("slot_region_card_other").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, unknownCardBorders.size)
+        assertEquals(expectedWidth, unknownCardBorders.single().width)
+        assertEquals(expectedCardColor, unknownCardBorders.single().color)
+
+        // 6. AttachmentBudgetMeter inherits Terminal primary cardBorder in normal state,
+        //    and retains semantic tertiary (warning) and error (full) borders.
+        val normalBudgetBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("outfits_attachment_budget_meter").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, normalBudgetBorders.size)
+        assertEquals(expectedWidth, normalBudgetBorders.single().width)
+        assertEquals(expectedCardColor, normalBudgetBorders.single().color)
+
+        composeRule.runOnIdle { wornCount = 36 }
+        val expectedWarningColor = (
+            look.borderStroke(
+                color = cs.tertiary,
+                containerColor = cs.surfaceContainerLow,
+                clampOpaque = true,
+            ).brush as SolidColor
+            ).value
+        val warningBudgetBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("outfits_attachment_budget_meter").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, warningBudgetBorders.size)
+        assertEquals(expectedWidth, warningBudgetBorders.single().width)
+        assertEquals(expectedWarningColor, warningBudgetBorders.single().color)
+
+        composeRule.runOnIdle { wornCount = 38 }
+        val expectedFullColor = (
+            look.borderStroke(
+                color = cs.error,
+                containerColor = cs.surfaceContainerLow,
+                clampOpaque = true,
+            ).brush as SolidColor
+            ).value
+        val fullBudgetBorders = extractNodeBorders(
+            composeRule.onNodeWithTag("outfits_attachment_budget_meter").fetchSemanticsNode().layoutInfo,
+        )
+        assertEquals(1, fullBudgetBorders.size)
+        assertEquals(expectedWidth, fullBudgetBorders.single().width)
+        assertEquals(expectedFullColor, fullBudgetBorders.single().color)
+
+        if (highContrast) {
+            val cardBorderColor = requireNotNull(normalBudgetBorders.single().color)
+            val ratio = ColorContrast.compositedContrastRatio(cardBorderColor, cs.surfaceContainerLow)
+            assertTrue(
+                "High Contrast Terminal default border ratio ($ratio) must meet 4.5:1 floor",
+                ratio >= LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
+            )
+        }
     }
 }

@@ -225,47 +225,70 @@ class PixelCopyCapturePolicyTest {
     }
 
     @Test
-    fun dressingRoomBoundedPixelCopyCaptureCapsPortraitToLookbookThumbnailBoundAndRecyclesOnFailure() {
+    fun dressingRoomBoundedTextureCaptureCapsPortraitToLookbookThumbnailBoundAndRecyclesOversizedIntermediate() {
         val thumbMaxEdge = 320
         val policy = PixelCopyCapturePolicy.FixedMaxLongEdge(thumbMaxEdge)
-        var allocatedBitmap: Bitmap? = null
+        var requestedDimensions: Pair<Int, Int>? = null
+        var returnedBitmap: Bitmap? = null
         var deliveredBitmap: Bitmap? = null
 
-        executeBoundedDressingRoomPixelCopyCapture(
+        executeBoundedDressingRoomTextureCapture(
             srcWidth = 1080,
             srcHeight = 2400,
             capturePolicy = policy,
-            requestPixelCopy = { bmp, onFinished ->
-                allocatedBitmap = bmp
-                onFinished(PixelCopy.SUCCESS)
+            captureBitmap = { targetW, targetH ->
+                requestedDimensions = targetW to targetH
+                Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888).also { returnedBitmap = it }
             },
             onResult = { deliveredBitmap = it },
         )
 
+        assertEquals(144 to 320, requestedDimensions)
         assertNotNull(deliveredBitmap)
-        assertSame(allocatedBitmap, deliveredBitmap)
+        assertSame(returnedBitmap, deliveredBitmap)
         assertEquals(144, deliveredBitmap!!.width)
         assertEquals(320, deliveredBitmap!!.height)
         assertFalse(deliveredBitmap!!.isRecycled)
         deliveredBitmap!!.recycle()
 
-        // Error callback recycles the bounded bitmap and delivers null.
-        var failedBitmap: Bitmap? = null
-        var errorDelivered: Bitmap? = deliveredBitmap
-        executeBoundedDressingRoomPixelCopyCapture(
+        // Oversized intermediate bitmap is downscaled to the policy bound and recycled.
+        val oversized = Bitmap.createBitmap(1080, 2400, Bitmap.Config.ARGB_8888)
+        var scaledDelivered: Bitmap? = null
+        executeBoundedDressingRoomTextureCapture(
             srcWidth = 1080,
             srcHeight = 2400,
             capturePolicy = policy,
-            requestPixelCopy = { bmp, onFinished ->
-                failedBitmap = bmp
-                onFinished(PixelCopy.ERROR_UNKNOWN)
-            },
-            onResult = { errorDelivered = it },
+            captureBitmap = { _, _ -> oversized },
+            onResult = { scaledDelivered = it },
         )
 
+        assertNotNull(scaledDelivered)
+        assertEquals(144, scaledDelivered!!.width)
+        assertEquals(320, scaledDelivered!!.height)
+        assertFalse(scaledDelivered!!.isRecycled)
+        assertTrue("Oversized intermediate TextureView bitmap must be recycled", oversized.isRecycled)
+        scaledDelivered!!.recycle()
+
+        // Null or throwing TextureView.getBitmap delivers null cleanly.
+        var nullDelivered: Bitmap? = oversized
+        executeBoundedDressingRoomTextureCapture(
+            srcWidth = 1080,
+            srcHeight = 2400,
+            capturePolicy = policy,
+            captureBitmap = { _, _ -> null },
+            onResult = { nullDelivered = it },
+        )
+        assertNull(nullDelivered)
+
+        var errorDelivered: Bitmap? = oversized
+        executeBoundedDressingRoomTextureCapture(
+            srcWidth = 1080,
+            srcHeight = 2400,
+            capturePolicy = policy,
+            captureBitmap = { _, _ -> error("TextureView unavailable") },
+            onResult = { errorDelivered = it },
+        )
         assertNull(errorDelivered)
-        assertNotNull(failedBitmap)
-        assertTrue("Failed dressing room PixelCopy bitmap must be recycled", failedBitmap!!.isRecycled)
     }
 
     @Test

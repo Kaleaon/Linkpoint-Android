@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.LabelOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -448,7 +446,7 @@ internal fun GroupDetailView(
                                     Icon(
                                         when {
                                             !canSetGroup -> LinkpointIcons.System.Locked
-                                            isActive -> Icons.AutoMirrored.Filled.LabelOff
+                                            isActive -> LinkpointIcons.Inventory.LabelOff
                                             else -> LinkpointIcons.Avatar.Badge
                                         },
                                         contentDescription = null,
@@ -626,8 +624,15 @@ internal fun GroupDetailView(
                     )
 
                     LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("group_detail_list"),
-                        contentPadding = LocalLinkpointLook.current.densityTokens.screenContentPadding,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("group_detail_list"),
+                        contentPadding = if (foldBottomActionsIntoList) {
+                            LocalLinkpointLook.current.densityTokens.screenContentPadding.withShellOverlayBottom()
+                        } else {
+                            LocalLinkpointLook.current.densityTokens.screenContentPadding
+                        },
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         when (activeTab) {

@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -722,15 +718,14 @@ fun WorldAoDrawer(
                                         )
                                     }
                                 },
-                                modifier =
-                                Modifier
-                                    .audioClickable(role = Role.Button) {
-                                        when (animPickerTarget) {
-                                            AoAnimPickerTarget.AO_SLOT -> host.addAnimationToAo(selectedSlot, item)
-                                            AoAnimPickerTarget.DANCE_DECK -> host.danceDeck.addDance(item)
-                                        }
-                                        showAnimPicker = false
-                                    },
+                                role = Role.Button,
+                                onClick = {
+                                    when (animPickerTarget) {
+                                        AoAnimPickerTarget.AO_SLOT -> host.addAnimationToAo(selectedSlot, item)
+                                        AoAnimPickerTarget.DANCE_DECK -> host.danceDeck.addDance(item)
+                                    }
+                                    showAnimPicker = false
+                                },
                             )
                         }
                     }
@@ -827,29 +822,30 @@ fun WorldAoDrawer(
                                 folderName?.let { folder ->
                                     { Text(folder, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 },
-                                modifier = Modifier
-                                    .themedEnabledState(!importingNotecard)
-                                    .audioClickable(enabled = !importingNotecard, role = Role.Button) {
-                                        scope.launch {
-                                            importingNotecard = true
-                                            importError = null
-                                            try {
-                                                val res = host.importZhaoAoNotecard(item)
-                                                showNotecardPicker = false
-                                                importResult = res
-                                            } catch (e: kotlinx.coroutines.CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                importError = e.toUserFacingError(
-                                                    context = context,
-                                                    fallbackMessage = genericImportError,
-                                                    logTag = "WorldAoDrawer",
-                                                )
-                                            } finally {
-                                                importingNotecard = false
-                                            }
+                                modifier = Modifier.themedEnabledState(!importingNotecard),
+                                enabled = !importingNotecard,
+                                role = Role.Button,
+                                onClick = {
+                                    scope.launch {
+                                        importingNotecard = true
+                                        importError = null
+                                        try {
+                                            val res = host.importZhaoAoNotecard(item)
+                                            showNotecardPicker = false
+                                            importResult = res
+                                        } catch (e: kotlinx.coroutines.CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            importError = e.toUserFacingError(
+                                                context = context,
+                                                fallbackMessage = genericImportError,
+                                                logTag = "WorldAoDrawer",
+                                            )
+                                        } finally {
+                                            importingNotecard = false
                                         }
-                                    },
+                                    }
+                                },
                             )
                         }
                     }
@@ -1228,7 +1224,7 @@ private fun AoTransportBar(
                     .testTag("ao_prev_anim_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SkipPrevious,
+                    imageVector = LinkpointIcons.Media.SkipPrevious,
                     contentDescription = stringResource(R.string.world_ao_prev_anim_cd),
                 )
             }
@@ -1240,7 +1236,7 @@ private fun AoTransportBar(
                     .testTag("ao_next_anim_button"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.SkipNext,
+                    imageVector = LinkpointIcons.Media.SkipNext,
                     contentDescription = stringResource(R.string.world_ao_next_anim_cd),
                 )
             }
@@ -1370,7 +1366,7 @@ private fun AoSelectedSlotPane(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         ) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Filled.PlayCircle else LinkpointIcons.Media.Play,
+                                imageVector = if (isPlaying) LinkpointIcons.Media.PlayCircle else LinkpointIcons.Media.Play,
                                 contentDescription = null,
                                 tint = if (isPlaying) playingColors.content else cs.onSurfaceVariant,
                             )

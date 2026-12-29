@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -867,6 +865,7 @@ internal fun VoiceLiveCaptionOverlayContent(
             .fillMaxWidth()
             .testTag("voice_live_caption_overlay"),
     ) {
+        val innerCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -881,9 +880,9 @@ internal fun VoiceLiveCaptionOverlayContent(
                 horizontalSpacing = headerSpacing,
                 content = {
                     Icon(
-                        imageVector = Icons.Filled.ClosedCaption,
+                        imageVector = LinkpointIcons.Media.ClosedCaption,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = innerCs.primary,
                         modifier = Modifier.size(16.dp * clampedScale),
                     )
                     Spacer(Modifier.width(headerSpacing))
@@ -904,9 +903,9 @@ internal fun VoiceLiveCaptionOverlayContent(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = when {
-                            activeFeedback == null -> cs.onSurfaceVariant
-                            activeFeedback.isError -> cs.error
-                            else -> cs.primary
+                            activeFeedback == null -> innerCs.onSurfaceVariant
+                            activeFeedback.isError -> innerCs.error
+                            else -> innerCs.primary
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -940,7 +939,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                             Icon(
                                 imageVector = LinkpointIcons.System.Locale,
                                 contentDescription = translateCd,
-                                tint = if (state.translationEnabled) cs.primary else cs.onSurfaceVariant,
+                                tint = if (state.translationEnabled) innerCs.primary else innerCs.onSurfaceVariant,
                                 modifier = Modifier.size(actionIconSize),
                             )
                         }
@@ -956,7 +955,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Copy,
                             contentDescription = copyCd,
-                            tint = if (state.hasTranscript) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
+                            tint = if (state.hasTranscript) innerCs.onSurface else stateTokens.iconButtonDisabledContentColor,
                             modifier = Modifier.size(actionIconSize),
                         )
                     }
@@ -970,7 +969,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Save,
                             contentDescription = saveCd,
-                            tint = if (state.hasTranscript) cs.onSurface else stateTokens.iconButtonDisabledContentColor,
+                            tint = if (state.hasTranscript) innerCs.onSurface else stateTokens.iconButtonDisabledContentColor,
                             modifier = Modifier.size(actionIconSize),
                         )
                     }
@@ -983,7 +982,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = hideCd,
-                            tint = cs.onSurfaceVariant,
+                            tint = innerCs.onSurfaceVariant,
                             modifier = Modifier.size(actionIconSize),
                         )
                     }
@@ -1099,7 +1098,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                                 text = stringResource(R.string.social_voice_captions_listening),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontStyle = FontStyle.Italic,
-                                color = cs.onSurfaceVariant,
+                                color = innerCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

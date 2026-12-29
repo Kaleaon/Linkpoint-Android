@@ -53,7 +53,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.CalendarEventDraft
-import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
@@ -62,9 +61,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncLoadState
-import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
@@ -75,12 +72,10 @@ import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -92,8 +87,6 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.crystal.CrystalLoader
-import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
@@ -135,7 +128,7 @@ private fun GridSearchTab.localizedLabelRes(): Int = when (this) {
 /**
  * Theme-matched Second Life / OpenSim Grid Directory Search (Places, Land Sales, Events, Groups, People, Classifieds).
  */
-private class GridSearchScreenState(
+internal class GridSearchScreenState(
     val host: ViewerHost,
     val ctx: android.content.Context,
     val scope: kotlinx.coroutines.CoroutineScope,
@@ -630,7 +623,7 @@ internal fun shouldStackGridSearchControls(
 }
 
 @Composable
-private fun GridSearchScreenState.SearchQueryTextField(
+internal fun GridSearchScreenState.SearchQueryTextField(
     searchState: GridSearchState,
     localizedTabLabel: String,
     modifier: Modifier = Modifier,
@@ -671,7 +664,7 @@ private fun GridSearchScreenState.SearchQueryTextField(
 }
 
 @Composable
-private fun GridSearchScreenState.SearchActionButtons(
+internal fun GridSearchScreenState.SearchActionButtons(
     isConnected: Boolean,
     searchState: GridSearchState,
     supportsAdvancedFilters: Boolean,
@@ -721,7 +714,7 @@ private fun GridSearchScreenState.SearchActionButtons(
 }
 
 @Composable
-private fun GridSearchScreenState.FilterControlsSection(
+internal fun GridSearchScreenState.FilterControlsSection(
     isConnected: Boolean,
     searchState: GridSearchState,
     localizedTabLabel: String,
@@ -1304,7 +1297,7 @@ private fun GridSearchScreenState.FilterControlsSection(
 }
 
 @Composable
-private fun GridSearchScreenState.ResultsAndPaginationSection(
+internal fun GridSearchScreenState.ResultsAndPaginationSection(
     columnScope: ColumnScope,
     isConnected: Boolean,
     searchState: GridSearchState,
@@ -1956,7 +1949,7 @@ private fun GridSearchScreenState.ResultsAndPaginationSection(
 }
 
 @Composable
-private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
+internal fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
     isConnected: Boolean,
     searchState: GridSearchState,
     parcelFallbackLabel: String,
@@ -2095,412 +2088,6 @@ private fun GridSearchScreenState.RegionAndPlaceInspectorSheets(
                 }
             },
             onDismiss = { selectedPlace = null },
-        )
-    }
-}
-
-@Composable
-private fun GridSearchScreenState.EventInspectorSheetSection(
-    isConnected: Boolean,
-    savedReminders: List<ScheduledEventReminder>,
-    activeGridScope: String,
-    teleportLabel: String,
-) {
-    // Event Inspector Sheet (resolved via EventInfoRequest -> EventInfoReply)
-    selectedEvent?.let { (info, ownerId) ->
-        val eventDraft = remember(info, activeGridScope, ctx) {
-            EventCalendarIntents.fromEventDirectoryInfo(info, gridScope = activeGridScope, context = ctx)
-        }
-        val existingReminder = eventDraft?.let { draft ->
-            savedReminders.firstOrNull {
-                it.id == draft.id || it.id == "event_${info.eventId}"
-            }
-        }
-        GridSearchEventDetailDialog(
-            info = info,
-            ownerId = ownerId,
-            hasEventDraft = eventDraft != null,
-            hasExistingReminder = existingReminder != null,
-            isConnected = isConnected,
-            onSaveCalendar = {
-                val draft = eventDraft ?: return@GridSearchEventDetailDialog
-                scope.launch {
-                    val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                }
-            },
-            onRemindMe = {
-                val draft = eventDraft ?: return@GridSearchEventDetailDialog
-                eventReminderDraft = draft
-            },
-            onOpenHostProfile = {
-                val hostName = info.creator.ifBlank {
-                    host.session.knownName(ownerId)
-                        ?: ctx.getString(R.string.commerce_grid_search_fallback_host)
-                }
-                selectedEvent = null
-                host.openProfile(ownerId, hostName)
-            },
-            onShowOnMap = {
-                val dest = SlurlDestination(
-                    region = info.simName,
-                    x = info.localX.toInt(),
-                    y = info.localY.toInt(),
-                    z = info.localZ.toInt(),
-                )
-                selectedEvent = null
-                host.openLocationOnMap(dest)
-            },
-            onTeleport = {
-                val label = "${info.name.ifBlank { info.simName }} (${info.localX.toInt()}, ${info.localY.toInt()}, ${info.localZ.toInt()})"
-                val handle = info.regionHandle
-                if (handle != 0L) {
-                    if (runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = {
-                                statusIsError = true
-                                statusMessage = it
-                            },
-                        ) {
-                            host.session.teleportByRegionHandle(
-                                regionHandle = handle,
-                                x = info.localX,
-                                y = info.localY,
-                                z = info.localZ,
-                                destinationLabel = label,
-                            )
-                        }
-                    ) {
-                        selectedEvent = null
-                    }
-                } else if (info.simName.isNotBlank()) {
-                    if (isConnected) {
-                        selectedEvent = null
-                        host.teleportToLocation(info.simName, info.localX, info.localY, info.localZ)
-                    } else {
-                        statusIsError = true
-                        statusMessage = disconnectedMsg
-                    }
-                } else {
-                    selectedEvent = null
-                    statusIsError = true
-                    statusMessage = ctx.getString(
-                        R.string.commerce_grid_search_destination_coords_unavailable,
-                        LocaleFormatters.isolateBidi(info.name),
-                    )
-                }
-            },
-            onDismiss = { selectedEvent = null },
-        )
-    }
-
-    eventReminderDraft?.let { draft ->
-        val existing = savedReminders.firstOrNull { it.id == draft.id }
-        val readyKitSources = rememberReadyKitPickerSources(host)
-        val scheduledMsg = stringResource(R.string.event_reminder_scheduled_feedback)
-        val approximateMsg = stringResource(R.string.event_reminder_scheduled_approximate_feedback)
-        val canceledMsg = stringResource(R.string.event_reminder_canceled_feedback)
-        val permDeniedMsg = stringResource(R.string.event_reminder_permission_denied_notice)
-        EventReminderPickerDialog(
-            draft = draft,
-            existingReminder = existing,
-            onSelectLeadTime = { lead ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = existing?.readyKit)
-                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                val feedback = resolveReminderScheduleFeedback(
-                    usedExactAlarm = usedExact,
-                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
-                    exactScheduledMessage = scheduledMsg,
-                    approximateScheduledMessage = approximateMsg,
-                    permissionDeniedMessage = permDeniedMsg,
-                )
-                statusIsError = feedback.isError
-                statusMessage = feedback.message
-                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
-                eventReminderDraft = null
-            },
-            onSaveReminder = { lead, kit ->
-                val reminder = ScheduledEventReminder.fromDraft(draft, lead, readyKit = kit)
-                val usedExact = EventReminderScheduler.scheduleReminder(ctx, reminder)
-                val feedback = resolveReminderScheduleFeedback(
-                    usedExactAlarm = usedExact,
-                    hasNotificationPermission = EventReminderScheduler.hasNotificationPermission(ctx),
-                    exactScheduledMessage = scheduledMsg,
-                    approximateScheduledMessage = approximateMsg,
-                    permissionDeniedMessage = permDeniedMsg,
-                )
-                statusIsError = feedback.isError
-                statusMessage = feedback.message
-                showExactAlarmSettingsAction = feedback.showExactAlarmSettingsAction
-                eventReminderDraft = null
-            },
-            onCancelReminder = {
-                EventReminderScheduler.cancelReminder(ctx, draft.id)
-                statusIsError = false
-                statusMessage = canceledMsg
-                showExactAlarmSettingsAction = false
-                eventReminderDraft = null
-            },
-            onDismiss = { eventReminderDraft = null },
-            readyKitSources = readyKitSources,
-            initialReadyKitExpanded = existing?.hasReadyKit == true,
-        )
-    }
-}
-
-@Composable
-private fun GridSearchScreenState.GroupAndSecondarySheetsSection(
-    isConnected: Boolean,
-    myGroups: List<GroupInfo>,
-    savedReminders: List<ScheduledEventReminder>,
-    activeGridScope: String,
-    teleportLabel: String,
-) {
-    // Group Inspector Sheet (resolved via GroupProfileRequest -> GroupProfileReply)
-    selectedGroup?.let { profile ->
-        val isMember = myGroups.any { it.id == profile.groupId }
-        val needsFeeConfirmation = groupJoinController.isConfirmingFee(profile, isMember)
-        val canSetGroup = rememberRlvaCanSetGroup(host)
-        GridSearchGroupDetailDialog(
-            profile = profile,
-            isMember = isMember,
-            needsFeeConfirmation = needsFeeConfirmation,
-            isConnected = isConnected,
-            canSetGroup = canSetGroup,
-            groupJoinController = groupJoinController,
-            onOpenFounderProfile = {
-                val founderId = profile.founderId
-                val founderName = host.session.knownName(founderId)
-                    ?: ctx.getString(R.string.commerce_grid_search_fallback_founder)
-                selectedGroup = null
-                groupJoinController.cancelFeeConfirmation()
-                host.openProfile(founderId, founderName)
-            },
-            onActivateTag = {
-                var activated = false
-                if (runConnectedSessionAction(
-                        session = host.session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = {
-                            statusIsError = true
-                            statusMessage = it
-                        },
-                    ) {
-                        activated = host.session.activateGroup(profile.groupId)
-                    } && activated
-                ) {
-                    statusIsError = false
-                    statusMessage = ctx.getString(
-                        R.string.commerce_grid_search_activated_tag,
-                        LocaleFormatters.isolateBidi(profile.name),
-                    )
-                }
-            },
-            onStartGroupChat = {
-                if (runConnectedSessionAction(
-                        session = host.session,
-                        disconnectedMessage = disconnectedMsg,
-                        onDisconnected = {
-                            statusIsError = true
-                            statusMessage = it
-                        },
-                    ) {
-                        host.session.startGroupSession(profile.groupId)
-                    }
-                ) {
-                    host.groupTarget.value = profile.groupId to profile.name
-                    statusIsError = false
-                    statusMessage = ctx.getString(
-                        R.string.commerce_grid_search_group_chat_started,
-                        LocaleFormatters.isolateBidi(profile.name),
-                    )
-                    selectedGroup = null
-                }
-            },
-            onDispatchJoin = {
-                executeGroupJoin(
-                    scope = scope,
-                    session = host.session,
-                    context = ctx,
-                    profile = profile,
-                    disconnectedMessage = disconnectedMsg,
-                    controller = groupJoinController,
-                    onJoined = { message ->
-                        statusIsError = false
-                        statusMessage = message
-                        selectedGroup = null
-                    },
-                    onFailed = { message ->
-                        statusIsError = true
-                        statusMessage = message
-                    },
-                )
-            },
-            onDismiss = {
-                selectedGroup = null
-                groupJoinController.cancelFeeConfirmation()
-            },
-        )
-    }
-
-    selectedClassified?.let { detail ->
-        val lx = ((detail.posGlobalX % 256.0) + 256.0) % 256.0
-        val ly = ((detail.posGlobalY % 256.0) + 256.0) % 256.0
-        GridSearchClassifiedDetailDialog(
-            detail = detail,
-            isConnected = isConnected,
-            onOpenCreatorProfile = {
-                val creatorId = detail.creatorId
-                val creatorName = host.session.knownName(creatorId)
-                    ?: ctx.getString(R.string.notif_fallback_resident)
-                selectedClassified = null
-                host.openProfile(creatorId, creatorName)
-            },
-            onShowOnMap = {
-                val dest = SlurlDestination(
-                    region = detail.simName,
-                    x = lx.toInt(),
-                    y = ly.toInt(),
-                    z = detail.posGlobalZ.toInt(),
-                )
-                selectedClassified = null
-                host.openLocationOnMap(dest)
-            },
-            onTeleport = {
-                if (isConnected) {
-                    val sim = detail.simName
-                    val tz = detail.posGlobalZ.toFloat()
-                    selectedClassified = null
-                    host.teleportToLocation(sim, lx.toFloat(), ly.toFloat(), tz)
-                } else {
-                    statusIsError = true
-                    statusMessage = disconnectedMsg
-                }
-            },
-            onDismiss = { selectedClassified = null },
-        )
-    }
-}
-
-@Composable
-internal fun SearchResultCard(
-    title: String,
-    subtitle: String,
-    actionLabel: String?,
-    onAction: () -> Unit,
-    isLoading: Boolean = false,
-    secondaryActionLabel: String? = null,
-    onSecondaryAction: (() -> Unit)? = null,
-    secondaryIsLoading: Boolean = false,
-    secondaryEnabled: Boolean = true,
-    secondaryActionTestTag: String? = null,
-    badges: (@Composable FlowRowScope.() -> Unit)? = null,
-) {
-    ThemedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("grid_search_result_card"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: AdaptiveContentActionRow applies density card/row padding
-    ) {
-        val density = LocalLinkpointLook.current.densityTokens
-        AdaptiveContentActionRow(
-            contentPadding = PaddingValues(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
-            horizontalSpacing = density.listSpacing,
-            verticalSpacing = density.listSpacing,
-            content = {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                ) {
-                    Text(title, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (badges != null) {
-                        ThemedFlowActionRow(
-                            horizontalSpacing = density.microSpacing,
-                            verticalSpacing = density.microSpacing,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = density.microSpacing),
-                            content = badges,
-                        )
-                    }
-                }
-            },
-            actions = {
-                if (actionLabel != null) {
-                    if (isLoading) {
-                        ThemedButton(
-                            onClick = {},
-                            enabled = false,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .linkpointPoliteStatus()
-                                .testTag("grid_search_result_loading"),
-                        ) {
-                            CrystalLoader(
-                                size = 16.dp,
-                                variant = CrystalLoaderVariant.Inline,
-                                contentDescription = null,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.commerce_grid_search_loading),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        ThemedEntityActionButton(
-                            actionLabel = actionLabel,
-                            entityName = title,
-                            onClick = onAction,
-                            style = EntityActionButtonStyle.OUTLINED,
-                        )
-                    }
-                }
-                if (secondaryActionLabel != null && onSecondaryAction != null) {
-                    if (secondaryIsLoading) {
-                        ThemedButton(
-                            onClick = {},
-                            enabled = false,
-                            variant = ThemedButtonVariant.TONAL,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .linkpointPoliteStatus()
-                                .testTag("grid_search_result_loading"),
-                        ) {
-                            CrystalLoader(
-                                size = 16.dp,
-                                variant = CrystalLoaderVariant.Inline,
-                                contentDescription = null,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.commerce_grid_search_loading),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        ThemedEntityActionButton(
-                            actionLabel = secondaryActionLabel,
-                            entityName = title,
-                            onClick = onSecondaryAction,
-                            modifier = if (secondaryActionTestTag != null) {
-                                Modifier.testTag(secondaryActionTestTag)
-                            } else {
-                                Modifier
-                            },
-                            style = EntityActionButtonStyle.TONAL,
-                            enabled = secondaryEnabled,
-                        )
-                    }
-                }
-            },
         )
     }
 }
