@@ -515,7 +515,7 @@ object BuildStudioMaterialSwatchLogic {
 
         val pbrObjectId = targetObject.fullId
         if (channels.pbrMaterial && swatch.hasPbr && pbrObjectId == null) {
-            return SwatchApplyOutcome.Blocked(errorMessage = "Object UUID unavailable")
+            return SwatchApplyOutcome.Blocked(reason = SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE)
         }
         val targetFaces = BuildStudioTextureContracts.resolveTargetFaces(faceIdx, faceCount)
         val currentTe = currentTextureSnapshot.toTextureEntry()
