@@ -974,13 +974,12 @@ fun InventoryTexturePreviewDialog(
                         modifier = Modifier.testTag("texture_preview_export_progress"),
                     )
                 } else if (exportStatus != null) {
-                    Text(
-                        text = exportStatus!!,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (exportStatusIsError) cs.error else cs.primary,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("texture_preview_export_status"),
+                    ThemedInlineStatusBanner(
+                        message = exportStatus!!,
+                        tone = if (exportStatusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                        textStyle = MaterialTheme.typography.bodySmall,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("texture_preview_export_status"),
                     )
                 }
             }
