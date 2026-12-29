@@ -12,7 +12,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,7 +34,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -170,10 +168,10 @@ internal fun GroupsListAndNoticesView(
 
         item(key = "notices_digest_banner") {
             ThemedCard(
+                onClick = onOpenNoticesDigest,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("groups_notices_digest_banner")
-                    .audioClickable(role = Role.Button, onClick = onOpenNoticesDigest),
+                    .testTag("groups_notices_digest_banner"),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

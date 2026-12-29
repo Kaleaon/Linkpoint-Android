@@ -971,6 +971,8 @@
     <string name="settings_chat_display_preview_system_message">リンデンビレッジに入りました。</string>
     <string name="settings_chat_display_preview_system_sender">システム</string>
     <string name="settings_chat_display_section_title">チャット表示</string>
+    <string name="settings_chat_dyslexia_shortcut_summary">チャット、ノートカード、グループ通知にAtkinson Hyperlegibleと広めの間隔を適用します。</string>
+    <string name="settings_chat_dyslexia_shortcut_title">ディスレクシア読書モード</string>
     <string name="settings_chat_font_size_huge">特大</string>
     <string name="settings_chat_font_size_label">チャット文字サイズ</string>
     <string name="settings_chat_font_size_large">大</string>
@@ -1057,6 +1059,21 @@
     <string name="settings_clear_history_summary">3D キャッシュを残したまま、テレポート履歴、検索インデックス、チャットログ、Cookie、保存済みパスワードを選択して消去します。</string>
     <string name="settings_clear_history_summary_done">%1$s を消去しました (%2$s)。</string>
     <string name="settings_clear_history_title">履歴を消去</string>
+    <string name="settings_color_vision_mode_deuteranopia">2型色覚</string>
+    <string name="settings_color_vision_mode_off">オフ</string>
+    <string name="settings_color_vision_mode_protanopia">1型色覚</string>
+    <string name="settings_color_vision_mode_tritanopia">3型色覚</string>
+    <string name="settings_color_vision_preview_blocked">ブロック済み (Spam)</string>
+    <string name="settings_color_vision_preview_blocked_area">ブロック領域</string>
+    <string name="settings_color_vision_preview_blocked_cd">Spam、ブロック済み</string>
+    <string name="settings_color_vision_preview_clearance_ok">クリアランスOK</string>
+    <string name="settings_color_vision_preview_label">ライブプレビュー</string>
+    <string name="settings_color_vision_preview_offline">オフライン (Sam)</string>
+    <string name="settings_color_vision_preview_offline_cd">Sam、オフライン</string>
+    <string name="settings_color_vision_preview_online">オンライン (Alex)</string>
+    <string name="settings_color_vision_preview_online_cd">Alex、オンライン</string>
+    <string name="settings_color_vision_section_summary">状態通知、ミニマップのレーダー点、3Dビルドギズモを色覚多様性に配慮した配色と形状・破線で表示します。</string>
+    <string name="settings_color_vision_section_title">色覚サポートモード</string>
     <string name="settings_compact_density_summary_off">レイアウト標準の余白 — オンにするとすべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_summary_on">有効 — 48dpのタップ領域を維持したまま、すべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_title">コンパクト密度モード</string>
@@ -1280,6 +1297,11 @@
     </plurals>
     <string name="settings_display_accessibility_panel_title">表示とアクセシビリティ</string>
     <string name="settings_display_accessibility_subtitle_default">標準密度 · 標準テキスト</string>
+    <string name="settings_dyslexia_reading_mode_preview_label">読書プレビュー</string>
+    <string name="settings_dyslexia_reading_mode_preview_sample">ベリセリア港へようこそ。桟橋付近では建築クリアランスを2.5m以上に保ってください。</string>
+    <string name="settings_dyslexia_reading_mode_summary_off">読み取り画面でAtkinson Hyperlegibleフォント、広めの字間、1.55倍の行間を使用します。</string>
+    <string name="settings_dyslexia_reading_mode_summary_on">チャット、ノートカード、グループ通知にAtkinson Hyperlegibleフォント、広めの字間、1.55倍の行間を適用します。</string>
+    <string name="settings_dyslexia_reading_mode_title">ディスレクシア読書モード</string>
     <string name="settings_enable_rlva_title">RLVa (RestrainedLove API) を有効化</string>
     <string name="settings_estate_admin_add_btn">+ 追加</string>
     <string name="settings_estate_admin_confirm_ban_action">エステート追放</string>

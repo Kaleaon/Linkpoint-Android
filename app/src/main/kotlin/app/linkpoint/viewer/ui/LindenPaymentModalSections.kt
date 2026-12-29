@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +69,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import kotlinx.coroutines.CancellationException
 
@@ -364,6 +365,9 @@ internal fun LindenPaymentEntryStep(state: LindenPaymentModalState) {
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 ThemedSurface(
+                    onClick = {
+                        showCustomAmountKeypad = true
+                    },
                     role = ThemedSurfaceRole.CARD,
                     shape = look.tileShape,
                     containerColor = cs.surfaceContainerLowest,
@@ -373,11 +377,9 @@ internal fun LindenPaymentEntryStep(state: LindenPaymentModalState) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
-                        .audioClickable(
-                            role = Role.Button,
-                            onClickLabel = keypadTriggerCd,
-                        ) {
-                            showCustomAmountKeypad = true
+                        .semantics {
+                            role = Role.Button
+                            onClick(label = keypadTriggerCd, action = null)
                         }
                         .linkpointFieldError(customAmountError)
                         .testTag("payment_custom_amount_input"),

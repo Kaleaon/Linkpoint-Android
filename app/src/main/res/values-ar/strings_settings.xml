@@ -1101,6 +1101,8 @@
     <string name="settings_chat_display_preview_system_message">لقد دخلت إلى قرية ليندن.</string>
     <string name="settings_chat_display_preview_system_sender">النظام</string>
     <string name="settings_chat_display_section_title">عرض الدردشة</string>
+    <string name="settings_chat_dyslexia_shortcut_summary">يطبق خط Atkinson Hyperlegible مع تباعد موسع على الدردشة والملاحظات وإشعارات المجموعات.</string>
+    <string name="settings_chat_dyslexia_shortcut_title">وضع قراءة عسر القراءة</string>
     <string name="settings_chat_font_size_huge">ضخم</string>
     <string name="settings_chat_font_size_label">حجم خط الدردشة</string>
     <string name="settings_chat_font_size_large">كبير</string>
@@ -1222,6 +1224,21 @@
     <string name="settings_clear_history_summary">امسح سجل الانتقالات أو فهرس البحث أو سجلات الدردشة أو ملفات تعريف الارتباط أو كلمات المرور المحفوظة دون حذف الذاكرة ثلاثية الأبعاد.</string>
     <string name="settings_clear_history_summary_done">تم مسح %1$s (%2$s).</string>
     <string name="settings_clear_history_title">مسح السجل</string>
+    <string name="settings_color_vision_mode_deuteranopia">عمى الأخضر</string>
+    <string name="settings_color_vision_mode_off">إيقاف</string>
+    <string name="settings_color_vision_mode_protanopia">عمى الأحمر</string>
+    <string name="settings_color_vision_mode_tritanopia">عمى الأزرق</string>
+    <string name="settings_color_vision_preview_blocked">محظور (Spam)</string>
+    <string name="settings_color_vision_preview_blocked_area">منطقة محظورة</string>
+    <string name="settings_color_vision_preview_blocked_cd">Spam، محظور</string>
+    <string name="settings_color_vision_preview_clearance_ok">الخلوص مناسب</string>
+    <string name="settings_color_vision_preview_label">معاينة مباشرة</string>
+    <string name="settings_color_vision_preview_offline">غير متصل (Sam)</string>
+    <string name="settings_color_vision_preview_offline_cd">Sam، غير متصل</string>
+    <string name="settings_color_vision_preview_online">متصل (Alex)</string>
+    <string name="settings_color_vision_preview_online_cd">Alex، متصل</string>
+    <string name="settings_color_vision_section_summary">يعيد تعيين تنبيهات الحالة ونقاط رادار الخريطة المصغرة وأدوات البناء ثلاثية الأبعاد إلى لوحات ألوان آمنة لعمى الألوان مع إشارات الأشكال والخطوط المتقطعة.</string>
+    <string name="settings_color_vision_section_title">وضع رؤية الألوان</string>
     <string name="settings_compact_density_summary_off">التباعد الافتراضي للتخطيط — فعّله للحصول على هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات</string>
     <string name="settings_compact_density_summary_on">مفعّل — هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات مع الحفاظ على أهداف لمس بحجم 48dp</string>
     <string name="settings_compact_density_title">وضع الكثافة المدمجة</string>
@@ -1455,6 +1472,11 @@
     </plurals>
     <string name="settings_display_accessibility_panel_title">العرض وإمكانية الوصول</string>
     <string name="settings_display_accessibility_subtitle_default">كثافة قياسية · نص افتراضي</string>
+    <string name="settings_dyslexia_reading_mode_preview_label">معاينة القراءة</string>
+    <string name="settings_dyslexia_reading_mode_preview_sample">مرحباً بك في ميناء بيليسيريا. يرجى إبقاء مسافة البناء فوق 2.5 متر بالقرب من الرصيف.</string>
+    <string name="settings_dyslexia_reading_mode_summary_off">استخدم خط Atkinson Hyperlegible مع تباعد أوسع للحروف وارتفاع سطر 1.55x في أسطح القراءة.</string>
+    <string name="settings_dyslexia_reading_mode_summary_on">خط Atkinson Hyperlegible مع تباعد أوسع للحروف وارتفاع سطر 1.55x في الدردشة والملاحظات وإشعارات المجموعات.</string>
+    <string name="settings_dyslexia_reading_mode_title">وضع قراءة عسر القراءة</string>
     <string name="settings_enable_rlva_title">تفعيل RLVa (واجهة RestrainedLove)</string>
     <string name="settings_estate_admin_add_btn">+ إضافة</string>
     <string name="settings_estate_admin_confirm_ban_action">حظر من العقار</string>

@@ -1023,6 +1023,8 @@
     <string name="settings_chat_display_preview_system_message">Vous êtes entré dans Linden Village.</string>
     <string name="settings_chat_display_preview_system_sender">Système</string>
     <string name="settings_chat_display_section_title">Affichage du chat</string>
+    <string name="settings_chat_dyslexia_shortcut_summary">Applique Atkinson Hyperlegible avec espacement élargi au chat, aux notes et aux avis de groupe.</string>
+    <string name="settings_chat_dyslexia_shortcut_title">Mode lecture dyslexie</string>
     <string name="settings_chat_font_size_huge">Très grand</string>
     <string name="settings_chat_font_size_label">Taille de police du chat</string>
     <string name="settings_chat_font_size_large">Grand</string>
@@ -1123,6 +1125,21 @@
     <string name="settings_clear_history_summary">Effacez sélectivement les téléportations, l\'index de recherche, les journaux de chat, les cookies ou les mots de passe enregistrés sans vider les caches 3D.</string>
     <string name="settings_clear_history_summary_done">Effacé : %1$s (%2$s).</string>
     <string name="settings_clear_history_title">Effacer l\'historique</string>
+    <string name="settings_color_vision_mode_deuteranopia">Deutéranopie</string>
+    <string name="settings_color_vision_mode_off">Désactivé</string>
+    <string name="settings_color_vision_mode_protanopia">Protanopie</string>
+    <string name="settings_color_vision_mode_tritanopia">Tritanopie</string>
+    <string name="settings_color_vision_preview_blocked">Bloqué (Spam)</string>
+    <string name="settings_color_vision_preview_blocked_area">Zone bloquée</string>
+    <string name="settings_color_vision_preview_blocked_cd">Spam, bloqué</string>
+    <string name="settings_color_vision_preview_clearance_ok">Dégagement OK</string>
+    <string name="settings_color_vision_preview_label">Aperçu en direct</string>
+    <string name="settings_color_vision_preview_offline">Hors ligne (Sam)</string>
+    <string name="settings_color_vision_preview_offline_cd">Sam, hors ligne</string>
+    <string name="settings_color_vision_preview_online">En ligne (Alex)</string>
+    <string name="settings_color_vision_preview_online_cd">Alex, en ligne</string>
+    <string name="settings_color_vision_section_summary">Adapte les alertes d’état, les points du radar de la minicarte et les gizmos 3D avec des palettes adaptées au daltonisme et des repères de forme et de pointillés.</string>
+    <string name="settings_color_vision_section_title">Mode vision des couleurs</string>
     <string name="settings_compact_density_summary_off">Espacement par défaut de la mise en page — activer pour des marges et listes plus compactes sur toutes les mises en page</string>
     <string name="settings_compact_density_summary_on">Activé — marges et espacements de listes plus compacts sur toutes les mises en page tout en gardant des cibles tactiles de 48dp</string>
     <string name="settings_compact_density_title">Mode densité compacte</string>
@@ -1350,6 +1367,11 @@
     </plurals>
     <string name="settings_display_accessibility_panel_title">Affichage et accessibilité</string>
     <string name="settings_display_accessibility_subtitle_default">Densité standard · Texte par défaut</string>
+    <string name="settings_dyslexia_reading_mode_preview_label">Aperçu de lecture</string>
+    <string name="settings_dyslexia_reading_mode_preview_sample">Bienvenue au port de Bellisseria. Veuillez garder un dégagement de construction de plus de 2,5 m près du quai.</string>
+    <string name="settings_dyslexia_reading_mode_summary_off">Utilise la police Atkinson Hyperlegible avec espacement élargi et interligne 1,55x sur les zones de lecture.</string>
+    <string name="settings_dyslexia_reading_mode_summary_on">Police Atkinson Hyperlegible avec espacement des lettres élargi et interligne 1,55x dans le chat, les notes et les avis de groupe.</string>
+    <string name="settings_dyslexia_reading_mode_title">Mode lecture dyslexie</string>
     <string name="settings_enable_rlva_title">Activer RLVa (API RestrainedLove)</string>
     <string name="settings_estate_admin_add_btn">+ Ajouter</string>
     <string name="settings_estate_admin_confirm_ban_action">Bannir du domaine</string>

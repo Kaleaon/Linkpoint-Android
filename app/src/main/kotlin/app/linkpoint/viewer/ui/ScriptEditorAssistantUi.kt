@@ -23,6 +23,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -206,6 +208,7 @@ internal fun ScriptAutocompleteStrip(
         items(items = suggestions, key = { "${it.kind.name}:${it.displayName}" }) { item ->
             val insertCd = stringResource(R.string.world_lsl_script_editor_symbol_insert_cd, item.displayName)
             ThemedSurface(
+                onClick = { onSelectSuggestion(item) },
                 role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerHigh,
@@ -214,12 +217,11 @@ internal fun ScriptAutocompleteStrip(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(MaterialTheme.shapes.small)
-                    .audioClickable(
-                        role = Role.Button,
-                        onClickLabel = insertCd,
-                        onClick = { onSelectSuggestion(item) },
-                    )
-                    .semantics { contentDescription = insertCd }
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = insertCd
+                        onClick(label = insertCd, action = null)
+                    }
                     .testTag("lsl_completion_${item.displayName}"),
             ) {
                 Box(

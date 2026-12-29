@@ -1257,78 +1257,53 @@ internal suspend fun ViewerSession.replaceInventoryLinkBatchesAsyncImpl(
         )
     }
     val state = _inventory.value
-    val validatedTargetIds = HashSet<UUID>(batches.size)
+    val activeWorn = activeWornItemIds(state)
+    val resolvedTargetsById = HashMap<UUID, InventoryItem>(batches.size)
     for (batch in batches) {
-        if (validatedTargetIds.add(batch.replacementTarget.id)) {
+        if (batch.replacementTarget.id !in resolvedTargetsById) {
             val resolvedReplacement = state.findItem(batch.replacementTarget.id) ?: batch.replacementTarget
             requireLinkTargetEligible(
                 state = state,
                 item = resolvedReplacement,
                 linkErrorMessage = "Replacement target cannot be another link.",
             )
+            resolvedTargetsById[batch.replacementTarget.id] = resolvedReplacement
         }
     }
     val seenLinkIds = HashSet<UUID>()
-    var nonItemLinkSkippedCount = 0
+    var preSkippedCount = 0
+    var rlvaSkippedCount = 0
+    var firstRlvaBlockReason: String? = null
     val filteredBatches = ArrayList<LinkReplacementBatch>(batches.size)
     for (batch in batches) {
+        val resolvedReplacement = resolvedTargetsById[batch.replacementTarget.id]
+            ?: (state.findItem(batch.replacementTarget.id) ?: batch.replacementTarget)
         val itemLinks = ArrayList<InventoryItem>(batch.links.size)
         for (link in batch.links) {
             if (!seenLinkIds.add(link.id)) continue
-            if (link.assetType == InventoryLinkScanner.ASSET_LINK) {
-                itemLinks += link
-            } else {
-                nonItemLinkSkippedCount++
+            val resolvedLink = state.findItem(link.id) ?: link
+            if (resolvedLink.assetType != InventoryLinkScanner.ASSET_LINK || resolvedLink.id in activeWorn) {
+                preSkippedCount++
+                continue
             }
-        }
-        if (itemLinks.isNotEmpty()) {
-            filteredBatches += LinkReplacementBatch(
-                links = itemLinks,
-                replacementTarget = batch.replacementTarget,
-            )
-        }
-    }
-    if (filteredBatches.isEmpty()) {
-        return LinkBulkOperationResult(
-            succeededCount = 0,
-            skippedCount = nonItemLinkSkippedCount,
-            failedCount = 0,
-            cancelled = false,
-            affectedFolderIds = emptySet(),
-        )
-    }
-    var rlvaSkippedCount = 0
-    var firstRlvaBlockReason: String? = null
-    val coordinator = InventoryLinkManagerCoordinator(
-        repository = inventoryRepository(),
-        onApplyCategoryVersions = { versions ->
-            val parsed = parseCategoryVersionUuids(versions)
-            if (parsed.isNotEmpty()) {
-                applyCategoryVersions(parsed)
-            }
-        },
-        canReplaceLink = { st, link, replacementTarget ->
-            val decision = inventoryRlvaGuard.canReplaceLink(st, link, replacementTarget)
+            val decision = inventoryRlvaGuard.canReplaceLink(state, resolvedLink, resolvedReplacement)
             if (decision is InventoryRlvaGuard.Decision.Blocked) {
                 rlvaSkippedCount++
                 if (firstRlvaBlockReason == null) {
                     firstRlvaBlockReason = decision.reason
                 }
-                false
-            } else {
-                true
+                preSkippedCount++
+                continue
             }
-        },
-    )
-    val result = coordinator.replaceLinkBatches(
-        state = _inventory.value,
-        batches = filteredBatches,
-        onProgress = { progress ->
-            onProgress(
-                progress.copy(skippedCount = progress.skippedCount + nonItemLinkSkippedCount),
+            itemLinks += resolvedLink
+        }
+        if (itemLinks.isNotEmpty()) {
+            filteredBatches += LinkReplacementBatch(
+                links = itemLinks,
+                replacementTarget = resolvedReplacement,
             )
-        },
-    )
+        }
+    }
     if (rlvaSkippedCount > 0) {
         val reasonText = if (rlvaSkippedCount == 1) {
             firstRlvaBlockReason ?: "Skipped 1 link inside an RLVa-locked #RLV folder."
@@ -1342,51 +1317,76 @@ internal suspend fun ViewerSession.replaceInventoryLinkBatchesAsyncImpl(
             ),
         )
     }
+    if (filteredBatches.isEmpty()) {
+        return LinkBulkOperationResult(
+            succeededCount = 0,
+            skippedCount = preSkippedCount,
+            failedCount = 0,
+            cancelled = false,
+            affectedFolderIds = emptySet(),
+        )
+    }
+    val coordinator = InventoryLinkManagerCoordinator(
+        repository = inventoryRepository(),
+        onApplyCategoryVersions = { versions ->
+            val parsed = parseCategoryVersionUuids(versions)
+            if (parsed.isNotEmpty()) {
+                applyCategoryVersions(parsed)
+            }
+        },
+    )
+    val result = coordinator.replaceLinkBatches(
+        state = state,
+        batches = filteredBatches,
+        onProgress = { progress ->
+            onProgress(
+                progress.copy(skippedCount = progress.skippedCount + preSkippedCount),
+            )
+        },
+    )
     refreshMutatedLinkFolders(result.affectedFolderIds)
-    return if (nonItemLinkSkippedCount == 0) {
+    return if (preSkippedCount == 0) {
         result
     } else {
-        result.copy(skippedCount = result.skippedCount + nonItemLinkSkippedCount)
+        result.copy(skippedCount = result.skippedCount + preSkippedCount)
     }
 }
 
 /**
  * Bulk-delete [links] across their parent folders via AISv3 with UDP fallback, skipping
- * Current Outfit Folder, Library, and RLVa-locked `#RLV` folders.
+ * Current Outfit Folder, Library, actively worn items, user-protected folders, and
+ * RLVa-locked `#RLV` folders.
  */
 internal suspend fun ViewerSession.deleteInventoryLinksAsyncImpl(
     links: List<InventoryItem>,
     onProgress: (LinkBulkProgress) -> Unit = {},
 ): LinkBulkOperationResult {
     requireConnected()
+    val state = _inventory.value
+    val activeWorn = activeWornItemIds(state)
+    val seenLinkIds = HashSet<UUID>(links.size)
+    val eligibleLinks = ArrayList<InventoryItem>(links.size)
+    var preSkippedCount = 0
     var rlvaSkippedCount = 0
     var firstRlvaBlockReason: String? = null
-    val coordinator = InventoryLinkManagerCoordinator(
-        repository = inventoryRepository(),
-        onApplyCategoryVersions = { versions ->
-            val parsed = parseCategoryVersionUuids(versions)
-            if (parsed.isNotEmpty()) {
-                applyCategoryVersions(parsed)
+    for (link in links) {
+        if (!seenLinkIds.add(link.id)) continue
+        val resolvedLink = state.findItem(link.id) ?: link
+        if (!resolvedLink.isLink || resolvedLink.id in activeWorn) {
+            preSkippedCount++
+            continue
+        }
+        val decision = inventoryRlvaGuard.canDeleteLink(state, resolvedLink)
+        if (decision is InventoryRlvaGuard.Decision.Blocked) {
+            rlvaSkippedCount++
+            if (firstRlvaBlockReason == null) {
+                firstRlvaBlockReason = decision.reason
             }
-        },
-        canDeleteLink = { st, link ->
-            val decision = inventoryRlvaGuard.canDeleteLink(st, link)
-            if (decision is InventoryRlvaGuard.Decision.Blocked) {
-                rlvaSkippedCount++
-                if (firstRlvaBlockReason == null) {
-                    firstRlvaBlockReason = decision.reason
-                }
-                false
-            } else {
-                true
-            }
-        },
-    )
-    val result = coordinator.deleteLinks(
-        state = _inventory.value,
-        links = links,
-        onProgress = onProgress,
-    )
+            preSkippedCount++
+            continue
+        }
+        eligibleLinks += resolvedLink
+    }
     if (rlvaSkippedCount > 0) {
         val reasonText = if (rlvaSkippedCount == 1) {
             firstRlvaBlockReason ?: "Skipped 1 link inside an RLVa-locked #RLV folder."
@@ -1400,8 +1400,39 @@ internal suspend fun ViewerSession.deleteInventoryLinksAsyncImpl(
             ),
         )
     }
+    if (eligibleLinks.isEmpty()) {
+        return LinkBulkOperationResult(
+            succeededCount = 0,
+            skippedCount = preSkippedCount,
+            failedCount = 0,
+            cancelled = false,
+            affectedFolderIds = emptySet(),
+        )
+    }
+    val coordinator = InventoryLinkManagerCoordinator(
+        repository = inventoryRepository(),
+        onApplyCategoryVersions = { versions ->
+            val parsed = parseCategoryVersionUuids(versions)
+            if (parsed.isNotEmpty()) {
+                applyCategoryVersions(parsed)
+            }
+        },
+    )
+    val result = coordinator.deleteLinks(
+        state = state,
+        links = eligibleLinks,
+        onProgress = { progress ->
+            onProgress(
+                progress.copy(skippedCount = progress.skippedCount + preSkippedCount),
+            )
+        },
+    )
     refreshMutatedLinkFolders(result.affectedFolderIds)
-    return result
+    return if (preSkippedCount == 0) {
+        result
+    } else {
+        result.copy(skippedCount = result.skippedCount + preSkippedCount)
+    }
 }
 
 private suspend fun ViewerSession.refreshMutatedLinkFolders(folderIds: Set<UUID>) {

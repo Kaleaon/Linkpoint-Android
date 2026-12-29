@@ -916,7 +916,7 @@ class WorldInlineSubViewOverlayTest {
                     worldSubView = "gfx",
                     camMode = CameraMode.ORBIT,
                     drawDistanceMeters = 128f,
-                    qualityPreset = GraphicsPreset.MEDIUM,
+                    qualityPreset = GraphicsPreset.MID,
                     frameRateCap = FrameRateCap.FPS_60,
                     shadowDetail = 1,
                     batterySaverEnabled = false,
