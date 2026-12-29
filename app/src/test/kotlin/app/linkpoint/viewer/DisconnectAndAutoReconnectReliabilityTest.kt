@@ -538,7 +538,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             .split("} else {")
             .first()
         val disconnectedAutoReconnectBranch = setAutoReconnectFn
-            .split("} else {")
+            .split("} else {\n                    autoReconnectController.cancel()")
             .last()
         assertTrue(
             "setAutoReconnect(false) abort-reconnect branch must call session.clearVoiceContinuity()",

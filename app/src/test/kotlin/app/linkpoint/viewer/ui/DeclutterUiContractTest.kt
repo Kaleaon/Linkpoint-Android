@@ -138,10 +138,10 @@ class DeclutterUiContractTest {
 
     @Test
     fun chatComposerEmbedsInlineSayShoutToggleAndReclaimsVerticalSpace() {
-        val chat = loadPackage("app", "app.linkpoint.viewer.ui") + "\n" +
-            loadPackage("app", "app.linkpoint.viewer.ui")
-        val localChatBlock = chat.substringAfter("private fun LocalChat(").substringBefore("private fun Messages(")
-        val messagesBlock = chat.substringAfter("private fun Messages(").substringBefore("internal fun resolveImThreadTitle(")
+        val localChatBlock = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", "LocalChat") +
+            "\n" + KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", "LocalChatComposerSection")
+        val messagesBlock = KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", "Messages") +
+            "\n" + KotlinPackageSourceLookup.readDeclarationBlock("app", "app.linkpoint.viewer.ui", "ImChatComposerSection")
 
         assertTrue("LocalChat must pass leadingControl into Composer", localChatBlock.contains("leadingControl ="))
         assertTrue("Inline Say/Shout/Whisper pill must keep chat_shout_switch testTag", localChatBlock.contains("chat_shout_switch"))

@@ -2958,11 +2958,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 120. PresenceAndLogsUi.kt#PresenceSettingsDialog
+        // 120. PresenceSettingsDialog.kt#PresenceSettingsDialog
         ConcreteOverlayEntry(
             surfaceId = "presence_settings_dialog",
             displayName = "Presence Settings Dialog",
-            relativeFilePath = "PresenceAndLogsUi.kt",
+            relativeFilePath = "PresenceSettingsDialog.kt",
             composableSymbol = "PresenceSettingsDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
@@ -2973,11 +2973,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 121. PresenceAndLogsUi.kt#ChatLogHistorySheet
+        // 121. ChatLogHistorySheet.kt#ChatLogHistorySheet
         ConcreteOverlayEntry(
             surfaceId = "chat_log_history_sheet",
             displayName = "Chat Log History Sheet",
-            relativeFilePath = "PresenceAndLogsUi.kt",
+            relativeFilePath = "ChatLogHistorySheet.kt",
             composableSymbol = "ChatLogHistorySheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "chat_log_history_sheet",
@@ -2989,11 +2989,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 122. PresenceAndLogsUi.kt#AltAccountSwitcherDialog
+        // 122. AltAccountSwitcherDialog.kt#AltAccountSwitcherDialog
         ConcreteOverlayEntry(
             surfaceId = "alt_account_switcher_dialog",
             displayName = "Alt Account Switcher Dialog",
-            relativeFilePath = "PresenceAndLogsUi.kt",
+            relativeFilePath = "AltAccountSwitcherDialog.kt",
             composableSymbol = "AltAccountSwitcherDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,

@@ -861,7 +861,7 @@ class OverlayMatrixCompletenessTest {
 
         val REQUIRED_EMBEDDED_OVERLAY_KEYS: Set<String> = setOf(
             "RoleplayStudioUi.kt#PersonaStudioSheet",
-            "PresenceAndLogsUi.kt#ChatLogHistorySheet",
+            "ChatLogHistorySheet.kt#ChatLogHistorySheet",
             "EstatePathfindingTab.kt#PathfindingLinksetEditDialog",
             "EstatePathfindingTab.kt#PathfindingTerrainWalkabilityDialog",
             "SpatialPinSheets.kt#SpatialPinDetailSheet",
