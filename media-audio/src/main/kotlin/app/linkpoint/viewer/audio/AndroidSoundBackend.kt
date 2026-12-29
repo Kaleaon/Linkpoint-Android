@@ -773,7 +773,6 @@ class AndroidSoundBackend private constructor(
      * Stop all active channels, unload cached PCM/SoundPool samples, recenter head tracking, and
      * optionally switch the Ogg staging directory (for per-grid isolation) or wipe staged `.ogg` files.
      */
-
     fun resetForGridSwitch(
         newDir: File? = null,
         clearOldDir: Boolean = false,
@@ -799,11 +798,11 @@ class AndroidSoundBackend private constructor(
      * Reclaim oldest inactive staged `.ogg` files in the active staging directory until at least
      * [bytesToFree] bytes have been freed (or no inactive staged files remain).
      */
-
     fun reclaimStagedBytes(bytesToFree: Long): PurgeResult = reclaimStagedBytesInternal(bytesToFree)
 
     fun purgeStagedOlderThan(cutoffEpochMs: Long): PurgeResult = purgeStagedOlderThanInternal(cutoffEpochMs)
 
+    /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
     fun release() {
         val detached = DetachedResources()
         val activePool: PoolHandle?
@@ -1332,13 +1331,6 @@ class AndroidSoundBackend private constructor(
             finishedOut += channel
         }
     }
-
-    /**
-     * Ensures [soundId].ogg exists on disk using atomic `.tmp` -> `.ogg` rename.
-     * If [bytes] is null (e.g. after [SoundFetcher.trimMemory]), reuses an existing non-empty `.ogg` file.
-     * Tracks staged `.ogg` files across spatial, SoundPool, and MediaPlayer paths and evicts LRU
-     * inactive files when the total exceeds [maxStagedBytes].
-     */
 
     internal fun cleanupDetached(detached: DetachedResources) {
         if (detached.binauralStops.isNotEmpty()) {
