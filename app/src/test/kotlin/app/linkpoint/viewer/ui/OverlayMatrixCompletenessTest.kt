@@ -432,6 +432,10 @@ class OverlayMatrixCompletenessTest {
             "Expected 'DefaultCreationPermissionsDialog.kt' to be registered in OverlayRegistry.CONCRETE_ENTRIES",
             OverlayRegistry.CONCRETE_ENTRIES.any { it.relativeFilePath == "DefaultCreationPermissionsDialog.kt" },
         )
+        assertTrue(
+            "Expected 'ChatLogHistorySheet.kt' to be registered in OverlayRegistry.CONCRETE_ENTRIES",
+            OverlayRegistry.CONCRETE_ENTRIES.any { it.relativeFilePath == "ChatLogHistorySheet.kt" },
+        )
     }
 
     @Test
@@ -861,7 +865,6 @@ class OverlayMatrixCompletenessTest {
 
         val REQUIRED_EMBEDDED_OVERLAY_KEYS: Set<String> = setOf(
             "RoleplayStudioUi.kt#PersonaStudioSheet",
-            "ChatLogHistorySheet.kt#ChatLogHistorySheet",
             "EstatePathfindingTab.kt#PathfindingLinksetEditDialog",
             "EstatePathfindingTab.kt#PathfindingTerrainWalkabilityDialog",
             "SpatialPinSheets.kt#SpatialPinDetailSheet",

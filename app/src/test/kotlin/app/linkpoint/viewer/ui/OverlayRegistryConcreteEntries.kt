@@ -2958,12 +2958,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 120. PresenceSettingsDialog.kt#PresenceSettingsDialog
+        // 120. PresenceSettingsDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "presence_settings_dialog",
             displayName = "Presence Settings Dialog",
             relativeFilePath = "PresenceSettingsDialog.kt",
-            composableSymbol = "PresenceSettingsDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
@@ -2973,12 +2972,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 121. ChatLogHistorySheet.kt#ChatLogHistorySheet
+        // 121. ChatLogHistorySheet.kt
         ConcreteOverlayEntry(
             surfaceId = "chat_log_history_sheet",
             displayName = "Chat Log History Sheet",
             relativeFilePath = "ChatLogHistorySheet.kt",
-            composableSymbol = "ChatLogHistorySheet",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "chat_log_history_sheet",
             rendersAsDialog = true,
@@ -2989,12 +2987,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 122. AltAccountSwitcherDialog.kt#AltAccountSwitcherDialog
+        // 122. AltAccountSwitcherDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "alt_account_switcher_dialog",
             displayName = "Alt Account Switcher Dialog",
             relativeFilePath = "AltAccountSwitcherDialog.kt",
-            composableSymbol = "AltAccountSwitcherDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
             content = { host ->
