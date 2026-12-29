@@ -61,6 +61,9 @@ data class ViewportGizmoConfig(
     val terrainSampleMode: Boolean = false,
     val terrainBlocked: Boolean = false,
     val terrainLockedHeightMeters: Float? = null,
+    val subObjectMode: Boolean = false,
+    val subObjectLocalId: Long? = null,
+    val subObjectPivotWorld: Vec3? = null,
 ) {
     companion object {
         const val DEFAULT_GRID_SNAP_METERS: Float = 0.25f
@@ -93,6 +96,8 @@ data class ViewportGizmoCallbacks(
     val onTerrainHoverUpdate: (worldPoint: Vec3?, pressure: Float?) -> Unit = { _, _ -> },
     val onHapticEvent: (WorldGizmoHaptic) -> Unit = {},
     val onBuildTransformCancel: () -> Unit = {},
+    val onSubObjectTranslate: (localId: Long, localDelta: Vec3, isFinal: Boolean) -> Unit = { _, _, _ -> },
+    val onSubObjectTranslateCancel: () -> Unit = {},
 )
 
 /**
@@ -173,6 +178,20 @@ class ViewportGizmoController(
         var lastSnappedStepKey: Triple<Int, Int, Int>? = null,
     )
 
+    private data class ActiveSubObjectDrag(
+        val localId: Long,
+        val axis: GizmoAxis,
+        val startPivotWorld: Vec3,
+        val axisDir: Vec3,
+        val startParam: Float,
+        val primWorldRot: Quat,
+        val primScale: Vec3,
+        var currentPivotWorld: Vec3 = startPivotWorld,
+        var latestLocalDelta: Vec3 = Vec3.ZERO,
+        var lastSnappedStepIndex: Int? = null,
+        var lastRawValue: Float = 0f,
+    )
+
     private val lock = Any()
     private val _gizmoState = MutableStateFlow(ProjectedGizmoState.INACTIVE)
     val gizmoState: StateFlow<ProjectedGizmoState> = _gizmoState.asStateFlow()
@@ -188,6 +207,7 @@ class ViewportGizmoController(
     private var activeBuildDrag: ActiveBuildDrag? = null
     private var activePoserDrag: ActivePoserDrag? = null
     private var activeMeasurePinDrag: ActiveMeasurePinDrag? = null
+    private var activeSubObjectDrag: ActiveSubObjectDrag? = null
     private var activeTerrainStroke: Boolean = false
     private var terrainBrushWorldPoint: Vec3? = null
     private var lastTerrainStrokeSendMs: Long = 0L
@@ -218,11 +238,14 @@ class ViewportGizmoController(
         synchronized(lock) {
             val kindChanged = config.kind != next.kind
             val modeChanged = config.mode != next.mode
+            val subObjectChanged = config.subObjectMode != next.subObjectMode ||
+                config.subObjectLocalId != next.subObjectLocalId
             config = next
-            if (kindChanged || modeChanged || next.kind == ViewportGizmoKind.NONE) {
+            if (kindChanged || modeChanged || subObjectChanged || next.kind == ViewportGizmoKind.NONE) {
                 activeBuildDrag = null
                 activePoserDrag = null
                 activeMeasurePinDrag = null
+                activeSubObjectDrag = null
                 activeTerrainStroke = false
                 if (kindChanged || next.kind == ViewportGizmoKind.NONE) {
                     terrainBrushWorldPoint = null
@@ -253,6 +276,7 @@ class ViewportGizmoController(
             activeBuildDrag = null
             activePoserDrag = null
             activeMeasurePinDrag = null
+            activeSubObjectDrag = null
             activeTerrainStroke = false
             terrainBrushWorldPoint = null
             lastTerrainStrokeSendMs = 0L
@@ -555,8 +579,35 @@ class ViewportGizmoController(
                             latestRotation = baseRot,
                         )
                         activeBuildDrag = null
+                        activeSubObjectDrag = null
                         activeHandle = hit
                         activeDeltaLabel = formatAngleDelta(0f)
+                        _gizmoState.value = state.copy(activeHandle = hit, deltaLabel = activeDeltaLabel)
+                        return@synchronized true
+                    } else if (config.subObjectMode) {
+                        val localId = config.subObjectLocalId ?: return@synchronized false
+                        val prim = scene.get(localId) ?: return@synchronized false
+                        val worldRot = scene.interpolatedWorldTransform(prim, cam.nowNanos)?.second
+                            ?: scene.worldTransform(prim)?.second
+                            ?: prim.rotation
+                        val startParam = ViewportGizmoProjector.solveRayAxisParameter(
+                            ray = ray,
+                            pivot = state.pivotWorld,
+                            axisDir = handle.worldAxisDir,
+                        ) ?: return@synchronized false
+                        activeSubObjectDrag = ActiveSubObjectDrag(
+                            localId = localId,
+                            axis = hit.axis,
+                            startPivotWorld = state.pivotWorld,
+                            axisDir = handle.worldAxisDir,
+                            startParam = startParam,
+                            primWorldRot = worldRot,
+                            primScale = prim.scale,
+                        )
+                        activeBuildDrag = null
+                        activePoserDrag = null
+                        activeHandle = hit
+                        activeDeltaLabel = formatMetersDelta(0f)
                         _gizmoState.value = state.copy(activeHandle = hit, deltaLabel = activeDeltaLabel)
                         return@synchronized true
                     } else {
@@ -626,6 +677,7 @@ class ViewportGizmoController(
     ) {
         var buildUpdatesToSend: List<GizmoBuildTransformUpdate>? = null
         var beforePositions: Map<Long, Vec3> = emptyMap()
+        var subObjectUpdateToSend: Pair<Long, Vec3>? = null
         var poserUpdateToSend: Pair<String, BoneRotationDeg>? = null
         var measurePinUpdateToSend: Pair<MeasurePinId, Vec3>? = null
         var terrainStrokeToSend: Triple<Vec3, Float, Float?>? = null
@@ -745,6 +797,39 @@ class ViewportGizmoController(
                 return@synchronized
             }
 
+            val subDrag = activeSubObjectDrag
+            if (subDrag != null) {
+                val curT = ViewportGizmoProjector.solveRayAxisParameter(ray, subDrag.startPivotWorld, subDrag.axisDir)
+                    ?: return
+                val rawDelta = curT - subDrag.startParam
+                val effectiveDelta = if (config.snapEnabled && config.gridSnapMeters > 0f) {
+                    val snap = ViewportGizmoProjector.quantizeSnap(rawDelta, config.gridSnapMeters)
+                    if (subDrag.lastSnappedStepIndex != null && snap.stepIndex != subDrag.lastSnappedStepIndex) {
+                        detentHaptic = WorldGizmoHaptic.SnapDetent(isZeroCrossing = snap.stepIndex == 0)
+                    }
+                    subDrag.lastSnappedStepIndex = snap.stepIndex
+                    snap.value
+                } else {
+                    if (ViewportGizmoProjector.crossedZero(subDrag.lastRawValue, rawDelta)) {
+                        detentHaptic = WorldGizmoHaptic.SnapDetent(isZeroCrossing = true)
+                    }
+                    rawDelta
+                }
+                subDrag.lastRawValue = rawDelta
+                val worldDelta = subDrag.axisDir * effectiveDelta
+                val localDelta = SubObjectMeshProjector.worldDeltaToLocal(
+                    worldDelta = worldDelta,
+                    worldRot = subDrag.primWorldRot,
+                    scale = subDrag.primScale,
+                )
+                subDrag.currentPivotWorld = subDrag.startPivotWorld + worldDelta
+                subDrag.latestLocalDelta = localDelta
+                activeDeltaLabel = formatMetersDelta(effectiveDelta)
+                subObjectUpdateToSend = subDrag.localId to localDelta
+                reprojectLocked()
+                return@synchronized
+            }
+
             val buildDrag = activeBuildDrag ?: return
             val updates = solveBuildDragLocked(buildDrag, ray) { haptic -> detentHaptic = haptic } ?: return
             buildDrag.latestUpdates = updates
@@ -764,6 +849,9 @@ class ViewportGizmoController(
         terrainStrokeToSend?.let { (pt, secs, press) -> callbacks.onTerrainSculptStroke(pt, secs, press) }
         measurePinUpdateToSend?.let { (pin, pt) -> callbacks.onMeasurePinDrag(pin, pt, false) }
         poserUpdateToSend?.let { (bone, rot) -> callbacks.onPoserBoneDrag(bone, rot, false) }
+        subObjectUpdateToSend?.let { (id, localDelta) ->
+            callbacks.onSubObjectTranslate(id, localDelta, false)
+        }
         buildUpdatesToSend?.let { updates ->
             if (!isMeasureMode) callbacks.onBuildTransformApply(updates, false, beforePositions)
         }
@@ -779,10 +867,16 @@ class ViewportGizmoController(
 
         var finalBuildUpdates: List<GizmoBuildTransformUpdate>? = null
         var beforePositions: Map<Long, Vec3> = emptyMap()
+        var finalSubObjectUpdate: Pair<Long, Vec3>? = null
         var finalPoserUpdate: Pair<String, BoneRotationDeg>? = null
         var finalMeasurePinUpdate: Pair<MeasurePinId, Vec3>? = null
 
         synchronized(lock) {
+            val subDrag = activeSubObjectDrag
+            if (subDrag != null) {
+                finalSubObjectUpdate = subDrag.localId to subDrag.latestLocalDelta
+                activeSubObjectDrag = null
+            }
             val buildDrag = activeBuildDrag
             if (buildDrag != null) {
                 if (buildDrag.latestUpdates.isNotEmpty()) {
@@ -810,6 +904,9 @@ class ViewportGizmoController(
         finalBuildUpdates?.let { updates ->
             if (!isMeasureMode) callbacks.onBuildTransformApply(updates, true, beforePositions)
         }
+        finalSubObjectUpdate?.let { (id, localDelta) ->
+            callbacks.onSubObjectTranslate(id, localDelta, true)
+        }
         finalPoserUpdate?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, true)
         }
@@ -821,9 +918,14 @@ class ViewportGizmoController(
     /** Cancel handler wired into [app.linkpoint.viewer.world.ViewportTouchController.onGizmoGrabCancel]. */
     fun onGizmoGrabCancel() {
         var cancelledBuildDrag = false
+        var cancelledSubObjectDrag = false
         var restorePoser: Pair<String, BoneRotationDeg>? = null
         var restoreMeasurePin: Pair<MeasurePinId, Vec3>? = null
         synchronized(lock) {
+            if (activeSubObjectDrag != null) {
+                activeSubObjectDrag = null
+                cancelledSubObjectDrag = true
+            }
             val buildDrag = activeBuildDrag
             if (buildDrag != null) {
                 val restoreUpdates = buildDrag.baselines.map { base ->
@@ -859,6 +961,9 @@ class ViewportGizmoController(
         }
         if (cancelledBuildDrag) {
             callbacks.onBuildTransformCancel()
+        }
+        if (cancelledSubObjectDrag) {
+            callbacks.onSubObjectTranslateCancel()
         }
         restorePoser?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, false)
@@ -1085,7 +1190,40 @@ class ViewportGizmoController(
 
             ViewportGizmoKind.BUILD_STUDIO -> {
                 val targets = resolveBuildTargetObjectsLocked()
-                if (cfg.mode == GizmoMode.MEASURE) {
+                if (cfg.subObjectMode) {
+                    val pivotWorld = activeSubObjectDrag?.currentPivotWorld ?: cfg.subObjectPivotWorld
+                    val subLocalId = cfg.subObjectLocalId
+                    if (pivotWorld == null || subLocalId == null) {
+                        ProjectedGizmoState.INACTIVE
+                    } else {
+                        val prim = scene.get(subLocalId)
+                        val primaryRot = prim?.let {
+                            scene.interpolatedWorldTransform(it, cam.nowNanos)?.second
+                                ?: scene.worldTransform(it)?.second
+                                ?: it.rotation
+                        } ?: Quat.IDENTITY
+                        ViewportGizmoProjector.projectBuildGizmo(
+                            pivotWorld = pivotWorld,
+                            pivotRotation = primaryRot,
+                            mode = GizmoMode.TRANSLATE,
+                            coordFrame = cfg.coordFrame,
+                            snapEnabled = cfg.snapEnabled,
+                            locked = cfg.isObjectLocked,
+                            pose = cam.pose,
+                            fovDegrees = cam.fovDegrees,
+                            nearPlane = cam.nearPlane,
+                            farPlane = cam.farPlane,
+                            width = cam.viewportWidth,
+                            height = cam.viewportHeight,
+                            density = cfg.density,
+                            viewportOffsetX = cam.viewportOffsetX,
+                            viewportWidth = cam.activeViewportWidth,
+                            hoveredHandle = hoveredHandle,
+                            activeHandle = activeHandle,
+                            deltaLabel = activeDeltaLabel,
+                        )
+                    }
+                } else if (cfg.mode == GizmoMode.MEASURE) {
                     val roots = PrimAlignSolver.promoteLinksetRoots(scene, cfg.selectedLocalIds)
                     val linksetBounds = ArrayList<Pair<Long, WorldAabb>>(roots.size)
                     var primaryRot = Quat.IDENTITY

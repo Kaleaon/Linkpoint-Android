@@ -116,6 +116,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     val gamepadRumbleEnabled: MutableStateFlow<Boolean>
     val beatClock: StateFlow<app.linkpoint.viewer.audio.BeatClockSnapshot>
     val largeTypeEnabled: MutableStateFlow<Boolean>
+    val colorVisionModeKey: MutableStateFlow<String>
+    val dyslexiaReadingModeEnabled: MutableStateFlow<Boolean>
     val pendingInboundUpload: MutableStateFlow<PendingInboundUpload?>
     val pendingInboundTextShare: MutableStateFlow<PendingInboundTextShare?>
     val pendingRoutineTrigger: MutableStateFlow<PendingRoutineTrigger?>
@@ -199,6 +201,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setCrtEffectsEnabled(enabled: Boolean)
     fun setGlassEffectsEnabled(enabled: Boolean)
     fun setLargeTypeEnabled(enabled: Boolean)
+    fun setColorVisionModeKey(key: String)
+    fun setDyslexiaReadingModeEnabled(enabled: Boolean)
     fun setGlowOn(on: Boolean)
     fun onScreenRecordingStateChanged(
         sourceToken: Any,
@@ -645,6 +649,12 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     /** Semantic Large Type typography scale across all layout packs. */
     override val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
 
+    /** Persisted color-vision deficiency palette remapping mode key. */
+    override val colorVisionModeKey = MutableStateFlow(prefs.colorVisionModeKey)
+
+    /** Dyslexia Reading Mode toggle switching long-form text to Atkinson Hyperlegible Next. */
+    override val dyslexiaReadingModeEnabled = MutableStateFlow(prefs.dyslexiaReadingModeEnabled)
+
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     override val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
 
@@ -766,6 +776,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
      */
     override fun close() {
         with(host) {
+            val _ = runCatching { studioLocalAssetStore.flushAccessMetadata() }
             val _ = runCatching { layoutPackController.commitLayoutState() }
             val _ = runCatching { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
             releaseResources()
@@ -942,6 +953,20 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         with(host) {
             prefs.largeTypeEnabled = enabled
             largeTypeEnabled.value = enabled
+        }
+    }
+
+    override fun setColorVisionModeKey(key: String) {
+        with(host) {
+            prefs.colorVisionModeKey = key
+            colorVisionModeKey.value = key
+        }
+    }
+
+    override fun setDyslexiaReadingModeEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.dyslexiaReadingModeEnabled = enabled
+            dyslexiaReadingModeEnabled.value = enabled
         }
     }
 

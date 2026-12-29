@@ -302,6 +302,14 @@ class Materials(
     }
         internal set
 
+    /** Optional thin-walled screen-space refractive PBR material (`prim_lit_refract_thin.mat`, gated on [RenderTierPolicy.allowScreenSpaceRefraction]). */
+    var primLitRefractThin: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN)) {
+        null
+    } else {
+        MobileMaterialCompiler.loadOrCompile(engine, context, RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN, targetApi = targetApi)
+    }
+        internal set
+
     /** Optional opaque Filament subsurface avatar skin material (`avatar_skin_sss.mat`, gated on [RenderTierPolicy.allowAvatarSkinSubsurface]). */
     var avatarSkinSss: Material? = if (deferOptionalMaterials || !initialTierPolicy.isMaterialEnabled(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS)) {
         null
@@ -454,6 +462,7 @@ class Materials(
         LIT_MASKED,
         LIT_BLEND,
         LIT_REFRACT,
+        LIT_REFRACT_THIN,
         AVATAR_SKIN_SSS,
         AVATAR_SKIN_SSS_MASK,
         MIRROR,
@@ -499,9 +508,14 @@ class Materials(
         retireFromCache(CacheKind.LIT_BLEND, key, mi, alreadyRemoved = true)
     }
 
-    /** Refractive lit instances backed by `prim_lit_refract.filamat` for transmissive glTF PBR faces. */
+    /** Refractive lit instances backed by `prim_lit_refract.filamat` for solid volumetric transmissive glTF PBR faces. */
     internal val litRefractInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(cacheCaps.maxLitRefract) { key, mi ->
         retireFromCache(CacheKind.LIT_REFRACT, key, mi, alreadyRemoved = true)
+    }
+
+    /** Thin-walled refractive lit instances backed by `prim_lit_refract_thin.filamat` for zero-thickness transmissive glTF PBR faces. */
+    internal val litRefractThinInstances = BoundedMaterialCache<LitMaterialKey, MaterialInstance>(cacheCaps.maxLitRefract) { key, mi ->
+        retireFromCache(CacheKind.LIT_REFRACT_THIN, key, mi, alreadyRemoved = true)
     }
 
     /** Opaque subsurface avatar skin instances backed by `avatar_skin_sss.filamat`. */
@@ -526,6 +540,7 @@ class Materials(
     internal val retiredLitMaskedInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredLitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredLitRefractInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    internal val retiredLitRefractThinInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredAvatarSkinSssInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredAvatarSkinSssMaskInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     internal val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
@@ -833,6 +848,7 @@ class Materials(
         for (mi in retiredLitMaskedInstances) action(mi)
         for (mi in retiredLitBlendInstances) action(mi)
         for (mi in retiredLitRefractInstances) action(mi)
+        for (mi in retiredLitRefractThinInstances) action(mi)
         for (mi in retiredAvatarSkinSssInstances) action(mi)
         for (mi in retiredAvatarSkinSssMaskInstances) action(mi)
     }
@@ -854,6 +870,7 @@ class Materials(
         yieldAll(retiredLitMaskedInstances)
         yieldAll(retiredLitBlendInstances)
         yieldAll(retiredLitRefractInstances)
+        yieldAll(retiredLitRefractThinInstances)
         yieldAll(retiredAvatarSkinSssInstances)
         yieldAll(retiredAvatarSkinSssMaskInstances)
     }.asIterable()
@@ -862,6 +879,7 @@ class Materials(
         mi !in retiredLitMaskedInstances &&
         mi !in retiredLitBlendInstances &&
         mi !in retiredLitRefractInstances &&
+        mi !in retiredLitRefractThinInstances &&
         mi !in retiredAvatarSkinSssInstances &&
         mi !in retiredAvatarSkinSssMaskInstances &&
         mi !in retiredInstances
@@ -1685,6 +1703,7 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         )
@@ -1751,6 +1770,7 @@ class Materials(
             deviceTier: DeviceTier,
             allowTwoPassBlend: Boolean = true,
             hasPrimLitRefract: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT),
+            hasPrimLitRefractThin: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN),
             hasUnderwater: Boolean = true,
             hasGodRays: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_GOD_RAYS),
             hasPrimLitExtProbe: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE),
@@ -1758,7 +1778,7 @@ class Materials(
             hasPrimLitExtProbeBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND),
             hasPrimLitExtProbeBlend2Pass: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS),
         ): List<String> = selectSecondaryWarmupMaterialNamesImpl(
-            deviceTier, allowTwoPassBlend, hasPrimLitRefract, hasUnderwater, hasGodRays,
+            deviceTier, allowTwoPassBlend, hasPrimLitRefract, hasPrimLitRefractThin, hasUnderwater, hasGodRays,
             hasPrimLitExtProbe, hasPrimLitExtProbeMask, hasPrimLitExtProbeBlend, hasPrimLitExtProbeBlend2Pass,
         )
 
@@ -1781,6 +1801,7 @@ class Materials(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         )

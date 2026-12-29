@@ -599,6 +599,8 @@ data class LcarsChromeTokens(
     val compactSpineWidth: Dp = 76.dp,
     val sweepAccentBlockWidth: Dp = 44.dp,
     val sweepEndCapWidth: Dp = 24.dp,
+    val compactSweepAccentBlockWidth: Dp = 20.dp,
+    val compactSweepEndCapWidth: Dp = 14.dp,
     val sectionCapWidth: Dp = 18.dp,
     val sectionCapHeight: Dp = 8.dp,
     val settingsCapWidth: Dp = 22.dp,

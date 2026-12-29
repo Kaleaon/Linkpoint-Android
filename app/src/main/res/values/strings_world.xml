@@ -1171,6 +1171,7 @@
         <item quantity="one">Creating folder &amp; copying %1$d item…</item>
         <item quantity="other">Creating folder &amp; copying %1$d items…</item>
     </plurals>
+    <string name="unpack_done_with_wear_warning" translatable="false">%1$s\n%2$s</string>
     <string name="unpack_failed_returned">%1$s Box returned to Inventory.</string>
     <string name="unpack_fallback_item">Unpacked Item</string>
     <string name="unpack_fallback_object">Unpacked Object</string>
@@ -1928,8 +1929,8 @@
         <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
-        <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="one">%1$d prim uses a mesh, local, or unuploaded sculpt asset, which cannot be synced via wire editing and will be omitted.</item>
+        <item quantity="other">%1$d prims use mesh, local, or unuploaded sculpt assets, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim has staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.</item>
@@ -2073,6 +2074,15 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Upload referenced local textures</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Material updates failed on %1$d prim.</item>
+        <item quantity="other">Material updates failed on %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Media updates failed on %1$d prim.</item>
+        <item quantity="other">Media updates failed on %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Run reconcile again to retry unfinished updates.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
         <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>
@@ -2526,8 +2536,14 @@
     <string name="world_build_studio_outliner_focus_cd">Focus camera on %1$s</string>
     <string name="world_build_studio_outliner_group_collapse_cd">Collapse linkset %1$s</string>
     <string name="world_build_studio_outliner_group_expand_cd">Expand linkset %1$s</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d prims</string>
-    <string name="world_build_studio_outliner_search_placeholder">Filter %1$d parts by name or #</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="one">%1$s · %2$d prim</item>
+        <item quantity="other">%1$s · %2$d prims</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="one">Filter %1$d part by name or #</item>
+        <item quantity="other">Filter %1$d parts by name or #</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">Child %1$d of %2$d</string>
     <string name="world_build_studio_part_root_badge">Root (1 of %1$d)</string>
     <string name="world_build_studio_paste_face">Paste Face</string>
@@ -2916,6 +2932,37 @@
     <string name="world_build_studio_twist_begin">Twist Begin</string>
     <string name="world_build_studio_unlocked_status">Object unlocked</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Description</string>
+    <string name="world_build_studio_uv_action_decrease_repeat">Decrease repeat</string>
+    <string name="world_build_studio_uv_action_increase_repeat">Increase repeat</string>
+    <string name="world_build_studio_uv_action_pan_down">Pan V down</string>
+    <string name="world_build_studio_uv_action_pan_left">Pan U left</string>
+    <string name="world_build_studio_uv_action_pan_right">Pan U right</string>
+    <string name="world_build_studio_uv_action_pan_up">Pan V up</string>
+    <string name="world_build_studio_uv_action_reset">Reset UV</string>
+    <string name="world_build_studio_uv_action_rotate_ccw">Rotate counterclockwise</string>
+    <string name="world_build_studio_uv_action_rotate_cw">Rotate clockwise</string>
+    <string name="world_build_studio_uv_axis_u_handle_cd">Adjust Repeat U axis handle</string>
+    <string name="world_build_studio_uv_axis_v_handle_cd">Adjust Repeat V axis handle</string>
+    <string name="world_build_studio_uv_canvas_cd">Interactive 2D UV canvas</string>
+    <string name="world_build_studio_uv_canvas_gesture_hint">Drag · Pinch · Twist</string>
+    <string name="world_build_studio_uv_canvas_readonly_hint">Read-only</string>
+    <string name="world_build_studio_uv_canvas_state">Repeat %1$s by %2$s, offset %3$s, %4$s, rotation %5$s degrees</string>
+    <string name="world_build_studio_uv_canvas_title">Touch UV Canvas</string>
+    <string name="world_build_studio_uv_canvas_wireframe_label">UV Grid</string>
+    <string name="world_build_studio_uv_chip_live_preview">Live Preview</string>
+    <string name="world_build_studio_uv_chip_lock_aspect">Lock Aspect</string>
+    <string name="world_build_studio_uv_chip_snap_quarter">Snap 0.25</string>
+    <string name="world_build_studio_uv_chip_snap_rotation">Snap 15°</string>
+    <string name="world_build_studio_uv_numeric_collapsed">Collapsed</string>
+    <string name="world_build_studio_uv_numeric_controls_title">Precise Numeric Controls</string>
+    <string name="world_build_studio_uv_numeric_expanded">Expanded</string>
+    <string name="world_build_studio_uv_readout_offset">Offset</string>
+    <string name="world_build_studio_uv_readout_offset_value">%1$s, %2$s</string>
+    <string name="world_build_studio_uv_readout_repeat">Repeat</string>
+    <string name="world_build_studio_uv_readout_repeat_value">%1$s × %2$s</string>
+    <string name="world_build_studio_uv_readout_rot">Rot</string>
+    <string name="world_build_studio_uv_readout_rot_value">%1$s°</string>
+    <string name="world_build_studio_uv_reset">Reset UV</string>
     <string name="world_build_studio_viewport_eyedropper_cd">Sample color from 3D viewport</string>
     <string name="world_build_studio_viewport_eyedropper_label">Viewport</string>
     <string name="world_build_studio_viewport_eyedropper_unavailable">Viewport snapshot is currently unavailable.</string>
@@ -3049,6 +3096,11 @@
     <string name="world_command_palette_voice_state_idle">Idle</string>
     <string name="world_command_palette_voice_state_listening">Listening</string>
     <string name="world_command_palette_voice_stop_cd">Stop listening</string>
+    <string name="world_compass_guidance_chip_cd_locked">Compass guidance locked on target. Tap to pause spatial haptics</string>
+    <string name="world_compass_guidance_chip_cd_off">Compass guidance off. Tap to enable spatial haptics</string>
+    <string name="world_compass_guidance_chip_cd_on">Compass guidance on. Tap to pause spatial haptics</string>
+    <string name="world_compass_guidance_chip_label">Compass</string>
+    <string name="world_compass_guidance_chip_locked">Compass · Locked</string>
     <string name="world_confirm_delete_action">Delete</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?</string>
     <string name="world_confirm_delete_locked_object_title">Delete Locked Object?</string>
@@ -5067,6 +5119,33 @@
     <string name="world_radial_pie_state_rlva_blocked">Blocked by RLVa</string>
     <string name="world_radial_pie_state_unavailable">Unavailable</string>
     <string name="world_radial_resident_fallback_id">Resident #%1$d</string>
+    <string name="world_render_metadata_avatar_joints_summary">Display bone hierarchies and joint pivots on nearby avatars</string>
+    <string name="world_render_metadata_avatar_joints_title">Avatar Joints</string>
+    <string name="world_render_metadata_bounding_boxes_summary">Draw 3D oriented bounding boxes around nearby objects</string>
+    <string name="world_render_metadata_bounding_boxes_title">Bounding Boxes</string>
+    <string name="world_render_metadata_collision_skeleton_summary">Visualize fitted-mesh collision volume boxes on nearby avatars</string>
+    <string name="world_render_metadata_collision_skeleton_title">Collision Skeleton</string>
+    <string name="world_render_metadata_group_avatar_rigging">Avatar Rigging</string>
+    <string name="world_render_metadata_group_geometry">Geometry</string>
+    <string name="world_render_metadata_group_lighting_probes">Lighting &amp; Probes</string>
+    <string name="world_render_metadata_group_performance_textures">Performance &amp; Textures</string>
+    <string name="world_render_metadata_lights_summary">Show local point light falloff spheres and spotlight cones</string>
+    <string name="world_render_metadata_lights_title">Lights</string>
+    <string name="world_render_metadata_lod_info_summary">Project active LOD tier badges above nearby objects</string>
+    <string name="world_render_metadata_lod_info_title">LOD Info</string>
+    <string name="world_render_metadata_range_label">Metadata Range</string>
+    <string name="world_render_metadata_raycast_summary">Draw camera raycast probes and hit markers in 3D</string>
+    <string name="world_render_metadata_raycast_title">Raycast</string>
+    <string name="world_render_metadata_reflection_probes_summary">Show PBR reflection probe volumes and influence bounds</string>
+    <string name="world_render_metadata_reflection_probes_title">Reflection Probes</string>
+    <string name="world_render_metadata_section_subtitle">On-demand 3D wireframe overlays and projected technical badges for geometry, rigging, lighting, and performance</string>
+    <string name="world_render_metadata_section_title">Render Metadata</string>
+    <string name="world_render_metadata_surface_normals_summary">Draw surface normal needles on nearby prims and meshes</string>
+    <string name="world_render_metadata_surface_normals_title">Surface Normals</string>
+    <string name="world_render_metadata_texture_density_summary">Project estimated texel density (px/m) badges above nearby objects</string>
+    <string name="world_render_metadata_texture_density_title">Texture Density</string>
+    <string name="world_render_metadata_triangle_count_summary">Project triangle count badges above nearby objects</string>
+    <string name="world_render_metadata_triangle_count_title">Triangle Count</string>
     <string name="world_render_stats_hidden_state">Filament and OpenGL ES render stats hidden</string>
     <string name="world_render_stats_visible_state">Filament and OpenGL ES render stats visible</string>
     <string name="world_rlva_inventory_locked_message">Inventory access is currently restricted by an active RLVa session.</string>

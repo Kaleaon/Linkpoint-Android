@@ -190,7 +190,11 @@ internal suspend fun executeWishlistBulkDemoTrash(
 
     return if (result.failed == 0 && result.succeeded > 0) {
         WishlistStatusBanner(
-            message = context.getString(R.string.commerce_wishlist_trash_complete, result.succeeded),
+            message = context.resources.getQuantityString(
+                R.plurals.commerce_wishlist_trash_complete,
+                result.succeeded,
+                result.succeeded,
+            ),
             isError = false,
         )
     } else {
@@ -617,6 +621,7 @@ internal fun ShoppingWishlistDrawerContent(
                             Text(
                                 text = stringResource(R.string.commerce_wishlist_all_category, items.size),
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         modifier = Modifier
@@ -635,6 +640,7 @@ internal fun ShoppingWishlistDrawerContent(
                                         group.items.size,
                                     ),
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             modifier = Modifier

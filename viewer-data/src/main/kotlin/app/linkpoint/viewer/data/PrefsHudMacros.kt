@@ -231,12 +231,81 @@ fun Prefs.saveGroupChatMuteRules(
 ) {
     val scope = resolveGridScope(gridScope)
     val canonicalKey = "${Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope"
+    val v2Key = "${Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX}$scope"
     val serialized = GroupChatSilenceCodec.encode(rules, nowMs = nowMs)
     editPrefs {
         if (serialized.isEmpty()) {
             remove(canonicalKey)
         } else {
             putString(canonicalKey, serialized)
+        }
+        // Invalidate v2 cache when legacy v1 rules are written directly so reload migrates cleanly.
+        remove(v2Key)
+    }
+}
+
+fun Prefs.loadGroupNotificationRules(
+    gridScope: String = activeGridCacheKey,
+    nowMs: Long = System.currentTimeMillis(),
+): Map<UUID, GroupNotificationRule> {
+    val scope = resolveGridScope(gridScope)
+    val v2Key = "${Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX}$scope"
+    val rawV2 = sp.getString(v2Key, null)
+    if (rawV2 != null) {
+        val decoded = GroupNotificationRulesCodec.decode(rawV2, nowMs = nowMs)
+        val normalized = GroupNotificationRulesCodec.encode(decoded, nowMs = nowMs)
+        if (normalized != rawV2) {
+            editPrefs {
+                if (normalized.isEmpty()) {
+                    remove(v2Key)
+                } else {
+                    putString(v2Key, normalized)
+                }
+            }
+        }
+        return decoded
+    }
+    val legacy = loadGroupChatMuteRules(gridScope = scope, nowMs = nowMs)
+    if (legacy.isEmpty()) return emptyMap()
+    val migrated = GroupNotificationRulesCodec.migrateFromLegacySilence(legacy, nowMs = nowMs)
+    if (migrated.isNotEmpty()) {
+        val serialized = GroupNotificationRulesCodec.encode(migrated, nowMs = nowMs)
+        if (serialized.isNotEmpty()) {
+            editPrefs {
+                putString(v2Key, serialized)
+            }
+        }
+    }
+    return migrated
+}
+
+fun Prefs.saveGroupNotificationRules(
+    rules: Map<UUID, GroupNotificationRule>,
+    gridScope: String = activeGridCacheKey,
+    nowMs: Long = System.currentTimeMillis(),
+) {
+    val scope = resolveGridScope(gridScope)
+    val v2Key = "${Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX}$scope"
+    val legacyKey = "${Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope"
+    val serializedV2 = GroupNotificationRulesCodec.encode(rules, nowMs = nowMs)
+    val legacyProjection = LinkedHashMap<UUID, PersistedGroupSilence>()
+    for ((groupId, rule) in rules) {
+        val legacy = rule.toLegacySilenceOrNull(nowMs)
+        if (legacy != null) {
+            legacyProjection[groupId] = legacy
+        }
+    }
+    val serializedLegacy = GroupChatSilenceCodec.encode(legacyProjection, nowMs = nowMs)
+    editPrefs {
+        if (serializedV2.isEmpty()) {
+            remove(v2Key)
+        } else {
+            putString(v2Key, serializedV2)
+        }
+        if (serializedLegacy.isEmpty()) {
+            remove(legacyKey)
+        } else {
+            putString(legacyKey, serializedLegacy)
         }
     }
 }

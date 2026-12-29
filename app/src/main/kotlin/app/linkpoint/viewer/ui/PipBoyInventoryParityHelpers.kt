@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -33,12 +34,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
@@ -219,6 +218,8 @@ internal fun PipBoyInspectorActionButton(
     val bg = if (primary) cs.primary else Color.Transparent
     val fg = if (primary) cs.onPrimary else cs.primary
     ThemedSurface(
+        onClick = onClick,
+        enabled = enabled,
         role = ThemedSurfaceRole.TILE,
         shape = look.buttonShape,
         containerColor = bg,
@@ -231,19 +232,12 @@ internal fun PipBoyInspectorActionButton(
         modifier = modifier
             .defaultMinSize(minWidth = PIP_BOY_MIN_TOUCH_TARGET, minHeight = PIP_BOY_MIN_TOUCH_TARGET)
             .linkpointBringIntoViewOnFocus()
-            .then(
+            .semantics {
+                role = Role.Button
                 if (stateDescription != null) {
-                    Modifier.semantics { this.stateDescription = stateDescription }
-                } else {
-                    Modifier
-                },
-            )
-            .audioClickable(
-                enabled = enabled,
-                role = Role.Button,
-                hapticEffect = HapticEffect.CHIP_TAP,
-                onClick = onClick,
-            )
+                    this.stateDescription = stateDescription
+                }
+            }
             .padding(vertical = 4.dp)
             .themedEnabledState(enabled),
     ) {

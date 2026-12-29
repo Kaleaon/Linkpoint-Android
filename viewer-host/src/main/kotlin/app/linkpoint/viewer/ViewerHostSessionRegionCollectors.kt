@@ -119,6 +119,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             } else {
                 inventorySoundPreview.stop()
                 spokenReadout.clearQueue()
+                documentAudioReader.stop()
             }
         }
     }
@@ -629,7 +630,20 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             parcelVenueProfileController.onLocationChanged(location)
         }
     }
-    hapticsController.attachObservers(scope, session, displayPowerMonitor)
+    hapticsController.attachObservers(
+        scope = scope,
+        session = session,
+        displayPowerMonitor = displayPowerMonitor,
+        activeBeacon = activeBeacon,
+        trackedMiniMapAvatarIdProvider = { miniMapState.value.trackedAvatarId },
+        hopItineraryState = hopItineraryController.state,
+        hideLocationProvider = {
+            privacyShieldState.value.effectiveHideLocation(
+                rlvaHidesLocation = rlvaEnabled.value && !session.rlva.canShowLocation(),
+            )
+        },
+        locationGuardFlows = listOf(privacyShieldState, rlvaEnabled, session.rlvaRestrictions, miniMapState),
+    )
     danceDeckController.attachObservers(scope, session)
     scope.launch {
         parcelAudio.state.collect { audioState ->

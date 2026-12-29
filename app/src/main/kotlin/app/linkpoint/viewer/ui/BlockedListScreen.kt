@@ -724,15 +724,9 @@ internal fun MuteEntryCard(
     val typeLabel = stringResource(entry.type.labelRes())
 
     ThemedCard(
+        onClick = onSelect,
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (onSelect != null) {
-                    Modifier.audioClickable(role = Role.Button, onClick = onSelect)
-                } else {
-                    Modifier
-                },
-            )
             .testTag("blocked_mute_card_${entry.id}_${entry.name}"),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
@@ -831,15 +825,9 @@ private fun BlockedSoundCard(
     val detail = "${stringResource(R.string.shell_more_block_sound_type)} · $scopeLabel · $regionLabel · $timeLabel"
 
     ThemedCard(
+        onClick = onSelect,
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (onSelect != null) {
-                    Modifier.audioClickable(role = Role.Button, onClick = onSelect)
-                } else {
-                    Modifier
-                },
-            )
             .testTag("blocked_sound_card_${entry.id}"),
     ) {
         val density = LocalLinkpointLook.current.densityTokens

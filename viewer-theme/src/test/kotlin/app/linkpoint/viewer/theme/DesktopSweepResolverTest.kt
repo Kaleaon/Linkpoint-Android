@@ -103,4 +103,18 @@ class DesktopSweepResolverTest {
         assertEquals(DesktopAccentBand.SECONDARY, roundedHud.accentBand)
         assertTrue(roundedHud.showElbowBar)
     }
+
+    @Test
+    fun compactSweepGeometryTokensMatchStandardDefaultsAndScaleMonotonically() {
+        val compact = LookResolver.lcarsTokensFor(LayoutPacks.LCARS.copy(densityProfile = DensityProfile.COMPACT))
+        val standard = LookResolver.lcarsTokensFor(LayoutPacks.LCARS.copy(densityProfile = DensityProfile.STANDARD))
+        val comfortable = LookResolver.lcarsTokensFor(LayoutPacks.LCARS.copy(densityProfile = DensityProfile.COMFORTABLE))
+
+        assertEquals(20.dp, standard.compactSweepAccentBlockWidth)
+        assertEquals(14.dp, standard.compactSweepEndCapWidth)
+        assertTrue(compact.compactSweepAccentBlockWidth < standard.compactSweepAccentBlockWidth)
+        assertTrue(standard.compactSweepAccentBlockWidth < comfortable.compactSweepAccentBlockWidth)
+        assertTrue(compact.compactSweepEndCapWidth < standard.compactSweepEndCapWidth)
+        assertTrue(standard.compactSweepEndCapWidth < comfortable.compactSweepEndCapWidth)
+    }
 }

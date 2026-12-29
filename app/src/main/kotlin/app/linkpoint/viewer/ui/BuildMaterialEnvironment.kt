@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
@@ -7,6 +8,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.LocalTextureEntry
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
@@ -15,7 +17,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -121,8 +125,14 @@ internal sealed interface BuildMaterialEnvironment {
     val canApplyLocalTexture: Boolean
     val canRevertLocalTexture: Boolean
     val localTexturePickerDependencies: LocalTexturePickerDependencies
+    val previewMemoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>?
 
     fun peekMeshFaceCount(assetId: UUID): Int?
+
+    suspend fun loadPreviewTextureBitmap(
+        textureId: UUID,
+        maxDimensionPx: Int = BuildStudioTextureLogic.DEFAULT_UV_PREVIEW_MAX_PX,
+    ): Bitmap?
 
     fun peekBaseMaterial(materialId: UUID): GltfMaterial?
 
@@ -156,8 +166,47 @@ internal sealed interface BuildMaterialEnvironment {
         override val canRevertLocalTexture: Boolean = true
         override val localTexturePickerDependencies: LocalTexturePickerDependencies =
             LocalTexturePickerDependencies.live(host)
+        override val previewMemoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent> =
+            host.snapshotPreviewTrimEvent
 
         override fun peekMeshFaceCount(assetId: UUID): Int? = host.meshes.peek(assetId)?.faces?.size
+
+        override suspend fun loadPreviewTextureBitmap(
+            textureId: UUID,
+            maxDimensionPx: Int,
+        ): Bitmap? {
+            val boundedMaxPx = maxDimensionPx.coerceIn(32, 512)
+            if (LocalTextureRegistry.isLocalTextureId(textureId)) {
+                val localData = localTextureStore?.resolveTextureData(textureId)
+                    ?: host.session.localTextures.resolveTextureData(textureId)
+                    ?: return null
+                return withContext(Dispatchers.Default) {
+                    val candidate = localData.toUiBitmap(maxDimensionPx = boundedMaxPx)
+                    if (!currentCoroutineContext().isActive) {
+                        if (candidate != null && !candidate.isRecycled) candidate.recycle()
+                        null
+                    } else {
+                        candidate
+                    }
+                }
+            }
+            val decoded = try {
+                host.textures.awaitTexture(textureId, targetMaxDimension = boundedMaxPx)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            } ?: return null
+            return withContext(Dispatchers.Default) {
+                val candidate = decoded.toUiBitmap(maxDimensionPx = boundedMaxPx)
+                if (!currentCoroutineContext().isActive) {
+                    if (candidate != null && !candidate.isRecycled) candidate.recycle()
+                    null
+                } else {
+                    candidate
+                }
+            }
+        }
 
         override fun peekBaseMaterial(materialId: UUID): GltfMaterial? = host.materials.peek(materialId)
 
@@ -201,6 +250,7 @@ internal sealed interface BuildMaterialEnvironment {
         private val onClearLocalTextureOverride: ((localId: Long, faceIdx: Int) -> Unit)? = null,
         override val localTexturePickerDependencies: LocalTexturePickerDependencies =
             LocalTexturePickerDependencies(),
+        private val previewBitmapLoader: (suspend (UUID, Int) -> Bitmap?)? = null,
     ) : BuildMaterialEnvironment {
         private val loadedMaterialCache = ConcurrentHashMap<UUID, GltfMaterial>()
 
@@ -212,8 +262,36 @@ internal sealed interface BuildMaterialEnvironment {
             get() = onApplyLocalTextureOverride != null
         override val canRevertLocalTexture: Boolean
             get() = onClearLocalTextureOverride != null
+        override val previewMemoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>?
+            get() = localTexturePickerDependencies.memoryTrimEvents
 
         override fun peekMeshFaceCount(assetId: UUID): Int? = meshPeek(assetId)?.faces?.size
+
+        override suspend fun loadPreviewTextureBitmap(
+            textureId: UUID,
+            maxDimensionPx: Int,
+        ): Bitmap? {
+            val boundedMaxPx = maxDimensionPx.coerceIn(32, 512)
+            previewBitmapLoader?.let { loader ->
+                return try {
+                    loader(textureId, boundedMaxPx)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            val localData = localTextureStore?.resolveTextureData(textureId) ?: return null
+            return withContext(Dispatchers.Default) {
+                val candidate = localData.toUiBitmap(maxDimensionPx = boundedMaxPx)
+                if (!currentCoroutineContext().isActive) {
+                    if (candidate != null && !candidate.isRecycled) candidate.recycle()
+                    null
+                } else {
+                    candidate
+                }
+            }
+        }
 
         override fun peekBaseMaterial(materialId: UUID): GltfMaterial? = projectBaseMaterialProvider(materialId)
             ?: resolvedBaseMaterialPeek(materialId)

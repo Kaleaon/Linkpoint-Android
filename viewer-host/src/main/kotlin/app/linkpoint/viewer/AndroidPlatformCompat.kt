@@ -99,8 +99,99 @@ fun PackageManager.resolveContentProviderCompat(
 object PictureInPicturePolicy {
     const val ASPECT_RATIO_NUMERATOR = 16
     const val ASPECT_RATIO_DENOMINATOR = 9
+    const val MIN_ASPECT_RATIO_NUMERATOR = 100
+    const val MIN_ASPECT_RATIO_DENOMINATOR = 239
+    const val MAX_ASPECT_RATIO_NUMERATOR = 239
+    const val MAX_ASPECT_RATIO_DENOMINATOR = 100
     const val ACTION_RESTORE_FULLSCREEN = "app.linkpoint.viewer.action.PIP_RESTORE_FULLSCREEN"
     const val REQ_PIP_RESTORE_FULLSCREEN = 4201
+
+    /** Window-relative visible pixel bounds of the live 3D world viewport. */
+    data class PipViewportBounds(
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+    ) {
+        val width: Int
+            get() = right - left
+
+        val height: Int
+            get() = bottom - top
+
+        val isValid: Boolean
+            get() = left >= 0 && top >= 0 && right > left && bottom > top
+    }
+
+    /** Clamped rational aspect ratio (`numerator / denominator`) safe for Android PiP. */
+    data class PipAspectRatio(
+        val numerator: Int,
+        val denominator: Int,
+    )
+
+    /** Resolved PiP geometry parameters derived from live viewport bounds. */
+    data class PipGeometrySpec(
+        val sourceBounds: PipViewportBounds?,
+        val aspectRatio: PipAspectRatio,
+        val seamlessResizeEnabled: Boolean,
+    )
+
+    private val defaultAspectRatio = PipAspectRatio(ASPECT_RATIO_NUMERATOR, ASPECT_RATIO_DENOMINATOR)
+    private val minAspectRatio = PipAspectRatio(MIN_ASPECT_RATIO_NUMERATOR, MIN_ASPECT_RATIO_DENOMINATOR)
+    private val maxAspectRatio = PipAspectRatio(MAX_ASPECT_RATIO_NUMERATOR, MAX_ASPECT_RATIO_DENOMINATOR)
+
+    fun isValidViewportBounds(bounds: PipViewportBounds?): Boolean = bounds != null && bounds.isValid
+
+    /**
+     * Computes a PiP aspect ratio from [bounds], clamped to Android's supported `[1:2.39, 2.39:1]`
+     * range (`100:239` through `239:100`) to prevent `IllegalArgumentException` on extreme
+     * split-screen or tabletop layouts. Falls back to `16:9` when [bounds] are missing or invalid.
+     */
+    fun computeAspectRatio(bounds: PipViewportBounds?): PipAspectRatio {
+        if (!isValidViewportBounds(bounds)) return defaultAspectRatio
+        val width = bounds!!.width
+        val height = bounds.height
+        val widthLong = width.toLong()
+        val heightLong = height.toLong()
+        if (widthLong * MIN_ASPECT_RATIO_DENOMINATOR < heightLong * MIN_ASPECT_RATIO_NUMERATOR) {
+            return minAspectRatio
+        }
+        if (widthLong * MAX_ASPECT_RATIO_DENOMINATOR > heightLong * MAX_ASPECT_RATIO_NUMERATOR) {
+            return maxAspectRatio
+        }
+        val divisor = gcd(width, height)
+        return PipAspectRatio(width / divisor, height / divisor)
+    }
+
+    /**
+     * Seamless resize is only safe when a valid live 3D viewport rect exists for `sourceRectHint`.
+     * Disabling seamless resize when bounds are empty or hidden lets Android crossfade cleanly.
+     */
+    fun shouldEnableSeamlessResize(bounds: PipViewportBounds?): Boolean = isValidViewportBounds(bounds)
+
+    /** Resolves complete PiP geometry rules for [bounds]. */
+    fun resolveGeometry(bounds: PipViewportBounds?): PipGeometrySpec {
+        val validBounds = bounds?.takeIf { it.isValid }
+        return PipGeometrySpec(
+            sourceBounds = validBounds,
+            aspectRatio = computeAspectRatio(validBounds),
+            seamlessResizeEnabled = shouldEnableSeamlessResize(validBounds),
+        )
+    }
+
+    private fun gcd(
+        a: Int,
+        b: Int,
+    ): Int {
+        var x = a
+        var y = b
+        while (y != 0) {
+            val rem = x % y
+            x = y
+            y = rem
+        }
+        return if (x > 0) x else 1
+    }
 
     fun isEligible(
         connectionState: ConnectionState,

@@ -1,16 +1,30 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
@@ -22,15 +36,26 @@ import app.linkpoint.viewer.setAntiSpamEventThreshold
 import app.linkpoint.viewer.setAntiSpamIncludeOwnObjects
 import app.linkpoint.viewer.setAntiSpamNewlineCap
 import app.linkpoint.viewer.setAntiSpamWindowSeconds
+import app.linkpoint.viewer.theme.ColorVisionMode
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.PresenceMarkerKind
+import app.linkpoint.viewer.ui.components.PresenceStatusMarker
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import kotlin.math.roundToInt
 
@@ -62,13 +87,25 @@ internal fun settingsDiagnosticsSubtitle(autoCapture: Boolean, reportCount: Int)
 )
 
 @Composable
+internal fun colorVisionModeLabel(mode: ColorVisionMode): String = when (mode) {
+    ColorVisionMode.OFF -> stringResource(R.string.settings_color_vision_mode_off)
+    ColorVisionMode.PROTANOPIA -> stringResource(R.string.settings_color_vision_mode_protanopia)
+    ColorVisionMode.DEUTERANOPIA -> stringResource(R.string.settings_color_vision_mode_deuteranopia)
+    ColorVisionMode.TRITANOPIA -> stringResource(R.string.settings_color_vision_mode_tritanopia)
+}
+
+@Composable
 internal fun settingsDisplayAccessibilitySubtitle(
     compactDensityEnabled: Boolean,
     largeTypeEnabled: Boolean,
     desktopFloatersEnabled: Boolean,
     reduceMotionEnabled: Boolean,
+    colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    dyslexiaReadingModeEnabled: Boolean = false,
 ): String {
     val activeLabels = buildList {
+        if (colorVisionMode != ColorVisionMode.OFF) add(colorVisionModeLabel(colorVisionMode))
+        if (dyslexiaReadingModeEnabled) add(stringResource(R.string.settings_dyslexia_reading_mode_title))
         if (compactDensityEnabled) add(stringResource(R.string.settings_compact_density_title))
         if (largeTypeEnabled) add(stringResource(R.string.settings_large_type_title))
         if (desktopFloatersEnabled) add(stringResource(R.string.settings_desktop_floaters_title))
@@ -78,6 +115,260 @@ internal fun settingsDisplayAccessibilitySubtitle(
         stringResource(R.string.settings_display_accessibility_subtitle_default)
     } else {
         activeLabels.joinToString(" · ")
+    }
+}
+
+@Composable
+internal fun DisplayAccessibilityColorVisionSection(
+    colorVisionMode: ColorVisionMode,
+    onSelectMode: (ColorVisionMode) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val extra = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+    ThemedSectionTitle(stringResource(R.string.settings_color_vision_section_title))
+    Text(
+        text = stringResource(R.string.settings_color_vision_section_summary),
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant,
+    )
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_color_vision_mode_group"),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        for (mode in ColorVisionMode.entries) {
+            ThemedChip(
+                selected = colorVisionMode == mode,
+                onClick = { onSelectMode(mode) },
+                label = { Text(colorVisionModeLabel(mode)) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("settings_color_vision_mode_${mode.storageKey}"),
+            )
+        }
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_color_vision_preview"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_color_vision_preview_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                ColorVisionPreviewStatusChip(
+                    kind = PresenceMarkerKind.ONLINE,
+                    markerColor = extra.ok,
+                    label = stringResource(R.string.settings_color_vision_preview_online),
+                    contentDescription = stringResource(R.string.settings_color_vision_preview_online_cd),
+                    testTag = "settings_color_vision_preview_online",
+                )
+                ColorVisionPreviewStatusChip(
+                    kind = PresenceMarkerKind.BLOCKED,
+                    markerColor = cs.error,
+                    label = stringResource(R.string.settings_color_vision_preview_blocked),
+                    contentDescription = stringResource(R.string.settings_color_vision_preview_blocked_cd),
+                    testTag = "settings_color_vision_preview_blocked",
+                )
+                ColorVisionPreviewStatusChip(
+                    kind = PresenceMarkerKind.OFFLINE,
+                    markerColor = cs.outline,
+                    label = stringResource(R.string.settings_color_vision_preview_offline),
+                    contentDescription = stringResource(R.string.settings_color_vision_preview_offline_cd),
+                    testTag = "settings_color_vision_preview_offline",
+                )
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .themedBorder(
+                            color = extra.ok,
+                            width = look.controlBorderWidth.coerceAtLeast(1.5.dp),
+                            shape = look.badgeShape,
+                        )
+                        .padding(
+                            horizontal = density.listSpacing,
+                            vertical = density.compactSpacing,
+                        )
+                        .testTag("settings_color_vision_preview_clearance_ok"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Canvas(modifier = Modifier.size(10.dp)) {
+                        drawCircle(color = extra.ok)
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_color_vision_preview_clearance_ok),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = extra.ok,
+                    )
+                }
+                val blockedBorderColor = cs.error
+                val blockedBadgeShape = look.badgeShape
+                Row(
+                    modifier = Modifier
+                        .drawBehind {
+                            val strokePx = 1.5.dp.toPx()
+                            val dashPx = 6.dp.toPx()
+                            val gapPx = 4.dp.toPx()
+                            val outline = blockedBadgeShape.createOutline(size, layoutDirection, this)
+                            drawOutline(
+                                outline = outline,
+                                color = blockedBorderColor,
+                                style = Stroke(
+                                    width = strokePx,
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f),
+                                ),
+                            )
+                        }
+                        .padding(
+                            horizontal = density.listSpacing,
+                            vertical = density.compactSpacing,
+                        )
+                        .testTag("settings_color_vision_preview_blocked_area"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Canvas(modifier = Modifier.size(10.dp)) {
+                        drawCircle(
+                            color = blockedBorderColor,
+                            style = Stroke(
+                                width = 1.6.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()), 0f),
+                            ),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_color_vision_preview_blocked_area),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = blockedBorderColor,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColorVisionPreviewStatusChip(
+    kind: PresenceMarkerKind,
+    markerColor: Color,
+    label: String,
+    contentDescription: String,
+    testTag: String,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        shape = look.chipShape,
+        containerColor = cs.surfaceContainerHigh,
+        contentColor = cs.onSurface,
+        modifier = Modifier.testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = density.listSpacing,
+                vertical = density.compactSpacing,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            PresenceStatusMarker(
+                kind = kind,
+                color = markerColor,
+                contentDescription = contentDescription,
+                size = 10.dp,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurface,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DisplayAccessibilityDyslexiaSection(
+    dyslexiaReadingModeEnabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+
+    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+    ThemedSwitchRow(
+        title = stringResource(R.string.settings_dyslexia_reading_mode_title),
+        summary = stringResource(
+            if (dyslexiaReadingModeEnabled) {
+                R.string.settings_dyslexia_reading_mode_summary_on
+            } else {
+                R.string.settings_dyslexia_reading_mode_summary_off
+            },
+        ),
+        checked = dyslexiaReadingModeEnabled,
+        onCheckedChange = onToggle,
+        modifier = Modifier.testTag("settings_dyslexia_reading_mode_toggle"),
+    )
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_dyslexia_reading_mode_preview"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_dyslexia_reading_mode_preview_label),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+            )
+            val previewStyle = if (dyslexiaReadingModeEnabled) {
+                LayoutPacks.applyDyslexiaReadingStyle(MaterialTheme.typography.bodyMedium)
+            } else {
+                MaterialTheme.typography.bodyMedium
+            }
+            Text(
+                text = stringResource(R.string.settings_dyslexia_reading_mode_preview_sample),
+                style = previewStyle,
+                color = cs.onSurface,
+                modifier = Modifier.testTag("settings_dyslexia_reading_mode_preview_sample"),
+            )
+        }
     }
 }
 
