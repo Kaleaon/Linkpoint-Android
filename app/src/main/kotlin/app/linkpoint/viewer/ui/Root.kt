@@ -1776,6 +1776,8 @@ internal fun Main(
                             host = host,
                             destination = destination,
                             shellHeight = shellHeight,
+                            splitMode = if (isSplitCockpitOpen || desktopModeEnabled) shellSplitMode else SplitCockpitMode.NONE,
+                            isSplitCockpitOpen = isSplitCockpitOpen,
                             content = { activeContent(destination, false) { zenMode = !zenMode } },
                         )
                     }
