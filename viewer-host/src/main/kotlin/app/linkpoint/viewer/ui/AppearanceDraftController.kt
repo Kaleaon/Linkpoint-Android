@@ -236,8 +236,8 @@ class AppearanceDraftController(
         nextWearable: LLWearable?,
         nextParams: ByteArray,
         itemId: UUID? = null,
-    ) {
-        updateLocked { it.onWearableEdited(slot, nextWearable, nextParams, itemId) }
+    ): BodyShapeEditorState = updateAndReturnLocked {
+        it.onWearableEdited(slot, nextWearable, nextParams, itemId)
     }
 
     fun onWearableTintChanged(

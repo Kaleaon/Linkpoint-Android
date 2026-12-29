@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -445,6 +446,7 @@ internal fun FloaterWindowFrame(
     val currentShaded by rememberUpdatedState(shaded)
     val currentOnFocus by rememberUpdatedState(onFocus)
     val currentOnRectChange by rememberUpdatedState(onRectChange)
+    val currentOnResetRect by rememberUpdatedState(onResetRect)
     val currentOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
     val currentOnRectCommit by rememberUpdatedState(onRectCommit)
     val currentOnToggleShade by rememberUpdatedState(onToggleShade)
@@ -516,6 +518,21 @@ internal fun FloaterWindowFrame(
     )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
+    val onResetGeometry: () -> Unit = {
+        val resetHandler = currentOnResetRect
+        if (resetHandler != null) {
+            resetHandler()
+        } else {
+            currentOnRectChange(
+                LayoutPackStateController.enforceFloaterRect(
+                    rect = initialClampedRect,
+                    viewport = currentViewport,
+                    shaded = currentShaded,
+                    headerHeightDp = currentShadedHeaderHeightDp,
+                ),
+            )
+        }
+    }
     var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
     var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
     val geometryTriggerFocusRequester = remember(panelId) { FocusRequester() }
@@ -1249,18 +1266,7 @@ internal fun FloaterWindowFrame(
                                             viewport = currentViewport,
                                             onFocus = { currentOnFocus() },
                                             onRectChange = { updated -> currentOnRectChange(updated) },
-                                            onReset = {
-                                                if (onResetRect != null) {
-                                                    onResetRect()
-                                                } else {
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(
-                                                            initialClampedRect,
-                                                            currentViewport,
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onReset = onResetGeometry,
                                             onDismiss = {
                                                 geometryPopoverOpen = false
                                                 shouldRestoreGeometryTriggerFocus = true
@@ -1311,18 +1317,7 @@ internal fun FloaterWindowFrame(
                                             viewport = currentViewport,
                                             onFocus = { currentOnFocus() },
                                             onRectChange = { updated -> currentOnRectChange(updated) },
-                                            onReset = {
-                                                if (onResetRect != null) {
-                                                    onResetRect()
-                                                } else {
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(
-                                                            initialClampedRect,
-                                                            currentViewport,
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onReset = onResetGeometry,
                                             onDismiss = {
                                                 geometryPopoverOpen = false
                                                 shouldRestoreGeometryTriggerFocus = true
@@ -1365,6 +1360,13 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier.testTag("floater_header_divider_$panelId"),
                             )
                         }
+                        val elbowBarWidth = if (chrome.showElbowBar) {
+                            (chrome.elbowWidth / 4f).coerceAtLeast(elbowBadgeHorizontalPadding)
+                        } else {
+                            0.dp
+                        }
+                        val floaterBodyWidthDp = (clampedRect.widthDp.dp - sharpBevelFrameInset * 2 - elbowBarWidth)
+                            .coerceAtLeast(0.dp)
                         Row(
                             modifier = Modifier
                                 .weight(1f)
@@ -1374,7 +1376,7 @@ internal fun FloaterWindowFrame(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxHeight()
-                                        .width((chrome.elbowWidth / 4f).coerceAtLeast(elbowBadgeHorizontalPadding))
+                                        .width(elbowBarWidth)
                                         .background(chrome.elbowBadge.background)
                                         .testTag("floater_elbow_bar_$panelId"),
                                 )
@@ -1385,7 +1387,11 @@ internal fun FloaterWindowFrame(
                                     .fillMaxHeight()
                                     .testTag("floater_body_$panelId"),
                             ) {
-                                content()
+                                CompositionLocalProvider(
+                                    LocalCompactNavBarAvailableWidth provides floaterBodyWidthDp,
+                                ) {
+                                    content()
+                                }
                             }
                         }
                     }

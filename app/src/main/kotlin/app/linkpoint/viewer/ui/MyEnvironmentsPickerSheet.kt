@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,7 +67,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -347,7 +344,7 @@ fun MyEnvironmentsPickerSheet(
                         (skyState.activeAssetId == resolved.assetId || fixedSkyAssetId == resolved.assetId)
                     val kindIcon = when (kind) {
                         EnvironmentSettingsKind.SKY -> LinkpointIcons.World.EnvironmentSun
-                        EnvironmentSettingsKind.WATER -> Icons.Filled.Water
+                        EnvironmentSettingsKind.WATER -> LinkpointIcons.World.Water
                         EnvironmentSettingsKind.DAY_CYCLE -> LinkpointIcons.Status.PresenceAway
                     }
                     val kindLabel = when (kind) {
@@ -417,37 +414,35 @@ fun MyEnvironmentsPickerSheet(
                         } else {
                             Color.Transparent
                         },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                             .themedEnabledState(!envLockedByRlva && loadingItemId == null)
-                            .audioClickable(
-                                enabled = !envLockedByRlva && loadingItemId == null,
-                                role = Role.Button,
-                            ) {
-                                if (envLockedByRlva) return@audioClickable
-                                if (resolved.assetId == null) {
-                                    errorText = missingAssetIdMsg
-                                    return@audioClickable
-                                }
-                                errorText = null
-                                loadingItemId = item.id
-                                scope.launch {
-                                    try {
-                                        if (onSelectItem != null) {
-                                            onSelectItem(resolved)
-                                        } else {
-                                            val _ = host.auroraWeather.applyInventorySettingsLocally(item)
-                                        }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        errorText = e.message ?: loadFailedMsg
-                                    } finally {
-                                        loadingItemId = null
+                            .testTag("my_environments_item_${item.id}"),
+                        enabled = !envLockedByRlva && loadingItemId == null,
+                        role = Role.Button,
+                        onClick = {
+                            if (envLockedByRlva) return@SafeListItem
+                            if (resolved.assetId == null) {
+                                errorText = missingAssetIdMsg
+                                return@SafeListItem
+                            }
+                            errorText = null
+                            loadingItemId = item.id
+                            scope.launch {
+                                try {
+                                    if (onSelectItem != null) {
+                                        onSelectItem(resolved)
+                                    } else {
+                                        val _ = host.auroraWeather.applyInventorySettingsLocally(item)
                                     }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    errorText = e.message ?: loadFailedMsg
+                                } finally {
+                                    loadingItemId = null
                                 }
                             }
-                            .testTag("my_environments_item_${item.id}"),
+                        },
                     )
                 }
 

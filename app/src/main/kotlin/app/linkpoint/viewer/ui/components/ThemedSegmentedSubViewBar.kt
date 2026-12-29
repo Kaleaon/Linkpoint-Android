@@ -575,7 +575,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
         ColorContrast.ensureMinContrast(
             fg = colorScheme.onPrimary,
             bg = colorScheme.primary,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
     } else {
         look.segActiveContent
@@ -589,7 +589,7 @@ internal fun resolveSegmentedSelectorVisualTokens(
         ColorContrast.ensureMinContrast(
             fg = colorScheme.onSurfaceVariant,
             bg = pipBoySurface,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
     } else {
         look.segInactiveContent
@@ -1004,7 +1004,7 @@ fun <T> ThemedSegmentedSelector(
             if (isPipBoy) {
                 ThemedHorizontalDivider(
                     thickness = pipBoyRuleWidth,
-                    color = cs.primary.copy(alpha = 0.8f),
+                    color = tokens.pipBoyDividerColor,
                 )
             }
             ThemedFrostedGlassHost(
@@ -1742,7 +1742,13 @@ internal fun ThemedHairlineChipTab(
     role: Role? = null,
     onClickLabel: String? = null,
 ) {
+    val look = LocalLinkpointLook.current
     val indication = LocalIndication.current
+    val drawInteractiveBorder = shouldDrawInteractiveBorderForTabStyle(
+        segStyle = look.segStyle,
+        isRetroBevel = look.usesRetroBevelChrome(),
+        isSkeuomorphBevel = look.usesSkeuomorphTactileBevel(),
+    )
     val isActive = checked ?: (selected == true)
     val interactionModifier = when {
         checked != null -> {
@@ -1820,6 +1826,12 @@ internal fun ThemedHairlineChipTab(
                 .clip(tokens.shape)
                 .background(tokens.containerColor)
                 .then(underlineModifier)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = tokens.shape,
+                    drawBorder = drawInteractiveBorder,
+                )
                 .then(interactionModifier)
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding),
             contentAlignment = Alignment.Center,

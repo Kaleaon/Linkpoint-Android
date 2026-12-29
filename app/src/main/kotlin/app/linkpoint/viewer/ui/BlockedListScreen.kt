@@ -1197,8 +1197,7 @@ private fun AddBlockDialog(
                                     } else {
                                         null
                                     },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
                                         .background(
                                             if (isSelected) {
@@ -1207,13 +1206,14 @@ private fun AddBlockDialog(
                                                 Color.Transparent
                                             },
                                         )
-                                        .audioClickable(role = Role.Button) {
-                                            selectedResident = suggestion
-                                            uuidInput = ""
-                                            nameError = null
-                                            uuidError = null
-                                        }
                                         .testTag("block_resident_suggestion_${suggestion.agentId}"),
+                                    role = Role.Button,
+                                    onClick = {
+                                        selectedResident = suggestion
+                                        uuidInput = ""
+                                        nameError = null
+                                        uuidError = null
+                                    },
                                 )
                                 if (index < residentSuggestions.lastIndex) {
                                     ThemedHorizontalDivider()
@@ -1265,8 +1265,7 @@ private fun AddBlockDialog(
                                     } else {
                                         null
                                     },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
                                         .background(
                                             if (isSelected) {
@@ -1275,13 +1274,14 @@ private fun AddBlockDialog(
                                                 Color.Transparent
                                             },
                                         )
-                                        .audioClickable(role = Role.Button) {
-                                            selectedObject = obj
-                                            uuidInput = ""
-                                            nameError = null
-                                            uuidError = null
-                                        }
                                         .testTag("block_object_suggestion_$objId"),
+                                    role = Role.Button,
+                                    onClick = {
+                                        selectedObject = obj
+                                        uuidInput = ""
+                                        nameError = null
+                                        uuidError = null
+                                    },
                                 )
                                 if (index < objectSuggestions.lastIndex) {
                                     ThemedHorizontalDivider()
