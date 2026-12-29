@@ -482,6 +482,7 @@ fun BuildStudioSheet(
     onStartFaceDropper: (() -> Unit)? = null,
     externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
+    onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
     includePanelChrome: Boolean = true,
 ) {
     val session = host.session
@@ -600,7 +601,7 @@ fun BuildStudioSheet(
 
     val availableTabs =
         if (selectedObject == null) {
-            listOf(BuildStudioTab.CREATE)
+            listOf(BuildStudioTab.CREATE, BuildStudioTab.ARRAY)
         } else {
             listOf(
                 BuildStudioTab.CREATE,
@@ -611,6 +612,7 @@ fun BuildStudioSheet(
                 BuildStudioTab.CONTENTS,
                 BuildStudioTab.FEATURES,
                 BuildStudioTab.ALIGN,
+                BuildStudioTab.ARRAY,
             )
         }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
@@ -619,7 +621,7 @@ fun BuildStudioSheet(
     var lastHasSelectedObject by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(initialTab, hasSelectedObject) {
         val target = when {
-            !hasSelectedObject -> BuildStudioTab.CREATE
+            !hasSelectedObject -> if (initialTab in availableTabs) initialTab else BuildStudioTab.CREATE
 
             lastAppliedInitialTab != initialTab || lastHasSelectedObject == false ->
                 if (initialTab in availableTabs) initialTab else availableTabs.first()
@@ -830,6 +832,9 @@ fun BuildStudioSheet(
     }
     val canUndoBuild = historyUiState.canUndo
     val canRedoBuild = historyUiState.canRedo
+    val batchCreationHistory = remember { BuildBatchCreationHistory() }
+    var batchCreationRevision by remember { mutableIntStateOf(0) }
+    val canUndoBatchCreation = remember(batchCreationHistory, batchCreationRevision) { batchCreationHistory.canUndo }
     val canUndoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canUndo }
     val canRedoBatch = remember(batchPositionHistory, batchHistoryRevision) { batchPositionHistory.canRedo }
     val nextUndoKind = historyUiState.nextUndoKind
@@ -845,6 +850,7 @@ fun BuildStudioSheet(
         lastEditWasBatch = lastEditWasBatch,
         nextUndoKindLabel = nextUndoKind?.let { editKindLabels.getValue(it) },
         nextRedoKindLabel = nextRedoKind?.let { editKindLabels.getValue(it) },
+        canUndoBatchCreation = canUndoBatchCreation,
     )
     val pendingDesktopBuildCommand by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     LaunchedEffect(host, undoRedoUi.canUndo, undoRedoUi.canRedo) {
@@ -902,6 +908,10 @@ fun BuildStudioSheet(
     }
 
     fun handleBuildUndo() {
+        if (undoRedoUi.preferBatchCreationUndo) {
+            replayBuildStudioBatchCreationUndo(backend, resources, batchCreationHistory, { performHaptic(HapticEffect.REJECT) }, { m, e -> setStatus(m, isError = e) }) { batchCreationRevision += 1 }
+            return
+        }
         if (undoRedoUi.preferBatchUndo) {
             replayBuildStudioBatchHistory(
                 isRedo = false,
@@ -1173,6 +1183,7 @@ fun BuildStudioSheet(
                                 BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
                                 BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
                                 BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
+                                BuildStudioTab.ARRAY -> stringResource(R.string.world_build_studio_tab_array)
                             }
                         app.linkpoint.viewer.SubViewEntry(
                             id = tab.name.lowercase(),
@@ -1643,6 +1654,13 @@ fun BuildStudioSheet(
                         },
                     )
                 }
+
+                BuildStudioTab.ARRAY -> BuildStudioArrayTabHost(
+                    session = session, backend = backend, selectedObject = liveSelectedObject, isConnected = isConnected, rlvaAllowsRez = rlvaAllowsRez,
+                    sourceObjectModifiable = !isObjectLocked && canModifyObject, batchCreationHistory = batchCreationHistory,
+                    onBatchCreated = { batchCreationRevision += 1 }, onSelectObject = onSelectObject,
+                    onUpdateArrayGhostPreview = onUpdateArrayGhostPreview, onStatus = { m, e -> setStatus(m, isError = e) },
+                )
             }
         }
 

@@ -375,6 +375,7 @@
     <string name="enum_asset_blacklist_type_sound">声音</string>
     <string name="enum_asset_blacklist_type_texture">纹理</string>
     <string name="enum_build_studio_tab_align">对齐</string>
+    <string name="enum_build_studio_tab_array">阵列</string>
     <string name="enum_build_studio_tab_contents">目录</string>
     <string name="enum_build_studio_tab_create">创建</string>
     <string name="enum_build_studio_tab_features">特性</string>
@@ -1753,6 +1754,74 @@
     <plurals name="world_build_align_undo_applied">
         <item quantity="other">已撤销对齐（恢复 %1$d 个链接组）</item>
     </plurals>
+    <string name="world_build_array_align_curve">沿曲线对齐</string>
+    <string name="world_build_array_align_tangent">沿切线对齐</string>
+    <string name="world_build_array_auto_link_title">自动链接生成的图元</string>
+    <string name="world_build_array_blocker_invalid_count">阵列必须至少包含 1 个图元。</string>
+    <string name="world_build_array_blocker_parcel_capacity">请求的 %1$d 个图元超过地块剩余的 %2$d 个图元。</string>
+    <string name="world_build_array_blocker_parcel_forbids">此地块不允许创建物体。</string>
+    <string name="world_build_array_blocker_too_many_prims">请求的 %1$d 个图元超过 %2$d 个上限。</string>
+    <string name="world_build_array_cancel_action">取消</string>
+    <plurals name="world_build_array_cleanup_partial_action">
+        <item quantity="other">删除 %1$d 个部分图元</item>
+    </plurals>
+    <plurals name="world_build_array_generate_action">
+        <item quantity="other">生成 %1$d 个图元</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">拱形</string>
+    <string name="world_build_array_mode_grid">网格</string>
+    <string name="world_build_array_mode_linear">线性</string>
+    <string name="world_build_array_mode_radial">径向</string>
+    <string name="world_build_array_mode_section">阵列模式</string>
+    <string name="world_build_array_mode_spiral">螺旋</string>
+    <string name="world_build_array_param_arc_angle">弧角</string>
+    <string name="world_build_array_param_count">数量</string>
+    <string name="world_build_array_param_grid_x">列数 (X)</string>
+    <string name="world_build_array_param_grid_y">行数 (Y)</string>
+    <string name="world_build_array_param_grid_z">层数 (Z)</string>
+    <string name="world_build_array_param_offset_x">偏移 X</string>
+    <string name="world_build_array_param_offset_y">偏移 Y</string>
+    <string name="world_build_array_param_offset_z">偏移 Z</string>
+    <string name="world_build_array_param_radius">半径</string>
+    <string name="world_build_array_param_rise_per_step">每级高度</string>
+    <string name="world_build_array_param_rot_step_z">旋转步进 Z</string>
+    <string name="world_build_array_param_spacing_x">间距 X</string>
+    <string name="world_build_array_param_spacing_y">间距 Y</string>
+    <string name="world_build_array_param_spacing_z">间距 Z</string>
+    <string name="world_build_array_param_span_angle">跨度角</string>
+    <string name="world_build_array_param_steps">台阶数</string>
+    <string name="world_build_array_param_total_sweep">总旋转角</string>
+    <string name="world_build_array_param_voussoirs">分段数</string>
+    <string name="world_build_array_parcel_capacity">地块剩余容量：%1$d 图元</string>
+    <plurals name="world_build_array_partial_cleanup_message">
+        <item quantity="other">生成在创建 %1$d 个图元后停止。</item>
+    </plurals>
+    <string name="world_build_array_preflight_blocked">已阻止</string>
+    <string name="world_build_array_preflight_ready">就绪</string>
+    <string name="world_build_array_preflight_summary">%1$d / %2$d 图元 · 最大跨度 %3$s 米 · %4$s</string>
+    <string name="world_build_array_preflight_unlinked">未链接</string>
+    <string name="world_build_array_progress_creating">正在生成 %1$d / %2$d…</string>
+    <string name="world_build_array_progress_linking">正在链接生成的图元…</string>
+    <string name="world_build_array_source_preset">来自预设</string>
+    <string name="world_build_array_source_section">来源</string>
+    <string name="world_build_array_source_selected">来自所选图元</string>
+    <string name="world_build_array_status_cancelled">已取消阵列生成。</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="other">已删除 %1$d 个部分图元。</item>
+    </plurals>
+    <string name="world_build_array_status_failed">阵列生成失败。</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="other">已生成 %1$d 个图元。</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="other">已生成并链接 %1$d 个图元。</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="other">已撤销阵列生成（已删除 %1$d 个图元）。</item>
+    </plurals>
+    <string name="world_build_array_stepper_decrease_cd">减少%1$s</string>
+    <string name="world_build_array_stepper_increase_cd">增加%1$s</string>
+    <string name="world_build_array_warning_span_unlinked">跨度 (%1$s 米) 超过 %2$s 米链接限制 — 将生成未链接的图元。</string>
     <string name="world_build_axis_decrease_cd">将 %1$s 减少 %2$s</string>
     <string name="world_build_axis_increase_cd">将 %1$s 增加 %2$s</string>
     <string name="world_build_axis_step_group_cd">步长</string>
@@ -2776,6 +2845,7 @@
     <string name="world_build_studio_swatch_unpin_cd">取消置顶色板</string>
     <string name="world_build_studio_sync_with_diffuse_uv">同步漫反射 UV</string>
     <string name="world_build_studio_tab_align">对齐</string>
+    <string name="world_build_studio_tab_array">阵列</string>
     <string name="world_build_studio_tab_contents">目录</string>
     <string name="world_build_studio_tab_create">创建</string>
     <string name="world_build_studio_tab_features">特性</string>

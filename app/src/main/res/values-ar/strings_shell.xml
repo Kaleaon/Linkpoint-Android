@@ -2363,6 +2363,7 @@
     <string name="shell_state_off">متوقف</string>
     <string name="shell_state_on">مفعّل</string>
     <string name="shell_subview_build_align_short">محاذ</string>
+    <string name="shell_subview_build_array_short">مصف</string>
     <string name="shell_subview_build_contents_short">محتوى</string>
     <string name="shell_subview_build_create_short">جديد</string>
     <string name="shell_subview_build_features_short">مزايا</string>

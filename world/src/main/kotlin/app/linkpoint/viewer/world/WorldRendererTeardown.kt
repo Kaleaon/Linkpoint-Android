@@ -68,6 +68,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             }
             destroyCategoryBeaconResources()
             physicsOverlayRenderer.destroy(engine, scene)
+            arrayGhostOverlayRenderer.destroy(engine, scene)
             renderMetadataOverlayRenderer.destroy(engine, scene)
             beaconFace?.destroy(engine)
             beaconFace = null

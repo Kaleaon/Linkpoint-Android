@@ -2003,6 +2003,7 @@
     <string name="shell_state_off">꺼짐</string>
     <string name="shell_state_on">켜짐</string>
     <string name="shell_subview_build_align_short">정렬</string>
+    <string name="shell_subview_build_array_short">배열</string>
     <string name="shell_subview_build_contents_short">내용</string>
     <string name="shell_subview_build_create_short">생성</string>
     <string name="shell_subview_build_features_short">기능</string>

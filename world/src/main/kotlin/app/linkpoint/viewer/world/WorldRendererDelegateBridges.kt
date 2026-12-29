@@ -203,7 +203,17 @@ internal fun WorldRenderer.setDrawnSceneHidden(
     showBatch: EntityBatchBuffer? = null,
 ) = avatarEffectsDelegate.setDrawnSceneHidden(d, hide, hideBatch, showBatch)
 
-internal fun WorldRenderer.syncBeacon(now: Long) = avatarEffectsDelegate.syncBeacon(now)
+internal fun WorldRenderer.syncBeacon(now: Long) {
+    avatarEffectsDelegate.syncBeacon(now)
+    arrayGhostOverlayRenderer.sync(
+        engine = engine,
+        scene = scene,
+        tm = tm,
+        materials = materials,
+        lighting = lighting,
+        preview = arrayGhostPreview,
+    )
+}
 
 internal fun WorldRenderer.clearParcelOverlayRenderables() = avatarEffectsDelegate.clearParcelOverlayRenderables()
 

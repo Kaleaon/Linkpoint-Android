@@ -375,6 +375,7 @@
     <string name="enum_asset_blacklist_type_sound">사운드</string>
     <string name="enum_asset_blacklist_type_texture">텍스처</string>
     <string name="enum_build_studio_tab_align">정렬</string>
+    <string name="enum_build_studio_tab_array">배열</string>
     <string name="enum_build_studio_tab_contents">의논하기</string>
     <string name="enum_build_studio_tab_create">만들기</string>
     <string name="enum_build_studio_tab_features">기능</string>
@@ -1753,6 +1754,74 @@
     <plurals name="world_build_align_undo_applied">
         <item quantity="other">정렬 실행 취소됨(%1$d개 복원)</item>
     </plurals>
+    <string name="world_build_array_align_curve">곡선에 정렬</string>
+    <string name="world_build_array_align_tangent">접선에 정렬</string>
+    <string name="world_build_array_auto_link_title">생성된 프림 자동 링크</string>
+    <string name="world_build_array_blocker_invalid_count">배열에는 최소 1개의 프림이 필요합니다.</string>
+    <string name="world_build_array_blocker_parcel_capacity">요청한 %1$d개 프림이 남은 구획 용량(%2$d개)을 초과합니다.</string>
+    <string name="world_build_array_blocker_parcel_forbids">이 구획에서는 오브젝트 생성이 허용되지 않습니다.</string>
+    <string name="world_build_array_blocker_too_many_prims">요청한 %1$d개 프림이 제한(%2$d개)을 초과합니다.</string>
+    <string name="world_build_array_cancel_action">취소</string>
+    <plurals name="world_build_array_cleanup_partial_action">
+        <item quantity="other">일부 생성된 프림 %1$d개 삭제</item>
+    </plurals>
+    <plurals name="world_build_array_generate_action">
+        <item quantity="other">프림 %1$d개 생성</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">아치</string>
+    <string name="world_build_array_mode_grid">격자</string>
+    <string name="world_build_array_mode_linear">선형</string>
+    <string name="world_build_array_mode_radial">원형</string>
+    <string name="world_build_array_mode_section">배열 모드</string>
+    <string name="world_build_array_mode_spiral">나선</string>
+    <string name="world_build_array_param_arc_angle">호 각도</string>
+    <string name="world_build_array_param_count">개수</string>
+    <string name="world_build_array_param_grid_x">열 (X)</string>
+    <string name="world_build_array_param_grid_y">행 (Y)</string>
+    <string name="world_build_array_param_grid_z">층 (Z)</string>
+    <string name="world_build_array_param_offset_x">오프셋 X</string>
+    <string name="world_build_array_param_offset_y">오프셋 Y</string>
+    <string name="world_build_array_param_offset_z">오프셋 Z</string>
+    <string name="world_build_array_param_radius">반지름</string>
+    <string name="world_build_array_param_rise_per_step">계단 높이</string>
+    <string name="world_build_array_param_rot_step_z">회전 단계 Z</string>
+    <string name="world_build_array_param_spacing_x">간격 X</string>
+    <string name="world_build_array_param_spacing_y">간격 Y</string>
+    <string name="world_build_array_param_spacing_z">간격 Z</string>
+    <string name="world_build_array_param_span_angle">스팬 각도</string>
+    <string name="world_build_array_param_steps">계단 수</string>
+    <string name="world_build_array_param_total_sweep">총 회전각</string>
+    <string name="world_build_array_param_voussoirs">분할 수</string>
+    <string name="world_build_array_parcel_capacity">남은 구획 용량: %1$d 프림</string>
+    <plurals name="world_build_array_partial_cleanup_message">
+        <item quantity="other">프림 %1$d개 생성 후 중단되었습니다.</item>
+    </plurals>
+    <string name="world_build_array_preflight_blocked">차단됨</string>
+    <string name="world_build_array_preflight_ready">준비됨</string>
+    <string name="world_build_array_preflight_summary">%1$d / %2$d 프림 · 최대 폭 %3$s m · %4$s</string>
+    <string name="world_build_array_preflight_unlinked">링크 안 함</string>
+    <string name="world_build_array_progress_creating">생성 중 %1$d / %2$d…</string>
+    <string name="world_build_array_progress_linking">생성된 프림 링크 중…</string>
+    <string name="world_build_array_source_preset">프리셋에서</string>
+    <string name="world_build_array_source_section">원본</string>
+    <string name="world_build_array_source_selected">선택한 프림에서</string>
+    <string name="world_build_array_status_cancelled">배열 생성이 취소되었습니다.</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="other">일부 생성된 프림 %1$d개를 삭제했습니다.</item>
+    </plurals>
+    <string name="world_build_array_status_failed">배열 생성에 실패했습니다.</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="other">프림 %1$d개를 생성했습니다.</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="other">프림 %1$d개를 생성하고 링크했습니다.</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="other">배열 생성을 실행 취소했습니다(프림 %1$d개 삭제).</item>
+    </plurals>
+    <string name="world_build_array_stepper_decrease_cd">%1$s 감소</string>
+    <string name="world_build_array_stepper_increase_cd">%1$s 증가</string>
+    <string name="world_build_array_warning_span_unlinked">최대 폭(%1$s m)이 링크 제한 %2$s m를 초과하여 링크 없이 생성됩니다.</string>
     <string name="world_build_axis_decrease_cd">%1$s을(를) %2$s만큼 감소</string>
     <string name="world_build_axis_increase_cd">%1$s을(를) %2$s만큼 증가</string>
     <string name="world_build_axis_step_group_cd">단계 크기</string>
@@ -2776,6 +2845,7 @@
     <string name="world_build_studio_swatch_unpin_cd">견본 고정 해제</string>
     <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
+    <string name="world_build_studio_tab_array">배열</string>
     <string name="world_build_studio_tab_contents">의논하기</string>
     <string name="world_build_studio_tab_create">만들기</string>
     <string name="world_build_studio_tab_features">기능</string>

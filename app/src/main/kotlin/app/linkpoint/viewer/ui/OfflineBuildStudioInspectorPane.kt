@@ -121,6 +121,7 @@ internal fun OfflineBuildStudioInspectorPane(
     onRequestRecoverPfs: (Boolean) -> Unit,
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
+    onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
     onEditScript: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean> = { null to false },
@@ -869,6 +870,7 @@ internal fun OfflineBuildStudioInspectorPane(
                     BuildStudioTab.CONTENTS -> stringResource(R.string.world_build_studio_tab_contents)
                     BuildStudioTab.FEATURES -> stringResource(R.string.world_build_studio_tab_features)
                     BuildStudioTab.ALIGN -> stringResource(R.string.world_build_studio_tab_align)
+                    BuildStudioTab.ARRAY -> stringResource(R.string.world_build_studio_tab_array)
                 }
                 ThemedChip(
                     label = tabLabel,
@@ -1420,6 +1422,13 @@ internal fun OfflineBuildStudioInspectorPane(
                         },
                     )
                 },
+            )
+
+            BuildStudioTab.ARRAY -> OfflineBuildStudioArrayTabHost(
+                backend = backend,
+                selectedPrim = selectedPrim,
+                onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+                onStatus = setStatus,
             )
         }
     }

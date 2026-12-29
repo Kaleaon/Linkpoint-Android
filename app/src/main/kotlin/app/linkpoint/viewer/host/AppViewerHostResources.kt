@@ -82,6 +82,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_ACTION_CATEGORY_MOVEMENT -> R.string.enum_action_category_movement
         ViewerHostStringKey.ENUM_ASSET_BLACKLIST_TYPE_AVATAR -> R.string.enum_asset_blacklist_type_avatar
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ALIGN -> R.string.enum_build_studio_tab_align
+        ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_ARRAY -> R.string.enum_build_studio_tab_array
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS -> R.string.enum_build_studio_tab_contents
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CREATE -> R.string.enum_build_studio_tab_create
         ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_FEATURES -> R.string.enum_build_studio_tab_features
@@ -633,6 +634,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_VOICE -> R.string.shell_split_cockpit_pane_voice
         ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SOUND -> R.string.shell_split_cockpit_pane_sound
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ALIGN_SHORT -> R.string.shell_subview_build_align_short
+        ViewerHostStringKey.SHELL_SUBVIEW_BUILD_ARRAY_SHORT -> R.string.shell_subview_build_array_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CONTENTS_SHORT -> R.string.shell_subview_build_contents_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_CREATE_SHORT -> R.string.shell_subview_build_create_short
         ViewerHostStringKey.SHELL_SUBVIEW_BUILD_FEATURES_SHORT -> R.string.shell_subview_build_features_short

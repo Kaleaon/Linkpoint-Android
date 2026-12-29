@@ -532,6 +532,31 @@ class OfflineSceneBuildBackend(
         }
     }
 
+    override suspend fun createProceduralArray(
+        request: ProceduralArrayCreateRequest,
+        onProgress: (ProceduralArrayCreateProgress) -> Unit,
+        onError: (String) -> Unit,
+    ): ProceduralArrayCreateResult {
+        val total = request.instances.size
+        onProgress(
+            ProceduralArrayCreateProgress(
+                createdCount = 0,
+                totalCount = total,
+                phase = ProceduralArrayCreatePhase.REZZING,
+            ),
+        )
+        val result = state.commitProceduralArray(request = request, onError = onError)
+        onProgress(
+            ProceduralArrayCreateProgress(
+                createdCount = result.createdLocalIds.size,
+                totalCount = total,
+                phase = if (result.succeeded) ProceduralArrayCreatePhase.COMPLETED else ProceduralArrayCreatePhase.FAILED,
+                createdLocalIds = result.createdLocalIds,
+            ),
+        )
+        return result
+    }
+
     override fun editObjectTransform(
         localId: Long,
         position: Vec3?,

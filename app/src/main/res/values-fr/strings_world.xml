@@ -391,6 +391,7 @@
     <string name="enum_asset_blacklist_type_sound">Son</string>
     <string name="enum_asset_blacklist_type_texture">Texture</string>
     <string name="enum_build_studio_tab_align">Alignement</string>
+    <string name="enum_build_studio_tab_array">Matrice</string>
     <string name="enum_build_studio_tab_contents">Table des matières</string>
     <string name="enum_build_studio_tab_create">Créer</string>
     <string name="enum_build_studio_tab_features">Fonctions</string>
@@ -1889,6 +1890,88 @@
         <item quantity="many">Alignement annulé (%1$d ensembles restaurés)</item>
         <item quantity="other">Alignement annulé (%1$d ensembles restaurés)</item>
     </plurals>
+    <string name="world_build_array_align_curve">Aligner sur la courbe</string>
+    <string name="world_build_array_align_tangent">Aligner sur la tangente</string>
+    <string name="world_build_array_auto_link_title">Lier automatiquement les prims</string>
+    <string name="world_build_array_blocker_invalid_count">La matrice doit contenir au moins 1 prim.</string>
+    <string name="world_build_array_blocker_parcel_capacity">Les %1$d prims demandées dépassent les %2$d prims disponibles sur la parcelle.</string>
+    <string name="world_build_array_blocker_parcel_forbids">Cette parcelle n\'autorise pas la création d\'objets.</string>
+    <string name="world_build_array_blocker_too_many_prims">Les %1$d prims demandées dépassent la limite de %2$d prims.</string>
+    <string name="world_build_array_cancel_action">Annuler</string>
+    <plurals name="world_build_array_cleanup_partial_action">
+        <item quantity="one">Supprimer %1$d prim partielle</item>
+        <item quantity="many">Supprimer %1$d prims partielles</item>
+        <item quantity="other">Supprimer %1$d prims partielles</item>
+    </plurals>
+    <plurals name="world_build_array_generate_action">
+        <item quantity="one">Générer %1$d prim</item>
+        <item quantity="many">Générer %1$d prims</item>
+        <item quantity="other">Générer %1$d prims</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">Arche</string>
+    <string name="world_build_array_mode_grid">Grille</string>
+    <string name="world_build_array_mode_linear">Linéaire</string>
+    <string name="world_build_array_mode_radial">Circulaire</string>
+    <string name="world_build_array_mode_section">Mode de matrice</string>
+    <string name="world_build_array_mode_spiral">Spirale</string>
+    <string name="world_build_array_param_arc_angle">Angle d\'arc</string>
+    <string name="world_build_array_param_count">Nombre</string>
+    <string name="world_build_array_param_grid_x">Colonnes (X)</string>
+    <string name="world_build_array_param_grid_y">Lignes (Y)</string>
+    <string name="world_build_array_param_grid_z">Couches (Z)</string>
+    <string name="world_build_array_param_offset_x">Décalage X</string>
+    <string name="world_build_array_param_offset_y">Décalage Y</string>
+    <string name="world_build_array_param_offset_z">Décalage Z</string>
+    <string name="world_build_array_param_radius">Rayon</string>
+    <string name="world_build_array_param_rise_per_step">Hauteur par marche</string>
+    <string name="world_build_array_param_rot_step_z">Pas de rotation Z</string>
+    <string name="world_build_array_param_spacing_x">Espacement X</string>
+    <string name="world_build_array_param_spacing_y">Espacement Y</string>
+    <string name="world_build_array_param_spacing_z">Espacement Z</string>
+    <string name="world_build_array_param_span_angle">Angle d\'ouverture</string>
+    <string name="world_build_array_param_steps">Marches</string>
+    <string name="world_build_array_param_total_sweep">Balayage total</string>
+    <string name="world_build_array_param_voussoirs">Voussoirs</string>
+    <string name="world_build_array_parcel_capacity">Capacité restante de la parcelle : %1$d prims</string>
+    <plurals name="world_build_array_partial_cleanup_message">
+        <item quantity="one">Génération interrompue après %1$d prim créée.</item>
+        <item quantity="many">Génération interrompue après %1$d prims créées.</item>
+        <item quantity="other">Génération interrompue après %1$d prims créées.</item>
+    </plurals>
+    <string name="world_build_array_preflight_blocked">Bloqué</string>
+    <string name="world_build_array_preflight_ready">Prêt</string>
+    <string name="world_build_array_preflight_summary">%1$d / %2$d prims · portée max. %3$s m · %4$s</string>
+    <string name="world_build_array_preflight_unlinked">Non lié</string>
+    <string name="world_build_array_progress_creating">Génération %1$d / %2$d…</string>
+    <string name="world_build_array_progress_linking">Liaison des prims générées…</string>
+    <string name="world_build_array_source_preset">Depuis un préréglage</string>
+    <string name="world_build_array_source_section">Origine</string>
+    <string name="world_build_array_source_selected">Depuis la prim sélectionnée</string>
+    <string name="world_build_array_status_cancelled">Génération de la matrice annulée.</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="one">%1$d prim partielle supprimée.</item>
+        <item quantity="many">%1$d prims partielles supprimées.</item>
+        <item quantity="other">%1$d prims partielles supprimées.</item>
+    </plurals>
+    <string name="world_build_array_status_failed">Échec de la génération de la matrice.</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="one">%1$d prim générée.</item>
+        <item quantity="many">%1$d prims générées.</item>
+        <item quantity="other">%1$d prims générées.</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="one">%1$d prim générée et liée.</item>
+        <item quantity="many">%1$d prims générées et liées.</item>
+        <item quantity="other">%1$d prims générées et liées.</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="one">Génération annulée (%1$d prim supprimée).</item>
+        <item quantity="many">Génération annulée (%1$d prims supprimées).</item>
+        <item quantity="other">Génération annulée (%1$d prims supprimées).</item>
+    </plurals>
+    <string name="world_build_array_stepper_decrease_cd">Diminuer %1$s</string>
+    <string name="world_build_array_stepper_increase_cd">Augmenter %1$s</string>
+    <string name="world_build_array_warning_span_unlinked">La portée (%1$s m) dépasse la limite de lien de %2$s m — les prims seront générées non liées.</string>
     <string name="world_build_axis_decrease_cd">Diminuer %1$s de %2$s</string>
     <string name="world_build_axis_increase_cd">Augmenter %1$s de %2$s</string>
     <string name="world_build_axis_step_group_cd">Taille du pas</string>
@@ -3032,6 +3115,7 @@
     <string name="world_build_studio_swatch_unpin_cd">Désépingler le nuancier</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Synchroniser avec UV diffus</string>
     <string name="world_build_studio_tab_align">Aligner</string>
+    <string name="world_build_studio_tab_array">Matrice</string>
     <string name="world_build_studio_tab_contents">Table des matières</string>
     <string name="world_build_studio_tab_create">Créer</string>
     <string name="world_build_studio_tab_features">Fonctions</string>

@@ -348,6 +348,7 @@ internal fun OfflineBuildStudioScreen(
 
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
     var activeTab by rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
+    var arrayGhostPreview by remember { mutableStateOf<app.linkpoint.core.scene.ProceduralArrayGhostPreview?>(null) }
     var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
     var showWeightBreakdown by rememberSaveable { mutableStateOf(false) }
     var showBudgetControls by rememberSaveable { mutableStateOf(false) }
@@ -910,6 +911,7 @@ internal fun OfflineBuildStudioScreen(
                     memoryBudgetProfile = memoryBudgetProfile,
                     cameraState = cameraState,
                     onCameraChange = { cameraState = it },
+                    arrayGhostPreview = arrayGhostPreview,
                     gizmoConfig = gizmoConfig,
                     gizmoCallbacks = gizmoCallbacks,
                     onGizmoModeChange = { gizmoMode = it },
@@ -1194,6 +1196,7 @@ internal fun OfflineBuildStudioScreen(
             },
             onOpenAssetPicker = openOfflineAssetPicker,
             onStartFaceDropper = { faceDropperActive = true },
+            onUpdateArrayGhostPreview = { arrayGhostPreview = it },
             onEditScript = { prim, item ->
                 editingOfflineScriptTarget = OfflineTaskContentTarget(
                     localId = prim.localId,
