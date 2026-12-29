@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world.gles
 
-import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphere
