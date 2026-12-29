@@ -6,12 +6,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -916,8 +913,7 @@ internal fun BuildStudioAddItemDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .compactChromeAdaptiveVerticalScroll(columnScope = this),
             ) {
                 RlvaLockedModalPlaceholder(
                     title = lockTitle,
@@ -930,7 +926,9 @@ internal fun BuildStudioAddItemDialog(
             return@ThemedDialog
         }
         Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .adaptiveDialogListHeight(columnScope = this, boundHeightInUnifiedScroll = false),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (requireTransferable) {

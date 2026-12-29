@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -737,7 +736,7 @@ internal fun UiSoundInventoryPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp)
+                            .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 360.dp)
                             .testTag("sound_ui_picker_list"),
                         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {

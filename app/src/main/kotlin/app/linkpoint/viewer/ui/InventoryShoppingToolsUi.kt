@@ -649,6 +649,7 @@ fun InventoryTexturePreviewDialog(
                 border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
+                    // guardrail-allow-fixed-dialog-height: fixed-height zoomable texture preview viewport
                     .heightIn(min = 260.dp, max = 300.dp)
                     .linkpointDpadCapture(
                         shape = MaterialTheme.shapes.medium,

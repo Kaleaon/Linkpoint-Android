@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1348,6 +1347,7 @@ internal fun InventoryMaterialPickerDialog(
     ThemedDialog(
         title = title,
         onDismissRequest = onDismiss,
+        scrollableBody = false,
         modifier = Modifier.testTag("terrain_material_picker_dialog"),
         confirmButton = {
             ThemedButton(
@@ -1370,7 +1370,10 @@ internal fun InventoryMaterialPickerDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
             if (inventory.libraryRootId != null) {
                 ThemedFlowActionRow(
                     horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
@@ -1445,7 +1448,7 @@ internal fun InventoryMaterialPickerDialog(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 280.dp),
+                            .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 280.dp),
                     ) {
                         items(filtered, key = { it.item.id }) { entry ->
                             ThemedCard(

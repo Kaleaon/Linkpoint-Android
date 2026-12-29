@@ -2,10 +2,8 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,6 +42,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -89,8 +88,11 @@ internal fun MapInspectorSearchAndSelectionSection(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 196.dp)
-                        .verticalScroll(rememberScrollState())
+                        .adaptiveViewportMaxHeight(
+                            viewportFraction = 0.32f,
+                            fallbackMaxHeight = 196.dp,
+                        )
+                        .compactChromeAdaptiveVerticalScroll()
                         .selectableGroup(),
                 ) {
                     if (parsedLocalCoordinates != null) {

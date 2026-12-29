@@ -713,6 +713,7 @@ internal fun DesktopModalOverlayDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                // guardrail-allow-fixed-dialog-height: desktop floater modal host container capped to desktop workspace frame
                 .heightIn(max = 680.dp)
                 .testTag("desktop_modal_overlay_content"),
         ) {
