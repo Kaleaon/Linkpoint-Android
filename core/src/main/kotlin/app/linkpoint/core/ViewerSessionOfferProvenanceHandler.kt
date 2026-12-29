@@ -242,7 +242,7 @@ internal fun ViewerSession.acceptOfferImpl(offer: PendingOffer) {
 
         is PendingOffer.TeleportRequest -> {
             if (!MuteListCodec.isLinden(offer.fromName) && !rlva.canAcceptTeleportRequest(offer.fromId)) {
-                _notices.tryEmit(
+                val _ = _notices.tryEmit(
                     ViewerNotice.Error(
                         "Teleport requests are restricted by RLVa",
                         typedReason = SessionNoticeReason.RlvaTeleportRequestRestricted,
@@ -250,7 +250,9 @@ internal fun ViewerSession.acceptOfferImpl(offer: PendingOffer) {
                 )
                 return
             }
-            offerTeleport(offer.fromId, "Here is a teleport to my location")
+            if (!offerTeleportResultImpl(offer.fromId, "Here is a teleport to my location", peerName = offer.fromName).isExecuted) {
+                return
+            }
         }
 
         is PendingOffer.Friend -> {
