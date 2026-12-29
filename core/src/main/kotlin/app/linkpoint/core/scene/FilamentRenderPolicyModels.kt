@@ -64,6 +64,10 @@ data class FilamentPowerLoadPolicy(
     val allowPlanarMirrorShadows: Boolean
         get() = !isConstrained
 
+    /** Directional PCF shadow reception inside water planar reflection passes requires normal power, thermal, GPU, and budget headroom. */
+    val allowWaterPlanarReflectionShadows: Boolean
+        get() = !isConstrained
+
     /** Local point-light 6-face shadow maps require normal power, thermal, GPU, and budget headroom. */
     val allowPointLightShadows: Boolean
         get() = !isConstrained

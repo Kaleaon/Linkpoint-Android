@@ -158,8 +158,8 @@ fun LinkpointApp(
         posture = windowPosture,
         largeTypeEnabled = largeTypeEnabled,
     )
-    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
-    val keypadMode = rememberKeypadMode(developerOverrideEnabled = keypadModeOverride)
+    val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
+    val keypadMode = rememberKeypadMode(developerOverride = keypadModeOverride)
     val windowDensity = LocalDensity.current
     val windowContainerSize = LocalWindowInfo.current.containerSize
     val windowLayoutClass = remember(windowContainerSize, windowDensity, windowPosture) {
@@ -1191,7 +1191,14 @@ internal fun Main(
                             )
                             val splitMode = postRailSplitState.worldSplitMode
                             val canSplit = splitMode.isDockedSplitCockpit
-                            val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowClass)
+                            val (baseWorldWeight, baseDockedWeight) = splitCockpitWeights(currentWindowClass)
+                            val (worldWeight, dockedWeight) = resolvePostRailSplitCockpitWeights(
+                                splitMode = splitMode,
+                                containerWidthDp = maxWidth.value,
+                                floatingStartInsetDp = floatingWorldStartInsetDp,
+                                baseWorldWeight = baseWorldWeight,
+                                baseDockedWeight = baseDockedWeight,
+                            )
                             SideEffect {
                                 if (activePostRailSplitState != postRailSplitState) {
                                     activePostRailSplitState = postRailSplitState
@@ -1446,8 +1453,18 @@ internal fun Main(
         val _ = snack.showSnackbar(message)
     }
 
+    val worldSnackbarBottomClearanceState = remember {
+        app.linkpoint.viewer.ui.components.WorldSnackbarBottomClearanceState()
+    }
+    LaunchedEffect(destination) {
+        if (destination != NavDestination.WORLD) {
+            worldSnackbarBottomClearanceState.clearanceDp = 0.dp
+        }
+    }
+
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState provides worldSnackbarBottomClearanceState,
         LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
@@ -1777,6 +1794,8 @@ internal fun Main(
                             host = host,
                             destination = destination,
                             shellHeight = shellHeight,
+                            splitMode = if (isSplitCockpitOpen || desktopModeEnabled) shellSplitMode else SplitCockpitMode.NONE,
+                            isSplitCockpitOpen = isSplitCockpitOpen,
                             content = { activeContent(destination, false) { zenMode = !zenMode } },
                         )
                     }

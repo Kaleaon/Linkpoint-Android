@@ -109,7 +109,7 @@ jobs:
               --dependency-verification=strict \
               --build-cache \
               -Dorg.gradle.unsafe.isolated-projects=false \
-            --no-configuration-cache \
+              --no-configuration-cache \
               --no-daemon \
               --stacktrace
           }

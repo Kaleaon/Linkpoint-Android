@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,13 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+internal fun canShowObjectDetailMuteAction(
+    targetId: UUID?,
+    isSelfAvatar: Boolean,
+): Boolean = targetId != null && !isSelfAvatar
+
+internal fun resolveObjectDetailMuteIsObject(isAvatar: Boolean): Boolean = !isAvatar
 
 @Composable
 internal fun ObjectsDetailActionRow(
@@ -79,6 +87,7 @@ internal fun ObjectsDetailActionRow(
         mutableStateOf(false)
     }
     val isolatedObjectName = LocaleFormatters.isolateBidi(displayName)
+    val isConnectedState by rememberUpdatedState(isConnected)
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -462,17 +471,17 @@ internal fun ObjectsDetailActionRow(
                 Text(stringResource(R.string.world_area_search_action_owner_profile))
             }
         }
-        if (selectedFullId != null) {
+        if (canShowObjectDetailMuteAction(selectedFullId, isSelfAvatar)) {
             ThemedButton(
                 onClick = {
                     if (isConnected) {
-                        val muteId = selectedFullId
+                        val muteId = selectedFullId ?: return@ThemedButton
                         val muteName = displayName.takeUnless { it == "—" } ?: selected.name
                         try {
                             host.session.muteEntity(
                                 id = muteId,
                                 name = muteName,
-                                isObject = true,
+                                isObject = resolveObjectDetailMuteIsObject(selected.isAvatar),
                             )
                             actionCoordinator.showUndo(
                                 message = ctx.getString(
@@ -481,6 +490,7 @@ internal fun ObjectsDetailActionRow(
                                 ),
                                 undoLabel = ctx.getString(R.string.shell_undo_action),
                             ) {
+                                if (!isConnectedState) return@showUndo
                                 try {
                                     host.session.unmuteEntity(
                                         id = muteId,

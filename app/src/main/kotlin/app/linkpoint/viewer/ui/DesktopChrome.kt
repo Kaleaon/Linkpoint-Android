@@ -281,6 +281,7 @@ internal fun DesktopWorkspaceShell(
                 hostState = state.snack,
                 modifier = Modifier.align(Alignment.BottomCenter),
                 windowInsets = snackbarWindowInsets,
+                applyWorldBottomClearance = true,
             )
 
             Box(

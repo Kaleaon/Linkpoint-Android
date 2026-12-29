@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import java.util.UUID
 
 @Composable
@@ -229,7 +230,7 @@ internal fun ColumnScope.PlacesFavoritesTabContent(
     if (showTileGrid) {
         LazyVerticalGrid(
             // guardrail-allow-unbounded-adaptive-grid: drawer-clamped width bounds adaptive columns
-            columns = GridCells.Adaptive(minSize = 160.dp),
+            columns = GridCells.Adaptive(minSize = adaptiveGridMinCellSize(160.dp)),
             modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()
                 .testTag("places_favorites_grid"),

@@ -59,6 +59,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedPopup
@@ -174,6 +176,37 @@ internal fun splitCockpitWeights(windowWidthDp: Dp): Pair<Float, Float> = SPLIT_
 /** Returns the canonical `(worldWeight, dockedPaneWeight)` (`0.56f / 0.44f`) for [windowClass]. */
 @Suppress("UNUSED_PARAMETER")
 internal fun splitCockpitWeights(windowClass: LinkpointWindowClass): Pair<Float, Float> = SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
+
+/**
+ * Compensates split cockpit weights for a floating start rail that overlaps the leading World pane
+ * in [SplitCockpitMode.WIDE_HORIZONTAL] so the unobstructed post-rail World and docked panes keep
+ * their canonical [baseWorldWeight] / [baseDockedWeight] proportion (e.g. 56% / 44%).
+ *
+ * Returns `baseWorldWeight to baseDockedWeight` unchanged for all other split modes or when
+ * [floatingStartInsetDp] or [containerWidthDp] cannot form a positive post-rail span.
+ */
+internal fun resolvePostRailSplitCockpitWeights(
+    splitMode: SplitCockpitMode,
+    containerWidthDp: Float,
+    floatingStartInsetDp: Float,
+    baseWorldWeight: Float = SPLIT_COCKPIT_WORLD_WEIGHT,
+    baseDockedWeight: Float = SPLIT_COCKPIT_DOCKED_WEIGHT,
+): Pair<Float, Float> {
+    if (
+        splitMode != SplitCockpitMode.WIDE_HORIZONTAL ||
+        !containerWidthDp.isFinite() ||
+        !floatingStartInsetDp.isFinite() ||
+        containerWidthDp <= 0f ||
+        floatingStartInsetDp <= 0f ||
+        floatingStartInsetDp >= containerWidthDp
+    ) {
+        return baseWorldWeight to baseDockedWeight
+    }
+    val postRailWidthDp = containerWidthDp - floatingStartInsetDp
+    val worldWeight = (floatingStartInsetDp + baseWorldWeight * postRailWidthDp) / containerWidthDp
+    val dockedWeight = (baseDockedWeight * postRailWidthDp) / containerWidthDp
+    return worldWeight to dockedWeight
+}
 
 internal fun SplitCockpitPane.badgeCount(destinationBadges: Map<NavDestination, Int>): Int = when (this) {
     SplitCockpitPane.CHAT -> destinationBadges[NavDestination.CHAT] ?: 0
@@ -344,10 +377,10 @@ fun AdaptiveSplitCockpitPane(
                         toolsMenuExpanded = true
                     },
                     shape = look.chipShape,
-                    containerColor = headerContentTint.copy(alpha = 0.12f),
+                    containerColor = cs.themedSurfaceTint(headerContentTint, alpha = 0.12f),
                     contentColor = headerContentTint,
                     border = look.borderStroke(
-                        color = headerContentTint.copy(alpha = 0.45f),
+                        color = cs.themedBorderTint(headerContentTint, alpha = 0.45f),
                         width = look.controlBorderWidth,
                     ),
                     useDefaultBorder = false,
@@ -434,7 +467,7 @@ fun AdaptiveSplitCockpitPane(
                                             .height(IntrinsicSize.Min)
                                             .background(
                                                 if (isSelected) {
-                                                    cs.primary.copy(alpha = 0.12f)
+                                                    cs.themedSurfaceTint(cs.primary, alpha = 0.12f)
                                                 } else {
                                                     Color.Transparent
                                                 },

@@ -42,6 +42,8 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlin.math.roundToInt
@@ -135,7 +137,7 @@ internal fun DofTapFocusReticleOverlay(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = reticleGlassSurface,
-                    borderColor = cs.onSurface.copy(alpha = 0.14f),
+                    borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier.padding(top = densityTokens.microSpacing),
@@ -221,7 +223,7 @@ internal fun DofTapFocusReticleOverlay(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
                     containerColor = reticleGlassSurface,
-                    borderColor = reticleAccent.copy(alpha = 0.48f),
+                    borderColor = cs.themedBorderTint(reticleAccent, alpha = 0.48f),
                     tonalElevation = 0.dp,
                     shadowElevation = 0.dp,
                     modifier = Modifier
@@ -248,11 +250,15 @@ internal fun DofTapFocusReticleOverlay(
                         onClick = onToggleTrackSubject,
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
-                        containerColor = if (isTracking) reticleAccent.copy(alpha = 0.22f) else reticleGlassSurface,
-                        borderColor = if (isTracking) {
-                            reticleAccent.copy(alpha = 0.65f)
+                        containerColor = if (isTracking) {
+                            cs.themedSurfaceTint(reticleAccent, alpha = 0.22f)
                         } else {
-                            cs.onSurface.copy(alpha = 0.18f)
+                            reticleGlassSurface
+                        },
+                        borderColor = if (isTracking) {
+                            cs.themedBorderTint(reticleAccent, alpha = 0.65f)
+                        } else {
+                            cs.themedBorderTint(cs.onSurface, alpha = 0.18f, opaqueFallback = cs.outlineVariant)
                         },
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
@@ -281,7 +287,7 @@ internal fun DofTapFocusReticleOverlay(
                                     if (isTracking) {
                                         R.string.world_phototools_dof_track_subject
                                     } else {
-                                        R.string.world_phototools_dof_track_subject
+                                        R.string.world_phototools_dof_track_subject_cd
                                     },
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
@@ -307,7 +313,7 @@ internal fun DofTapFocusReticleOverlay(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.badgeShape,
                 containerColor = reticleGlassSurface,
-                borderColor = cs.onSurface.copy(alpha = 0.14f),
+                borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
                 shadowElevation = look.cardElevation,
                 modifier = Modifier
                     .safeTopBarPadding()
@@ -340,8 +346,8 @@ internal fun DofTapFocusReticleOverlay(
                         onClick = onDoneTapFocus,
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.buttonShape,
-                        containerColor = cs.onSurface.copy(alpha = 0.14f),
-                        borderColor = cs.onSurface.copy(alpha = 0.14f),
+                        containerColor = cs.themedSurfaceTint(cs.onSurface, alpha = 0.14f),
+                        borderColor = cs.themedBorderTint(cs.onSurface, alpha = 0.14f, opaqueFallback = cs.outlineVariant),
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
                         modifier = Modifier

@@ -83,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -718,6 +719,7 @@ internal fun ContactsScreen(
                                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                                     )
                                                 }
+                                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                             }
                                         }
                                     }

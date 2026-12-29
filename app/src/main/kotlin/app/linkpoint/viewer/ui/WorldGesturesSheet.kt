@@ -273,6 +273,7 @@ internal fun WorldGesturesSheetContent(
         accentColor = MaterialTheme.colorScheme.secondary,
         onClose = onClose,
         closeTestTag = "world_gestures_close",
+        compactBodyHeaderReserve = 200.dp,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_gestures_sheet"),
     ) {

@@ -394,6 +394,7 @@ internal fun LcarsSplitFrameShell(
                         } else {
                             safeSnackbarInsets()
                         },
+                        applyWorldBottomClearance = true,
                     )
                 },
                 bottomBar = { LcarsCompactBottomNavBar(lcarsCtx) },
