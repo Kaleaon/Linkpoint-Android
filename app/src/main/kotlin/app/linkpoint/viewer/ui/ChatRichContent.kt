@@ -87,6 +87,8 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -1240,80 +1242,82 @@ internal fun ImComposeResidentSheet(
         }
 
         val renderResidentList: @Composable (List<ImComposeResidentItem>) -> Unit = { visibleRows ->
-            LazyColumn(
+            val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+            CompactChromeAdaptiveList(
+                items = visibleRows.withIndex().toList(),
+                key = { it.value.agentId },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .adaptiveSheetListHeight(
-                        columnScope = this,
-                        phoneMaxHeight = 360.dp,
-                        useWeightOnBottomSheet = true,
+                    .then(
+                        if (!isUnifiedScroll) {
+                            Modifier.adaptiveSheetListHeight(columnScope = this, phoneMaxHeight = 360.dp, useWeightOnBottomSheet = true)
+                        } else {
+                            Modifier
+                        },
                     )
                     .testTag("im_compose_resident_list"),
                 verticalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
-                items(visibleRows.indices.toList(), key = { idx -> visibleRows[idx].agentId }) { index ->
-                    val item = visibleRows[index]
-                    val relationship = resolvePeopleSearchRelationship(
-                        agentId = item.agentId,
-                        selfId = selfId,
-                        friendIds = friendIds,
-                        outgoingFriendRequests = outgoingFriendRequests,
+            ) { (index, item) ->
+                val relationship = resolvePeopleSearchRelationship(
+                    agentId = item.agentId,
+                    selfId = selfId,
+                    friendIds = friendIds,
+                    outgoingFriendRequests = outgoingFriendRequests,
+                )
+                val friendActionState = when {
+                    item.isDirectUuid -> ImComposeFriendActionState.NONE
+
+                    selectedTab == ImComposeTab.SEARCH -> resolveImComposeFriendActionState(
+                        relationship = relationship,
+                        isSending = item.agentId in sendingFriendRequests,
+                        showFriendBadge = true,
                     )
-                    val friendActionState = when {
-                        item.isDirectUuid -> ImComposeFriendActionState.NONE
 
-                        selectedTab == ImComposeTab.SEARCH -> resolveImComposeFriendActionState(
-                            relationship = relationship,
-                            isSending = item.agentId in sendingFriendRequests,
-                            showFriendBadge = true,
-                        )
-
-                        selectedTab == ImComposeTab.NEARBY -> resolveImComposeFriendActionState(
-                            relationship = relationship,
-                            isSending = item.agentId in sendingFriendRequests,
-                            showFriendBadge = false,
-                        )
-
-                        else -> ImComposeFriendActionState.NONE
-                    }
-                    ImComposeResidentCard(
-                        item = item,
-                        tab = selectedTab,
-                        friendActionState = friendActionState,
-                        highlightImAction = index == 0 && (item.online == true || selectedTab == ImComposeTab.FRIENDS),
-                        onOpenIm = { onSelectResident(item.agentId, item.name) },
-                        onAddFriend = {
-                            if (!isConnected) {
-                                statusMessage = disconnectedAddMessage
-                                statusIsError = true
-                            } else if (item.agentId != selfId && item.agentId !in sendingFriendRequests) {
-                                statusMessage = null
-                                sendingFriendRequests = sendingFriendRequests + item.agentId
-                                try {
-                                    val dispatched = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedAddMessage,
-                                        onDisconnected = {
-                                            statusMessage = it
-                                            statusIsError = true
-                                        },
-                                    ) {
-                                        host.session.sendFriendRequest(item.agentId)
-                                    }
-                                    if (dispatched) {
-                                        statusMessage = context.getString(
-                                            R.string.group_member_friend_request_sent,
-                                            LocaleFormatters.isolateBidi(item.name),
-                                        )
-                                        statusIsError = false
-                                    }
-                                } finally {
-                                    sendingFriendRequests = sendingFriendRequests - item.agentId
-                                }
-                            }
-                        },
+                    selectedTab == ImComposeTab.NEARBY -> resolveImComposeFriendActionState(
+                        relationship = relationship,
+                        isSending = item.agentId in sendingFriendRequests,
+                        showFriendBadge = false,
                     )
+
+                    else -> ImComposeFriendActionState.NONE
                 }
+                ImComposeResidentCard(
+                    item = item,
+                    tab = selectedTab,
+                    friendActionState = friendActionState,
+                    highlightImAction = index == 0 && (item.online == true || selectedTab == ImComposeTab.FRIENDS),
+                    onOpenIm = { onSelectResident(item.agentId, item.name) },
+                    onAddFriend = {
+                        if (!isConnected) {
+                            statusMessage = disconnectedAddMessage
+                            statusIsError = true
+                        } else if (item.agentId != selfId && item.agentId !in sendingFriendRequests) {
+                            statusMessage = null
+                            sendingFriendRequests = sendingFriendRequests + item.agentId
+                            try {
+                                val dispatched = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedAddMessage,
+                                    onDisconnected = {
+                                        statusMessage = it
+                                        statusIsError = true
+                                    },
+                                ) {
+                                    host.session.sendFriendRequest(item.agentId)
+                                }
+                                if (dispatched) {
+                                    statusMessage = context.getString(
+                                        R.string.group_member_friend_request_sent,
+                                        LocaleFormatters.isolateBidi(item.name),
+                                    )
+                                    statusIsError = false
+                                }
+                            } finally {
+                                sendingFriendRequests = sendingFriendRequests - item.agentId
+                            }
+                        }
+                    },
+                )
             }
         }
 

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,11 +44,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
 import app.linkpoint.viewer.ui.components.KeywordAlertBadge
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -659,10 +660,11 @@ internal fun ConferenceConversationView(
                 }
             },
         ) {
+            val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
+                    .then(if (!isUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier)
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
             ) {
@@ -673,38 +675,44 @@ internal fun ConferenceConversationView(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LazyColumn(
+                    CompactChromeAdaptiveList(
+                        items = participants,
+                        key = { it.first },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .adaptiveSheetListHeight(
-                                columnScope = this,
-                                phoneMaxHeight = 360.dp,
-                                useWeightOnBottomSheet = true,
+                            .then(
+                                if (!isUnifiedScroll) {
+                                    Modifier.adaptiveSheetListHeight(
+                                        columnScope = this,
+                                        phoneMaxHeight = 360.dp,
+                                        useWeightOnBottomSheet = true,
+                                    )
+                                } else {
+                                    Modifier
+                                },
                             )
                             .testTag("conference_roster_list"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        items(participants, key = { it.first }) { (pid, pname) ->
-                            SafeListItem(
-                                containerColor = Color.Transparent,
-                                leadingContent = {
-                                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null)
-                                },
-                                headlineContent = {
-                                    Text(
-                                        text = pname,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .audioClickable(role = Role.Button) {
-                                        showRoster = false
-                                        host.openProfile(pid, pname)
-                                    }
-                                    .testTag("conference_roster_member_$pid"),
-                            )
-                        }
+                    ) { (pid, pname) ->
+                        SafeListItem(
+                            containerColor = Color.Transparent,
+                            leadingContent = {
+                                Icon(LinkpointIcons.Avatar.Profile, contentDescription = null)
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = pname,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .audioClickable(role = Role.Button) {
+                                    showRoster = false
+                                    host.openProfile(pid, pname)
+                                }
+                                .testTag("conference_roster_member_$pid"),
+                        )
                     }
                 }
             }
