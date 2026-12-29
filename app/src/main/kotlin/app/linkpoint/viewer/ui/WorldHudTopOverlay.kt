@@ -60,6 +60,7 @@ import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.McpRuntimeStatus
+import app.linkpoint.viewer.ParcelVenueUiState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.OneHandedHudMode
@@ -88,6 +89,13 @@ import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
 private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
+
+internal fun shouldShowVenueProfileHudChip(
+    venueProfileState: ParcelVenueUiState,
+    activeTool: ActiveWorldTool,
+): Boolean = venueProfileState.savedProfile != null ||
+    venueProfileState.isProfileApplied ||
+    activeTool == ActiveWorldTool.VENUE_PROFILE
 
 private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.TOOLS_MENU,
@@ -249,10 +257,8 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             accent = cs.primary,
                             playInteractionSound = false,
                             onClick = {
-                                selectedPick = null
-                                camControlsExpanded = false
                                 lastToolTriggerFocus = quickPrefsTriggerFocusRequester
-                                activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
+                                toggleTool(ActiveWorldTool.QUICK_PREFS)
                             },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
@@ -269,10 +275,8 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                             accent = cs.tertiary,
                             playInteractionSound = false,
                             onClick = {
-                                selectedPick = null
-                                camControlsExpanded = false
                                 lastToolTriggerFocus = toolsMenuTriggerFocusRequester
-                                activeTool = if (activeTool == ActiveWorldTool.TOOLS_MENU) ActiveWorldTool.NONE else ActiveWorldTool.TOOLS_MENU
+                                toggleTool(ActiveWorldTool.TOOLS_MENU)
                             },
                             modifier = Modifier
                                 .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
@@ -282,7 +286,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 }
             }
-            if (venueProfileState.currentLocation?.parcel != null || activeTool == ActiveWorldTool.VENUE_PROFILE) {
+            if (shouldShowVenueProfileHudChip(venueProfileState, activeTool)) {
                 val venueActive = activeTool == ActiveWorldTool.VENUE_PROFILE ||
                     venueProfileState.isProfileApplied ||
                     (venueProfileState.savedProfile != null && venueProfileState.savedProfile?.paused != true)
@@ -294,13 +298,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     accent = cs.primary,
                     playInteractionSound = false,
                     onClick = {
-                        selectedPick = null
-                        camControlsExpanded = false
-                        activeTool = if (activeTool == ActiveWorldTool.VENUE_PROFILE) {
-                            ActiveWorldTool.NONE
-                        } else {
-                            ActiveWorldTool.VENUE_PROFILE
-                        }
+                        toggleTool(ActiveWorldTool.VENUE_PROFILE)
                     },
                     modifier = Modifier
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
@@ -313,13 +311,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     health = avatarHealth,
                     active = activeTool == ActiveWorldTool.COMBAT_STATUS,
                     onClick = {
-                        selectedPick = null
-                        camControlsExpanded = false
-                        activeTool = if (activeTool == ActiveWorldTool.COMBAT_STATUS) {
-                            ActiveWorldTool.NONE
-                        } else {
-                            ActiveWorldTool.COMBAT_STATUS
-                        }
+                        toggleTool(ActiveWorldTool.COMBAT_STATUS)
                     },
                     minHeight = topEssentialsChipMinHeight,
                 )
@@ -1265,10 +1257,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 quickPrefsOpen = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 quickPrefsTriggerFocusRequester = quickPrefsTriggerFocusRequester,
                                 onToggleQuickPrefs = {
-                                    selectedPick = null
-                                    camControlsExpanded = false
                                     lastToolTriggerFocus = quickPrefsTriggerFocusRequester
-                                    activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
+                                    toggleTool(ActiveWorldTool.QUICK_PREFS)
                                 },
                                 onRestoreAllHud = {
                                     performHaptic(HapticEffect.CHIP_TAP)
@@ -1364,10 +1354,8 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                 quickPrefsOpen = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 quickPrefsTriggerFocusRequester = quickPrefsTriggerFocusRequester,
                                 onToggleQuickPrefs = {
-                                    selectedPick = null
-                                    camControlsExpanded = false
                                     lastToolTriggerFocus = quickPrefsTriggerFocusRequester
-                                    activeTool = if (activeTool == ActiveWorldTool.QUICK_PREFS) ActiveWorldTool.NONE else ActiveWorldTool.QUICK_PREFS
+                                    toggleTool(ActiveWorldTool.QUICK_PREFS)
                                 },
                                 onRestoreAllHud = {
                                     performHaptic(HapticEffect.CHIP_TAP)

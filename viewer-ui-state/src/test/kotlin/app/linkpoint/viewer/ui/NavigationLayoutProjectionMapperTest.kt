@@ -13,16 +13,59 @@ class NavigationLayoutProjectionMapperTest {
     @Test
     fun defaultSettingsToProjectionMatchesCanonicalCompactWideAndPivotItems() {
         val projection = NavigationLayoutSettings.DEFAULT.toProjection()
+        val expectedDefaultPivot = listOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MAP,
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+            NavDestination.GROUPS,
+        )
 
+        assertEquals(NavigationLayoutProjection.DEFAULT, projection)
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
         assertEquals(6, projection.wideItems.size)
         assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
         assertEquals(NavDestination.MORE, projection.wideItems.last())
-        assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
+        assertEquals(expectedDefaultPivot, projection.pivotItems)
         assertEquals(
             NavDestination.ALL_ITEMS.filterNot { it in projection.pivotItems },
             projection.overflowItems,
         )
+    }
+
+    @Test
+    fun unrelatedEditsKeepDefaultPivotItemsStableAndSlotReductionsAreMonotonic() {
+        val baseline = NavigationLayoutSettings.DEFAULT.toProjection()
+
+        val hiddenMuteList = NavigationLayoutSettings.DEFAULT
+            .withHidden(NavigationLayoutSettings.KEY_MUTE_LIST, true)
+            .toProjection()
+        assertEquals(baseline.pivotItems, hiddenMuteList.pivotItems)
+        assertFalse(NavDestination.MUTE_LIST in hiddenMuteList.overflowItems)
+
+        val swappedParcelTransactions = NavigationLayoutSettings.DEFAULT
+            .swap(NavigationLayoutSettings.KEY_PARCEL, NavigationLayoutSettings.KEY_TRANSACTIONS)
+            .toProjection()
+        assertEquals(baseline.pivotItems, swappedParcelTransactions.pivotItems)
+
+        val fiveSlots = NavigationLayoutSettings.DEFAULT
+            .withCompactPrimarySlots(5)
+            .toProjection()
+        assertEquals(5, fiveSlots.pivotItems.size)
+        assertEquals(baseline.pivotItems.take(5), fiveSlots.pivotItems)
+        assertTrue(NavDestination.WORLD in fiveSlots.pivotItems)
+        assertFalse(NavDestination.MORE in fiveSlots.pivotItems)
+        assertTrue(NavDestination.MORE in fiveSlots.overflowItems)
+
+        val fourSlots = NavigationLayoutSettings.DEFAULT
+            .withCompactPrimarySlots(4)
+            .toProjection()
+        assertEquals(4, fourSlots.pivotItems.size)
+        assertEquals(baseline.pivotItems.take(4), fourSlots.pivotItems)
+        assertTrue(NavDestination.WORLD in fourSlots.pivotItems)
+        assertFalse(NavDestination.MORE in fourSlots.pivotItems)
+        assertTrue(NavDestination.MORE in fourSlots.overflowItems)
     }
 
     @Test

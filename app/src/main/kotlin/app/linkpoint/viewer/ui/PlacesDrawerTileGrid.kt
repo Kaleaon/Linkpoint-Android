@@ -163,7 +163,6 @@ internal fun PlacesLandmarkTileCard(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
-    var menuExpanded by remember { mutableStateOf(false) }
 
     ThemedSurface(
         shape = look.tileShape,
@@ -197,55 +196,15 @@ internal fun PlacesLandmarkTileCard(
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),
                 )
-                Column(
+                PlacesLandmarkMetadataColumn(
+                    item = item,
+                    resolvedDestination = resolvedDestination,
+                    folderPathLabel = folderPathLabel,
+                    titleMaxLines = 2,
+                    hideDescriptionWhenResolved = true,
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(density.microSpacing / 2),
-                ) {
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = cs.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("places_landmark_title_${item.id}"),
-                    )
-                    if (resolvedDestination != null) {
-                        Text(
-                            text = resolvedDestination.destination.toDisplayLabel(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("places_landmark_coords_${item.id}"),
-                        )
-                    } else if (item.description.isNotBlank()) {
-                        Text(
-                            text = item.description,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (!folderPathLabel.isNullOrBlank()) {
-                        Text(
-                            text = folderPathLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("places_landmark_path_${item.id}"),
-                        )
-                    }
-                }
+                )
                 if (MapTiles.showsDestinationBadge(regionHealth)) {
                     RegionHealthBadge(
                         health = regionHealth,
@@ -289,40 +248,20 @@ internal fun PlacesLandmarkTileCard(
                         }
                     }
                 }
-                ThemedIconButton(
-                    onClick = onTogglePin,
-                    enabled = canTogglePin,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("places_pin_toggle_${item.id}"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Favorite,
-                        contentDescription = if (isPinned) {
-                            stringResource(R.string.world_places_unpin_from_favorites)
-                        } else {
-                            stringResource(R.string.world_map_bookmark_pin_to_favorites)
-                        },
-                        tint = if (isPinned) cs.primary else cs.onSurfaceVariant,
-                    )
-                }
-                Box {
-                    ThemedIconButton(
-                        onClick = { menuExpanded = true },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("places_landmark_more_${item.id}"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.MoreVertical,
-                            contentDescription = stringResource(R.string.world_places_landmark_actions_cd, item.name),
-                            tint = cs.onSurfaceVariant,
-                        )
-                    }
-                    ThemedDropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
+                PlacesLandmarkPinAndOverflowControls(
+                    item = item,
+                    isPinned = isPinned,
+                    canTogglePin = canTogglePin,
+                    canEdit = canEdit,
+                    canDelete = canDelete,
+                    canMove = canMove,
+                    onTogglePin = onTogglePin,
+                    onShareSlurl = onShareSlurl,
+                    onMove = onMove,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    onAddToTour = onAddToTour,
+                    leadingMenuItems = { dismissMenu ->
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.world_places_action_show_on_map)) },
                             leadingIcon = {
@@ -333,7 +272,7 @@ internal fun PlacesLandmarkTileCard(
                                 )
                             },
                             onClick = {
-                                menuExpanded = false
+                                dismissMenu()
                                 onPreviewOnMap()
                             },
                             modifier = Modifier.testTag("places_landmark_action_map_${item.id}"),
@@ -348,102 +287,13 @@ internal fun PlacesLandmarkTileCard(
                                 )
                             },
                             onClick = {
-                                menuExpanded = false
+                                dismissMenu()
                                 onCopySlurl()
                             },
                             modifier = Modifier.testTag("places_landmark_action_copy_slurl_${item.id}"),
                         )
-                        if (onAddToTour != null) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.hop_itinerary_add_to_tour)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Action.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    onAddToTour()
-                                },
-                                modifier = Modifier.testTag("places_landmark_action_add_tour_${item.id}"),
-                            )
-                        }
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_places_action_share_qr)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Share,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onShareSlurl()
-                            },
-                            modifier = Modifier.testTag("places_landmark_action_share_${item.id}"),
-                        )
-                        if (onMove != null) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(R.string.world_places_action_move_folder)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Inventory.FolderImport,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                },
-                                enabled = canMove,
-                                onClick = {
-                                    menuExpanded = false
-                                    onMove()
-                                },
-                                modifier = Modifier.testTag("places_landmark_action_move_${item.id}"),
-                            )
-                        }
-                        ThemedDropdownMenuItem(
-                            text = { Text(stringResource(R.string.world_places_action_rename)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Edit,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            enabled = canEdit,
-                            onClick = {
-                                menuExpanded = false
-                                onEdit()
-                            },
-                            modifier = Modifier.testTag("places_landmark_action_edit_${item.id}"),
-                        )
-                        val stateTokens = rememberThemedControlStateTokens()
-                        ThemedDropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.world_places_action_delete),
-                                    color = if (canDelete) cs.error else stateTokens.destructiveDisabledContentColor,
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Trash,
-                                    contentDescription = null,
-                                    tint = if (canDelete) cs.error else stateTokens.destructiveDisabledContentColor,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            },
-                            enabled = canDelete,
-                            onClick = {
-                                menuExpanded = false
-                                onDelete()
-                            },
-                            modifier = Modifier.testTag("places_landmark_action_delete_${item.id}"),
-                        )
-                    }
-                }
+                    },
+                )
             }
         }
     }

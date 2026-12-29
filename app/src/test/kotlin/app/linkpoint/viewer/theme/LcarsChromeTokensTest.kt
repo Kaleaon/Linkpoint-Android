@@ -11,6 +11,7 @@ import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
+import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.ui.components.hudChipBorderColor
 import app.linkpoint.viewer.ui.components.hudChipBorderColors
 import app.linkpoint.viewer.ui.components.hudChipColors
@@ -540,6 +541,7 @@ class LcarsChromeTokensTest {
                     "ok" to extra.ok,
                     "warn" to extra.warn,
                     "error" to cs.error,
+                    "info" to extra.info,
                 )
                 for ((accentName, accent) in accents) {
                     val (_, activeRefBg) = hudChipColors(
@@ -575,6 +577,7 @@ class LcarsChromeTokensTest {
                     if (separator != null) {
                         val sepVsRefBg = ColorContrast.contrastRatio(separator, activeRefBg)
                         val outerVsBackdrop = ColorContrast.contrastRatio(activeBorder, cs.background)
+                        val outerVsWhite = ColorContrast.contrastRatio(activeBorder, Color.White)
                         val outerVsSep = ColorContrast.contrastRatio(activeBorder, separator)
                         if (sepVsRefBg < chromeFloor) {
                             failures += "${palette.key}($mode/$accentName) separator vs activeRefBg ${"%.2f".format(sepVsRefBg)}:1 < $chromeFloor"
@@ -582,17 +585,24 @@ class LcarsChromeTokensTest {
                         if (outerVsBackdrop < chromeFloor) {
                             failures += "${palette.key}($mode/$accentName) outer border vs background ${"%.2f".format(outerVsBackdrop)}:1 < $chromeFloor"
                         }
+                        if (outerVsWhite < chromeFloor) {
+                            failures += "${palette.key}($mode/$accentName) outer border vs white ${"%.2f".format(outerVsWhite)}:1 < $chromeFloor"
+                        }
                         if (outerVsSep < chromeFloor) {
                             failures += "${palette.key}($mode/$accentName) outer border vs separator ${"%.2f".format(outerVsSep)}:1 < $chromeFloor"
                         }
                     } else {
                         val vsActiveBg = ColorContrast.contrastRatio(activeBorder, activeRefBg)
                         val vsBackdrop = ColorContrast.contrastRatio(activeBorder, cs.background)
+                        val vsWhite = ColorContrast.contrastRatio(activeBorder, Color.White)
                         if (vsActiveBg < chromeFloor) {
                             failures += "${palette.key}($mode/$accentName) single-ring active border vs activeRefBg ${"%.2f".format(vsActiveBg)}:1 < $chromeFloor"
                         }
                         if (vsBackdrop < chromeFloor) {
                             failures += "${palette.key}($mode/$accentName) single-ring active border vs background ${"%.2f".format(vsBackdrop)}:1 < $chromeFloor"
+                        }
+                        if (vsWhite < chromeFloor) {
+                            failures += "${palette.key}($mode/$accentName) single-ring active border vs white ${"%.2f".format(vsWhite)}:1 < $chromeFloor"
                         }
                     }
 
@@ -641,6 +651,86 @@ class LcarsChromeTokensTest {
 
         assertTrue(
             "LCARS ACCENT_ALWAYS hudChipBorderColors contrast failures:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hudChipBorderStatefulActiveLcarsUsesDualViewportChipBorderAtActiveWidthAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val lcarsLayout = LayoutPacks.LCARS
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val mode = if (highContrast) "hc" else "normal"
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, lcarsLayout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, lcarsLayout, highContrast = highContrast)
+                val look = LookResolver.resolve(lcarsLayout, cs, extra, highContrast = highContrast)
+                val accents = listOf(
+                    "primary" to cs.primary,
+                    "secondary" to cs.secondary,
+                    "tertiary" to cs.tertiary,
+                    "ok" to extra.ok,
+                    "warn" to extra.warn,
+                    "error" to cs.error,
+                    "info" to extra.info,
+                )
+                for ((accentName, accent) in accents) {
+                    val borderColors = hudChipBorderColors(
+                        active = true,
+                        accent = accent,
+                        navChrome = lcarsLayout.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    val activeCueColor = hudChipActiveBorderColor(
+                        accent = accent,
+                        navChrome = lcarsLayout.navChrome,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    val stroke = hudChipBorder(
+                        showStatefulActiveCue = true,
+                        navChrome = lcarsLayout.navChrome,
+                        resolvedLook = look,
+                        chipBorderColor = borderColors.borderColor,
+                        activeCueColor = activeCueColor,
+                    )
+                    if (stroke == null) {
+                        failures += "${palette.key}($mode/$accentName) stateful active LCARS border must not be null"
+                        continue
+                    }
+                    if (stroke.width != look.hudChipActiveBorderWidth) {
+                        failures += "${palette.key}($mode/$accentName) width ${stroke.width} != ${look.hudChipActiveBorderWidth}"
+                    }
+                    val renderedColor = (stroke.brush as SolidColor).value
+                    if (renderedColor != borderColors.borderColor) {
+                        failures += "${palette.key}($mode/$accentName) rendered border $renderedColor != chipBorderColor ${borderColors.borderColor}"
+                    }
+                    val vsBackdrop = ColorContrast.contrastRatio(renderedColor, cs.background)
+                    val vsWhite = ColorContrast.contrastRatio(renderedColor, Color.White)
+                    if (vsBackdrop < chromeFloor) {
+                        failures += "${palette.key}($mode/$accentName) stateful border vs background ${"%.2f".format(vsBackdrop)}:1 < $chromeFloor"
+                    }
+                    if (vsWhite < chromeFloor) {
+                        failures += "${palette.key}($mode/$accentName) stateful border vs white ${"%.2f".format(vsWhite)}:1 < $chromeFloor"
+                    }
+                    borderColors.separatorColor?.let { sep ->
+                        val vsSep = ColorContrast.contrastRatio(renderedColor, sep)
+                        if (vsSep < chromeFloor) {
+                            failures += "${palette.key}($mode/$accentName) stateful border vs separator ${"%.2f".format(vsSep)}:1 < $chromeFloor"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "LCARS stateful active hudChipBorder failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
     }

@@ -43,6 +43,7 @@ from check_kotlin_source_invariants import (
     find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
+    find_obsolete_compose_opt_in_violations,
     find_raw_compose_dialog_violations,
     find_raw_enum_label_or_routine_copy_violations,
     find_raw_icon_button_or_dropdown_violations,
@@ -4559,6 +4560,266 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertFalse(
                 any("duplicate Kotlin source path" in v for v in repo_violations_after),
                 msg=f"Expected no duplicate Kotlin path violation after removing :app copy, got: {repo_violations_after}",
+            )
+
+    # --- Invariant 23: Obsolete Compose @OptIn annotations ---
+
+    def test_obsolete_compose_opt_in_rejects_stabilized_layout_and_text_apis(self) -> None:
+        layout_source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.foundation.layout.ExperimentalLayoutApi\n"
+            "import androidx.compose.foundation.layout.FlowRow\n"
+            "@OptIn(ExperimentalLayoutApi::class)\n"
+            "@Composable\n"
+            "fun SampleFlow() {\n"
+            "    FlowRow {}\n"
+            "}\n"
+        )
+        layout_violations = find_obsolete_compose_opt_in_violations(
+            layout_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/SampleFlow.kt"
+        )
+        self.assertEqual(len(layout_violations), 1)
+        self.assertIn("SampleFlow.kt:4:", layout_violations[0])
+        self.assertIn("ExperimentalLayoutApi::class", layout_violations[0])
+
+        text_source = (
+            "package app.linkpoint.viewer.theme\n"
+            "import androidx.compose.ui.text.ExperimentalTextApi\n"
+            "import androidx.compose.ui.text.font.FontVariation\n"
+            "@OptIn(ExperimentalTextApi::class)\n"
+            "fun sampleFont() = FontVariation.Settings(FontVariation.weight(600))\n"
+        )
+        text_violations = find_obsolete_compose_opt_in_violations(
+            text_source, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/PackFontRegistry.kt"
+        )
+        self.assertEqual(len(text_violations), 1)
+        self.assertIn("PackFontRegistry.kt:4:", text_violations[0])
+        self.assertIn("ExperimentalTextApi::class", text_violations[0])
+
+        needed_text_source = (
+            "package app.linkpoint.viewer.theme\n"
+            "import androidx.compose.ui.text.ExperimentalTextApi\n"
+            "import androidx.compose.ui.text.font.Font\n"
+            "import androidx.compose.ui.text.font.FontVariation\n"
+            "@OptIn(ExperimentalTextApi::class)\n"
+            "fun variableFont(resId: Int) = Font(resId = resId, variationSettings = FontVariation.Settings())\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                needed_text_source, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/PackFontRegistry.kt"
+            ),
+            [],
+        )
+
+    def test_obsolete_compose_opt_in_flags_unused_material3_and_allows_genuine_usage(self) -> None:
+        obsolete_m3_source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.material3.ExperimentalMaterial3Api\n"
+            "import androidx.compose.material3.MaterialTheme\n"
+            "import androidx.compose.material3.Text\n"
+            "@OptIn(ExperimentalMaterial3Api::class)\n"
+            "@Composable\n"
+            "fun StableSheet() {\n"
+            "    Text(\"Hello\", style = MaterialTheme.typography.bodyMedium)\n"
+            "}\n"
+        )
+        violations = find_obsolete_compose_opt_in_violations(
+            obsolete_m3_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/StableSheet.kt"
+        )
+        self.assertEqual(len(violations), 1)
+        self.assertIn("StableSheet.kt:5:", violations[0])
+        self.assertIn("ExperimentalMaterial3Api::class", violations[0])
+
+        needed_m3_source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.material3.ExperimentalMaterial3Api\n"
+            "import androidx.compose.material3.rememberModalBottomSheetState\n"
+            "@OptIn(ExperimentalMaterial3Api::class)\n"
+            "@Composable\n"
+            "fun ModalSheet() {\n"
+            "    val state = rememberModalBottomSheetState()\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                needed_m3_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/ModalSheet.kt"
+            ),
+            [],
+        )
+
+        # Callers of internal wrappers exposing @ExperimentalMaterial3Api parameter types (e.g. SheetState)
+        # must be allowed to opt in.
+        wrapper_m3_source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.material3.ExperimentalMaterial3Api\n"
+            "import app.linkpoint.viewer.ui.components.ThemedBottomSheet\n"
+            "@OptIn(ExperimentalMaterial3Api::class)\n"
+            "@Composable\n"
+            "fun WrappedSheet() {\n"
+            "    ThemedBottomSheet(onDismissRequest = {}, title = \"Hi\") {}\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                wrapper_m3_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/WrappedSheet.kt"
+            ),
+            [],
+        )
+
+        # Comments, strings, and non-target experimental APIs (ExperimentalComposeUiApi, ExperimentalTestApi)
+        # must not be flagged.
+        safe_source = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.ui.ExperimentalComposeUiApi\n"
+            "// @OptIn(ExperimentalLayoutApi::class)\n"
+            "/* @OptIn(ExperimentalTextApi::class) */\n"
+            "val doc = \"@OptIn(ExperimentalMaterial3Api::class)\"\n"
+            "@OptIn(ExperimentalComposeUiApi::class)\n"
+            "fun focusHelper() {}\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                safe_source, "app/src/main/kotlin/app/linkpoint/viewer/ui/FocusHelper.kt"
+            ),
+            [],
+        )
+
+    def test_obsolete_compose_opt_in_handles_fully_qualified_wildcard_and_combined_opt_ins(self) -> None:
+        # Fully qualified obsolete Material 3 opt-in
+        fq_obsolete = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.material3.Text\n"
+            "@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)\n"
+            "@Composable\n"
+            "fun ParcelState() { Text(\"Parcel\") }\n"
+        )
+        fq_violations = find_obsolete_compose_opt_in_violations(
+            fq_obsolete, "app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminStateUi.kt"
+        )
+        self.assertEqual(len(fq_violations), 1)
+        self.assertIn("ParcelAdminStateUi.kt:3:", fq_violations[0])
+
+        # Fully qualified needed Material 3 opt-in
+        fq_needed = (
+            "package app.linkpoint.viewer.ui\n"
+            "@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)\n"
+            "@Composable\n"
+            "fun ParcelSheet() { androidx.compose.material3.rememberModalBottomSheetState() }\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                fq_needed, "app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelSheet.kt"
+            ),
+            [],
+        )
+
+        # Wildcard import without experimental Material 3 symbol -> flagged
+        wildcard_obsolete = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.material3.*\n"
+            "@OptIn(ExperimentalMaterial3Api::class)\n"
+            "@Composable\n"
+            "fun WildcardStable() { Text(\"Hi\", color = MaterialTheme.colorScheme.onSurface) }\n"
+        )
+        wildcard_violations = find_obsolete_compose_opt_in_violations(
+            wildcard_obsolete, "app/src/main/kotlin/app/linkpoint/viewer/ui/WildcardStable.kt"
+        )
+        self.assertEqual(len(wildcard_violations), 1)
+        self.assertIn("WildcardStable.kt:3:", wildcard_violations[0])
+
+        # Wildcard import with genuine experimental Material 3 symbol -> allowed
+        wildcard_needed = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.material3.*\n"
+            "@OptIn(ExperimentalMaterial3Api::class)\n"
+            "@Composable\n"
+            "fun WildcardExperimental() { ExposedDropdownMenuBox(expanded = false, onExpandedChange = {}) {} }\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                wildcard_needed, "app/src/main/kotlin/app/linkpoint/viewer/ui/WildcardExperimental.kt"
+            ),
+            [],
+        )
+
+        # Combined @OptIn (single-line and multi-line) with ExperimentalTestApi / ExperimentalCoroutinesApi
+        combined_obsolete = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.material3.ExperimentalMaterial3Api\n"
+            "import androidx.compose.ui.test.ExperimentalTestApi\n"
+            "@OptIn(ExperimentalMaterial3Api::class, ExperimentalTestApi::class)\n"
+            "fun testSingleLine() {}\n"
+            "@OptIn(\n"
+            "    kotlinx.coroutines.ExperimentalCoroutinesApi::class,\n"
+            "    androidx.compose.material3.ExperimentalMaterial3Api::class,\n"
+            ")\n"
+            "fun testMultiLine() {}\n"
+        )
+        combined_violations = find_obsolete_compose_opt_in_violations(
+            combined_obsolete, "app/src/test/kotlin/app/linkpoint/viewer/ui/CombinedOptInTest.kt"
+        )
+        self.assertEqual(len(combined_violations), 2)
+        self.assertIn("CombinedOptInTest.kt:4:", combined_violations[0])
+        self.assertIn("CombinedOptInTest.kt:8:", combined_violations[1])
+
+        # Preserving ExperimentalTestApi alone passes
+        combined_cleaned = (
+            "package app.linkpoint.viewer.ui\n"
+            "import androidx.compose.ui.test.ExperimentalTestApi\n"
+            "@OptIn(ExperimentalTestApi::class)\n"
+            "fun testCleaned() {}\n"
+        )
+        self.assertEqual(
+            find_obsolete_compose_opt_in_violations(
+                combined_cleaned, "app/src/test/kotlin/app/linkpoint/viewer/ui/CombinedOptInTest.kt"
+            ),
+            [],
+        )
+
+    def test_obsolete_compose_opt_in_wired_into_check_repo_for_main_theme_and_test_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            app_ui_dir = root / UI_KOTLIN_REL_PATH
+            theme_dir = root / VIEWER_THEME_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer/theme"
+            test_dir = root / "app/src/test/kotlin/app/linkpoint/viewer/ui"
+            app_ui_dir.mkdir(parents=True, exist_ok=True)
+            theme_dir.mkdir(parents=True, exist_ok=True)
+            test_dir.mkdir(parents=True, exist_ok=True)
+
+            (app_ui_dir / "BadLayout.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import androidx.compose.foundation.layout.ExperimentalLayoutApi\n"
+                "@OptIn(ExperimentalLayoutApi::class)\n"
+                "fun BadLayout() {}\n",
+                encoding="utf-8",
+            )
+            (theme_dir / "BadFont.kt").write_text(
+                "package app.linkpoint.viewer.theme\n"
+                "import androidx.compose.ui.text.ExperimentalTextApi\n"
+                "@OptIn(ExperimentalTextApi::class)\n"
+                "fun badFont() {}\n",
+                encoding="utf-8",
+            )
+            (test_dir / "BadTest.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import androidx.compose.material3.ExperimentalMaterial3Api\n"
+                "@OptIn(ExperimentalMaterial3Api::class)\n"
+                "fun badTest() {}\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertTrue(
+                any("BadLayout.kt:3:" in v and "ExperimentalLayoutApi::class" in v for v in violations),
+                msg=f"Expected BadLayout.kt violation in check_repo, got: {violations}",
+            )
+            self.assertTrue(
+                any("BadFont.kt:3:" in v and "ExperimentalTextApi::class" in v for v in violations),
+                msg=f"Expected BadFont.kt violation in check_repo, got: {violations}",
+            )
+            self.assertTrue(
+                any("BadTest.kt:3:" in v and "ExperimentalMaterial3Api::class" in v for v in violations),
+                msg=f"Expected BadTest.kt violation in check_repo, got: {violations}",
             )
 
 

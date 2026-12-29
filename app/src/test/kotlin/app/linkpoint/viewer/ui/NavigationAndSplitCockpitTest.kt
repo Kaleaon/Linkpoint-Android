@@ -325,11 +325,19 @@ class NavigationAndSplitCockpitTest {
     @Test
     fun navigationLayoutProjection_defaultMatchesCanonicalStaticLists() {
         val projection = NavigationLayoutProjection.DEFAULT
+        val expectedPivot = listOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MAP,
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+            NavDestination.GROUPS,
+        )
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
         assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
-        assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
+        assertEquals(expectedPivot, projection.pivotItems)
         assertEquals(
-            NavDestination.PRIMARY_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
+            NavDestination.ALL_ITEMS.filterNot { it in expectedPivot },
             projection.overflowItems,
         )
         NavDestination.ALL_ITEMS.forEach { dest ->

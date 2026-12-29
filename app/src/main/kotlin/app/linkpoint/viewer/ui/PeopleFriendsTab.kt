@@ -74,7 +74,6 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FriendsScreen(
     host: ViewerHost,
