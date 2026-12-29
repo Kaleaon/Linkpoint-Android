@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,10 +93,9 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
-import app.linkpoint.viewer.ui.components.AdaptiveActionItem
-import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
@@ -112,12 +112,12 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.cappedFractionalWidth
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -1034,73 +1034,41 @@ fun NotificationCenterDrawer(
                     .accessibleOverlayPane(drawerTitle)
                     .testTag("notification_center_drawer"),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(LocalLinkpointLook.current.densityTokens.screenContentPadding),
+                CompositionLocalProvider(
+                    LocalPanelHeaderFocusRequester provides headerFocusRequester,
+                    LocalSnackbarHostState provides snack,
                 ) {
-                    // Header
-                    val fullScreenAction = onOpenFullScreen?.let { openFullScreen ->
-                        AdaptiveActionItem(
-                            label = stringResource(R.string.shell_notification_drawer_open_full_screen_cd),
-                            icon = LinkpointIcons.Layout.OpenInFull,
-                            onClick = openFullScreen,
-                            testTag = "notification_drawer_open_full_screen",
-                        )
-                    }
-                    val settingsAction = onOpenNotificationSettings?.let { openSettings ->
-                        AdaptiveActionItem(
-                            label = stringResource(R.string.settings_notification_drawer_settings_cd),
-                            icon = LinkpointIcons.Nav.Settings,
-                            onClick = openSettings,
-                            testTag = "notification_drawer_settings",
-                        )
-                    }
-                    val headerPrimaryAction = fullScreenAction ?: settingsAction
-                    val headerSecondaryActions = if (fullScreenAction != null && settingsAction != null) {
-                        listOf(settingsAction)
-                    } else {
-                        emptyList()
-                    }
-                    AdaptiveHeaderActionBar(
-                        title = {
-                            Text(
-                                text = drawerTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .linkpointFocusableHeader(headerFocusRequester)
-                                    .linkpointHeading(),
-                            )
-                        },
-                        primaryAction = headerPrimaryAction,
-                        secondaryActions = headerSecondaryActions,
-                        overflowButtonTestTag = "notification_drawer_more_button",
-                        overflowMenuTestTag = "notification_drawer_more_menu",
-                        trailingPinnedAction = {
-                            ThemedIconButton(
-                                onClick = dismissOverlay,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("notification_drawer_close"),
-                                playInteractionSound = false,
-                            ) {
-                                Icon(LinkpointIcons.Action.Close, contentDescription = stringResource(R.string.social_notifications_close_cd))
+                    val hasHeaderActions = onOpenFullScreen != null || onOpenNotificationSettings != null
+                    ThemedToolPanel(
+                        title = drawerTitle,
+                        accentColor = cs.primary,
+                        onClose = dismissOverlay,
+                        closeTestTag = "notification_drawer_close",
+                        closeContentDescription = stringResource(R.string.social_notifications_close_cd),
+                        playCloseSound = false,
+                        headerActions = if (hasHeaderActions) {
+                            {
+                                NotificationDrawerHeaderActions(
+                                    onOpenFullScreen = onOpenFullScreen,
+                                    onOpenNotificationSettings = onOpenNotificationSettings,
+                                )
                             }
+                        } else {
+                            null
                         },
-                    )
-
-                    NotificationHubContent(
-                        host = host,
-                        fullScreen = false,
-                        snack = snack,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
+                        scrollableBody = false,
+                        compactHeightScrollAdaptive = false,
+                        embeddedInSheet = true,
+                        fillHeight = true,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        NotificationHubContent(
+                            host = host,
+                            fullScreen = false,
+                            snack = snack,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
