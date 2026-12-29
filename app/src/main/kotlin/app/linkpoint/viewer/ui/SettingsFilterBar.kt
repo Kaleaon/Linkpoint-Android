@@ -43,25 +43,6 @@ internal fun normalizeSettingsSearchText(
     return COMBINING_DIACRITICAL_MARKS_REGEX.replace(decomposed, "")
 }
 
-internal fun settingsPanelExpandedStateForFilter(
-    selectedCategory: SettingsPanelCategory?,
-    searchQuery: String,
-    matchingDescriptors: List<SettingsPanelDescriptor>,
-    descriptors: List<SettingsPanelDescriptor> = SETTINGS_PANEL_DESCRIPTORS,
-): Map<String, Boolean> {
-    if (selectedCategory == null && searchQuery.isBlank()) {
-        return defaultSettingsPanelExpandedState(descriptors)
-    }
-    val expandedKeys = if (searchQuery.isNotBlank()) {
-        matchingDescriptors.mapTo(HashSet()) { it.key }
-    } else {
-        filterSettingsPanelsByCategory(descriptors, selectedCategory).mapTo(HashSet()) { it.key }
-    }
-    return descriptors.associate { descriptor ->
-        descriptor.key to (descriptor.defaultExpanded || descriptor.key in expandedKeys)
-    }
-}
-
 internal fun filterSettingsPanelsByCategory(
     descriptors: List<SettingsPanelDescriptor>,
     category: SettingsPanelCategory?,

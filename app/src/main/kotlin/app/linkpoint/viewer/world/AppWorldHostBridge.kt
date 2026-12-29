@@ -212,6 +212,14 @@ object AppWorldHostBridge {
         ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_NONE_SHORT_LABEL -> R.string.enum_anti_aliasing_mode_none_short_label
         ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_TAA -> R.string.enum_anti_aliasing_mode_taa
         ViewerContractStringKey.ENUM_ANTI_ALIASING_MODE_TAA_SHORT_LABEL -> R.string.enum_anti_aliasing_mode_taa_short_label
+        ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_BASE_COLOR_ONLY -> R.string.enum_avatar_pbr_materials_mode_base_color_only
+        ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_BASE_COLOR_ONLY_SHORT_LABEL -> R.string.enum_avatar_pbr_materials_mode_base_color_only_short_label
+        ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_FULL -> R.string.enum_avatar_pbr_materials_mode_full
+        ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_FULL_SHORT_LABEL -> R.string.enum_avatar_pbr_materials_mode_full_short_label
+        ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_MATCH_WORLD -> R.string.enum_avatar_pbr_materials_mode_match_world
+        ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_MATCH_WORLD_SHORT_LABEL -> R.string.enum_avatar_pbr_materials_mode_match_world_short_label
+        ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_OFF -> R.string.enum_avatar_pbr_materials_mode_off
+        ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_OFF_SHORT_LABEL -> R.string.enum_avatar_pbr_materials_mode_off_short_label
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_AUTO_SHORT_LABEL -> R.string.enum_filament_graphics_api_auto_short_label
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_OPENGL_ES_SHORT_LABEL -> R.string.enum_filament_graphics_api_opengl_es_short_label
         ViewerContractStringKey.ENUM_FILAMENT_GRAPHICS_API_VULKAN_SHORT_LABEL -> R.string.enum_filament_graphics_api_vulkan_short_label

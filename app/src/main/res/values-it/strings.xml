@@ -3742,6 +3742,7 @@
     <string name="hud_layout_cluster_perf_lag">Prestazioni e latenza</string>
     <string name="hud_layout_cluster_perf_overlay_label">Overlay prestazioni</string>
     <string name="hud_layout_cluster_scales_label">Scala gruppi HUD 2D</string>
+    <string name="hud_layout_cluster_side_toolbar_label">Barre laterali</string>
     <string name="hud_layout_cluster_sound_radar_label">Radar sonoro</string>
     <string name="hud_layout_cluster_top_essentials">Barra superiore</string>
     <string name="hud_layout_cluster_top_essentials_label">Barra superiore</string>
@@ -7455,11 +7456,13 @@
     <string name="settings_cache_shared_inbound_shares_label">Immagini condivise in ingresso</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Istantanee inventario offline</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro transazioni L$</string>
+    <string name="settings_cache_shared_mute_list_cache_label">Cache elenco silenziati</string>
     <string name="settings_cache_shared_notecard_drafts_label">Bozze di note</string>
     <string name="settings_cache_shared_offline_outbox_label">Coda in uscita offline</string>
     <string name="settings_cache_shared_offline_studio_project_label">Progetto studio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniature del lookbook outfit</string>
     <string name="settings_cache_shared_performance_deck_label">Console performance</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">Dati preferenze utente</string>
     <string name="settings_cache_shared_rent_leases_label">Contratti di affitto</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Scorciatoie finestre script</string>
     <string name="settings_cache_shared_shopping_wishlists_label">Liste acquisti</string>
@@ -8255,9 +8258,17 @@
     <string name="settings_graphics_aa_summary_gles">Le modalità anti-aliasing richiedono il motore Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA e MSAA in pausa mentre la protezione termica è attiva</string>
     <string name="settings_graphics_aa_title">Anti-aliasing</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">In pausa mentre il risparmio energetico è attivo per proteggere la batteria</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">Disattivato sui dispositivi limitati mentre gli effetti di post-elaborazione opzionali sono bloccati</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">Richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">Disattivato — mantiene l\'esposizione della fotocamera fissa all\'ambiente attuale</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">Adatta gradualmente l\'esposizione della fotocamera tra esterni luminosi e interni in ombra</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre il calore della GPU</string>
+    <string name="settings_graphics_adaptive_exposure_title">Esposizione adattiva</string>
     <string name="settings_graphics_atmospheric_sky">Illuminazione atmosferica / dinamica del cielo</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Cielo, riflessi e illuminazione IBL seguono il ciclo giornaliero EEP della regione</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Disattivato — cielo piatto e luce ambientale classica</string>
+    <string name="settings_graphics_avatar_differs_from_tier">Le impostazioni avatar differiscono dal livello %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Fisica dell\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulazione in tempo reale di rimbalzo e oscillazione per i wearable fisici dell\'avatar (seno, pancia, glutei).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disattivata (0%) — volumi di collisione statici.</string>
@@ -8295,6 +8306,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Attiva Bagliore / Bloom sopra per applicare l’intensità del bloom</string>
     <string name="settings_graphics_bloom_strength_summary_on">Regola l’intensità del bloom su OpenGL ES e Filament</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">In pausa mentre la protezione termica è attiva</string>
+    <string name="settings_graphics_bounce_light_off">Disattivato</string>
+    <string name="settings_graphics_bounce_light_strong">Forte</string>
+    <string name="settings_graphics_bounce_light_summary">Aggiunge una tinta ambientale dal cielo e dal sole per attenuare le ombre scure negli interni</string>
+    <string name="settings_graphics_bounce_light_tint">Leggero</string>
+    <string name="settings_graphics_bounce_light_title">Tinta di rimbalzo interno</string>
     <string name="settings_graphics_delete_preset_cd">Elimina preset salvato %1$s</string>
     <string name="settings_graphics_draw_distance_label">Distanza di visualizzazione</string>
     <string name="settings_graphics_draw_distance_summary">Orizzonte di visibilità per prim, mesh e residenti (32m–512m, standard SL)</string>
@@ -8379,6 +8395,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">Disattivato sui dispositivi con risorse limitate per mantenere i caricamenti di texture entro il budget</string>
     <string name="settings_graphics_predictive_preload_summary_off">Disattivato — le texture si caricano solo dopo che gli oggetti entrano nella vista attiva</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">In pausa mentre la protezione termica è attiva per ridurre i caricamenti di texture in background</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">Il cursore e i chip dei profili applicano insieme tutte le impostazioni del mondo e degli avatar.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">Il cursore e i chip dei profili aggiornano solo la qualità del mondo, mantenendo complessità avatar, limite impostori, fisica e skinning GPU.</string>
+    <string name="settings_graphics_preserve_avatar_title">Mantieni le impostazioni avatar personalizzate</string>
     <string name="settings_graphics_preset_high">Alta</string>
     <string name="settings_graphics_preset_high_ultra">Alta-Massima</string>
     <string name="settings_graphics_preset_low">Bassa</string>
@@ -18012,6 +18031,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_custom_stream_url_override_optional">URL stream personalizzato (facoltativo)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Budget totale: %1$s (fino a 100 GB in Impostazioni)</string>
     <string name="world_sound_disk_caches_panel_title">Cache disco audio e streaming</string>
+    <string name="world_sound_doppler_factor">Effetto Doppler</string>
     <string name="world_sound_ears_avatar_summary">Il panning 3D segue posizione e orientamento del tuo avatar</string>
     <string name="world_sound_ears_camera_summary">Il panning 3D segue posizione e direzione della tua fotocamera</string>
     <string name="world_sound_enter_an_http_or_https">Inserisci un URL di stream http:// o https://.</string>
@@ -18099,6 +18119,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_recent_tracks_title">Brani recenti</string>
     <string name="world_sound_region_command">Comando regione: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" a %1$.0f s"</string>
+    <string name="world_sound_rolloff_factor">Attenuazione distanza</string>
     <string name="world_sound_save_bookmark">Salva preferito</string>
     <string name="world_sound_spatial_status_active">Attivo · Auricolari con tracciamento testa connessi (Spatializer OS 5.1).</string>
     <string name="world_sound_spatial_status_disabled">Disattivo · Panning stereo a potenza costante.</string>
@@ -18138,6 +18159,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_track_share">Condividi brano</string>
     <string name="world_sound_track_share_cd">Condividi %1$s</string>
     <string name="world_sound_track_share_chooser">Condividi brano</string>
+    <string name="world_sound_underwater_rolloff_factor">Attenuazione subacquea</string>
     <string name="world_sound_unmute_world_audio">Riattiva audio del mondo</string>
     <string name="world_sound_use_parcel_stream">Usa stream del lotto</string>
     <string name="world_sound_uuid_clip_label">UUID del suono</string>

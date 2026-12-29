@@ -3566,6 +3566,7 @@
     <string name="hud_layout_cluster_perf_lag">성능 및 지연</string>
     <string name="hud_layout_cluster_perf_overlay_label">성능 오버레이</string>
     <string name="hud_layout_cluster_scales_label">2D HUD 클러스터 배율</string>
+    <string name="hud_layout_cluster_side_toolbar_label">측면 도구 모음</string>
     <string name="hud_layout_cluster_sound_radar_label">사운드 레이더</string>
     <string name="hud_layout_cluster_top_essentials">상단 필수 바</string>
     <string name="hud_layout_cluster_top_essentials_label">상단 필수 바</string>
@@ -6989,11 +6990,13 @@
     <string name="settings_cache_shared_inbound_shares_label">수신된 공유 이미지</string>
     <string name="settings_cache_shared_inventory_snapshots_label">오프라인 인벤토리 스냅샷</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 거래 원장</string>
+    <string name="settings_cache_shared_mute_list_cache_label">음소거 목록 캐시</string>
     <string name="settings_cache_shared_notecard_drafts_label">노트카드 초안</string>
     <string name="settings_cache_shared_offline_outbox_label">오프라인 보낼 편지함 대기열</string>
     <string name="settings_cache_shared_offline_studio_project_label">오프라인 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_outfit_lookbook_label">의상 룩북 썸네일</string>
     <string name="settings_cache_shared_performance_deck_label">퍼포먼스 데크</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">사용자 환경설정 데이터</string>
     <string name="settings_cache_shared_rent_leases_label">임대 계약</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">스크립트 대화 상자 단축키</string>
     <string name="settings_cache_shared_shopping_wishlists_label">쇼핑 위시리스트</string>
@@ -7755,9 +7758,17 @@
     <string name="settings_graphics_aa_summary_gles">반대로 별칭 형태는 Filament PBR 엔진을 요구합니다</string>
     <string name="settings_graphics_aa_summary_thermal">발열 보호가 활성화된 동안 TAA 및 MSAA가 일시 중지됩니다</string>
     <string name="settings_graphics_aa_title">안티 - 알로이징</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">배터리 절약 모드가 활성화된 동안 배터리 보호를 위해 일시 중지됩니다</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">선택적 후처리 효과가 제한되는 저사양 기기에서는 비활성화됩니다</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">OpenGL ES 3.0 이상이 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">꺼짐 — 카메라 노출을 현재 환경에 고정합니다</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">밝은 야외와 그늘진 실내 사이에서 카메라 노출을 부드럽게 조절합니다</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">발열 보호가 활성화된 동안 GPU 발열을 줄이기 위해 일시 중지됩니다</string>
+    <string name="settings_graphics_adaptive_exposure_title">적응형 노출</string>
     <string name="settings_graphics_atmospheric_sky">대기 / 동적 하늘 조명</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">하늘, 반사, IBL 조명이 지역의 EEP 주간 주기를 따릅니다</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">꺼짐 — 단색 하늘과 기본 주변광 사용</string>
+    <string name="settings_graphics_avatar_differs_from_tier">아바타 설정이 %1$s 단계와 다릅니다.</string>
     <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
     <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
     <string name="settings_graphics_avatar_physics_summary_off">비활성화됨 (0%) — 정적 충돌 볼륨.</string>
@@ -7795,6 +7806,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">블룸 강도를 적용하려면 위에서 글로우 / 블룸을 켜세요</string>
     <string name="settings_graphics_bloom_strength_summary_on">OpenGL ES 및 Filament 전반의 블룸 강도를 조절합니다</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">발열 보호가 활성화된 동안 일시 중지됨</string>
+    <string name="settings_graphics_bounce_light_off">꺼짐</string>
+    <string name="settings_graphics_bounce_light_strong">강하게</string>
+    <string name="settings_graphics_bounce_light_summary">하늘과 태양의 환경 색조를 더해 실내의 어두운 그림자를 부드럽게 합니다</string>
+    <string name="settings_graphics_bounce_light_tint">약하게</string>
+    <string name="settings_graphics_bounce_light_title">실내 반사 색조</string>
     <string name="settings_graphics_delete_preset_cd">저장된 프리셋 %1$s 삭제</string>
     <string name="settings_graphics_draw_distance_label">가시 거리</string>
     <string name="settings_graphics_draw_distance_summary">프림, 메시, 거주자의 가시 범위 (32m–512m, SL 표준)</string>
@@ -7875,6 +7891,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">백그라운드 텍스처 업로드를 예산 내로 유지하기 위해 저사양 기기에서 비활성화됨</string>
     <string name="settings_graphics_predictive_preload_summary_off">꺼짐 — 오브젝트가 활성 시야에 들어온 뒤에만 텍스처를 불러옵니다</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">백그라운드 텍스처 업로드를 줄이기 위해 발열 보호가 활성화된 동안 일시 중지됨</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">프리셋 슬라이더와 칩이 월드와 아바타 설정을 모두 함께 적용합니다.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">프리셋 슬라이더와 칩이 월드 품질만 업데이트하고 아바타 복잡도, 임포스터 제한, 물리, GPU 스키닝은 유지합니다.</string>
+    <string name="settings_graphics_preserve_avatar_title">사용자 지정 아바타 설정 유지</string>
     <string name="settings_graphics_preset_high">높음</string>
     <string name="settings_graphics_preset_high_ultra">높음-최고</string>
     <string name="settings_graphics_preset_low">낮음</string>
@@ -16858,6 +16877,7 @@
     <string name="world_sound_custom_stream_url_override_optional">사용자 정의 스트림 URL override (선택 사항)</string>
     <string name="world_sound_disk_caches_panel_subtitle">전체 한도: %1$s (설정에서 최대 100 GB)</string>
     <string name="world_sound_disk_caches_panel_title">사운드 및 스트리밍 디스크 캐시</string>
+    <string name="world_sound_doppler_factor">도플러 효과</string>
     <string name="world_sound_ears_avatar_summary">3D 패닝이 아바타 위치와 방향을 따릅니다</string>
     <string name="world_sound_ears_camera_summary">3D 패닝이 카메라 위치와 시선 방향을 따릅니다</string>
     <string name="world_sound_enter_an_http_or_https">http:// 또는 https:// 스트림 URL을 입력하십시오.</string>
@@ -16941,6 +16961,7 @@
     <string name="world_sound_recent_tracks_title">최근 재생 트랙</string>
     <string name="world_sound_region_command">지역 명령: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"%1$.0f s에서\"</string>
+    <string name="world_sound_rolloff_factor">거리 감쇠</string>
     <string name="world_sound_save_bookmark">북마크 저장</string>
     <string name="world_sound_spatial_status_active">활성 · 머리 추적 이어버드 연결됨(5.1 OS Spatializer).</string>
     <string name="world_sound_spatial_status_disabled">꺼짐 · 일정 출력 스테레오 패닝을 사용 중입니다.</string>
@@ -16980,6 +17001,7 @@
     <string name="world_sound_track_share">트랙 공유</string>
     <string name="world_sound_track_share_cd">%1$s 공유</string>
     <string name="world_sound_track_share_chooser">트랙 공유</string>
+    <string name="world_sound_underwater_rolloff_factor">수중 감쇠</string>
     <string name="world_sound_unmute_world_audio">월드 오디오 음소거 해제</string>
     <string name="world_sound_use_parcel_stream">Parcel Stream 사용</string>
     <string name="world_sound_uuid_clip_label">사운드 UUID</string>

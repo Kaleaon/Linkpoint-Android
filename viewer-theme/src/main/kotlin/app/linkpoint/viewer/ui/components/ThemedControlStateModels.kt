@@ -987,6 +987,118 @@ fun resolveThemedTabRowStyle(
     )
 }
 
+@Immutable
+data class ThemedTabColors(
+    val selectedContentColor: Color,
+    val unselectedContentColor: Color,
+    val applyAeroTabGloss: Boolean,
+    val selectedAeroTintColor: Color? = null,
+    val selectedAeroRimColor: Color? = null,
+)
+
+/**
+ * Pure JVM-testable tab color and Frutiger Aero single-pass gloss resolver for [ThemedTab].
+ * Calibrates both [selectedContentColor] and caller-supplied [unselectedContentColor] against the
+ * active tab surface using [ResolvedLook.textFloor], and prevents stacking a second Aero gloss
+ * shader when [inAeroGlossHost] is `true`.
+ */
+fun resolveThemedTabColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    selectedContentColor: Color,
+    unselectedContentColor: Color,
+    tabRowContainerColor: Color = look.sectionSurface,
+    selectedContainerColor: Color = colorScheme.primaryContainer,
+    inAeroGlossHost: Boolean = false,
+    specularHighlight: Color = look.specularHighlight,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+): ThemedTabColors {
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val hasVisibleRowContainer = tabRowContainerColor != Color.Transparent && tabRowContainerColor.alpha > 0f
+    val opaqueRowContainer = when {
+        !hasVisibleRowContainer -> colorScheme.surface.copy(alpha = 1f)
+        tabRowContainerColor.alpha < 1f -> ColorContrast.compositeOver(tabRowContainerColor, colorScheme.surface.copy(alpha = 1f))
+        else -> tabRowContainerColor
+    }
+    val hasVisibleSelectedContainer = selectedContainerColor != Color.Transparent && selectedContainerColor.alpha > 0f
+    val opaqueSelectedContainer = when {
+        !hasVisibleSelectedContainer -> opaqueRowContainer
+        selectedContainerColor.alpha < 1f -> ColorContrast.compositeOver(selectedContainerColor, opaqueRowContainer)
+        else -> selectedContainerColor
+    }
+    val isGlossTab = !isRetroBevel && look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val isActiveGlossPill = isGlossTab && enabled && hasVisibleSelectedContainer
+    val applyAeroTabGloss = isActiveGlossPill && selected && !inAeroGlossHost
+    val applyAeroActiveTint = isActiveGlossPill && selected && inAeroGlossHost
+    val resolvedSelectedContentColor = when {
+        isActiveGlossPill && !inAeroGlossHost -> ColorContrast.bestOnGlossedColor(
+            base = opaqueSelectedContainer,
+            highlight = specularHighlight,
+            preferred = selectedContentColor,
+            alternate = colorScheme.onPrimaryContainer,
+            minRatio = look.textFloor,
+        )
+
+        isActiveGlossPill && inAeroGlossHost -> ColorContrast.bestOnColor(
+            container = opaqueSelectedContainer,
+            preferred = selectedContentColor,
+            alternate = colorScheme.onPrimaryContainer,
+            minRatio = look.textFloor,
+        )
+
+        isGlossTab && hasVisibleRowContainer -> ColorContrast.bestOnGlossedColor(
+            base = opaqueRowContainer,
+            highlight = specularHighlight,
+            preferred = selectedContentColor,
+            alternate = look.cardContentColor,
+            minRatio = look.textFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
+            selectedContentColor,
+            opaqueRowContainer,
+            look.textFloor,
+        )
+    }
+    val resolvedUnselectedContentColor = if (isGlossTab && hasVisibleRowContainer) {
+        ColorContrast.bestOnGlossedColor(
+            base = opaqueRowContainer,
+            highlight = specularHighlight,
+            preferred = unselectedContentColor,
+            alternate = look.cardContentColor,
+            minRatio = look.textFloor,
+        )
+    } else {
+        ColorContrast.ensureMinContrast(
+            unselectedContentColor,
+            opaqueRowContainer,
+            look.textFloor,
+        )
+    }
+    val selectedAeroRimColor = if (applyAeroActiveTint) {
+        val glossedRow = ColorContrast.aeroGlossCompositedSurface(
+            base = opaqueRowContainer,
+            highlight = specularHighlight,
+        )
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = colorScheme.primary,
+            bg1 = opaqueSelectedContainer,
+            bg2 = glossedRow,
+            minRatio = look.chromeFloor,
+        )
+    } else {
+        null
+    }
+    return ThemedTabColors(
+        selectedContentColor = resolvedSelectedContentColor,
+        unselectedContentColor = resolvedUnselectedContentColor,
+        applyAeroTabGloss = applyAeroTabGloss,
+        selectedAeroTintColor = if (applyAeroActiveTint) opaqueSelectedContainer else null,
+        selectedAeroRimColor = selectedAeroRimColor,
+    )
+}
+
 data class ThemedIconButtonContainerStyle(
     val shape: Shape,
     val containerColor: Color,

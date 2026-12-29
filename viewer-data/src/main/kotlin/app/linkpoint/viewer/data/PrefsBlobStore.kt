@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -126,6 +127,21 @@ interface PrefsBlobStore {
     fun evictMemoryCache()
 
     fun cachedEntryCount(): Int
+
+    /** Per-grid bytes on disk for ephemeral [PrefsBlobNamespace.MUTE_LIST] caches. */
+    fun perGridMuteListBytesOnDisk(): Map<String, Long>
+
+    /** Per-grid bytes on disk for preserved user-authored blob families (`grids/` and canonical `accounts/`). */
+    fun perGridUserBlobBytesOnDisk(): Map<String, Long>
+
+    /** Shared legacy bytes on disk under `legacy_accounts/` for non-canonical account scopes. */
+    fun sharedLegacyUserBlobBytesOnDisk(): Long
+
+    /**
+     * Reclaims oldest-modified [PrefsBlobNamespace.MUTE_LIST] files up to [bytesToFree],
+     * pruning empty parent directories up to the store root while leaving user-authored blobs untouched.
+     */
+    fun reclaimMuteListBytes(bytesToFree: Long): PurgeResult
 }
 
 /**
@@ -439,6 +455,96 @@ class FileBackedPrefsBlobStore(
 
     override fun cachedEntryCount(): Int = synchronized(lock) { cache.size }
 
+    override fun perGridMuteListBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!mutesRoot.isDirectory) return emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        for (gridDir in mutesRoot.listFiles().orEmpty()) {
+            if (!gridDir.isDirectory) continue
+            val bytes = AccountGridStorageHelper.directoryBytes(gridDir)
+            if (bytes > 0L) {
+                val gridKey = GridCacheKey.sanitize(gridDir.name)
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+            }
+        }
+        byGrid
+    }
+
+    override fun perGridUserBlobBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        val byGrid = LinkedHashMap<String, Long>()
+        if (gridsRoot.isDirectory) {
+            for (gridDir in gridsRoot.listFiles().orEmpty()) {
+                if (!gridDir.isDirectory) continue
+                val bytes = AccountGridStorageHelper.directoryBytes(gridDir)
+                if (bytes > 0L) {
+                    val gridKey = GridCacheKey.sanitize(gridDir.name)
+                    byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+                }
+            }
+        }
+        if (accountsRoot.isDirectory) {
+            for (gridDir in accountsRoot.listFiles().orEmpty()) {
+                if (!gridDir.isDirectory) continue
+                val bytes = AccountGridStorageHelper.directoryBytes(gridDir)
+                if (bytes > 0L) {
+                    val gridKey = GridCacheKey.sanitize(gridDir.name)
+                    byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+                }
+            }
+        }
+        byGrid
+    }
+
+    override fun sharedLegacyUserBlobBytesOnDisk(): Long = synchronized(lock) {
+        if (!legacyAccountsRoot.isDirectory) return 0L
+        AccountGridStorageHelper.directoryBytes(legacyAccountsRoot)
+    }
+
+    override fun reclaimMuteListBytes(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        data class MuteVictim(
+            val file: File,
+            val gridName: String,
+            val bytes: Long,
+            val lastModifiedMs: Long,
+        )
+        return synchronized(lock) {
+            if (!mutesRoot.isDirectory) return PurgeResult()
+            val victims = ArrayList<MuteVictim>()
+            for (gridDir in mutesRoot.listFiles().orEmpty()) {
+                if (!gridDir.isDirectory) continue
+                for (file in gridDir.listFiles().orEmpty()) {
+                    if (!file.isFile) continue
+                    victims += MuteVictim(
+                        file = file,
+                        gridName = gridDir.name,
+                        bytes = file.length().coerceAtLeast(0L),
+                        lastModifiedMs = file.lastModified(),
+                    )
+                }
+            }
+            if (victims.isEmpty()) return PurgeResult()
+            victims.sortWith(compareBy<MuteVictim> { it.lastModifiedMs }.thenBy { it.file.absolutePath })
+            var freedBytes = 0L
+            var filesRemoved = 0
+            for (victim in victims) {
+                if (freedBytes >= bytesToFree) break
+                val deleted = runCatching { victim.file.delete() }.getOrDefault(false)
+                if (deleted) {
+                    if (victim.file.name.endsWith(".json")) {
+                        val agentId = victim.file.name.removeSuffix(".json")
+                        if (agentId.isNotEmpty()) {
+                            val _ = cache.remove(CacheKey(PrefsBlobNamespace.MUTE_LIST, "${victim.gridName}_$agentId"))
+                        }
+                    }
+                    freedBytes += victim.bytes
+                    filesRemoved += 1
+                    AccountGridStorageHelper.pruneEmptyParents(rootDir, victim.file.parentFile)
+                }
+            }
+            PurgeResult(filesRemoved = filesRemoved, bytesFreed = freedBytes)
+        }
+    }
+
     private fun scopeMatchesGridScopes(
         namespace: PrefsBlobNamespace,
         scopeKey: String,
@@ -589,4 +695,12 @@ class SharedPreferencesPrefsBlobStore(
     override fun evictMemoryCache() = Unit
 
     override fun cachedEntryCount(): Int = 0
+
+    override fun perGridMuteListBytesOnDisk(): Map<String, Long> = emptyMap()
+
+    override fun perGridUserBlobBytesOnDisk(): Map<String, Long> = emptyMap()
+
+    override fun sharedLegacyUserBlobBytesOnDisk(): Long = 0L
+
+    override fun reclaimMuteListBytes(bytesToFree: Long): PurgeResult = PurgeResult()
 }

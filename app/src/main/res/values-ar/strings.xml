@@ -4006,6 +4006,7 @@
     <string name="hud_layout_cluster_perf_lag">الأداء والتأخير</string>
     <string name="hud_layout_cluster_perf_overlay_label">تراكب الأداء</string>
     <string name="hud_layout_cluster_scales_label">مقاييس مجموعات HUD ثنائية الأبعاد</string>
+    <string name="hud_layout_cluster_side_toolbar_label">أشرطة الأدوات الجانبية</string>
     <string name="hud_layout_cluster_sound_radar_label">رادار الصوت</string>
     <string name="hud_layout_cluster_top_essentials">الأساسيات العلوية</string>
     <string name="hud_layout_cluster_top_essentials_label">الأساسيات العلوية</string>
@@ -8154,11 +8155,13 @@
     <string name="settings_cache_shared_inbound_shares_label">الصور المشتركة الواردة</string>
     <string name="settings_cache_shared_inventory_snapshots_label">لقطات المخزون دون اتصال</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات ⁦L$⁩</string>
+    <string name="settings_cache_shared_mute_list_cache_label">ذاكرة قائمة الكتم المؤقتة</string>
     <string name="settings_cache_shared_notecard_drafts_label">مسودات بطاقات الملاحظات</string>
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
     <string name="settings_cache_shared_offline_studio_project_label">مشروع الاستوديو دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
     <string name="settings_cache_shared_performance_deck_label">لوحة الأداء</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">بيانات تفضيلات المستخدم</string>
     <string name="settings_cache_shared_rent_leases_label">عقود الإيجار</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">اختصارات حوارات السكربت</string>
     <string name="settings_cache_shared_shopping_wishlists_label">قوائم أمنيات التسوق</string>
@@ -9005,9 +9008,17 @@
     <string name="settings_graphics_aa_summary_gles">تتطلب أوضاع تنعيم الحواف محرك Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_aa_title">تنعيم الحواف</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفر البطارية لحماية عمر البطارية</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">معطل على الأجهزة محدودة الموارد أثناء تقييد تأثيرات ما بعد المعالجة الاختيارية</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">يتطلب OpenGL ES 3.0 أو أحدث (غير متاح على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">إيقاف — يُبقي تعريض الكاميرا ثابتًا على البيئة الحالية</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">يُكيّف تعريض الكاميرا بسلاسة بين الأماكن الخارجية الساطعة والداخلية المظللة</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">متوقف مؤقتًا أثناء تفعيل الحماية الحرارية لتقليل حرارة معالج الرسوميات</string>
+    <string name="settings_graphics_adaptive_exposure_title">التعريض التكيفي</string>
     <string name="settings_graphics_atmospheric_sky">إضاءة السماء الجوية / الديناميكية</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">السماء والانعكاسات وإضاءة IBL تتبع دورة اليوم EEP للمنطقة</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">إيقاف — سماء مسطحة وإضاءة محيطية تقليدية</string>
+    <string name="settings_graphics_avatar_differs_from_tier">تختلف إعدادات الأفاتار عن مستوى %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">فيزياء الأفاتار</string>
     <string name="settings_graphics_avatar_physics_summary">محاكاة الارتداد والتمايل الفوري لملحقات فيزياء الأفاتار (الصدر والبطن والأرداف).</string>
     <string name="settings_graphics_avatar_physics_summary_off">معطل (0%) — أحجام تصادم ثابتة.</string>
@@ -9045,6 +9056,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">فعّل التوهج / Bloom أعلاه لتطبيق شدة التوهج</string>
     <string name="settings_graphics_bloom_strength_summary_on">يضبط شدة التوهج في OpenGL ES وFilament</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية</string>
+    <string name="settings_graphics_bounce_light_off">إيقاف</string>
+    <string name="settings_graphics_bounce_light_strong">قوي</string>
+    <string name="settings_graphics_bounce_light_summary">يضيف درجة لونية محيطة من السماء والشمس لتخفيف الظلال الداكنة في الأماكن المغلقة</string>
+    <string name="settings_graphics_bounce_light_tint">خفيف</string>
+    <string name="settings_graphics_bounce_light_title">درجة ارتداد الإضاءة الداخلية</string>
     <string name="settings_graphics_delete_preset_cd">حذف الإعداد المحفوظ %1$s</string>
     <string name="settings_graphics_draw_distance_label">مسافة العرض</string>
     <string name="settings_graphics_draw_distance_summary">أفق الرؤية للأشكال والشبكات والمقيمين (32م–512م، معيار SL)</string>
@@ -9135,6 +9151,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">معطل على الأجهزة محدودة الموارد لإبقاء تحميلات الخامات في الخلفية ضمن الحد المسموح</string>
     <string name="settings_graphics_predictive_preload_summary_off">متوقف — تُحمّل الأنسجة فقط بعد دخول الأجسام مجال الرؤية النشط</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">متوقف مؤقتاً أثناء تفعيل الحماية الحرارية لتقليل تحميلات الخامات في الخلفية</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">يطبّق شريط الإعداد المسبق والشرائح جميع إعدادات العالم والأفاتار معاً.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">يحدّث شريط الإعداد المسبق والشرائح جودة العالم فقط مع الاحتفاظ بتعقيد الأفاتار وحد البدلاء والفيزياء وتكسية وحدة معالجة الرسوميات.</string>
+    <string name="settings_graphics_preserve_avatar_title">الاحتفاظ بإعدادات الأفاتار المخصصة</string>
     <string name="settings_graphics_preset_high">عالٍ</string>
     <string name="settings_graphics_preset_high_ultra">عالٍ-فائق</string>
     <string name="settings_graphics_preset_low">منخفض</string>
@@ -19743,6 +19762,7 @@
     <string name="world_sound_custom_stream_url_override_optional">تجاوز مسار التقلبات العتيقة (اختياري)</string>
     <string name="world_sound_disk_caches_panel_subtitle">الميزانية الإجمالية: %1$s (حتى 100 جيجابايت في الإعدادات)</string>
     <string name="world_sound_disk_caches_panel_title">ذاكرة القرص المؤقتة للصوت والبث</string>
+    <string name="world_sound_doppler_factor">إزاحة دوبلر</string>
     <string name="world_sound_ears_avatar_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الأفاتار</string>
     <string name="world_sound_ears_camera_summary">يتبع التوزيع الصوتي ثلاثي الأبعاد موقع واتجاه الكاميرا</string>
     <string name="world_sound_enter_an_http_or_https">أدخل رابط بث http:// أو https://.</string>
@@ -19836,6 +19856,7 @@
     <string name="world_sound_recent_tracks_title">المقاطع الأخيرة</string>
     <string name="world_sound_region_command">قيادة المنطقة: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" عند %1$.0f ث"</string>
+    <string name="world_sound_rolloff_factor">تضاؤل المسافة</string>
     <string name="world_sound_save_bookmark">حفظ الإشارة</string>
     <string name="world_sound_spatial_status_active">نشط · سماعات تتبع الرأس متصلة (مكاني 5.1 من النظام).</string>
     <string name="world_sound_spatial_status_disabled">متوقف · يتم استخدام التوزيع الاستريو ثابت القدرة.</string>
@@ -19875,6 +19896,7 @@
     <string name="world_sound_track_share">مشاركة المقطع</string>
     <string name="world_sound_track_share_cd">مشاركة %1$s</string>
     <string name="world_sound_track_share_chooser">مشاركة المقطع</string>
+    <string name="world_sound_underwater_rolloff_factor">التضاؤل تحت الماء</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_use_parcel_stream">استخدام بث القطعة</string>
     <string name="world_sound_uuid_clip_label">UUID الصوت</string>

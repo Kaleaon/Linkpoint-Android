@@ -3830,6 +3830,7 @@
     <string name="hud_layout_cluster_perf_lag">Производительность и задержки</string>
     <string name="hud_layout_cluster_perf_overlay_label">Оверлей производительности</string>
     <string name="hud_layout_cluster_scales_label">Масштаб групп 2D HUD</string>
+    <string name="hud_layout_cluster_side_toolbar_label">Боковые панели инструментов</string>
     <string name="hud_layout_cluster_sound_radar_label">Звуковой радар</string>
     <string name="hud_layout_cluster_top_essentials">Верхняя панель</string>
     <string name="hud_layout_cluster_top_essentials_label">Верхняя панель</string>
@@ -7688,11 +7689,13 @@
     <string name="settings_cache_shared_inbound_shares_label">Входящие общие изображения</string>
     <string name="settings_cache_shared_inventory_snapshots_label">Офлайн-снимки инвентаря</string>
     <string name="settings_cache_shared_linden_ledger_label">Журнал транзакций L$</string>
+    <string name="settings_cache_shared_mute_list_cache_label">Кэш списка заглушённых</string>
     <string name="settings_cache_shared_notecard_drafts_label">Черновики заметок</string>
     <string name="settings_cache_shared_offline_outbox_label">Очередь исходящих офлайн</string>
     <string name="settings_cache_shared_offline_studio_project_label">Проект офлайн-студии</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Миниатюры каталога образов</string>
     <string name="settings_cache_shared_performance_deck_label">Пульт выступления</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">Данные пользовательских настроек</string>
     <string name="settings_cache_shared_rent_leases_label">Договоры аренды</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Быстрые действия диалогов скрипта</string>
     <string name="settings_cache_shared_shopping_wishlists_label">Списки покупок</string>
@@ -8505,9 +8508,17 @@
     <string name="settings_graphics_aa_summary_gles">Режимы сглаживания требуют движок Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA и MSAA приостановлены при активной тепловой защите</string>
     <string name="settings_graphics_aa_title">Сглаживание</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Приостановлено при активном энергосбережении для экономии заряда батареи</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">Отключено на устройствах с ограниченными ресурсами, пока дополнительная постобработка заблокирована</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">Требуется OpenGL ES 3.0+ (недоступно в OpenGL ES 2.0)</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">Выкл. — сохраняет фиксированную экспозицию камеры для текущего окружения</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">Плавно адаптирует экспозицию камеры между яркой улицей и затенёнными помещениями</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">Приостановлено при активной термозащите для снижения нагрева GPU</string>
+    <string name="settings_graphics_adaptive_exposure_title">Адаптивная экспозиция</string>
     <string name="settings_graphics_atmospheric_sky">Атмосферное / динамическое освещение неба</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">Небо, отражения и освещение IBL следуют суточному циклу EEP региона</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">Выкл. — плоское небо и классическое фоновое освещение</string>
+    <string name="settings_graphics_avatar_differs_from_tier">Настройки аватаров отличаются от уровня %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
     <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>
@@ -8545,6 +8556,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">Включите Свечение / Bloom выше, чтобы применить силу свечения</string>
     <string name="settings_graphics_bloom_strength_summary_on">Настраивает интенсивность свечения в OpenGL ES и Filament</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">Приостановлено при активной тепловой защите</string>
+    <string name="settings_graphics_bounce_light_off">Выкл.</string>
+    <string name="settings_graphics_bounce_light_strong">Сильный</string>
+    <string name="settings_graphics_bounce_light_summary">Добавляет фоновый оттенок неба и солнца для смягчения тёмных теней в помещениях</string>
+    <string name="settings_graphics_bounce_light_tint">Мягкий</string>
+    <string name="settings_graphics_bounce_light_title">Оттенок отражённого света</string>
     <string name="settings_graphics_delete_preset_cd">Удалить сохранённый пресет %1$s</string>
     <string name="settings_graphics_draw_distance_label">Дальность прорисовки</string>
     <string name="settings_graphics_draw_distance_summary">Горизонт видимости примов, мешей и резидентов (32–512 м, стандарт SL)</string>
@@ -8631,6 +8647,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">Отключено на устройствах с ограниченными ресурсами, чтобы фоновая загрузка текстур оставалась в рамках бюджета</string>
     <string name="settings_graphics_predictive_preload_summary_off">Выкл. — текстуры загружаются только после попадания объектов в кадр</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">Приостановлено при активной тепловой защите для снижения фоновой загрузки текстур</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">Ползунок и кнопки профилей применяют все настройки мира и аватаров вместе.</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">Ползунок и кнопки профилей меняют только качество мира, сохраняя сложность аватаров, лимит импосторов, физику и GPU-скиннинг.</string>
+    <string name="settings_graphics_preserve_avatar_title">Сохранять свои настройки аватаров</string>
     <string name="settings_graphics_preset_high">Высокое</string>
     <string name="settings_graphics_preset_high_ultra">Очень высокое</string>
     <string name="settings_graphics_preset_low">Низкое</string>
@@ -12592,7 +12611,7 @@
     <string name="social_rlva_flag_location_hidden">Местоположение скрыто</string>
     <string name="social_rlva_flag_minimap_hidden">Миникарта скрыта</string>
     <string name="social_rlva_flag_names_hidden">Имена скрыты</string>
-    <string name="social_rlva_flag_nearby_hidden">Ближние скрыты</string>
+    <string name="social_rlva_flag_nearby_hidden">Ближайшие скрыты</string>
     <string name="social_rlva_flag_setgroup_locked">Группа заблокирована</string>
     <string name="social_rlva_flag_sit_locked">Сидение заблокировано</string>
     <string name="social_rlva_flag_sprint_locked">Спринт заблокирован</string>
@@ -18589,6 +18608,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Свой URL потока (необязательно)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Общий бюджет: %1$s (до 100 ГБ в Настройках)</string>
     <string name="world_sound_disk_caches_panel_title">Дисковые кэши звука и потоков</string>
+    <string name="world_sound_doppler_factor">Эффект Доплера</string>
     <string name="world_sound_ears_avatar_summary">3D-панорамирование следует за положением и поворотом аватара</string>
     <string name="world_sound_ears_camera_summary">3D-панорамирование следует за положением и направлением камеры</string>
     <string name="world_sound_enter_an_http_or_https">Введите URL потока http:// или https://.</string>
@@ -18678,6 +18698,7 @@
     <string name="world_sound_recent_tracks_title">Недавние треки</string>
     <string name="world_sound_region_command">Команда региона: %1$s</string>
     <string name="world_sound_region_command_at_seconds">" на %1$.0f с"</string>
+    <string name="world_sound_rolloff_factor">Затухание с расстоянием</string>
     <string name="world_sound_save_bookmark">Сохранить закладку</string>
     <string name="world_sound_spatial_status_active">Активно · Подключены наушники с трекингом головы (Spatializer OS 5.1).</string>
     <string name="world_sound_spatial_status_disabled">Выкл. · Панорамирование стерео постоянной мощности.</string>
@@ -18717,6 +18738,7 @@
     <string name="world_sound_track_share">Поделиться треком</string>
     <string name="world_sound_track_share_cd">Поделиться %1$s</string>
     <string name="world_sound_track_share_chooser">Поделиться треком</string>
+    <string name="world_sound_underwater_rolloff_factor">Подводное затухание</string>
     <string name="world_sound_unmute_world_audio">Включить звук мира</string>
     <string name="world_sound_use_parcel_stream">Использовать поток участка</string>
     <string name="world_sound_uuid_clip_label">UUID звука</string>

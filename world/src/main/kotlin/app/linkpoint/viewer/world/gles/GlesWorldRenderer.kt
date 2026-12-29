@@ -25,6 +25,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.AdaptiveExposure
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AnimFetcher
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarPoseState
@@ -53,6 +54,7 @@ import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Sculpt
 import app.linkpoint.core.scene.SculptFetcher
@@ -61,6 +63,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FrameRateCap
@@ -355,6 +358,67 @@ class GlesWorldRenderer(
     @Volatile override var ssrEnabled: Boolean = false
 
     @Volatile override var pbrMaterialsEnabled: Boolean = true
+
+    @Volatile override var avatarLodFactor: Float = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarLodFactor(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile override var avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile override var avatarDrawDistanceMeters: Float = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarDrawDistance(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxAttachmentsPerAvatar: Int = app.linkpoint.viewer.world.RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxAttachmentsPerAvatar(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    internal fun resolveAvatarQualityPolicy(
+        budget: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
+    ): app.linkpoint.viewer.world.shared.AvatarQualityResolution = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        budget = budget,
+        worldLodFactor = lodFactor,
+        userAvatarLodFactor = avatarLodFactor,
+        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
+        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
+        rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+        userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalProtectionActive = appliedThermalTier == app.linkpoint.viewer.world.ThermalHeadroomTier.THROTTLED,
+    )
+
+    internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        val attachRoot = session.scene.attachmentRoot(o)
+        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+            resolveAvatarQualityPolicy().avatarPbrEnabled
+        } else {
+            pbrMaterialsEnabled
+        }
+    }
 
     @Volatile override var gpuSkinningEnabled: Boolean = true
 
@@ -662,6 +726,21 @@ class GlesWorldRenderer(
     internal var lastSyncedMouselook: Boolean = false
     internal var rlvaMaxAvatarDistanceMeters: Float? = null
     internal var rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null
+    internal var rlvaVisualEpoch: Long = 0L
+
+    internal fun reflectionCacheVersion(): Long = combineGlesReflectionCacheVersion(
+        structuralVersion = session.scene.structuralVersion,
+        rlvaVisualEpoch = rlvaVisualEpoch,
+    )
+
+    internal fun invalidateReflectionCachesForRlvaEpochChange() {
+        localProbeCapturePass?.invalidateCachedProbes()
+        activeLocalProbeTexId = 0
+        activeLocalProbeUniforms = null
+        localProbeCrossFade.reset()
+        planarMirrorPass?.invalidateCachedReflection()
+        waterReflectionPass?.invalidateCachedReflection()
+    }
     internal var lastSyncNanos = 0L
     internal var lastEnvSyncNanos = 0L
     internal var lastInteriorSyncNanos = 0L
@@ -706,6 +785,7 @@ class GlesWorldRenderer(
     internal var lastHighlightTransparent = false
     internal var lastSecondaryMapsAllowed = true
     internal var lastPbrMaterialsEnabled = true
+    internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
     internal var sunShadowSceneMotionDirty = false
     internal var projectorShadowSceneMotionDirty = false
     internal val markSunShadowSceneMotionDirty: () -> Unit = {
@@ -1246,6 +1326,9 @@ class GlesWorldRenderer(
             skipFrameSpuriousCount = skipFrameStats.spuriousCount,
             skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
             skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
+            pboStagingBytes = tex?.pboRingBytes ?: 0L,
+            pboUploadCount = tex?.pboUploadCount ?: 0L,
+            pboCpuFallbackCount = tex?.pboCpuFallbackCount ?: 0L,
         )
     }
 
@@ -1558,4 +1641,18 @@ class GlesWorldRenderer(
     }
 
     override fun destroy() = destroyImpl()
+}
+
+/**
+ * Combine `SceneStore.structuralVersion` with the monotonic `rlvaVisualEpoch` into a single
+ * 64-bit cache key for local reflection probes and stationary planar mirrors. Returns
+ * [structuralVersion] unchanged when [rlvaVisualEpoch] is `0L`.
+ */
+internal fun combineGlesReflectionCacheVersion(
+    structuralVersion: Long,
+    rlvaVisualEpoch: Long,
+): Long = if (rlvaVisualEpoch == 0L) {
+    structuralVersion
+} else {
+    structuralVersion xor (rlvaVisualEpoch * -7046029254386353131L)
 }

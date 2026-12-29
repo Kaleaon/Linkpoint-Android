@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -70,6 +71,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -100,6 +102,7 @@ import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -260,6 +263,7 @@ internal fun panelChromeStyle(
     val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
     val spine = when {
         look.card == CardStyle.CAP -> PanelSpineStyle.LCARS_ELBOW
+        resolved.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> PanelSpineStyle.NONE
         pack.navChrome == NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
         else -> PanelSpineStyle.NONE
     }
@@ -951,6 +955,7 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
     )
     val resolvedCloseContentDescription = closeContentDescription ?: stringResource(R.string.shell_chrome_close_named_cd, title)
+    val effectiveEmbeddedInFloater = embeddedInFloater && !embeddedInSheet
     val effectiveShowBody = showBody && (!collapsible || expanded)
     val inheritedLargeType = LocalLargeTypeEnabled.current
     var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
@@ -1012,7 +1017,7 @@ fun ThemedToolPanel(
             widthPolicy = widthPolicy,
         )
         val headerSlot: @Composable () -> Unit = {
-            if (embeddedInFloater) {
+            if (effectiveEmbeddedInFloater) {
                 val hasSubtitle = !subtitle.isNullOrBlank()
                 if (hasSubtitle || effectiveHeaderActions != null) {
                     val layoutDirection = LocalLayoutDirection.current
@@ -1322,7 +1327,7 @@ fun ThemedToolPanel(
         }
     }
 
-    if (embeddedInFloater) {
+    if (effectiveEmbeddedInFloater) {
         panelColumn(
             if (fillHeight) baseSurfaceModifier.fillMaxSize() else baseSurfaceModifier.fillMaxWidth(),
         )
@@ -1414,42 +1419,37 @@ internal fun PanelChromeHeader(
 ) {
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
-        if (expanded) {
-            stringResource(R.string.settings_panel_collapse_cd, title)
-        } else {
-            stringResource(R.string.settings_panel_expand_cd, title)
-        }
+        stringResource(if (expanded) R.string.settings_panel_collapse_cd else R.string.settings_panel_expand_cd, title)
     } else {
         null
     }
     val toggleStateDesc = if (isCollapsible) {
-        if (expanded) {
-            stringResource(R.string.settings_panel_state_expanded)
-        } else {
-            stringResource(R.string.settings_panel_state_collapsed)
-        }
+        stringResource(if (expanded) R.string.settings_panel_state_expanded else R.string.settings_panel_state_collapsed)
     } else {
         null
     }
     val interactiveHeaderModifier = if (isCollapsible) {
+        val headerInteractionSource = remember { MutableInteractionSource() }
+        val headerShape = LocalLinkpointLook.current.tileShape
+        val toggleSound = when {
+            !playToggleSound -> null
+            !expanded -> UiInteractionSound.TOGGLE_ON
+            else -> UiInteractionSound.TOGGLE_OFF
+        }
         Modifier
             .defaultMinSize(minHeight = 48.dp)
+            .linkpointFocusRingIndicator(headerInteractionSource, shape = headerShape)
+            .themedInteractiveState(interactionSource = headerInteractionSource, shape = headerShape)
             .audioClickable(
+                interactionSource = headerInteractionSource,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onClickLabel = toggleLabel,
-                sound = if (playToggleSound) {
-                    if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
-                } else {
-                    null
-                },
+                sound = toggleSound,
                 onClick = onToggleExpanded,
             )
-            .semantics {
-                stateDescription = toggleStateDesc.orEmpty()
-            }
-            .let { base ->
-                if (collapseToggleTestTag != null) base.testTag(collapseToggleTestTag) else base
-            }
+            .semantics { stateDescription = toggleStateDesc.orEmpty() }
+            .let { base -> if (collapseToggleTestTag != null) base.testTag(collapseToggleTestTag) else base }
     } else {
         Modifier
     }
@@ -1901,68 +1901,89 @@ fun ThemedSectionTitle(
     }
 }
 
-/** Art Deco double-rule header banner with wide-tracked eyebrow and subtitle labels. */
+internal data class ArtDecoRuleHeaderColors(
+    val eyebrow: Color,
+    val subtitle: Color,
+)
+
+internal fun resolveArtDecoRuleHeaderColors(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color,
+): ArtDecoRuleHeaderColors = ArtDecoRuleHeaderColors(
+    eyebrow = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = surfaceBackground,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    ),
+    subtitle = ColorContrast.ensureMinContrast(
+        fg = colorScheme.onSurfaceVariant,
+        bg = surfaceBackground,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    ),
+)
+
+/** Art Deco double-rule header banner matching canonical RuleHead framing. */
 @Composable
 fun ThemedArtDecoRuleHeader(
     eyebrow: String,
     subtitle: String,
     headerLetterSpacing: Float,
     modifier: Modifier = Modifier,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surface,
 ) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
     val metallic = LocalLinkpoint.current.metallic
-    val eyebrowTracking = headerLetterSpacing.sp
+    val eyebrowTracking = headerLetterSpacing.coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING).sp
+    val colors = resolveArtDecoRuleHeaderColors(
+        colorScheme = cs,
+        surfaceBackground = surfaceBackground,
+    )
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .artDecoSteppedFrame(
-                metallic = metallic,
-                fallbackAccent = cs.primary,
-                outerStrokeWidth = 1.dp,
-                bracketStrokeWidth = 1.5.dp,
-                stepOuterLength = 8.dp,
-                stepInnerLength = 4.dp,
-                stepInset = 2.5.dp,
-                surfaceBackground = cs.surface,
-            )
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
     ) {
         ArtDecoRuleHeaderDivider(
+            modifier = Modifier.testTag("art_deco_rule_header_top_divider"),
             metallic = metallic,
             fallbackAccent = cs.primary,
             showSteppedTicks = true,
-            surfaceBackground = cs.surface,
+            surfaceBackground = surfaceBackground,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
         ) {
             Text(
                 text = eyebrow,
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
                 fontWeight = FontWeight.Bold,
-                color = cs.primary,
+                color = colors.eyebrow,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(end = LocalLinkpointLook.current.densityTokens.listSpacing),
+                    .fillMaxWidth()
+                    .testTag("art_deco_rule_header_eyebrow"),
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
+                    color = colors.subtitle,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("art_deco_rule_header_subtitle"),
+                )
+            }
         }
-        ArtDecoRuleHeaderDivider(
-            metallic = metallic,
-            fallbackAccent = cs.primary,
-            showSteppedTicks = false,
-            surfaceBackground = cs.surface,
+        ThemedHorizontalDivider(
+            modifier = Modifier.testTag("art_deco_rule_header_bottom_divider"),
+            style = ThemedDividerStyle.SINGLE,
         )
     }
 }

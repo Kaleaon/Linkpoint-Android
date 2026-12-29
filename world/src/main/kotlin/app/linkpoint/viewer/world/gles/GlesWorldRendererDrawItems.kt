@@ -28,16 +28,19 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.isClassicAvatarSkinFace
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
+import app.linkpoint.viewer.world.resolveRlvaClassicAvatarTextureId
+import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
-import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
 import app.linkpoint.viewer.world.shared.resolveProgressiveSpecular
+import app.linkpoint.viewer.world.shouldSuppressRlvaSecondaryMaps
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
@@ -80,7 +83,13 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
         val bomHidden = !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || mouselookHeadHidden)
         val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures, selfBomOverride)
         val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures, selfBomOverride)
-        val effectiveTexId = if (isJelly || bomHidden || resolved.isInvisible) null else resolved.textureId
+        val effectiveTexId = resolveRlvaClassicAvatarTextureId(
+            resolvedTextureId = resolved.textureId,
+            isJelly = isJelly,
+            isHiddenByBomOrMouselook = bomHidden,
+            isInvisible = resolved.isInvisible,
+            override = rlvaCameraTextureOverride,
+        )
         d.appliedIsBom[i] = resolved.isBom
         touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
         d.appliedTextureIds[i] = effectiveTexId
@@ -407,6 +416,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         renderDebugFilter.isolatedLocalId != localId &&
         avatarRevealCoordinator.isAttachmentDisplayGated(ownerAv.localId)
 
+    val avatarQuality = resolveAvatarQualityPolicy(budget)
+    val isAvatarAttachment = ownerAv != null
+    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else pbrMaterialsEnabled
+
     for (i in d.faces.indices) {
         val buf = d.faces[i]
 
@@ -422,7 +435,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val matId = o.materialIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val matOverride = session.scene.overridesFor(o.localId)?.get(buf.faceIndex)
         val pbr =
-            if (pbrMaterialsEnabled && (matId != null || matOverride != null)) {
+            if (pbrAllowed && (matId != null || matOverride != null)) {
                 val fetched =
                     if (matId != null) {
                         materialFetcher?.request(matId)
@@ -489,6 +502,8 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val isBom = resolvedBase.isBom
         val isInvisibleTex = resolvedBase.isInvisible
         val effectiveTexId = resolveRlvaEffectiveTextureId(resolvedBase.textureId, rlvaCameraTextureOverride, isHud = false)
+        val effectiveMediaId = resolveRlvaEffectiveMediaId(mediaId, rlvaCameraTextureOverride, isHud = false)
+        val rlvaSuppressesSecondary = shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false)
         d.appliedIsBom[i] = isBom
         touchIfUnbound(tex, d.appliedTextureIds[i], effectiveTexId)
         d.appliedTextureIds[i] = effectiveTexId
@@ -525,7 +540,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             resolveGlesFaceBaseTexture(
                 textures = tex,
                 effectiveTexId = effectiveTexId,
-                mediaId = mediaId,
+                mediaId = effectiveMediaId,
                 isJelly = isJelly,
                 isInvisibleTex = isInvisibleTex,
                 priorityTier = prioTier,
@@ -669,15 +684,17 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 d.appliedSpecularIds[i] != null ||
                 d.appliedSpecularColorIds[i] != null
         val secondaryPolicy =
-            SharedSecondaryMaterialMapPolicy.resolve(
+            SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
                 tierPolicy = tierPolicy,
                 budget = budget,
+                avatarQuality = avatarQuality,
+                isAvatarAttachment = isAvatarAttachment,
                 baseTargetDimension = targetDim,
                 distanceMeters = distMeters,
                 currentlyBound = hadSecondaryBound,
             )
         val es3Pipeline = useEs3Pipeline
-        if (es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps) {
+        if (es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps && !rlvaSuppressesSecondary) {
             normalId =
                 resolveGlesNormalTextureId(
                     isEs3 = es3Pipeline,
@@ -933,10 +950,11 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val faceBumpiness = LegacySurfaceMaterial.normalizedBumpiness(app?.bumpiness ?: 0)
         val effectiveLegacyBump =
             if (
-                pbrMaterialsEnabled &&
+                pbrAllowed &&
                 es3Pipeline &&
                 !isJelly &&
                 secondaryPolicy.allowSecondaryMaps &&
+                !rlvaSuppressesSecondary &&
                 normalTex == null
             ) {
                 resolveEffectiveLegacyBumpiness(
@@ -949,7 +967,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             } else {
                 LegacySurfaceMaterial.BUMP_NONE
             }
-        val isMediaBase = mediaId != null && effectiveTexId == mediaId
+        val isMediaBase = effectiveMediaId != null && effectiveTexId == effectiveMediaId
         val fallbackBumpEntry = if (effectiveLegacyBump != LegacySurfaceMaterial.BUMP_NONE) {
             legacyBumpCache.getOrCreate(
                 bumpiness = effectiveLegacyBump,
@@ -1032,7 +1050,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 isJelly = isJelly,
                 shininess = faceShininess,
                 bumpiness = if (effectiveHasNormalMap) faceBumpiness else LegacySurfaceMaterial.BUMP_NONE,
-                pbrMaterialsEnabled = pbrMaterialsEnabled,
+                pbrMaterialsEnabled = pbrAllowed,
                 allowClearcoatSheen = isGlesClearcoatSheenAllowed(deviceTier = deviceTier),
             )
         val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)

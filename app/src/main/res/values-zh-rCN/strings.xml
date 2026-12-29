@@ -3566,6 +3566,7 @@
     <string name="hud_layout_cluster_perf_lag">性能与延迟</string>
     <string name="hud_layout_cluster_perf_overlay_label">性能浮层</string>
     <string name="hud_layout_cluster_scales_label">2D HUD 分组缩放</string>
+    <string name="hud_layout_cluster_side_toolbar_label">侧边工具栏</string>
     <string name="hud_layout_cluster_sound_radar_label">声音雷达</string>
     <string name="hud_layout_cluster_top_essentials">顶部常用栏</string>
     <string name="hud_layout_cluster_top_essentials_label">顶部常用栏</string>
@@ -6989,11 +6990,13 @@
     <string name="settings_cache_shared_inbound_shares_label">接收的共享图片</string>
     <string name="settings_cache_shared_inventory_snapshots_label">离线库存快照</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ 交易账本</string>
+    <string name="settings_cache_shared_mute_list_cache_label">静音列表缓存</string>
     <string name="settings_cache_shared_notecard_drafts_label">记事卡草稿</string>
     <string name="settings_cache_shared_offline_outbox_label">离线发件箱队列</string>
     <string name="settings_cache_shared_offline_studio_project_label">离线工作室项目</string>
     <string name="settings_cache_shared_outfit_lookbook_label">服装图鉴缩略图</string>
     <string name="settings_cache_shared_performance_deck_label">演出控制台</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">用户偏好数据</string>
     <string name="settings_cache_shared_rent_leases_label">租赁合约</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">脚本对话框快捷方式</string>
     <string name="settings_cache_shared_shopping_wishlists_label">购物心愿单</string>
@@ -7755,9 +7758,17 @@
     <string name="settings_graphics_aa_summary_gles">抗锯齿模式需要 Filament PBR 引擎</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_aa_title">反联络</string>
+    <string name="settings_graphics_adaptive_exposure_summary_battery_saver">省电模式开启时暂停以保护电池续航</string>
+    <string name="settings_graphics_adaptive_exposure_summary_constrained">性能受限设备在可选后处理受限时禁用</string>
+    <string name="settings_graphics_adaptive_exposure_summary_es2">需要 OpenGL ES 3.0+（OpenGL ES 2.0 不支持）</string>
+    <string name="settings_graphics_adaptive_exposure_summary_off">关闭 — 将相机曝光固定在当前环境</string>
+    <string name="settings_graphics_adaptive_exposure_summary_on">在明亮室外与阴暗室内之间平滑调整相机曝光</string>
+    <string name="settings_graphics_adaptive_exposure_summary_thermal">温控保护开启时暂停以降低 GPU 发热</string>
+    <string name="settings_graphics_adaptive_exposure_title">自适应曝光</string>
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
     <string name="settings_graphics_atmospheric_sky_summary_active">天空、反射与 IBL 光照跟随区域的 EEP 日夜循环</string>
     <string name="settings_graphics_atmospheric_sky_summary_off">关闭 — 使用纯色天空与传统环境光</string>
+    <string name="settings_graphics_avatar_differs_from_tier">虚拟形象设置与 %1$s 档位不同。</string>
     <string name="settings_graphics_avatar_physics_label">虚拟形象物理</string>
     <string name="settings_graphics_avatar_physics_summary">虚拟形象物理穿戴物（胸部、腹部、臀部）的实时弹跳与晃动模拟。</string>
     <string name="settings_graphics_avatar_physics_summary_off">已禁用 (0%) — 静态碰撞体积。</string>
@@ -7795,6 +7806,11 @@
     <string name="settings_graphics_bloom_strength_summary_needs_glow">请先在上方开启发光 / 泛光以应用泛光强度</string>
     <string name="settings_graphics_bloom_strength_summary_on">调节 OpenGL ES 与 Filament 的泛光强度</string>
     <string name="settings_graphics_bloom_strength_summary_thermal">温控保护生效期间已暂停</string>
+    <string name="settings_graphics_bounce_light_off">关闭</string>
+    <string name="settings_graphics_bounce_light_strong">强</string>
+    <string name="settings_graphics_bounce_light_summary">叠加天空与太阳的环境色调，柔化室内暗部阴影</string>
+    <string name="settings_graphics_bounce_light_tint">柔和</string>
+    <string name="settings_graphics_bounce_light_title">室内反射色调</string>
     <string name="settings_graphics_delete_preset_cd">删除已保存的预设 %1$s</string>
     <string name="settings_graphics_draw_distance_label">绘制距离</string>
     <string name="settings_graphics_draw_distance_summary">图元、网格与居民的可见距离（32m–512m，SL 标准）</string>
@@ -7875,6 +7891,9 @@
     <string name="settings_graphics_predictive_preload_summary_constrained">在受限设备上已禁用，以将后台纹理上传控制在预算内</string>
     <string name="settings_graphics_predictive_preload_summary_off">已关闭 — 仅在物体进入当前视口后加载纹理</string>
     <string name="settings_graphics_predictive_preload_summary_thermal">温控保护生效期间已暂停以减少后台纹理上传</string>
+    <string name="settings_graphics_preserve_avatar_summary_off">预设滑块和选项将同时应用所有世界与虚拟形象设置。</string>
+    <string name="settings_graphics_preserve_avatar_summary_on">预设滑块和选项仅更新世界画质，保留虚拟形象复杂度、替身数量上限、物理效果和 GPU 蒙皮设置。</string>
+    <string name="settings_graphics_preserve_avatar_title">保留自定义虚拟形象设置</string>
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_high_ultra">超高</string>
     <string name="settings_graphics_preset_low">低</string>
@@ -16858,6 +16877,7 @@
     <string name="world_sound_custom_stream_url_override_optional">自定义流 URL 覆盖( 可选)</string>
     <string name="world_sound_disk_caches_panel_subtitle">总预算：%1$s（可在设置中调至 100 GB）</string>
     <string name="world_sound_disk_caches_panel_title">音频与流媒体磁盘缓存</string>
+    <string name="world_sound_doppler_factor">多普勒频移</string>
     <string name="world_sound_ears_avatar_summary">3D 声像跟随化身位置与朝向</string>
     <string name="world_sound_ears_camera_summary">3D 声像跟随镜头位置与视线方向</string>
     <string name="world_sound_enter_an_http_or_https">输入 http:// 或 https:// stream URL。</string>
@@ -16941,6 +16961,7 @@
     <string name="world_sound_recent_tracks_title">最近播放的曲目</string>
     <string name="world_sound_region_command">区域命令: %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"在%1$.0f s\" (美国英语).</string>
+    <string name="world_sound_rolloff_factor">距离衰减</string>
     <string name="world_sound_save_bookmark">保存收藏</string>
     <string name="world_sound_spatial_status_active">已启用 · 已连接头部追踪耳机（5.1 系统空间化器）。</string>
     <string name="world_sound_spatial_status_disabled">已关闭 · 正在使用恒定功率立体声声像。</string>
@@ -16980,6 +17001,7 @@
     <string name="world_sound_track_share">分享曲目</string>
     <string name="world_sound_track_share_cd">分享 %1$s</string>
     <string name="world_sound_track_share_chooser">分享曲目</string>
+    <string name="world_sound_underwater_rolloff_factor">水下衰减</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
     <string name="world_sound_use_parcel_stream">使用 Parcel 流线</string>
     <string name="world_sound_uuid_clip_label">声音 UUID</string>

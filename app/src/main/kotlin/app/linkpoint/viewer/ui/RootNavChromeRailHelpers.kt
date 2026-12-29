@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
@@ -95,6 +97,36 @@ internal fun resolveRuleAndRailPrimaryItemMinHeight(fontScale: Float = 1f): Dp {
     val compressedBadgedTabHeight =
         4.dp + 18.dp + badgeTopClearance + 2.dp + SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT * safeFontScale
     return (compressedBadgedTabHeight - scaledFloorIncrement).coerceAtLeast(SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
+}
+
+/**
+ * Resolves the uppercase header title letter spacing for [RuleAndRailShell].
+ *
+ * Preserves the signature architectural tracking (`0.35.em` on wide top-level headers and
+ * `0.25.em` on compact and subscreen headers) at standard `1.0x` font scale and widths
+ * `>= 360.dp`, while tightening tracking when the header collapses (`collapseHeader`), under large
+ * accessibility font scales (`>= COMPACT_FONT_SCALE_BREAKPOINT`), or on ultra-compact widths
+ * (`< 360.dp`) so uppercase titles stay legible beside header controls without premature ellipsis.
+ */
+internal fun resolveRuleAndRailTitleLetterSpacing(
+    isWide: Boolean,
+    isSubscreen: Boolean,
+    collapseHeader: Boolean,
+    fontScale: Float,
+    isUltraCompactWidth: Boolean,
+): TextUnit {
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val constrained = collapseHeader ||
+        safeFontScale >= COMPACT_FONT_SCALE_BREAKPOINT ||
+        isUltraCompactWidth
+    if (!constrained) {
+        return if (isWide && !isSubscreen) 0.35.em else 0.25.em
+    }
+    return when {
+        safeFontScale >= 2.0f -> 0.04.em
+        safeFontScale >= COMPACT_FONT_SCALE_BREAKPOINT || isUltraCompactWidth -> 0.08.em
+        else -> 0.12.em
+    }
 }
 
 /**

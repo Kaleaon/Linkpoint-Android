@@ -332,6 +332,7 @@ internal class ViewerHostAccountGridDomainImpl(
         store = lindenLedgerStore,
         prefs = prefs,
         scope = scope,
+        ioDispatcher = runtime.persistenceIoDispatcher,
         onConfirmedOutgoingObjectPayment = { accountKey, notice ->
             with(host) {
                 val pos = session.agentPosition.value
