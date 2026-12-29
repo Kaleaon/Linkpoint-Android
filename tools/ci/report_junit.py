@@ -224,14 +224,14 @@ def is_roborazzi_test_shard_key(raw_key):
 
 
 def discover_kotlin_test_keys(test_src_dir, *, exclude_roborazzi=False):
-    """Return the set of canonical shard keys for all `.kt` files under `test_src_dir`."""
+    """Return the set of canonical shard keys for all `*Test.kt` files (excluding `*BenchmarkTest.kt`) under `test_src_dir`."""
     keys = set()
     if not test_src_dir or not os.path.isdir(test_src_dir):
         return keys
     root = os.path.abspath(test_src_dir)
     for dirpath, _dirnames, filenames in os.walk(root):
         for filename in filenames:
-            if not filename.endswith(".kt"):
+            if not filename.endswith("Test.kt") or filename.endswith("BenchmarkTest.kt"):
                 continue
             rel = os.path.relpath(os.path.join(dirpath, filename), root)
             key = canonical_test_shard_key(rel)
@@ -391,6 +391,8 @@ PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 HANDSHAKE_OPERATION_NAMES = frozenset({"region_handshake", "relogin_region_handshake"})
 MIN_HANDSHAKE_BASELINE_ELAPSED_MS = 1.0
+MIN_PROVENANCE_REGION_HANDSHAKE_MS = MIN_HANDSHAKE_BASELINE_ELAPSED_MS
+REGION_HANDSHAKE_OPERATIONS = HANDSHAKE_OPERATION_NAMES
 LIVE_TEST_INSTRUMENTATION_DIR = "core/src/liveTest"
 LIVE_LATENCY_METRICS_FILE = "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt"
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
@@ -498,9 +500,11 @@ def resolve_latency_noise_floor(
     and ``allow_uncapped`` is ``False``, the floor is capped by
     ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
     overrides or defaults never blind regression gates while small baselines
-    tolerate bounded sub-100ms runner jitter (preserving tighter explicit
-    ``metric_override`` values). Explicit ``allowUncappedNoiseFloor`` opt-out
-    entries remain bounded by ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
+    tolerate bounded runner jitter configured by ``minAbsNoiseFloorMs``
+    (defaulting to ``MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS``, while preserving
+    tighter explicit ``metric_override`` values). Explicit
+    ``allowUncappedNoiseFloor`` opt-out entries remain bounded by
+    ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
     """
     if metric_override is not None:
         base_floor = max(0.0, float(metric_override))
@@ -656,6 +660,13 @@ def validate_latency_baseline_document(
         default_min_rel_cap = _require_finite_number(
             defaults.get("minDeltaRelCap"),
             f"Latency baseline file {source!r} defaults.minDeltaRelCap",
+            non_negative=True,
+        )
+    default_min_abs_floor = MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS
+    if "minAbsNoiseFloorMs" in defaults:
+        default_min_abs_floor = _require_finite_number(
+            defaults.get("minAbsNoiseFloorMs"),
+            f"Latency baseline file {source!r} defaults.minAbsNoiseFloorMs",
             non_negative=True,
         )
     if default_soft > default_hard:
@@ -857,6 +868,13 @@ def validate_latency_baseline_document(
                 f"Latency baseline entry {key!r} minDeltaRelCap",
                 non_negative=True,
             )
+        entry_min_abs_floor = default_min_abs_floor
+        if "minAbsNoiseFloorMs" in entry:
+            entry_min_abs_floor = _require_finite_number(
+                entry["minAbsNoiseFloorMs"],
+                f"Latency baseline entry {key!r} minAbsNoiseFloorMs",
+                non_negative=True,
+            )
         allow_uncapped = False
         if "allowUncappedNoiseFloor" in entry:
             raw_allow_uncapped = entry["allowUncappedNoiseFloor"]
@@ -878,6 +896,7 @@ def validate_latency_baseline_document(
                 metric_override=entry_min_delta,
                 default_min_delta=default_min_delta,
                 min_delta_rel_cap=entry_rel_cap,
+                min_abs_floor=entry_min_abs_floor,
                 allow_uncapped=False,
             )
             if entry_elapsed != 0.0:
@@ -1190,6 +1209,7 @@ def validate_latency_baseline_workflow_alignment(
     )
     optional_mappings = (
         ("minDeltaRelCap", "min_delta_rel_cap", "MIN_DELTA_REL_CAP", float),
+        ("minAbsNoiseFloorMs", "min_abs_noise_floor_ms", "MIN_ABS_NOISE_FLOOR_MS", float),
     )
     expected_mappings = list(required_mappings)
     for mapping in optional_mappings:
@@ -1278,6 +1298,7 @@ def _compare_ms_metric(
     hard_pct,
     min_delta_ms,
     min_delta_rel_cap,
+    min_abs_floor=MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
     allow_uncapped,
 ):
     effective_min_delta = resolve_latency_noise_floor(
@@ -1285,6 +1306,7 @@ def _compare_ms_metric(
         metric_override=min_delta_ms,
         default_min_delta=min_delta_ms,
         min_delta_rel_cap=min_delta_rel_cap,
+        min_abs_floor=min_abs_floor,
         allow_uncapped=allow_uncapped,
     )
     delta_ms = float(current_ms) - float(base_ms)
@@ -1381,6 +1403,7 @@ def build_latency_baseline_document(
     hard_threshold_pct=None,
     min_delta_ms=None,
     min_delta_rel_cap=None,
+    min_abs_noise_floor_ms=None,
     commit_sha=None,
     commit_branch=None,
     provenance_workflow=None,
@@ -1415,6 +1438,15 @@ def build_latency_baseline_document(
         min_delta_rel_cap
         if min_delta_rel_cap is not None
         else existing_defaults.get("minDeltaRelCap", DEFAULT_LATENCY_MIN_DELTA_REL_CAP)
+    )
+    resolved_min_abs_floor = (
+        float(min_abs_noise_floor_ms)
+        if min_abs_noise_floor_ms is not None
+        else (
+            float(existing_defaults["minAbsNoiseFloorMs"])
+            if "minAbsNoiseFloorMs" in existing_defaults
+            else None
+        )
     )
     resolved_p50_soft = float(existing_defaults.get("p50SoftThresholdPct", resolved_soft))
     resolved_p50_hard = float(existing_defaults.get("p50HardThresholdPct", resolved_hard))
@@ -1591,11 +1623,15 @@ def build_latency_baseline_document(
         "os": "Linux",
         "opensimVersion": opensim_version,
     }
-    doc["defaults"] = {
+    defaults_doc = {
         "softThresholdPct": resolved_soft,
         "hardThresholdPct": resolved_hard,
         "minDeltaMs": resolved_min_delta,
         "minDeltaRelCap": resolved_min_rel_cap,
+    }
+    if resolved_min_abs_floor is not None:
+        defaults_doc["minAbsNoiseFloorMs"] = resolved_min_abs_floor
+    defaults_doc.update({
         "p50SoftThresholdPct": resolved_p50_soft,
         "p50HardThresholdPct": resolved_p50_hard,
         "p95SoftThresholdPct": resolved_p95_soft,
@@ -1607,7 +1643,8 @@ def build_latency_baseline_document(
         "packetLossFailDelta": resolved_loss_fail,
         "assetCompletionWarnDelta": resolved_asset_warn,
         "assetCompletionFailDelta": resolved_asset_fail,
-    }
+    })
+    doc["defaults"] = defaults_doc
     doc["metrics"] = metrics
     if telemetry:
         doc["telemetry"] = telemetry
@@ -1623,6 +1660,9 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     default_min_delta = float(defaults.get("minDeltaMs", DEFAULT_LATENCY_MIN_DELTA_MS))
     default_rel_cap = float(defaults.get("minDeltaRelCap", DEFAULT_LATENCY_MIN_DELTA_REL_CAP))
     default_min_rel_cap = default_rel_cap
+    default_min_abs_floor = float(
+        defaults.get("minAbsNoiseFloorMs", MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+    )
     default_p50_soft = float(defaults.get("p50SoftThresholdPct", default_soft))
     default_p50_hard = float(defaults.get("p50HardThresholdPct", default_hard))
     default_p95_soft = float(defaults.get("p95SoftThresholdPct", default_soft))
@@ -1667,7 +1707,8 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                         base_ms,
                         metric_override=base_entry.get("minDeltaMs"),
                         default_min_delta=default_min_delta,
-                        min_delta_rel_cap=default_min_rel_cap,
+                        min_delta_rel_cap=float(base_entry.get("minDeltaRelCap", default_min_rel_cap)),
+                        min_abs_floor=float(base_entry.get("minAbsNoiseFloorMs", default_min_abs_floor)),
                         allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
                     )
                     if has_base
@@ -1698,7 +1739,8 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                         base_ms,
                         metric_override=base_entry.get("minDeltaMs"),
                         default_min_delta=default_min_delta,
-                        min_delta_rel_cap=default_min_rel_cap,
+                        min_delta_rel_cap=float(base_entry.get("minDeltaRelCap", default_min_rel_cap)),
+                        min_abs_floor=float(base_entry.get("minAbsNoiseFloorMs", default_min_abs_floor)),
                         allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
                     )
                     if has_base
@@ -1748,6 +1790,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
             hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
             min_delta = float(base_entry.get("minDeltaMs", default_min_delta))
             rel_cap = float(base_entry.get("minDeltaRelCap", default_rel_cap))
+            min_abs_floor = float(base_entry.get("minAbsNoiseFloorMs", default_min_abs_floor))
             allow_uncapped = bool(base_entry.get("allowUncappedNoiseFloor", False))
 
             rows.append(
@@ -1761,6 +1804,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                     hard_pct=hard_pct,
                     min_delta_ms=min_delta,
                     min_delta_rel_cap=rel_cap,
+                    min_abs_floor=min_abs_floor,
                     allow_uncapped=allow_uncapped,
                 )
             )
@@ -1791,6 +1835,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                                 hard_pct=pct_hard,
                                 min_delta_ms=min_delta,
                                 min_delta_rel_cap=rel_cap,
+                                min_abs_floor=min_abs_floor,
                                 allow_uncapped=allow_uncapped,
                             )
                         )
@@ -1836,6 +1881,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                         hard_pct=ping_hard,
                         min_delta_ms=ping_min_delta,
                         min_delta_rel_cap=float(t_base.get("minDeltaRelCap", default_rel_cap)),
+                        min_abs_floor=float(t_base.get("minAbsNoiseFloorMs", default_min_abs_floor)),
                         allow_uncapped=bool(t_base.get("allowUncappedNoiseFloor", False)),
                     )
                 )
@@ -2431,6 +2477,12 @@ def build_arg_parser():
         help="Override defaults.minDeltaRelCap when writing a candidate baseline.",
     )
     ap.add_argument(
+        "--min-abs-noise-floor-ms",
+        type=float,
+        default=None,
+        help="Override defaults.minAbsNoiseFloorMs when writing a candidate baseline.",
+    )
+    ap.add_argument(
         "--commit-sha",
         default="",
         help="Git commit SHA to record in commit.sha when using --write-latency-baseline.",
@@ -2603,6 +2655,7 @@ def main(argv=None):
                 hard_threshold_pct=args.hard_threshold_pct,
                 min_delta_ms=args.min_delta_ms,
                 min_delta_rel_cap=args.min_delta_rel_cap,
+                min_abs_noise_floor_ms=args.min_abs_noise_floor_ms,
                 commit_sha=args.commit_sha or None,
                 commit_branch=args.commit_branch or None,
                 provenance_workflow=args.provenance_workflow or None,

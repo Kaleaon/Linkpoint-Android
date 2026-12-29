@@ -185,6 +185,9 @@ interface ViewerHostAudioVoiceDomain {
     fun setSoundRadarVisible(visible: Boolean)
     fun syncVoiceLiveCaptionsVisibility(enabled: Boolean)
     fun performanceDeckNotificationState(): LiveSetNotificationState?
+    fun ensurePerformanceDeckHydrated()
+    fun onPerformanceDeckPanelOpened()
+    fun onPerformanceDeckPanelClosed()
 }
 
 internal class ViewerHostAudioVoiceDomainImpl(
@@ -1122,5 +1125,17 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun performanceDeckNotificationState(): LiveSetNotificationState? = with(host) {
         performanceDeckController.currentNotificationState()
+    }
+
+    override fun ensurePerformanceDeckHydrated() = with(host) {
+        performanceDeckController.ensureHydrated()
+    }
+
+    override fun onPerformanceDeckPanelOpened() = with(host) {
+        performanceDeckController.onPanelOpened()
+    }
+
+    override fun onPerformanceDeckPanelClosed() = with(host) {
+        performanceDeckController.onPanelClosed()
     }
 }
