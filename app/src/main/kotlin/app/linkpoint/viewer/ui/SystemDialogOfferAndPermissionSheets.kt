@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -518,6 +519,7 @@ internal fun ExperiencePermissionSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     var isSubmitting by remember(prompt.experienceId) { mutableStateOf(false) }
     var actionError by remember(prompt.experienceId) { mutableStateOf<String?>(null) }
 
@@ -542,7 +544,7 @@ internal fun ExperiencePermissionSheetContent(
                 val result = host.session.answerExperiencePermission(prompt, decision)
                 val err = result.exceptionOrNull()
                 if (err != null) {
-                    actionError = err.message?.takeIf { it.isNotBlank() } ?: disconnectedMsg
+                    actionError = err.toUserFacingError(ctx, fallbackMessage = disconnectedMsg)
                 }
             } catch (e: CancellationException) {
                 throw e

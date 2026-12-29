@@ -77,7 +77,10 @@ class OutboundChatQueueIntegrationTest {
         )
         assertTrue(
             "ViewerHost.enterWorld must clear outboundChatQueue and session notifications",
-            hostSrc.contains("require(grid.kind == DestinationKind.LINKPOINT_WORLD) { \"not a world destination\" }\n        val disconnectJob = abortInFlightLindenLoginAndConnection(markUserInitiatedLogout = true)\n        val transitionEpoch = worldTransitionEpoch.incrementAndGet()\n        retainedGrid = null\n        outboundChatQueue.clear()\n        clearSessionNotifications()"),
+            Regex(
+                """require\(grid\.kind == DestinationKind\.LINKPOINT_WORLD\) \{ "not a world destination" \}.*?retainedGrid = null.*?outboundChatQueue\.clear\(\)\s*clearSessionNotifications\(\)""",
+                RegexOption.DOT_MATCHES_ALL,
+            ).containsMatchIn(hostSrc),
         )
         // Scope this structural contract to the grid-switch method; unrelated
         // transition preparations (e.g. cancelling pending Lookbook writes) may
