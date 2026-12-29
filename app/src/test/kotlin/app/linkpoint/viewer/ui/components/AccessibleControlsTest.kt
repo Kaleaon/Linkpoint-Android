@@ -1253,6 +1253,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesHomeActionsBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesLandmarkCardHeader.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawerTileGrid.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateFolderDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -82,7 +81,6 @@ import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.themedBorder
 
 /** 1. Polished / Glass: rounded floating pill dock on mobile, sleek edge-docked side rail on wide screens. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PolishedGlassShell(
     state: ShellChromeState,
@@ -921,6 +919,7 @@ internal fun MetroPivotShell(
                                     Modifier
                                 },
                                 forceScroll = true,
+                                overflowFadeColor = cs.background,
                                 contentPadding = resolveMetroCompactPivotContentPadding(
                                     spacingUnit = spacingUnit,
                                     compactPhoneMode = compactPhoneMode,
@@ -970,6 +969,7 @@ internal fun MetroPivotShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                            overflowFadeColor = cs.surfaceContainerLow,
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
                             overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
@@ -1319,30 +1319,43 @@ internal fun RuleAndRailShell(
                             bg = cs.surface,
                             minRatio = ColorContrast.WCAG_AA_TEXT,
                         )
-                        val showRuleSubtitle = !compactPolicy.collapseHeaderToSingleLine && state.subtitle.isNotBlank()
+                        val subscreenHeader = state.subscreenHeader
+                        val activeRuleSubtitle = if (subscreenHeader != null) {
+                            subscreenHeader.subtitle.orEmpty()
+                        } else {
+                            state.subtitle
+                        }
+                        val showRuleSubtitle = !compactPolicy.collapseHeaderToSingleLine && activeRuleSubtitle.isNotBlank()
+                        val titleLetterSpacing = if (state.isWide && subscreenHeader == null) 0.35.em else 0.25.em
                         Column(Modifier.fillMaxWidth()) {
                             ShellHeaderRow(
                                 state = state,
                                 modifier =
                                 Modifier
                                     .padding(
-                                        start = LocalLinkpointDensity.current.screenPadding,
+                                        start = if (subscreenHeader != null) {
+                                            LocalLinkpointDensity.current.microSpacing
+                                        } else {
+                                            LocalLinkpointDensity.current.screenPadding
+                                        },
                                         end = LocalLinkpointDensity.current.microSpacing,
                                         top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                         bottom = if (compactPolicy.collapseHeaderToSingleLine || showRuleSubtitle) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                     ).testTag("shell_rule_rail_header_row"),
-                                titleText = state.title.uppercase(),
+                                titleText = state.title,
+                                titleTransform = { it.uppercase() },
                                 subtitleText = "",
+                                showInlineSubtitle = false,
                                 titleStyle = MaterialTheme.typography.titleSmall,
                                 titleColor = headerTitleColor,
                                 titleFontWeight = FontWeight.SemiBold,
-                                titleLetterSpacing = 0.35.em,
-                                titleTextAlign = TextAlign.Center,
+                                titleLetterSpacing = titleLetterSpacing,
+                                titleTextAlign = TextAlign.Start,
                                 collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
                             )
                             if (showRuleSubtitle) {
                                 Text(
-                                    text = state.subtitle.uppercase(),
+                                    text = activeRuleSubtitle.uppercase(),
                                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.16.em),
                                     color = ColorContrast.ensureMinContrast(
                                         fg = cs.onSurfaceVariant,

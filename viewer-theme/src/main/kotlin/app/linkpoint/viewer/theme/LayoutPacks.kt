@@ -236,8 +236,15 @@ data class LayoutPack(
         )
     }
 
-    /** End-aligned slide-over drawer with rounded or chamfered start edge; collapses to 0dp on zero-radius sharp packs. */
+    /** End-aligned slide-over drawer with LCARS asymmetric cap, chamfered, or rounded start edge; collapses to 0dp on zero-radius sharp packs. */
     fun startDockedDrawerShape(): CornerBasedShape = when {
+        look.card == CardStyle.CAP -> RoundedCornerShape(
+            topStart = 24.dp,
+            topEnd = 0.dp,
+            bottomEnd = 0.dp,
+            bottomStart = 10.dp,
+        )
+
         look.card == CardStyle.CHAMFER -> CutCornerShape(
             topStart = cornerMedium.coerceAtLeast(6.dp),
             topEnd = 0.dp,

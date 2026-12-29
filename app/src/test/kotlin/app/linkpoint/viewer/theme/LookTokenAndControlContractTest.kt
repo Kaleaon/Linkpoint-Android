@@ -52,6 +52,8 @@ import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedActiveChipBorderColor
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackStrokeWidth
@@ -65,6 +67,8 @@ import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedChipAccentLook
+import app.linkpoint.viewer.ui.components.resolveThemedChipFrostedRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -2863,6 +2867,146 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun uiFilesDoNotPassHardcodedEmphasisDpLiteralsDirectlyToThemedBorderOrBorderStroke() {
+        val syntheticViolations = findHardcodedEmphasisBorderWidthViolations(
+            relPath = "Synthetic.kt",
+            source = """
+                // Modifier.themedBorder(width = 2.dp, color = cs.primary)
+                /* look.borderStroke(cs.primary, 4.dp) */
+                Modifier.themedBorder(width = look.emphasisBorderWidth(2.dp), color = cs.primary)
+                look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(1.5.dp))
+                Modifier.themedBorder(width = 1.dp, color = cs.outlineVariant)
+                Modifier.themedBorder(width = 0.5.dp, color = cs.outlineVariant)
+                Modifier.themedBorder(width = 2.dp, color = cs.primary)
+                look.borderStroke(color = cs.primary, width = maxOf(look.controlBorderWidth, 1.5.dp))
+                look.borderStroke(scrimColors.shutterRingColor, 4.dp)
+            """.trimIndent(),
+        )
+        assertEquals(
+            "Expected synthetic sample to report exactly 3 hardcoded emphasis border width violations",
+            3,
+            syntheticViolations.size,
+        )
+
+        val sep = File.separator
+        val allowedLegacyEmphasisBorderCounts = mapOf(
+            "AppearanceLivePreviewCard.kt" to 1,
+            "AppearancePackSections.kt" to 2,
+            "AssetUploadPreviewCards.kt" to 1,
+            "CanonicalPackShells.kt" to 2,
+            "ContactSetsUi.kt" to 1,
+            "DesktopCameraHudLogic.kt" to 1,
+            "HopItineraryPanel.kt" to 1,
+            "InventoryGridAndRecents.kt" to 2,
+            "LocalTextureSketchpadDialog.kt" to 1,
+            "LoginHeaderAndBanners.kt" to 1,
+            "PeopleRadarListSections.kt" to 1,
+            "RootOrbitalShell.kt" to 1,
+            "SpatialPinSheets.kt" to 1,
+            "StargateCommandShell.kt" to 1,
+            "VoiceParticipantMixerRow.kt" to 1,
+            "WorldViewportLabelsAndReticle.kt" to 2,
+            "components${sep}ChromeSurfaceDecorationPolicy.kt" to 1,
+        )
+
+        val observedCounts = mutableMapOf<String, Int>()
+        val violations = mutableListOf<String>()
+        for (uiDir in resolveUiDirs()) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    val rel = file.relativeTo(uiDir).path
+                    val fileViolations = findHardcodedEmphasisBorderWidthViolations(rel, file.readText())
+                    if (fileViolations.isNotEmpty()) {
+                        observedCounts[rel] = (observedCounts[rel] ?: 0) + fileViolations.size
+                    }
+                    val allowedCount = allowedLegacyEmphasisBorderCounts[rel] ?: 0
+                    if (fileViolations.size > allowedCount) {
+                        violations += fileViolations
+                    }
+                }
+        }
+
+        for ((allowedRel, allowedCount) in allowedLegacyEmphasisBorderCounts) {
+            val observed = observedCounts[allowedRel] ?: 0
+            if (observed < allowedCount) {
+                violations += "$allowedRel: stale allowedLegacyEmphasisBorderCounts ceiling " +
+                    "(expected $allowedCount, observed $observed; tighten or remove entry)"
+            }
+        }
+
+        assertTrue(
+            "UI border calls must route emphasis widths (> 1.dp) through look.emphasisBorderWidth(...):\n" +
+                violations.take(25).joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private fun findHardcodedEmphasisBorderWidthViolations(
+        relPath: String,
+        source: String,
+    ): List<String> {
+        val codeOnly = stripCommentsAndStringBodies(source)
+        val borderCallPattern = Regex("""(?<![A-Za-z0-9_])(themedBorder|borderStroke)\s*\(""")
+        val dpLiteralPattern = Regex("""\b(\d+(?:\.\d+)?)\.dp\b""")
+        val violations = mutableListOf<String>()
+        var searchIndex = 0
+        while (searchIndex < codeOnly.length) {
+            val match = borderCallPattern.find(codeOnly, searchIndex) ?: break
+            val callName = match.groupValues[1]
+            val argsStart = match.range.last + 1
+            var parenDepth = 1
+            var i = argsStart
+            while (i < codeOnly.length && parenDepth > 0) {
+                when (codeOnly[i]) {
+                    '(' -> parenDepth++
+                    ')' -> parenDepth--
+                }
+                i++
+            }
+            val argsText = codeOnly.substring(argsStart, (i - 1).coerceAtLeast(argsStart))
+            val withoutEmphasisHelper = stripFunctionCallSubtrees(argsText, "emphasisBorderWidth")
+            val emphasisLiteral = dpLiteralPattern.findAll(withoutEmphasisHelper)
+                .firstOrNull { dpMatch -> (dpMatch.groupValues[1].toDoubleOrNull() ?: 0.0) > 1.0 }
+            if (emphasisLiteral != null) {
+                val lineNumber = 1 + codeOnly.take(match.range.first).count { it == '\n' }
+                violations += "$relPath:$lineNumber: hardcoded emphasis border width " +
+                    "'${emphasisLiteral.value}' passed directly to $callName(...)"
+            }
+            searchIndex = argsStart
+        }
+        return violations
+    }
+
+    private fun stripFunctionCallSubtrees(
+        text: String,
+        functionName: String,
+    ): String {
+        val callPattern = Regex("""(?<![A-Za-z0-9_])$functionName\s*\(""")
+        val out = StringBuilder(text.length)
+        var cursor = 0
+        while (cursor < text.length) {
+            val match = callPattern.find(text, cursor)
+            if (match == null) {
+                out.append(text, cursor, text.length)
+                break
+            }
+            out.append(text, cursor, match.range.first)
+            var depth = 1
+            var i = match.range.last + 1
+            while (i < text.length && depth > 0) {
+                when (text[i]) {
+                    '(' -> depth++
+                    ')' -> depth--
+                }
+                i++
+            }
+            cursor = i
+        }
+        return out.toString()
+    }
+
+    @Test
     fun themedClickableSurfaceDimsContainerContentAndBorderWhenDisabled() {
         val enabledBorder = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF336699))
         val enabledColors = resolveThemedClickableSurfaceColors(
@@ -2987,6 +3131,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must match FROSTED", frostedLook.panelSurface, softLook.panelSurface)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must match FROSTED", frostedLook.cardElevation, softLook.cardElevation)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp cardBorder floor", softLook.cardBorder)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp panelBorder floor", softLook.panelBorder)
                 assertTrue(
@@ -3031,6 +3177,8 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
                 assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
                 assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must equal FROSTED", frostedLook.cardElevation, softLook.cardElevation)
             }
         }
     }
@@ -4033,7 +4181,7 @@ class LookTokenAndControlContractTest {
 
         // Explicit canonical expectations for the sharp packs fixed in LookResolver.radioShapeFor
         assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.METRO))
-        assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
+        assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
         assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(LayoutPacks.PIP_BOY))
         assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WIN95))
 
@@ -4052,9 +4200,9 @@ class LookTokenAndControlContractTest {
 
         for (pack in sharpPacks) {
             val radioShape = LookResolver.radioShapeFor(pack)
-            if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+            if (pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.WINAMP_CLASSIC) {
                 assertEquals(
-                    "WIN95_CLASSIC preserves intentional retro circular radio well",
+                    "${pack.navChrome} preserves intentional retro circular radio well",
                     CircleShape,
                     radioShape,
                 )
@@ -4792,9 +4940,30 @@ class LookTokenAndControlContractTest {
             uniformsByName.getValue("uAccent").getValue("colorRole").jsonPrimitive.content,
         )
         assertEquals(
-            "onSurface",
+            "specularHighlight",
             uniformsByName.getValue("uHighlight").getValue("colorRole").jsonPrimitive.content,
         )
+
+        val repoRoot = resolveRepoRoot()
+        val androidShadersRef = contractsRoot
+            .getValue("metadata")
+            .jsonObject
+            .getValue("references")
+            .jsonObject
+            .getValue("androidShaders")
+            .jsonPrimitive
+            .content
+        assertTrue(
+            "metadata.references.androidShaders '$androidShadersRef' must resolve to an existing repository file",
+            File(repoRoot, androidShadersRef).isFile,
+        )
+        for ((shaderId, shaderElement) in contractsRoot.getValue("shaders").jsonObject) {
+            val sourceFile = shaderElement.jsonObject.getValue("sourceFile").jsonPrimitive.content
+            assertTrue(
+                "shader '$shaderId' sourceFile '$sourceFile' must resolve to an existing repository file",
+                File(repoRoot, sourceFile).isFile,
+            )
+        }
 
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)
@@ -6863,7 +7032,13 @@ class LookTokenAndControlContractTest {
                     }
                 }
 
-                // Selected ThemedChip: derives polarity from primary active container and calibrates foreground >= 4.5:1
+                // Selected ThemedChip: derives polarity from primary active container, calibrates foreground >= 4.5:1,
+                // and routes enabled active frosted rim through frostedChipSurface.rimBorderColor >= look.chromeFloor
+                val stateTokens = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    highContrast = false,
+                )
                 val selectedChipSpec = resolveFrostedControlSurface(
                     baseContainer = look.chipActiveContainer,
                     alpha = 0.88f,
@@ -6878,9 +7053,119 @@ class LookTokenAndControlContractTest {
                     ColorContrast.isLightSurface(look.chipActiveContainer),
                     selectedChipSpec.isLight,
                 )
+                val selectedChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = selectedChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = stateTokens,
+                )
+                assertEquals(
+                    "$tag enabled active frosted chip must use calibrated rimBorderColor",
+                    selectedChipSpec.rimBorderColor,
+                    selectedChipRim,
+                )
+                assertEquals(
+                    "$tag disabled active frosted chip must preserve chipDisabledSelectedBorderColor",
+                    stateTokens.chipDisabledSelectedBorderColor,
+                    resolveThemedChipFrostedRimColor(
+                        frostedChipSurface = selectedChipSpec,
+                        enabled = false,
+                        isActiveVisual = true,
+                        stateTokens = stateTokens,
+                    ),
+                )
                 val selectedChipFg = selectedChipSpec.calibrateForeground(look.chipActiveContent)
                 for (bg in selectedChipSpec.compositeEnvelope) {
                     assertMinContrast("$tag selectedChip fg", selectedChipFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag selectedChip rimBorder", selectedChipRim, bg, look.chromeFloor)
+                }
+
+                // Nested active frosted chip border meets look.chromeFloor against the nested inset envelope
+                val nestedActiveBorder = resolveNestedFrostedActiveChipBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = look.isLight,
+                )
+                val nestedActiveEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = look.isLight,
+                    insetColor = look.chipActiveContainer.copy(alpha = 0.88f),
+                )
+                for (bg in nestedActiveEnvelope) {
+                    assertMinContrast("$tag nestedActiveChip border", nestedActiveBorder, bg, look.chromeFloor)
+                }
+
+                // Custom accent active frosted chip via resolveThemedChipAccentLook also meets look.chromeFloor
+                val accentLook = resolveThemedChipAccentLook(
+                    look = look,
+                    colorScheme = cs,
+                    accent = cs.tertiary,
+                )
+                val accentChipSpec = resolveFrostedControlSurface(
+                    baseContainer = accentLook.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = accentLook.chipBorderColor,
+                    look = accentLook,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val accentChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = accentChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = stateTokens,
+                )
+                for (bg in accentChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag accent selectedChip rimBorder", accentChipRim, bg, accentLook.chromeFloor)
+                }
+
+                // High Contrast mode: active standalone & nested frosted chip rims honor look.chromeFloor (4.5:1)
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, palette.effects, highContrast = true)
+                val hcStateTokens = ThemedControlStateTokens.resolve(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    highContrast = true,
+                )
+                val hcSelectedChipSpec = resolveFrostedControlSurface(
+                    baseContainer = hcLook.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = hcLook.chipBorderColor,
+                    look = hcLook,
+                    highlight = hcExtra.specularHighlight,
+                    isLight = hcExtra.isLight,
+                )
+                val hcSelectedChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = hcSelectedChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = hcStateTokens,
+                )
+                assertEquals(
+                    "$tag HC enabled active frosted chip must use calibrated rimBorderColor",
+                    hcSelectedChipSpec.rimBorderColor,
+                    hcSelectedChipRim,
+                )
+                for (bg in hcSelectedChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag HC selectedChip rimBorder", hcSelectedChipRim, bg, hcLook.chromeFloor)
+                }
+                val hcNestedActiveBorder = resolveNestedFrostedActiveChipBorderColor(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    isLight = hcLook.isLight,
+                )
+                val hcNestedActiveEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    isLight = hcLook.isLight,
+                    insetColor = hcLook.chipActiveContainer.copy(alpha = 0.88f),
+                )
+                for (bg in hcNestedActiveEnvelope) {
+                    assertMinContrast("$tag HC nestedActiveChip border", hcNestedActiveBorder, bg, hcLook.chromeFloor)
                 }
 
                 // Inactive ThemedChip: text >= 4.5:1 and rim border >= 3.0:1
@@ -6892,6 +7177,16 @@ class LookTokenAndControlContractTest {
                     look = look,
                     highlight = extra.specularHighlight,
                     isLight = extra.isLight,
+                )
+                assertEquals(
+                    "$tag disabled inactive frosted chip must preserve chipDisabledBorderColor",
+                    stateTokens.chipDisabledBorderColor,
+                    resolveThemedChipFrostedRimColor(
+                        frostedChipSurface = inactiveChipSpec,
+                        enabled = false,
+                        isActiveVisual = false,
+                        stateTokens = stateTokens,
+                    ),
                 )
                 val inactiveChipFg = inactiveChipSpec.calibrateForeground(look.chipInactiveContent)
                 for (bg in inactiveChipSpec.compositeEnvelope) {
@@ -8913,14 +9208,14 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.buttonShape)
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.quickChatShape)
 
-        // TERMINAL_BAR joins FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
+        // TERMINAL_BAR and LCARS_ELBOW join FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.TERMINAL_BAR))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.FLAT))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.RULE))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.EDITORIAL))
+        assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.STANDARD))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GLASS))
-        assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GEOMETRIC_STEPPED))
     }
 

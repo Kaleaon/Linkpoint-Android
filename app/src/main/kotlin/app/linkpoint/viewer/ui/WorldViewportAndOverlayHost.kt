@@ -27,8 +27,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -297,8 +295,9 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     topStripHeightDp: Dp = 0.dp,
     sideToolbarStartClearanceDp: Dp = 0.dp,
     sideToolbarEndClearanceDp: Dp = 0.dp,
+    defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
 ): Pair<DesktopCameraHudPlacement?, List<HudRect>> {
-    if (!isDesktopViewport || zenMode || imeVisible) {
+    if (!isDesktopViewport || zenMode || imeVisible || showArPassthroughHud) {
         return null to emptyList()
     }
     val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
@@ -327,18 +326,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         if (measured > 0.dp) measured else fallbackTaskbarHeightDp
     }
     val camFlyOnTrailingEdge = bottomSlots.camFlyHorizontalAlignment == Alignment.End
-    val bottomEndClusterId = if (camFlyOnTrailingEdge) {
-        Hud2dClusterId.ACTION_CLUSTER
-    } else {
-        Hud2dClusterId.MOVEMENT_PAD
-    }
-    val active2dOrientation = Hud2dLayoutOrientation.fromViewport(
-        viewportWidthDp = maxWidth.value,
-        viewportHeightDp = maxHeight.value,
-    )
-    val bottomEndClusterAtBottomEnd = isBottomClusterInBottomEndCorner(
-        customPosition = hudOverlayLayout.clusterPositionFor(bottomEndClusterId, active2dOrientation),
-    )
+    val bottomEndClusterAtBottomEnd = defaultSlotOccupancy.isBottomEndClusterAtBottomEnd(camFlyOnTrailingEdge)
     val bottomEndClusterVisible = bottomEndClusterAtBottomEnd && if (camFlyOnTrailingEdge) {
         hudVisibility.showActionCluster || hud2dEditLayoutMode
     } else {
@@ -376,7 +364,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         hudAdjustActive = hudEditLayoutMode,
         actionClusterScale = hudOverlayLayout.actionClusterScale,
     )
-    val bannerActiveForDesktopHud = !showArPassthroughHud && activeTopBanner != null
+    val bannerActiveForDesktopHud = activeTopBanner != null
     val measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp() }
     val desktopMinimapClearance = computeMinimapAndBannerClearance(
         viewportWidthDp = maxWidth,
@@ -398,11 +386,11 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         imeVisible = imeVisible,
         minimapScale = hudOverlayLayout.minimapScale,
         extraHorizontalInsetDp = extraHudPadH,
-        minimapVisible = miniMapState.visible,
+        minimapVisible = defaultSlotOccupancy.isMinimapOccupyingDefaultSlot(miniMapState.visible),
         minimapPanned = miniMapState.isPanned,
         anyBottomSheetExpanded = anyBottomSheetExpanded,
         trailingDrawerClearance = trailingDrawerClearance,
-        desktopCameraHudVisible = desktopCameraHudVisible && !hud2dEditLayoutMode,
+        desktopCameraHudVisible = defaultSlotOccupancy.isDesktopCameraHudOccupyingDefaultSlot(desktopCameraHudVisible),
         measuredDesktopCameraHudHeight = measuredDesktopCameraHudHeightDp,
         extraBottomInsetDp = extraHudPadBottom,
         bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
@@ -414,13 +402,17 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         topStripHeightDp = topStripHeightDp,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        movementPadScale = hudOverlayLayout.movementPadScale,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudEditLayoutMode,
     )
     val minimapBounds = if (
-        !showArPassthroughHud &&
-        miniMapState.visible &&
-        !anyBottomSheetExpanded &&
-        !dockedTrailingDrawerActive &&
-        !hudOverlayLayout.clusterPositionsFor(active2dOrientation).containsKey(Hud2dClusterId.MINIMAP)
+        defaultSlotOccupancy.isMinimapOccupyingDefaultSlot(miniMapState.visible) &&
+        !anyBottomSheetExpanded
     ) {
         computeDefaultMinimapBounds(
             viewportWidthDp = maxWidth,
@@ -485,7 +477,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
         placement = placement,
-        desktopCameraHudVisible = desktopCameraHudVisible,
+        desktopCameraHudVisible = defaultSlotOccupancy.isDesktopCameraHudOccupyingDefaultSlot(desktopCameraHudVisible),
         panelWidthDp = effectiveDesktopCameraHudWidthDp,
         panelHeightDp = effectiveDesktopCameraHudHeightDp,
         taskbarWidthDp = effectiveTaskbarWidthDp,
@@ -522,12 +514,15 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     microSpacing: Dp = 2.dp,
     sideToolbarStartClearanceDp: Dp = 0.dp,
     sideToolbarEndClearanceDp: Dp = 0.dp,
+    defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
 ): Triple<Dp, Dp, VoiceCaptionsBottomLayout> {
+    val chatBarInDefaultSlot = defaultSlotOccupancy.isChatBarOccupyingDefaultSlot(chatBarVisible)
+    val showChatBarContentInDefaultSlot = defaultSlotOccupancy.isChatBarOccupyingDefaultSlot(showChatBarContent)
     val effectiveLiveCaptionHeightPx = computeEffectiveLiveCaptionBottomClearancePx(
         captionHeightPx = liveCaptionHeightPxState.intValue,
         offsetYPx = liveCaptionOffsetPxState.intValue,
     )
-    val chatInputBarHeightPx = chatInputBarHeightPxState.intValue
+    val chatInputBarHeightPx = if (chatBarInDefaultSlot) chatInputBarHeightPxState.intValue else 0
     val persistentBottomChromeVisible = effectiveLiveCaptionHeightPx > 0 || chatInputBarHeightPx > 0
     val measuredBottomHudHeight = computeMeasuredBottomHudHeight(
         liveCaptionHeightDp = with(density) { effectiveLiveCaptionHeightPx.toDp() },
@@ -536,7 +531,7 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     )
     val stackedHudBottomClearance = computeHudBottomClearance(
         measuredBottomHudHeight = measuredBottomHudHeight,
-        bottomColumnVisible = chatBarVisible || persistentBottomChromeVisible,
+        bottomColumnVisible = chatBarInDefaultSlot || persistentBottomChromeVisible,
         extraBottomPadding = extraHudPadBottom,
         minBottomBarHeight = maxOf(HUD_MIN_BOTTOM_BAR_HEIGHT, chatBarMinHeight + 14.dp),
     )
@@ -558,8 +553,13 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
         hudAdjustActive = hudEditLayoutMode,
         actionClusterScale = hudOverlayLayout.actionClusterScale,
     )
-    val effectivePadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
-    val effectiveActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
+    val rawPadWidth = if (movementPadWidthPx > 0) with(density) { movementPadWidthPx.toDp() } else fallbackPadWidth
+    val rawActionWidth = if (actionClusterWidthPx > 0) with(density) { actionClusterWidthPx.toDp() } else fallbackActionWidth
+    val (effectivePadWidth, effectiveActionWidth) = resolveBottomRowClusterWidthsDp(
+        movementPadWidthDp = rawPadWidth,
+        actionClusterWidthDp = rawActionWidth,
+        occupancy = defaultSlotOccupancy,
+    )
     val leftClusterWidth = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectivePadWidth else effectiveActionWidth
     val rightClusterWidth = if (bottomSlots.movementPadHorizontalAlignment == Alignment.Start) effectiveActionWidth else effectivePadWidth
     val startEdgePad = maxOf(12.dp + extraHudPadH, sideToolbarStartClearanceDp)
@@ -567,7 +567,7 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     val inlineBottomRow = canPlaceBottomClustersInlineWithChatBar(
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
-        chatBarVisible = chatBarVisible,
+        chatBarVisible = chatBarInDefaultSlot,
         chatBarWidthDp = chatBarMaxWidth,
         leftClusterWidthDp = leftClusterWidth,
         rightClusterWidthDp = rightClusterWidth,
@@ -577,7 +577,7 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     )
     val voiceCaptionsBottomLayout = computeVoiceCaptionsBottomLayout(
         viewportWidthDp = maxWidth,
-        showChatBarContent = showChatBarContent,
+        showChatBarContent = showChatBarContentInDefaultSlot,
         measuredChatChromeHeightDp = with(density) { chatInputBarHeightPx.toDp() },
         chatBarMinHeight = chatBarMinHeight,
         voiceCaptionsScale = hudOverlayLayout.voiceCaptionsScale,

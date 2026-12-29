@@ -288,6 +288,13 @@ def validate_macrobenchmark_candidate(
             require_max_spread=True,
             require_renderer_trace_baselines=True,
         )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            source=str(candidate_path),
+        )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
         if workflow_path.is_file():
             report_benchmarks.validate_baseline_workflow_alignment(
@@ -339,6 +346,14 @@ def validate_pss_soak_candidate(
             source=str(candidate_path),
             require_run_provenance=True,
         )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            required_tiers=(report_pss_soak.EXPECTED_WORKLOAD_TIER_ID,),
+            source=str(candidate_path),
+        )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
         if workflow_path.is_file():
             report_pss_soak.validate_baseline_workflow_alignment(
@@ -377,6 +392,14 @@ def validate_thermal_stability_candidate(
             data,
             source=str(candidate_path),
             require_run_provenance=True,
+        )
+        manifest_path = repo_root / "tools" / "ci" / "canonical_workloads.json"
+        report_benchmarks.validate_workload_contract(
+            validated.get("workloadContract"),
+            manifest_path=manifest_path,
+            allow_pending_calibration=False,
+            required_tiers=verify_thermal_stability_report.REQUIRED_BASELINE_WORKLOAD_TIERS,
+            source=str(candidate_path),
         )
         workflow_path = repo_root / REFRESH_WORKFLOW_REL_PATHS[artifact_key]
         if workflow_path.is_file():

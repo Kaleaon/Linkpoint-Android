@@ -870,6 +870,11 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                     lastAppliedSelfCofVersion.updateAndGet { prev ->
                         if (m.cofVersion > prev) m.cofVersion else prev
                     }
+                    legacyBakeCache.reconcileAuthoritativeAppearance(
+                        currentRegionGeneration = appearanceBakeCoordinator.currentRegionGeneration(),
+                        isSsaEnabled = appearanceBakeCoordinator.isSsaEnabled,
+                        authoritativeTe = scene.avatarAppearance(selfId)?.textures,
+                    )
                     if (m.hasHoverHeight && effectiveHover != null && localHoverHeightOverride == null) {
                         val serverHoverZ = effectiveHover.z
                             .takeIf { it.isFinite() }

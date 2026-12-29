@@ -29,7 +29,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.HopItineraryStop
+import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.addHudToolbarButton
 import app.linkpoint.viewer.data.HudToolbarActionIds
@@ -41,6 +47,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +55,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral Robolectric Compose tests verifying pane-aware framing and bounds for:
@@ -674,6 +682,183 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
             }
         } finally {
             host.resetHudToolbarLayoutSettings()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun secondaryHudOverlaysUnmountDuringArPassthroughAndRemountOnExit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        Shadows.shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        Shadows.shadowOf(app).declareActionUnbindable("com.google.android.play.core.install.BIND_INSTALL_SERVICE")
+
+        val isSeatedField = host.session.javaClass.getDeclaredField("_isSeated").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val isSeatedFlow = isSeatedField.get(host.session) as MutableStateFlow<Boolean>
+        val originalSeated = isSeatedFlow.value
+        val originalDesktopCameraHudVisible = host.desktopCameraHudVisible.value
+        val passthroughEngine = object : FakeWorldRenderEngine() {
+            override val supportsCameraPassthrough: Boolean = true
+            override val supportsArCorePassthrough: Boolean = false
+        }
+
+        try {
+            host.closePlacesDrawer()
+            host.auroraWeather.resetCinematicLook()
+            host.setDesktopCameraHudVisible(true)
+            isSeatedFlow.value = true
+            host.hopItineraryController.bindAccount("ar-passthrough-test-account")
+            val tour = host.hopItineraryController.createItinerary("AR Passthrough Tour")
+            val _ = host.hopItineraryController.addStop(
+                itineraryId = tour.id,
+                stop = HopItineraryStop(
+                    id = "ar-stop-1",
+                    title = "Sandbox Plaza",
+                    regionName = "Sandbox",
+                    status = HopStopStatus.PENDING,
+                ),
+            )
+            host.hopItineraryController.startItinerary(tour.id)
+
+            composeRule.setContent {
+                val selection = remember { passthroughEngine to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                            hasDesktopTaskbar = false,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Trigger a quick-touch pick so WorldQuickTouchBanner is active alongside the other overlays.
+            val pickId = UUID.randomUUID()
+            val pickHit = PickHit(
+                obj = SimObject(
+                    localId = 4242L,
+                    fullId = pickId,
+                    clickAction = ClickAction.TOUCH,
+                ),
+                distance = 2f,
+                worldPoint = Vec3(128f, 128f, 25f),
+                localPoint = Vec3.ZERO,
+                faceIndex = 0,
+                uv = Vec3(0.5f, 0.5f, 0f),
+                isAvatar = false,
+                fullId = pickId,
+            )
+            composeRule.runOnUiThread {
+                passthroughEngine.onWorldPick?.invoke(pickHit)
+            }
+            composeRule.waitForIdle()
+
+            // Baseline: all five secondary overlays are displayed.
+            composeRule.onNodeWithTag("hop_itinerary_hud_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_stand_up_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_quick_touch_banner").assertIsDisplayed()
+
+            // Enter AR passthrough: AR overlay appears and all five secondary overlays unmount.
+            composeRule.runOnUiThread {
+                host.auroraWeather.updateCinematicLook(
+                    host.cinematicLook.value.copy(studioBackdrop = StudioBackdropMode.CAMERA_PASSTHROUGH),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("hop_itinerary_hud_pill").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_stand_up_button").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_quick_touch_banner").assertDoesNotExist()
+
+            // Exit AR passthrough: AR overlay unmounts and all five secondary overlays remount.
+            composeRule.runOnUiThread {
+                host.auroraWeather.resetCinematicLook()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertDoesNotExist()
+            composeRule.onNodeWithTag("hop_itinerary_hud_pill").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_stand_up_button").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_quick_touch_banner").assertIsDisplayed()
+        } finally {
+            isSeatedFlow.value = originalSeated
+            host.setDesktopCameraHudVisible(originalDesktopCameraHudVisible)
+            host.hopItineraryController.exitActiveItinerary()
+            host.hopItineraryController.reset()
+            host.closePlacesDrawer()
+            host.auroraWeather.resetCinematicLook()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun hoistedDesktopCameraHudClearsDuringArPassthroughAndRestoresOnExit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        Shadows.shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        Shadows.shadowOf(app).declareActionUnbindable("com.google.android.play.core.install.BIND_INSTALL_SERVICE")
+
+        val originalDesktopCameraHudVisible = host.desktopCameraHudVisible.value
+        val passthroughEngine = object : FakeWorldRenderEngine() {
+            override val supportsCameraPassthrough: Boolean = true
+            override val supportsArCorePassthrough: Boolean = false
+        }
+
+        try {
+            host.closePlacesDrawer()
+            host.auroraWeather.resetCinematicLook()
+            host.setDesktopCameraHudVisible(true)
+
+            composeRule.setContent {
+                val selection = remember { passthroughEngine to RenderBackendStatus() }
+                val bridge = remember { DesktopCameraHudOverlayBridge() }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 1024.dp, height = 768.dp)) {
+                        WorldScreenHudTestHost(
+                            host = host,
+                            selection = selection,
+                            isDesktopFloatersActive = true,
+                            hasDesktopTaskbar = true,
+                            desktopCameraHudOverlayBridge = bridge,
+                        )
+                        HoistedDesktopCameraHudOverlay(bridge)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+
+            composeRule.runOnUiThread {
+                host.auroraWeather.updateCinematicLook(
+                    host.cinematicLook.value.copy(studioBackdrop = StudioBackdropMode.CAMERA_PASSTHROUGH),
+                )
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertIsDisplayed()
+            composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+
+            composeRule.runOnUiThread {
+                host.auroraWeather.resetCinematicLook()
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_ar_passthrough_overlay").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        } finally {
+            host.setDesktopCameraHudVisible(originalDesktopCameraHudVisible)
+            host.closePlacesDrawer()
+            host.auroraWeather.resetCinematicLook()
         }
     }
 }

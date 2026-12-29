@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
@@ -56,6 +57,7 @@ import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -93,6 +95,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.resolveHairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.resolveLcarsCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveLcarsRadioColors
+import app.linkpoint.viewer.ui.components.resolveLcarsSliderColors
 import app.linkpoint.viewer.ui.components.resolveLcarsSwitchColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.resolveSegmentedPillTrackGeometry
@@ -514,6 +517,7 @@ class SkinControlProfileComposeRobolectricTest {
         val palette = Palettes.ALL.first()
         val winampProfile = LookResolver.controlProfileFor(LayoutPacks.WINAMP)
         val win95Profile = LookResolver.controlProfileFor(LayoutPacks.WIN95)
+        assertEquals(CheckboxControlStyle.WINAMP_LED, winampProfile.checkboxStyle)
         assertEquals(RadioControlStyle.WINAMP_LED, winampProfile.radioStyle)
         assertEquals(SliderThumbStyle.WINAMP_FADER, winampProfile.sliderThumbStyle)
         assertEquals(SliderTrackStyle.SHARP, winampProfile.sliderTrackStyle)
@@ -523,11 +527,16 @@ class SkinControlProfileComposeRobolectricTest {
         val bevelPacks = listOf(LayoutPacks.WINAMP, LayoutPacks.WIN95)
         val widths = listOf(24.dp, 120.dp, 240.dp)
         val fractions = listOf(0f, 0.5f, 1f)
+        var checkedBox by mutableStateOf(false)
         var selectedRadio by mutableStateOf(false)
 
         composeRule.setContent {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 LinkpointTheme(palette = palette, layout = LayoutPacks.WINAMP) {
+                    SkinCheckboxIndicator(
+                        checked = checkedBox,
+                        enabled = true,
+                    )
                     SkinRadioIndicator(
                         selected = selectedRadio,
                         enabled = true,
@@ -553,14 +562,36 @@ class SkinControlProfileComposeRobolectricTest {
             }
         }
 
-        for (selected in listOf(false, true)) {
-            selectedRadio = selected
+        for (active in listOf(false, true)) {
+            checkedBox = active
+            selectedRadio = active
             composeRule.waitForIdle()
+
+            val checkboxNode = composeRule.onNodeWithTag("skin_checkbox_winamp")
+            val _ = checkboxNode.assertExists()
+            val checkboxBounds = checkboxNode.getBoundsInRoot()
+            assertTrue("WINAMP checkbox width > 0dp", (checkboxBounds.right - checkboxBounds.left) > 0.dp)
+            assertTrue("WINAMP checkbox height > 0dp", (checkboxBounds.bottom - checkboxBounds.top) > 0.dp)
+
+            val checkNode = composeRule.onNodeWithTag("skin_checkbox_winamp_check", useUnmergedTree = true)
+            if (active) {
+                val _ = checkNode.assertExists()
+            } else {
+                checkNode.assertDoesNotExist()
+            }
+
             val radioNode = composeRule.onNodeWithTag("skin_radio_winamp")
             val _ = radioNode.assertExists()
             val radioBounds = radioNode.getBoundsInRoot()
             assertTrue("WINAMP radio width > 0dp", (radioBounds.right - radioBounds.left) > 0.dp)
             assertTrue("WINAMP radio height > 0dp", (radioBounds.bottom - radioBounds.top) > 0.dp)
+
+            val dotNode = composeRule.onNodeWithTag("skin_radio_winamp_dot", useUnmergedTree = true)
+            if (active) {
+                val _ = dotNode.assertExists()
+            } else {
+                dotNode.assertDoesNotExist()
+            }
         }
 
         for (pack in bevelPacks) {
@@ -1893,6 +1924,188 @@ class SkinControlProfileComposeRobolectricTest {
     }
 
     @Test
+    fun lcarsSliderDisabledContrastClampedAcrossAll64Palettes() {
+        assertEquals("Expected canonical 64-palette sweep", 64, Palettes.ALL.size)
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val colorScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(
+                    palette = palette,
+                    layout = LayoutPacks.LCARS,
+                    scheme = colorScheme,
+                    highContrast = highContrast,
+                )
+                val resolved = LookResolver.resolve(LayoutPacks.LCARS, colorScheme, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(
+                    resolved,
+                    colorScheme,
+                    extra.trackFill,
+                    highContrast = highContrast,
+                )
+                val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
+                val opaqueOverSurface: (Color) -> Color = { color ->
+                    if (color.alpha < 1f) {
+                        ColorContrast.blend(surfaceOpaque, color, color.alpha)
+                    } else {
+                        color.copy(alpha = 1f)
+                    }
+                }
+                val surfaceEnvelope = listOf(
+                    "cardSurface" to opaqueOverSurface(resolved.cardSurface),
+                    "background" to opaqueOverSurface(colorScheme.background),
+                    "surface" to surfaceOpaque,
+                    "surfaceContainer" to opaqueOverSurface(colorScheme.surfaceContainer),
+                    "surfaceContainerHigh" to opaqueOverSurface(colorScheme.surfaceContainerHigh),
+                    "surfaceContainerHighest" to opaqueOverSurface(colorScheme.surfaceContainerHighest),
+                )
+                val cardSurfaceOpaque = surfaceEnvelope.first().second
+                val ctx = "${palette.key} highContrast=$highContrast"
+
+                // Enabled LCARS slider colors must stay unchanged.
+                val enabledColors = resolveLcarsSliderColors(
+                    look = resolved,
+                    colorScheme = colorScheme,
+                    trackFill = extra.trackFill,
+                    trackOutline = extra.trackOutline,
+                    stateTokens = stateTokens,
+                    enabled = true,
+                    highContrast = highContrast,
+                )
+                assertEquals("Enabled LCARS slider thumbFill changed for $ctx", colorScheme.primary, enabledColors.thumbFill)
+                assertEquals("Enabled LCARS slider thumbBorder changed for $ctx", colorScheme.background, enabledColors.thumbBorder)
+                assertEquals("Enabled LCARS slider filledSegmentFill changed for $ctx", colorScheme.primary, enabledColors.filledSegmentFill)
+                assertEquals("Enabled LCARS slider unfilledSegmentFill changed for $ctx", extra.trackFill, enabledColors.unfilledSegmentFill)
+                assertEquals("Enabled LCARS slider unfilledSegmentOutline changed for $ctx", extra.trackOutline, enabledColors.unfilledSegmentOutline)
+
+                // Disabled LCARS slider colors must be opaque, visually muted, and contrast-clamped.
+                val disabledColors = resolveLcarsSliderColors(
+                    look = resolved,
+                    colorScheme = colorScheme,
+                    trackFill = extra.trackFill,
+                    trackOutline = extra.trackOutline,
+                    stateTokens = stateTokens,
+                    enabled = false,
+                    highContrast = highContrast,
+                )
+                assertEquals("Disabled LCARS slider thumbFill must be opaque for $ctx", 1f, disabledColors.thumbFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider thumbBorder must be opaque for $ctx", 1f, disabledColors.thumbBorder.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider filledSegmentFill must be opaque for $ctx", 1f, disabledColors.filledSegmentFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider unfilledSegmentFill must be opaque for $ctx", 1f, disabledColors.unfilledSegmentFill.alpha, 0.0001f)
+                assertEquals("Disabled LCARS slider unfilledSegmentOutline must be opaque for $ctx", 1f, disabledColors.unfilledSegmentOutline.alpha, 0.0001f)
+
+                if (enabledColors.filledSegmentFill.copy(alpha = 1f) != cardSurfaceOpaque) {
+                    assertNotEquals(
+                        "Disabled LCARS slider filledSegmentFill must be muted vs enabled for $ctx",
+                        enabledColors.filledSegmentFill,
+                        disabledColors.filledSegmentFill,
+                    )
+                    assertNotEquals(
+                        "Disabled LCARS slider thumbFill must be muted vs enabled for $ctx",
+                        enabledColors.thumbFill,
+                        disabledColors.thumbFill,
+                    )
+                }
+
+                for ((surfaceName, surfaceColor) in surfaceEnvelope) {
+                    val filledRatio = ColorContrast.contrastRatio(disabledColors.filledSegmentFill, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider filledSegmentFill contrast ($filledRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        filledRatio >= chromeFloor,
+                    )
+                    val thumbRatio = ColorContrast.contrastRatio(disabledColors.thumbFill, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider thumbFill contrast ($thumbRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        thumbRatio >= chromeFloor,
+                    )
+                    val outlineRatio = ColorContrast.contrastRatio(disabledColors.unfilledSegmentOutline, surfaceColor)
+                    assertTrue(
+                        "Disabled LCARS slider unfilledSegmentOutline contrast ($outlineRatio) over $surfaceName must be >= $chromeFloor for $ctx",
+                        outlineRatio >= chromeFloor,
+                    )
+                }
+
+                val outlineVsUnfilledRatio = ColorContrast.contrastRatio(
+                    disabledColors.unfilledSegmentOutline,
+                    disabledColors.unfilledSegmentFill,
+                )
+                assertTrue(
+                    "Disabled LCARS slider unfilledSegmentOutline contrast ($outlineVsUnfilledRatio) over unfilledSegmentFill must be >= $chromeFloor for $ctx",
+                    outlineVsUnfilledRatio >= chromeFloor,
+                )
+
+                val thumbBorderVsFillRatio = ColorContrast.contrastRatio(
+                    disabledColors.thumbBorder,
+                    disabledColors.thumbFill,
+                )
+                assertTrue(
+                    "Disabled LCARS slider thumbBorder contrast ($thumbBorderVsFillRatio) over thumbFill must be >= $chromeFloor for $ctx",
+                    thumbBorderVsFillRatio >= chromeFloor,
+                )
+            }
+        }
+
+        var highContrastOverride by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.LCARS,
+                highContrast = highContrastOverride,
+            ) {
+                Box(modifier = Modifier.width(220.dp)) {
+                    SkinSlider(
+                        value = 0.5f,
+                        onValueChange = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("lcars_disabled_slider"),
+                    )
+                }
+            }
+        }
+
+        for (hc in listOf(false, true)) {
+            composeRule.runOnUiThread {
+                highContrastOverride = hc
+            }
+            composeRule.waitForIdle()
+            val sliderNode = composeRule.onNodeWithTag("lcars_disabled_slider")
+            val _ = sliderNode.assertExists().assertIsNotEnabled()
+            val thumbBounds = composeRule.onNodeWithTag("skin_slider_thumb_lcars", useUnmergedTree = true)
+                .assertExists()
+                .getBoundsInRoot()
+            assertTrue("Expected positive width for disabled LCARS slider thumb (hc=$hc)", (thumbBounds.right - thumbBounds.left) > 0.dp)
+            assertTrue("Expected positive height for disabled LCARS slider thumb (hc=$hc)", (thumbBounds.bottom - thumbBounds.top) > 0.dp)
+
+            val disabledAlphas = mutableListOf<Float>()
+            val queue = ArrayDeque<LayoutInfo>()
+            queue.add(sliderNode.fetchSemanticsNode().layoutInfo)
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                current.getModifierInfo().forEach { info ->
+                    val mod = info.modifier
+                    val alphaField = mod.javaClass.declaredFields.firstOrNull {
+                        it.name == "alpha" && (it.type == Float::class.javaPrimitiveType || it.type == Float::class.java)
+                    }
+                    if (alphaField != null) {
+                        alphaField.isAccessible = true
+                        val alphaValue = alphaField.get(mod) as? Float
+                        if (alphaValue != null && alphaValue < 1f) {
+                            disabledAlphas.add(alphaValue)
+                        }
+                    }
+                }
+                queue.addAll(current.children)
+            }
+            assertTrue(
+                "Disabled LCARS SkinSlider must not apply raw disabled alpha dimming (hc=$hc), found $disabledAlphas",
+                disabledAlphas.isEmpty(),
+            )
+        }
+    }
+
+    @Test
     fun pspXmbPanelHeaderUsesSingle8DpGapBetweenLeadingDotAndTitle() {
         val palette = Palettes.ALL.first()
         val panelTitle = "Cross Media Bar"
@@ -2532,6 +2745,153 @@ class SkinControlProfileComposeRobolectricTest {
                     trailingBounds.left >= headerBounds.left - 0.5.dp &&
                         trailingBounds.right <= headerBounds.right + 0.5.dp,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun pipBoyLoginHeaderStaysSingleLineWithUnclippedCrtBadgeAcrossLocalesAndFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("pipboy_green")
+        var currentLocaleTag by mutableStateOf("en")
+        var currentFontScale by mutableFloatStateOf(2.0f)
+        var currentLargeType by mutableStateOf(true)
+        var currentWidth by mutableStateOf(320.dp)
+        var currentCrtEnabled by mutableStateOf(true)
+        var capturedListSpacing by mutableStateOf(0.dp)
+
+        fun localizedContextFor(tag: String) = app.createConfigurationContext(
+            Configuration(app.resources.configuration).apply {
+                setLocale(Locale.forLanguageTag(tag))
+            },
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val localizedContext = localizedContextFor(currentLocaleTag)
+            val layoutDirection = if (localizedContext.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                LayoutDirection.Rtl
+            } else {
+                LayoutDirection.Ltr
+            }
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+                LocalLayoutDirection provides layoutDirection,
+                LocalDensity provides Density(baseDensity.density, fontScale = currentFontScale),
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.PIP_BOY,
+                    largeTypeEnabled = currentLargeType,
+                ) {
+                    CompositionLocalProvider(LocalCrtEffectsEnabled provides currentCrtEnabled) {
+                        capturedListSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                        Column(modifier = Modifier.width(currentWidth)) {
+                            LoginBrandHeader(brandHeader = "Linkpoint")
+                        }
+                    }
+                }
+            }
+        }
+
+        val locales = listOf("en", "fr", "es", "ar")
+        val widths = listOf(320.dp, 220.dp)
+        val crtStates = listOf(true, false)
+        for (localeTag in locales) {
+            val expectedCtx = localizedContextFor(localeTag)
+            val isRtl = expectedCtx.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+            val expectedTitle = expectedCtx.getString(R.string.shell_login_linkpoint_os_sign_in)
+            for (crtEnabled in crtStates) {
+                val expectedBadge = expectedCtx.getString(
+                    if (crtEnabled) R.string.shell_login_crt_on else R.string.shell_login_crt_off,
+                )
+                for (width in widths) {
+                    composeRule.runOnUiThread {
+                        currentLocaleTag = localeTag
+                        currentWidth = width
+                        currentFontScale = 2.0f
+                        currentLargeType = true
+                        currentCrtEnabled = crtEnabled
+                    }
+                    composeRule.waitForIdle()
+
+                    val ctx = "locale=$localeTag width=$width fontScale=2.0 crtEnabled=$crtEnabled rtl=$isRtl"
+                    assertTrue("$ctx expected positive listSpacing (got $capturedListSpacing)", capturedListSpacing > 0.dp)
+
+                    val headerNode = composeRule.onNodeWithTag("login_header_pipboy", useUnmergedTree = true)
+                    val _ = headerNode.assertExists()
+                    val headerBounds = headerNode.getBoundsInRoot()
+                    assertTrue(
+                        "$ctx header width (${headerBounds.right - headerBounds.left}) must fit within $width",
+                        (headerBounds.right - headerBounds.left) <= width + 0.5.dp,
+                    )
+
+                    val leadingNode = composeRule.onNodeWithText(expectedTitle, useUnmergedTree = true)
+                    val trailingNode = composeRule.onNodeWithText(expectedBadge, useUnmergedTree = true)
+                    val _ = leadingNode.assertExists()
+                    val _ = trailingNode.assertExists()
+
+                    val leadingResults = mutableListOf<TextLayoutResult>()
+                    val _ = leadingNode
+                        .fetchSemanticsNode()
+                        .config[SemanticsActions.GetTextLayoutResult]
+                        .action
+                        ?.invoke(leadingResults)
+                    assertEquals("$ctx leading title expected single TextLayoutResult", 1, leadingResults.size)
+                    assertEquals(
+                        "$ctx leading title must stay on a single line",
+                        1,
+                        leadingResults.single().lineCount,
+                    )
+
+                    val trailingResults = mutableListOf<TextLayoutResult>()
+                    val _ = trailingNode
+                        .fetchSemanticsNode()
+                        .config[SemanticsActions.GetTextLayoutResult]
+                        .action
+                        ?.invoke(trailingResults)
+                    assertEquals("$ctx CRT badge expected single TextLayoutResult", 1, trailingResults.size)
+                    val trailingLayout = trailingResults.single()
+                    assertEquals(
+                        "$ctx CRT badge must stay on a single line",
+                        1,
+                        trailingLayout.lineCount,
+                    )
+                    val visibleEnd = trailingLayout.getLineEnd(0, visibleEnd = true)
+                    val lineRight = trailingLayout.getLineRight(0)
+                    assertTrue(
+                        "$ctx CRT badge '$expectedBadge' must render completely without clipping or ellipsis " +
+                            "(ellipsized=${trailingLayout.isLineEllipsized(0)}, " +
+                            "visibleEnd=$visibleEnd/${expectedBadge.length}, " +
+                            "size=${trailingLayout.size}, lineRight=$lineRight)",
+                        !trailingLayout.isLineEllipsized(0) &&
+                            visibleEnd == expectedBadge.length &&
+                            lineRight <= trailingLayout.size.width + 0.5f,
+                    )
+
+                    val leadingBounds = leadingNode.getBoundsInRoot()
+                    val trailingBounds = trailingNode.getBoundsInRoot()
+                    val horizontalGap = if (isRtl) {
+                        leadingBounds.left - trailingBounds.right
+                    } else {
+                        trailingBounds.left - leadingBounds.right
+                    }
+                    assertTrue(
+                        "$ctx labels must not overlap and must preserve >= $capturedListSpacing gap (got $horizontalGap, leading=$leadingBounds, trailing=$trailingBounds)",
+                        horizontalGap >= capturedListSpacing - 0.5.dp,
+                    )
+                    assertTrue(
+                        "$ctx leading title ($leadingBounds) must stay inside header ($headerBounds)",
+                        leadingBounds.left >= headerBounds.left - 0.5.dp &&
+                            leadingBounds.right <= headerBounds.right + 0.5.dp,
+                    )
+                    assertTrue(
+                        "$ctx CRT badge ($trailingBounds) must stay inside header ($headerBounds)",
+                        trailingBounds.left >= headerBounds.left - 0.5.dp &&
+                            trailingBounds.right <= headerBounds.right + 0.5.dp,
+                    )
+                }
             }
         }
     }

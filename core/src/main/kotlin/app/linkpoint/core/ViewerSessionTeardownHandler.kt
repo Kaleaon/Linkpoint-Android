@@ -425,9 +425,6 @@ internal fun ViewerSession.resetSharedSessionState(uploadCancelReason: String? =
     legacyBakeTracker.clearAndTakeJob()?.cancel()
     _appearanceSaveActive.value = false
     _appearanceSyncState.value = AppearanceSyncState.Idle
-    cachedTextureWaits.values.forEach { it.cancel() }
-    cachedTextureWaits.clear()
-    lastBakedTextures.clear()
-    lastBakeCacheHashes.clear()
+    invalidateLegacyBakeCache(cancelPendingWaits = true)
     cachedTextureSerial.set(1)
 }

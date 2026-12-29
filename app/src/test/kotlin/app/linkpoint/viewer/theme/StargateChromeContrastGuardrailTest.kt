@@ -75,11 +75,12 @@ class StargateChromeContrastGuardrailTest {
             checkContrast(failures, "$tag dock inactive border", dockChrome.inactiveBorder, outerSurface)
             checkContrast(failures, "$tag dock inactive lock bar", dockChrome.inactiveLockBar, outerSurface)
 
-            // 3. Stargate chevron telemetry accent states over surfaceContainerLow, surfaceContainer, and panelSurface
+            // 3. Stargate chevron telemetry accent states over surfaceContainerLow, surfaceContainer, panelSurface, and cardSurface
             val chevronSurfaces = listOf(
                 "surfaceContainerLow" to cs.surfaceContainerLow,
                 "surfaceContainer" to cs.surfaceContainer,
                 "panelSurface" to resolved.panelSurface,
+                "cardSurface" to resolved.cardSurface,
             )
             for ((surfaceName, surface) in chevronSurfaces) {
                 val tactical = stargateTacticalColors(
@@ -101,10 +102,11 @@ class StargateChromeContrastGuardrailTest {
                 )
             }
 
-            // 4. Stargate header & desktop menu bar chevron strip colors
+            // 4. Stargate header, login card, & desktop menu bar chevron strip colors
             for ((stripSurfaceName, stripSurface) in listOf(
                 "surfaceContainerLow" to outerSurface,
                 "surfaceContainer" to railInactiveSurface,
+                "cardSurface" to resolved.cardSurface.copy(alpha = 1f),
             )) {
                 val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = stripSurface)
                 checkContrast(failures, "$tag strip($stripSurfaceName) active", stripColors.active, stripSurface)

@@ -261,22 +261,6 @@ internal fun ViewerSession.containsLibraryItems(
         gestureItems.any { item -> inv.isLibraryItem(inv.resolveItem(item)) }
 }
 
-internal fun ViewerSession.hasResolvedLibraryOutfitItems(folderId: UUID, inv: InventoryState): Boolean {
-    val rawItems = inv.items[folderId].orEmpty()
-    for (rawItem in rawItems) {
-        if (inv.isItemInTrash(rawItem)) continue
-        val resolved = inv.resolveItem(rawItem)
-        if (inv.isItemInTrash(resolved)) continue
-        if (!inv.isLibraryItem(resolved)) continue
-        val slot = resolveWearableSlot(rawItem, inv)
-        val effType = inv.effectiveAssetTypeForResolved(resolved)
-        if (slot != null || effType == 5 || effType == 13 || effType == 6 || effType == 49) {
-            return true
-        }
-    }
-    return false
-}
-
 internal suspend fun ViewerSession.materializeLibraryOutfitItems(
     sourceName: String,
     fixedDestinationFolderId: UUID?,
@@ -1242,7 +1226,8 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                                         val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
                                             (cofSlot == null && !rlva.canRemoveOutfit()) ||
                                             cofTargetId in lockedWearableTargetIds ||
-                                            !attachmentRlvaGate.canDetachSharedFolderItem(listOf(cofEntry.id, cofTargetId)).isAllowed
+                                            !attachmentRlvaGate.canDetachSharedFolderItem(listOf(cofEntry.id, cofTargetId)).isAllowed ||
+                                            !attachmentRlvaGate.canDetachUnsharedItem(listOf(cofEntry.id, cofTargetId), slot = cofSlot).isAllowed
                                         if (!slotLocked) {
                                             add(cofEntry.id)
                                         }

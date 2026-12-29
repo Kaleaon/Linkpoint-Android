@@ -36,6 +36,7 @@ import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.removeHudToolbarButton
 import app.linkpoint.viewer.setHudToolbarDisplayMode
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.lens.VisualLensHost
@@ -257,10 +258,11 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     measuredMacroStripHeightDp = measuredMacroStripHeightDp,
                     macroStripScale = hudOverlayLayout.macroStripScale,
                 )
+                val macroStripInDefaultSlot = defaultSlotOccupancy.isMacroStripOccupyingDefaultSlot(showMacroStrip)
                 val inlineBottomPadding = resolveWorldInlineSubViewBottomPadding(
                     baseBottomCenterPadding = baseInlineBottomPadding,
                     isSeated = isSeated,
-                    hudMacroStripVisible = showMacroStrip,
+                    hudMacroStripVisible = macroStripInDefaultSlot,
                     macroStripBottomPadding = bottomCenterBandBottomPadding,
                     macroStripHeight = effectiveMacroStripHeightDp,
                 ).coerceAtMost(maxSafeInlineBottomPadding)
@@ -268,7 +270,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     hudTopClearance = hudTopClearance,
                     minimapTopClearance = minimapClearance.minimapTopClearance,
                     activeTopBannerHeightDp = activeTopBannerHeightDp,
-                    minimapVisible = miniMapState.visible,
+                    minimapVisible = defaultSlotOccupancy.isMinimapOccupyingDefaultSlot(miniMapState.visible),
                     minimapHeightDp = minimapClearance.minimapBudget.totalHeightDp,
                 )
                 val availableInlineVerticalClearance = computeWorldInlineAvailableVerticalClearance(
@@ -297,7 +299,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         hasQuickTouchBanner = banner != null,
                         hud2dEditLayoutMode = hud2dEditLayoutMode,
                         isOneHandedActive = isOneHandedActive,
-                        hudMacroStripVisible = showMacroStrip,
+                        hudMacroStripVisible = macroStripInDefaultSlot,
                         hasMacroStripClearance = hasInlineVerticalClearance,
                         hasVerticalClearance = hasInlineVerticalClearance,
                     )
@@ -507,6 +509,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             }
                         },
                         onDismiss = { editorSpatialPinDraft = null },
+                        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                     )
                 }
                 quickBuyTarget?.let { rawBuyHit ->
@@ -583,12 +586,21 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             val showChatBarContent = chatBarVisible &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
+            val showChatBarInDefaultSlot = defaultSlotOccupancy.isChatBarOccupyingDefaultSlot(showChatBarContent)
             if (showLiveCaptionsOverlay || showLiveCaptionsPlaceholder) {
-                val chatClusterHeightDp = hud2dClusterSizesDp[Hud2dClusterId.CHAT_BAR]?.second?.dp ?: 0.dp
+                val chatClusterHeightDp = if (showChatBarInDefaultSlot) {
+                    hud2dClusterSizesDp[Hud2dClusterId.CHAT_BAR]?.second?.dp ?: 0.dp
+                } else {
+                    0.dp
+                }
                 val captionBottomPadding = computePromotedVoiceCaptionBottomPadding(
-                    showChatBar = showChatBarContent,
+                    showChatBar = showChatBarInDefaultSlot,
                     chatBarMinHeight = chatBarMinHeight,
-                    measuredChatBarHeight = with(density) { chatInputBarHeightPxState.intValue.toDp() },
+                    measuredChatBarHeight = if (showChatBarInDefaultSlot) {
+                        with(density) { chatInputBarHeightPxState.intValue.toDp() }
+                    } else {
+                        0.dp
+                    },
                     measuredChatClusterHeight = chatClusterHeightDp,
                     extraHudBottomPadding = extraHudPadBottom,
                 )
@@ -732,10 +744,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 },
                                 onInputBarHeightChanged = { chatInputBarHeightPxState.intValue = it },
                                 onOpenCommandPaletteVoice = {
-                                    selectedPick = null
-                                    camControlsExpanded = false
                                     commandPaletteStartVoice = true
-                                    activeTool = ActiveWorldTool.COMMAND_PALETTE
+                                    openTool(ActiveWorldTool.COMMAND_PALETTE)
                                 },
                                 recessed = hudEditLayoutMode,
                                 suppressAccessoryStrips = hud2dEditLayoutMode || isOneHandedActive,
@@ -789,8 +799,7 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 onHudPanExpandedChange = { hudPanExpanded = it },
                 hudEditLayoutMode = hudEditLayoutMode,
                 onHudEditLayoutModeChange = { next ->
-                    if (next) exitHud2dEditLayoutMode()
-                    hudEditLayoutMode = next
+                    if (next) enterHudEditLayoutMode() else exitHudEditLayoutMode()
                 },
                 onHudScalePercentChange = { hudScalePercent = it },
                 isNarrowActionStack = isNarrowActionStack,

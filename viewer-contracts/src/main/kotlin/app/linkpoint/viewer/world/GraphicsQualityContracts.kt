@@ -125,6 +125,10 @@ object RenderSettingBounds {
     const val MAX_AVATAR_PHYSICS_DETAIL: Float = 1.0f
     const val DEFAULT_AVATAR_PHYSICS_DETAIL: Float = 0.75f
 
+    const val MAX_AVATAR_COMPLEXITY_UNLIMITED: Int = 0
+    const val MIN_MAX_AVATAR_COMPLEXITY: Int = 15_000
+    const val MAX_MAX_AVATAR_COMPLEXITY: Int = 350_000
+
     const val MAX_NON_IMPOSTOR_AVATARS_AUTO: Int = -1
     const val MAX_NON_IMPOSTOR_AVATARS_UNLIMITED: Int = 0
     const val MIN_MAX_NON_IMPOSTOR_AVATARS: Int = 1
@@ -145,6 +149,12 @@ object RenderSettingBounds {
         DEFAULT_AVATAR_PHYSICS_DETAIL
     }
 
+    fun clampMaxAvatarComplexity(limit: Int): Int = if (limit <= MAX_AVATAR_COMPLEXITY_UNLIMITED) {
+        MAX_AVATAR_COMPLEXITY_UNLIMITED
+    } else {
+        limit.coerceIn(MIN_MAX_AVATAR_COMPLEXITY, MAX_MAX_AVATAR_COMPLEXITY)
+    }
+
     fun clampMaxNonImpostorAvatars(limit: Int): Int = when {
         limit <= MAX_NON_IMPOSTOR_AVATARS_AUTO -> MAX_NON_IMPOSTOR_AVATARS_AUTO
         limit == MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> MAX_NON_IMPOSTOR_AVATARS_UNLIMITED
@@ -161,6 +171,22 @@ object RenderSettingBounds {
 
 /** Clamps a requested texture dimension to the nearest supported power-of-two tier (`128..1024`). */
 fun clampMaxTextureDimension(dimension: Int): Int = RenderSettingBounds.clampMaxTextureDimension(dimension)
+
+/**
+ * Domain scope controlling which fields of a [GraphicsQualitySnapshot] are applied or compared
+ * during preset switching and preset matching.
+ *
+ * - [ALL]: Applies or compares all 24 world and avatar fields.
+ * - [WORLD_ONLY]: Applies or compares the 20 world/rendering fields while preserving the 4 avatar
+ *   fields (`gpuSkinningEnabled`, `maxAvatarComplexity`, `maxNonImpostorAvatars`,
+ *   `avatarPhysicsDetail`).
+ * - [AVATAR_ONLY]: Applies or compares only the 4 avatar fields.
+ */
+enum class GraphicsPresetApplyScope {
+    ALL,
+    WORLD_ONLY,
+    AVATAR_ONLY,
+}
 
 /**
  * Complete snapshot of all Second Life–style 3D graphics settings for preset matching,
@@ -200,13 +226,13 @@ data class GraphicsQualitySnapshot(
         shadowResolutionScale = shadowResolutionScale.coerceIn(0.5f, 1.5f),
         bounceLightLevel = bounceLightLevel.coerceIn(0, 2),
         vramBudgetMb = vramBudgetMb.coerceIn(64, 1024),
-        maxAvatarComplexity = maxAvatarComplexity.coerceIn(20_000, 350_000),
+        maxAvatarComplexity = RenderSettingBounds.clampMaxAvatarComplexity(maxAvatarComplexity),
         maxTextureDimension = RenderSettingBounds.clampMaxTextureDimension(maxTextureDimension),
         avatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail),
         maxNonImpostorAvatars = RenderSettingBounds.clampMaxNonImpostorAvatars(maxNonImpostorAvatars),
     )
 
-    fun approxEquals(other: GraphicsQualitySnapshot): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
+    fun approxEqualsWorld(other: GraphicsQualitySnapshot): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
         maxDrawnObjects == other.maxDrawnObjects &&
         abs(lodFactor - other.lodFactor) < 0.05f &&
         dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
@@ -216,9 +242,7 @@ data class GraphicsQualitySnapshot(
         bounceLightLevel == other.bounceLightLevel &&
         adaptiveExposure == other.adaptiveExposure &&
         dynamicSkyIbl == other.dynamicSkyIbl &&
-        gpuSkinningEnabled == other.gpuSkinningEnabled &&
         vramBudgetMb == other.vramBudgetMb &&
-        maxAvatarComplexity == other.maxAvatarComplexity &&
         antiAliasingMode == other.antiAliasingMode &&
         ssaoQuality == other.ssaoQuality &&
         ssrEnabled == other.ssrEnabled &&
@@ -227,9 +251,21 @@ data class GraphicsQualitySnapshot(
         predictiveTexturePreloading == other.predictiveTexturePreloading &&
         auroraGodRaysEnabled == other.auroraGodRaysEnabled &&
         auroraSkyEnabled == other.auroraSkyEnabled &&
-        pbrMaterialsEnabled == other.pbrMaterialsEnabled &&
+        pbrMaterialsEnabled == other.pbrMaterialsEnabled
+
+    fun approxEqualsAvatar(other: GraphicsQualitySnapshot): Boolean = gpuSkinningEnabled == other.gpuSkinningEnabled &&
+        maxAvatarComplexity == other.maxAvatarComplexity &&
         abs(avatarPhysicsDetail - other.avatarPhysicsDetail) < 0.02f &&
         maxNonImpostorAvatars == other.maxNonImpostorAvatars
+
+    fun approxEquals(
+        other: GraphicsQualitySnapshot,
+        scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+    ): Boolean = when (scope) {
+        GraphicsPresetApplyScope.ALL -> approxEqualsWorld(other) && approxEqualsAvatar(other)
+        GraphicsPresetApplyScope.WORLD_ONLY -> approxEqualsWorld(other)
+        GraphicsPresetApplyScope.AVATAR_ONLY -> approxEqualsAvatar(other)
+    }
 }
 
 /**

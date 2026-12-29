@@ -18,9 +18,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -728,6 +725,15 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_SCRIPT_DIALOG_SHORTCUTS ->
         stringResource(R.string.settings_cache_shared_script_dialog_shortcuts_label)
 
+    AssetCacheManager.CONTRIBUTOR_SHOPPING_WISHLISTS ->
+        stringResource(R.string.settings_cache_shared_shopping_wishlists_label)
+
+    AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE ->
+        stringResource(R.string.settings_cache_shared_mute_list_cache_label)
+
+    AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS ->
+        stringResource(R.string.settings_cache_shared_prefs_user_blobs_label)
+
     else ->
         contributorId
             .split('_', '-')
@@ -1047,7 +1053,7 @@ private fun CacheBudgetAndLocationControls(
             Icon(
                 imageVector =
                 if (overview.externalLocation) {
-                    Icons.Filled.SdStorage
+                    LinkpointIcons.System.SdStorage
                 } else {
                     LinkpointIcons.System.StorageCache
                 },
@@ -1232,23 +1238,23 @@ private fun CacheBackgroundMaintenancePanel(
         }
         ThemedInlineStatusBanner(
             message =
-                if (overview.diskPressureActive) {
-                    stringResource(
-                        R.string.settings_cache_disk_pressure_low,
-                        AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                    )
-                } else {
-                    stringResource(
-                        R.string.settings_cache_disk_pressure_healthy,
-                        AssetCacheManager.formatBytes(overview.freeDiskBytes),
-                    )
-                },
+            if (overview.diskPressureActive) {
+                stringResource(
+                    R.string.settings_cache_disk_pressure_low,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                )
+            } else {
+                stringResource(
+                    R.string.settings_cache_disk_pressure_healthy,
+                    AssetCacheManager.formatBytes(overview.freeDiskBytes),
+                )
+            },
             tone =
-                if (overview.diskPressureActive) {
-                    StatusBadgeTone.ERROR
-                } else {
-                    StatusBadgeTone.NEUTRAL
-                },
+            if (overview.diskPressureActive) {
+                StatusBadgeTone.ERROR
+            } else {
+                StatusBadgeTone.NEUTRAL
+            },
             textStyle = MaterialTheme.typography.labelSmall,
             liveRegionMode = LiveRegionMode.Polite,
             modifier = Modifier.testTag("settings_cache_disk_pressure_status"),
@@ -1483,7 +1489,7 @@ private fun CacheSavedPasswordsCard(
                 .testTag("settings_clear_saved_passwords"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Icon(Icons.Filled.LockReset, contentDescription = null)
+            Icon(LinkpointIcons.System.LockReset, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.settings_cache_settings_clear_all_saved_passwords, savedPwdCount))
         }

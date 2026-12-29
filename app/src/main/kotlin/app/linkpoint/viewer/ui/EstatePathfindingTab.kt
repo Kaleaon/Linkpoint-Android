@@ -43,7 +43,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -1199,7 +1199,7 @@ internal fun PathfindingTerrainWalkabilityDialog(
 }
 
 @Composable
-private fun WalkabilityFieldsGrid(
+internal fun WalkabilityFieldsGrid(
     aText: String,
     bText: String,
     cText: String,
@@ -1245,8 +1245,10 @@ private fun WalkabilityFieldsGrid(
             isError = fieldErrors.dInvalid,
         ),
     )
-    AdaptiveTwoColumnGrid(
+    AdaptiveTileGrid(
         items = fields,
+        minColumnWidth = 160.dp,
+        maxColumns = 4,
         horizontalSpacing = density.compactSpacing,
         verticalSpacing = density.compactSpacing,
     ) { field, itemModifier ->
