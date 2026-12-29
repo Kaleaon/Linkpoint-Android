@@ -1608,6 +1608,8 @@
     <string name="shell_desktop_shortcut_toggle_build_tools">Переключить инструменты строительства</string>
     <string name="shell_desktop_shortcut_upload_asset">Загрузить ассет</string>
     <string name="shell_desktop_shortcut_world_map">Карта мира</string>
+    <string name="shell_desktop_strip_scroll_end">Прокрутить панель вперед</string>
+    <string name="shell_desktop_strip_scroll_start">Прокрутить панель назад</string>
     <string name="shell_desktop_theme_studio">Студия тем</string>
     <string name="shell_desktop_window_state_active">Активное окно</string>
     <string name="shell_desktop_window_state_minimized">Свёрнуто</string>

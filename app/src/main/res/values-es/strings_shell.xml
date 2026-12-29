@@ -1552,6 +1552,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Alternar herramientas de construcción</string>
     <string name="shell_desktop_shortcut_upload_asset">Subir recurso</string>
     <string name="shell_desktop_shortcut_world_map">Mapa del mundo</string>
+    <string name="shell_desktop_strip_scroll_end">Desplazar la barra hacia adelante</string>
+    <string name="shell_desktop_strip_scroll_start">Desplazar la barra hacia atrás</string>
     <string name="shell_desktop_theme_studio">Estudio de temas</string>
     <string name="shell_desktop_window_state_active">Ventana activa</string>
     <string name="shell_desktop_window_state_minimized">Minimizada</string>

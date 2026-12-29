@@ -1552,6 +1552,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Basculer les outils de construction</string>
     <string name="shell_desktop_shortcut_upload_asset">Envoyer un asset</string>
     <string name="shell_desktop_shortcut_world_map">Carte du monde</string>
+    <string name="shell_desktop_strip_scroll_end">Faire défiler la barre vers l\'avant</string>
+    <string name="shell_desktop_strip_scroll_start">Faire défiler la barre vers l\'arrière</string>
     <string name="shell_desktop_theme_studio">Studio de thèmes</string>
     <string name="shell_desktop_window_state_active">Fenêtre active</string>
     <string name="shell_desktop_window_state_minimized">Réduite</string>

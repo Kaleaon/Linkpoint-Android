@@ -1506,6 +1506,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Toggle Build Tools</string>
     <string name="shell_desktop_shortcut_upload_asset">Upload Asset</string>
     <string name="shell_desktop_shortcut_world_map">World Map</string>
+    <string name="shell_desktop_strip_scroll_end">Scroll strip forward</string>
+    <string name="shell_desktop_strip_scroll_start">Scroll strip backward</string>
     <string name="shell_desktop_theme_studio">Theme Studio</string>
     <string name="shell_desktop_window_state_active">Active window</string>
     <string name="shell_desktop_window_state_minimized">Minimized</string>

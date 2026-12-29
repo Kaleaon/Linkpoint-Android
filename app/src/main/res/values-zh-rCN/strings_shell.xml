@@ -1440,6 +1440,8 @@
     <string name="shell_desktop_shortcut_toggle_build_tools">切换建造工具</string>
     <string name="shell_desktop_shortcut_upload_asset">上传资产</string>
     <string name="shell_desktop_shortcut_world_map">世界地图</string>
+    <string name="shell_desktop_strip_scroll_end">向前滚动条带</string>
+    <string name="shell_desktop_strip_scroll_start">向后滚动条带</string>
     <string name="shell_desktop_theme_studio">主题工作室</string>
     <string name="shell_desktop_window_state_active">当前活动窗口</string>
     <string name="shell_desktop_window_state_minimized">已最小化</string>

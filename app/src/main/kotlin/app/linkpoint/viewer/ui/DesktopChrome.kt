@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -45,12 +48,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.InputMode
@@ -64,7 +69,9 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -103,6 +110,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.metadataFontSize
 import app.linkpoint.viewer.theme.metadataLineHeight
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
@@ -136,7 +144,10 @@ import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 
 internal fun formatDesktopClockTime(
     timestampMs: Long = System.currentTimeMillis(),
@@ -160,6 +171,9 @@ private val DESKTOP_CHAT_INPUT_FLOOR_WIDTH = 140.dp
 private val DESKTOP_TASKBAR_DOCK_FLOOR_WIDTH = 160.dp
 private val DESKTOP_WIN95_START_BASE_WIDTH = 72.dp
 private val DESKTOP_WIN95_START_TEXT_GROWTH_PER_SCALE = 44.dp
+private val DESKTOP_OVERFLOW_SCROLL_STEP = 144.dp
+private val DESKTOP_OVERFLOW_WHEEL_STEP = 64.dp
+private val DESKTOP_OVERFLOW_CHEVRON_BUTTON_WIDTH = 24.dp
 
 internal data class DesktopTaskbarWidthCaps(
     val chatMinWidth: Dp,
@@ -840,6 +854,7 @@ internal fun DesktopMenuButtonsRow(
                     useFlatWireframeChrome = useFlatWireframeOverflowChrome,
                 )
                 .horizontalScroll(menuScrollState)
+                .desktopHorizontalWheelScroll(menuScrollState)
                 .onFocusChanged { menuBarHasFocus = it.hasFocus }
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1113,45 +1128,39 @@ internal fun DesktopMenuButtonsRow(
                 }
             }
         }
-        if (canScrollBackward) {
-            Icon(
-                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronRight else LinkpointIcons.Nav.ChevronLeft,
-                contentDescription = null,
-                tint = overflowChevronTint,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .then(
-                        if (useFlatWireframeOverflowChrome) {
-                            Modifier
-                                .padding(start = overflowRuleWidth)
-                                .background(surfaceBackground.copy(alpha = 1f))
-                        } else {
-                            Modifier
-                        },
+        if (canScrollBackward || canScrollForward) {
+            Box(modifier = Modifier.matchParentSize()) {
+                if (canScrollBackward) {
+                    DesktopOverflowChevronButton(
+                        isStart = true,
+                        isRtl = isRtl,
+                        scrollState = menuScrollState,
+                        tint = overflowChevronTint,
+                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                        ruleWidth = overflowRuleWidth,
+                        surfaceBackground = surfaceBackground,
+                        testTag = "desktop_menu_overflow_start",
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight(),
                     )
-                    .size(14.dp)
-                    .testTag("desktop_menu_overflow_start"),
-            )
-        }
-        if (canScrollForward) {
-            Icon(
-                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
-                contentDescription = null,
-                tint = overflowChevronTint,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .then(
-                        if (useFlatWireframeOverflowChrome) {
-                            Modifier
-                                .padding(end = overflowRuleWidth)
-                                .background(surfaceBackground.copy(alpha = 1f))
-                        } else {
-                            Modifier
-                        },
+                }
+                if (canScrollForward) {
+                    DesktopOverflowChevronButton(
+                        isStart = false,
+                        isRtl = isRtl,
+                        scrollState = menuScrollState,
+                        tint = overflowChevronTint,
+                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                        ruleWidth = overflowRuleWidth,
+                        surfaceBackground = surfaceBackground,
+                        testTag = "desktop_menu_overflow_end",
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight(),
                     )
-                    .size(14.dp)
-                    .testTag("desktop_menu_overflow_end"),
-            )
+                }
+            }
         }
     }
 }
@@ -1814,51 +1823,137 @@ private fun DesktopTaskbarOverflowStrip(
                     useFlatWireframeChrome = useFlatWireframeOverflowChrome,
                 )
                 .horizontalScroll(scrollState)
+                .desktopHorizontalWheelScroll(scrollState)
                 .testTag(stripTestTag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = horizontalArrangement,
             content = content,
         )
-        if (canScrollBackward) {
-            Icon(
-                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronRight else LinkpointIcons.Nav.ChevronLeft,
-                contentDescription = null,
-                tint = chevronTint,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .then(
-                        if (useFlatWireframeOverflowChrome) {
-                            Modifier
-                                .padding(start = ruleWidth)
-                                .background(barContainerColor.copy(alpha = 1f))
-                        } else {
-                            Modifier
-                        },
+        if (canScrollBackward || canScrollForward) {
+            Box(modifier = Modifier.matchParentSize()) {
+                if (canScrollBackward) {
+                    DesktopOverflowChevronButton(
+                        isStart = true,
+                        isRtl = isRtl,
+                        scrollState = scrollState,
+                        tint = chevronTint,
+                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                        ruleWidth = ruleWidth,
+                        surfaceBackground = barContainerColor,
+                        testTag = startChevronTestTag,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight(),
                     )
-                    .size(14.dp)
-                    .testTag(startChevronTestTag),
-            )
-        }
-        if (canScrollForward) {
-            Icon(
-                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
-                contentDescription = null,
-                tint = chevronTint,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .then(
-                        if (useFlatWireframeOverflowChrome) {
-                            Modifier
-                                .padding(end = ruleWidth)
-                                .background(barContainerColor.copy(alpha = 1f))
-                        } else {
-                            Modifier
-                        },
+                }
+                if (canScrollForward) {
+                    DesktopOverflowChevronButton(
+                        isStart = false,
+                        isRtl = isRtl,
+                        scrollState = scrollState,
+                        tint = chevronTint,
+                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                        ruleWidth = ruleWidth,
+                        surfaceBackground = barContainerColor,
+                        testTag = endChevronTestTag,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight(),
                     )
-                    .size(14.dp)
-                    .testTag(endChevronTestTag),
-            )
+                }
+            }
         }
+    }
+}
+
+private fun Modifier.desktopHorizontalWheelScroll(
+    scrollState: ScrollState,
+): Modifier = pointerInput(scrollState) {
+    coroutineScope {
+        val wheelStepPx = DESKTOP_OVERFLOW_WHEEL_STEP.toPx()
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                if (event.type != PointerEventType.Scroll || scrollState.maxValue <= 0) continue
+                val totalDelta = event.changes.fold(Offset.Zero) { acc, change -> acc + change.scrollDelta }
+                if (totalDelta.y != 0f && abs(totalDelta.y) > abs(totalDelta.x)) {
+                    event.changes.forEach { it.consume() }
+                    val deltaPx = totalDelta.y * wheelStepPx
+                    val _ = launch {
+                        val _ = scrollState.scrollBy(deltaPx)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopOverflowChevronButton(
+    isStart: Boolean,
+    isRtl: Boolean,
+    scrollState: ScrollState,
+    tint: Color,
+    useFlatWireframeOverflowChrome: Boolean,
+    ruleWidth: Dp,
+    surfaceBackground: Color,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val coroutineScope = rememberCoroutineScope()
+    val stepPx = with(LocalDensity.current) { DESKTOP_OVERFLOW_SCROLL_STEP.roundToPx() }
+    val contentDescription = stringResource(
+        if (isStart) R.string.shell_desktop_strip_scroll_start else R.string.shell_desktop_strip_scroll_end,
+    )
+    val icon = when {
+        isStart && isRtl -> LinkpointIcons.Nav.ChevronRight
+        isStart -> LinkpointIcons.Nav.ChevronLeft
+        isRtl -> LinkpointIcons.Nav.ChevronLeft
+        else -> LinkpointIcons.Nav.ChevronRight
+    }
+
+    Box(
+        modifier = modifier
+            .then(
+                if (useFlatWireframeOverflowChrome) {
+                    Modifier
+                        .padding(
+                            start = if (isStart) ruleWidth else 0.dp,
+                            end = if (isStart) 0.dp else ruleWidth,
+                        )
+                        .background(surfaceBackground.copy(alpha = 1f))
+                } else {
+                    Modifier
+                },
+            )
+            .widthIn(min = DESKTOP_OVERFLOW_CHEVRON_BUTTON_WIDTH)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .linkpointFocusRingIndicator(
+                interactionSource = interactionSource,
+                shape = look.navIndicatorShape,
+            )
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+            ) {
+                val target = (scrollState.value + if (isStart) -stepPx else stepPx)
+                    .coerceIn(0, scrollState.maxValue)
+                val _ = coroutineScope.launch {
+                    scrollState.animateScrollTo(target)
+                }
+            }
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(14.dp),
+        )
     }
 }
 

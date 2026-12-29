@@ -8747,6 +8747,332 @@ class DesktopChromeComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun desktopMenuButtonsRow_chevronClicksAndVerticalWheelScroll_workInLtrAndRtlWithoutLeaking() {
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var leakedScrolls = 0
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scrollStartCd = context.getString(R.string.shell_desktop_strip_scroll_start)
+        val scrollEndCd = context.getString(R.string.shell_desktop_strip_scroll_end)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 520.dp, height = 160.dp)
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (event.type == PointerEventType.Scroll && event.changes.any { !it.isConsumed }) {
+                                            leakedScrolls++
+                                        }
+                                    }
+                                }
+                            },
+                    ) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Overflowing chevron button must not inflate the menu row to the 160.dp container height.
+        val menuRowBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Menu row height (${menuRowBounds.height}) must remain compact and bounded below container height",
+            menuRowBounds.height < 120.dp,
+        )
+
+        // End chevron exposes Role.Button semantics + localized contentDescription and scrolls forward on click.
+        val endChevron = composeRule.onNodeWithTag("desktop_menu_overflow_end").assertIsDisplayed()
+        assertEquals(
+            Role.Button,
+            endChevron.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+        )
+        val _ = endChevron.assertContentDescriptionEquals(scrollEndCd)
+        val initialScroll = horizontalScrollValue("desktop_menu_buttons_row")
+        assertEquals("Menu strip should start at scroll offset 0", 0f, initialScroll, 0.5f)
+
+        val _ = endChevron.performClick()
+        composeRule.waitForIdle()
+        val afterEndClick = horizontalScrollValue("desktop_menu_buttons_row")
+        assertTrue(
+            "Clicking end chevron must scroll menu strip forward (got $afterEndClick)",
+            afterEndClick > 0f,
+        )
+
+        val startChevron = composeRule.onNodeWithTag("desktop_menu_overflow_start").assertIsDisplayed()
+        assertEquals(
+            Role.Button,
+            startChevron.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+        )
+        val _ = startChevron.assertContentDescriptionEquals(scrollStartCd)
+
+        val _ = startChevron.performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Clicking start chevron must scroll menu strip back to 0",
+            0f,
+            horizontalScrollValue("desktop_menu_buttons_row"),
+            0.5f,
+        )
+        composeRule.onNodeWithTag("desktop_menu_overflow_start").assertDoesNotExist()
+
+        // Vertical mouse wheel scrolls horizontally and consumes the event with zero leakage.
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").performMouseInput {
+            moveTo(center)
+            scroll(delta = 2f, scrollWheel = ScrollWheel.Vertical)
+        }
+        composeRule.waitForIdle()
+        val afterWheelForward = horizontalScrollValue("desktop_menu_buttons_row")
+        assertTrue(
+            "Positive vertical wheel delta must scroll menu strip forward (got $afterWheelForward)",
+            afterWheelForward > 0f,
+        )
+        assertEquals("Handled vertical wheel scroll must not leak to viewport", 0, leakedScrolls)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").performMouseInput {
+            moveTo(center)
+            scroll(delta = -4f, scrollWheel = ScrollWheel.Vertical)
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Negative vertical wheel delta must scroll menu strip back to 0",
+            0f,
+            horizontalScrollValue("desktop_menu_buttons_row"),
+            0.5f,
+        )
+        assertEquals("Handled reverse vertical wheel scroll must not leak to viewport", 0, leakedScrolls)
+
+        // RTL: vertical wheel forward still increases logical scroll offset without inverting, and start chevron scrolls back.
+        composeRule.runOnIdle { layoutDirection = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").performMouseInput {
+            moveTo(center)
+            scroll(delta = 2f, scrollWheel = ScrollWheel.Vertical)
+        }
+        composeRule.waitForIdle()
+        val afterRtlWheel = horizontalScrollValue("desktop_menu_buttons_row")
+        assertTrue(
+            "In RTL, positive vertical wheel delta must advance scroll offset forward (got $afterRtlWheel)",
+            afterRtlWheel > 0f,
+        )
+        assertEquals("RTL vertical wheel scroll must not leak to viewport", 0, leakedScrolls)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_start").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "In RTL, clicking start chevron must decrease scroll offset (before=$afterRtlWheel, after=${horizontalScrollValue("desktop_menu_buttons_row")})",
+            horizontalScrollValue("desktop_menu_buttons_row") < afterRtlWheel,
+        )
+    }
+
+    @Test
+    fun desktopTaskbarOverflowStrips_chevronClicksAndVerticalWheelScroll_workForFloaterPillsAndDockButtons() {
+        val openFloaters = defaultDesktopFloaters().mapIndexed { index, floater ->
+            floater.copy(isOpen = true, isFocused = index == 0)
+        }
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        var leakedScrolls = 0
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scrollStartCd = context.getString(R.string.shell_desktop_strip_scroll_start)
+        val scrollEndCd = context.getString(R.string.shell_desktop_strip_scroll_end)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 720.dp, height = 160.dp)
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (event.type == PointerEventType.Scroll && event.changes.any { !it.isConsumed }) {
+                                            leakedScrolls++
+                                        }
+                                    }
+                                }
+                            },
+                    ) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = openFloaters,
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val strips = listOf(
+            Triple(
+                "desktop_taskbar_floater_pills",
+                "desktop_taskbar_floater_pills_overflow_start",
+                "desktop_taskbar_floater_pills_overflow_end",
+            ),
+            Triple(
+                "desktop_taskbar_dock_buttons",
+                "desktop_taskbar_dock_overflow_start",
+                "desktop_taskbar_dock_overflow_end",
+            ),
+        )
+
+        for ((stripTag, startTag, endTag) in strips) {
+            val stripBounds = composeRule.onNodeWithTag(stripTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "$stripTag height (${stripBounds.height}) must stay bounded to taskbar height",
+                stripBounds.height < 100.dp,
+            )
+
+            // Chevron click forward + backward + Role.Button semantics + localized labels.
+            val endChevron = composeRule.onNodeWithTag(endTag).assertIsDisplayed()
+            assertEquals(
+                Role.Button,
+                endChevron.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+            )
+            val _ = endChevron.assertContentDescriptionEquals(scrollEndCd)
+            val _ = endChevron.performClick()
+            composeRule.waitForIdle()
+            val afterEndClick = horizontalScrollValue(stripTag)
+            assertTrue("$stripTag end chevron click must scroll forward (got $afterEndClick)", afterEndClick > 0f)
+
+            val startChevron = composeRule.onNodeWithTag(startTag).assertIsDisplayed()
+            assertEquals(
+                Role.Button,
+                startChevron.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role),
+            )
+            val _ = startChevron.assertContentDescriptionEquals(scrollStartCd)
+            val _ = startChevron.performClick()
+            composeRule.waitForIdle()
+            assertEquals("$stripTag start chevron click must return to 0", 0f, horizontalScrollValue(stripTag), 0.5f)
+
+            // Vertical mouse wheel forward + backward with zero leakage.
+            val _ = composeRule.onNodeWithTag(stripTag).performMouseInput {
+                moveTo(center)
+                scroll(delta = 2f, scrollWheel = ScrollWheel.Vertical)
+            }
+            composeRule.waitForIdle()
+            val afterWheel = horizontalScrollValue(stripTag)
+            assertTrue("$stripTag vertical wheel must scroll forward (got $afterWheel)", afterWheel > 0f)
+            assertEquals("$stripTag wheel scroll must not leak to viewport", 0, leakedScrolls)
+
+            val _ = composeRule.onNodeWithTag(stripTag).performMouseInput {
+                moveTo(center)
+                scroll(delta = -4f, scrollWheel = ScrollWheel.Vertical)
+            }
+            composeRule.waitForIdle()
+            assertEquals("$stripTag reverse vertical wheel must return to 0", 0f, horizontalScrollValue(stripTag), 0.5f)
+            assertEquals("$stripTag reverse wheel scroll must not leak to viewport", 0, leakedScrolls)
+        }
+
+        // RTL: dock strip wheel scroll and end chevron click still advance forward without inverting or leaking.
+        composeRule.runOnIdle { layoutDirection = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val afterRtlClick = horizontalScrollValue("desktop_taskbar_dock_buttons")
+        assertTrue("RTL dock end chevron click must advance forward (got $afterRtlClick)", afterRtlClick > 0f)
+
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").performMouseInput {
+            moveTo(center)
+            scroll(delta = 2f, scrollWheel = ScrollWheel.Vertical)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "RTL dock vertical wheel must not invert scroll direction",
+            horizontalScrollValue("desktop_taskbar_dock_buttons") >= afterRtlClick,
+        )
+        assertEquals("RTL taskbar wheel scroll must not leak to viewport", 0, leakedScrolls)
+    }
+
+    @Test
+    fun desktopOverflowStrips_nonOverflowingStrip_doesNotSwallowVerticalWheelScroll() {
+        var leakedScrolls = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                Box(
+                    Modifier
+                        .size(width = 1024.dp, height = 160.dp)
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    if (event.type == PointerEventType.Scroll && event.changes.any { !it.isConsumed }) {
+                                        leakedScrolls++
+                                    }
+                                }
+                            }
+                        },
+                ) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_menu_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_menu_overflow_end").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_buttons_row").performMouseInput {
+            moveTo(center)
+            scroll(delta = 2f, scrollWheel = ScrollWheel.Vertical)
+        }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Non-overflowing menu strip must not swallow unrelated vertical wheel events (leakedScrolls=$leakedScrolls)",
+            leakedScrolls > 0,
+        )
+    }
+
+    private fun horizontalScrollValue(testTag: String): Float {
+        val node = composeRule.onNodeWithTag(testTag).fetchSemanticsNode()
+        val scrollRange = node.config.getOrNull(SemanticsProperties.HorizontalScrollAxisRange)
+        assertNotNull("Expected HorizontalScrollAxisRange on $testTag", scrollRange)
+        return scrollRange!!.value()
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,

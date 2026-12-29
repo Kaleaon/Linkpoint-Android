@@ -1552,6 +1552,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Attiva/disattiva strumenti di costruzione</string>
     <string name="shell_desktop_shortcut_upload_asset">Carica asset</string>
     <string name="shell_desktop_shortcut_world_map">Mappa del mondo</string>
+    <string name="shell_desktop_strip_scroll_end">Scorri la barra in avanti</string>
+    <string name="shell_desktop_strip_scroll_start">Scorri la barra indietro</string>
     <string name="shell_desktop_theme_studio">Studio temi</string>
     <string name="shell_desktop_window_state_active">Finestra attiva</string>
     <string name="shell_desktop_window_state_minimized">Ridotta a icona</string>

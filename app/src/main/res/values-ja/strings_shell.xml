@@ -1440,6 +1440,8 @@
     <string name="shell_desktop_shortcut_toggle_build_tools">ビルドツールの切り替え</string>
     <string name="shell_desktop_shortcut_upload_asset">アセットをアップロード</string>
     <string name="shell_desktop_shortcut_world_map">ワールドマップ</string>
+    <string name="shell_desktop_strip_scroll_end">ストリップを前方へスクロール</string>
+    <string name="shell_desktop_strip_scroll_start">ストリップを後方へスクロール</string>
     <string name="shell_desktop_theme_studio">テーマスタジオ</string>
     <string name="shell_desktop_window_state_active">アクティブウィンドウ</string>
     <string name="shell_desktop_window_state_minimized">最小化</string>
