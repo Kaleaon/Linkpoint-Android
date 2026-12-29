@@ -373,19 +373,21 @@ internal fun NonShellSoftKeyBarHost(
 ) {
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val imeVisible = rememberImeVisible()
-    if (keypadActive && !imeVisible && !isInPip) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                content()
-            }
+    val showSoftKeyBar = keypadActive && !imeVisible && !isInPip
+    // Keep a single stable Column -> Box composition tree around content() so toggling
+    // SoftKeyBar visibility (e.g. when the software IME opens on D-pad/emulator devices)
+    // never detaches FocusTargetNode or TextInputSession.
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            content()
+        }
+        if (showSoftKeyBar) {
             SoftKeyBar()
         }
-    } else {
-        content()
     }
 }
 
