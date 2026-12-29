@@ -1025,7 +1025,7 @@ class MacAquaChromeComposeRobolectricTest {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
                     val look = LocalLinkpointLook.current
                     Box(Modifier.fillMaxWidth()) {
-                        NearbyChatOverlayStripForTest(
+                        NearbyChatOverlayStrip(
                             toasts = activeToasts,
                             translationStates = emptyMap(),
                             privacyShieldActive = false,

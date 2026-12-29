@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ChatNavigationStateStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -416,6 +417,7 @@ fun buildSearchHighlightedText(
     activeOccurrenceIndex: Int?,
 ): AnnotatedString {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current
     val searchHighlight = remember(
         cs.secondary,
         cs.onSecondary,
@@ -427,8 +429,9 @@ fun buildSearchHighlightedText(
         cs.surfaceContainerHigh,
         cs.onSurface,
         cs.onSurfaceVariant,
+        highContrast,
     ) {
-        cs.searchHighlightColors()
+        cs.searchHighlightColors(highContrast = highContrast)
     }
     return remember(text, searchQuery, activeOccurrenceIndex, searchHighlight) {
         val ranges = findCaseInsensitiveRanges(text, searchQuery)

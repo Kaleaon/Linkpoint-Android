@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -154,7 +152,16 @@ internal fun PipBoyInventoryCommandBar(
     onCloseAllWindows: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline, look.highContrast) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+            highContrast = look.highContrast,
+        )
+    }
     val ruleWidth = look.panelBorder?.width ?: 1.dp
     val canNavigateBack = hasActiveSearch ||
         ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())
@@ -609,7 +616,7 @@ internal fun PipBoyInventoryCommandBar(
             }
         }
 
-        ThemedHorizontalDivider(thickness = ruleWidth, color = cs.primary.copy(alpha = 0.7f))
+        ThemedHorizontalDivider(thickness = ruleWidth, color = contrastTokens.sectionDivider)
     }
 }
 
@@ -830,7 +837,7 @@ private fun PipBoyFolderActionsOverflowMenu(
             if (!isLibraryTab) {
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.inventory_multi_select_toggle)) },
-                    leadingIcon = { Icon(Icons.Filled.Checklist, contentDescription = null) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Checklist, contentDescription = null) },
                     enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
                     onClick = {
                         onFolderActionsMenuExpandedChange(false)

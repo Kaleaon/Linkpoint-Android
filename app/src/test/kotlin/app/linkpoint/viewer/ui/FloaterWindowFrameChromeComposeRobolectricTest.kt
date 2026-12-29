@@ -4313,6 +4313,96 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .assertHeightIsEqualTo(maxOf(skeuoShadedChrome.titleBarHeight, 48.dp))
     }
 
+    @Test
+    fun standaloneShadedResetPreservesBottomParkedYInStandardAndCompactModes() {
+        val viewport = LpViewport(1280, 800)
+        var standardRect by mutableStateOf(LpRect(120, 748, 420, 360))
+        var compactRect by mutableStateOf(LpRect(600, 748, 220, 360))
+        var capturedShadedHeaderHeightDp = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    capturedShadedHeaderHeightDp = resolveShadedFloaterOuterHeightDp(
+                        look = LocalLinkpointLook.current,
+                        layout = LocalLinkpointLayout.current,
+                    ).value.roundToInt().coerceAtLeast(1)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "shaded_reset_standard",
+                            title = "Inventory",
+                            rect = standardRect,
+                            viewport = viewport,
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = true,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = { standardRect = it },
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Standard body")
+                        }
+                        FloaterWindowFrame(
+                            panelId = "shaded_reset_compact",
+                            title = "Chat",
+                            rect = compactRect,
+                            viewport = viewport,
+                            stackIndex = 2,
+                            isFocused = true,
+                            shaded = true,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = { compactRect = it },
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Compact body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedY = (viewport.height - capturedShadedHeaderHeightDp).coerceAtMost(748)
+        assertTrue(
+            "Expected bottom-parked shaded yDp ($expectedY) to exceed full-height max yDp (${viewport.height - 360})",
+            expectedY > viewport.height - 360,
+        )
+
+        // Move both shaded floaters away from their initial bottom-parked position.
+        composeRule.runOnIdle {
+            standardRect = standardRect.copy(xDp = 40, yDp = 80)
+            compactRect = compactRect.copy(xDp = 500, yDp = 120)
+        }
+        composeRule.waitForIdle()
+
+        // Standard titlebar geometry popover Reset Window preserves bottom-parked shaded yDp.
+        val _ = composeRule.onNodeWithTag("floater_geometry_shaded_reset_standard").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_reset_shaded_reset_standard").performClick()
+        composeRule.waitForIdle()
+        assertEquals(LpRect(120, expectedY, 420, 360), standardRect)
+
+        // Compact overflow titlebar geometry popover Reset Window preserves bottom-parked shaded yDp.
+        val _ = composeRule.onNodeWithTag("floater_overflow_shaded_reset_compact").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_overflow_geometry_shaded_reset_compact").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_reset_shaded_reset_compact").performClick()
+        composeRule.waitForIdle()
+        assertEquals(LpRect(600, expectedY, 220, 360), compactRect)
+    }
+
     private fun pixelLuminance(argb: Int): Double {
         val r = android.graphics.Color.red(argb) / 255.0
         val g = android.graphics.Color.green(argb) / 255.0
