@@ -1148,6 +1148,14 @@ private fun WorldRendererSceneSyncDelegate.drawnNeedsTextureRefresh(d: Drawn, up
         desiredOcclusion = d.desiredOcclusion,
         appliedSpecular = d.appliedSpecular,
         desiredSpecular = d.desiredSpecular,
+        appliedSpecularColor = d.appliedSpecularColor,
+        appliedClearcoat = d.appliedClearcoat,
+        appliedClearcoatNormal = d.appliedClearcoatNormal,
+        appliedSheen = d.appliedSheen,
+        appliedAnisotropy = d.appliedAnisotropy,
+        appliedTransmission = d.appliedTransmission,
+        appliedThickness = d.appliedThickness,
+        pendingExtendedTextures = d.pendingExtendedTextures,
     )
 }
 

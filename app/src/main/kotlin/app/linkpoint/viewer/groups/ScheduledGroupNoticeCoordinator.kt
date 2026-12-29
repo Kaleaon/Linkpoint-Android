@@ -9,10 +9,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.work.Data
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequest
-import androidx.work.WorkManager
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.R
@@ -25,7 +21,6 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 /** Minimal abstraction over an active connected viewer session for scheduled notice dispatch. */
 interface ScheduledNoticeSessionAdapter {
@@ -86,7 +81,7 @@ object ScheduledGroupNoticeCoordinator {
     private const val NOTIFICATION_ID_BASE = 54_000
     private const val NOTIFICATION_ID_MASK = 0x3FFF
     private const val REQUEST_CODE_BASE = 740_000
-    internal const val WORK_DATA_NOTICE_ID = "scheduled_notice_id"
+    internal const val WORK_DATA_NOTICE_ID = ScheduledGroupNoticeWorkScheduler.WORK_DATA_NOTICE_ID
     internal const val EXTRA_SCHEDULED_NOTICE_GROUP_ID = "scheduled_notice_group_id"
     internal const val EXTRA_SCHEDULED_NOTICE_ID = "scheduled_notice_id"
 
@@ -316,33 +311,18 @@ object ScheduledGroupNoticeCoordinator {
         return Result.failure(IllegalStateException(message))
     }
 
-    internal fun uniqueWorkName(noticeId: String): String = "scheduled_group_notice_$noticeId"
+    internal fun uniqueWorkName(noticeId: String): String = ScheduledGroupNoticeWorkScheduler.uniqueWorkName(noticeId)
 
     private fun enqueueWorkManagerJob(
         context: Context,
         notice: ScheduledGroupNotice,
         delayMs: Long,
     ) {
-        val input = Data.Builder()
-            .putString(WORK_DATA_NOTICE_ID, notice.id)
-            .build()
-        val request = OneTimeWorkRequest.Builder(ScheduledGroupNoticeWorker::class.java)
-            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
-            .setInputData(input)
-            .build()
-        val _ = runCatching {
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                uniqueWorkName(notice.id),
-                ExistingWorkPolicy.REPLACE,
-                request,
-            )
-        }
+        ScheduledGroupNoticeWorkScheduler.enqueue(context, notice.id, delayMs)
     }
 
     private fun cancelWorkManagerJob(context: Context, noticeId: String) {
-        val _ = runCatching {
-            WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(noticeId))
-        }
+        ScheduledGroupNoticeWorkScheduler.cancel(context, noticeId)
     }
 
     internal fun notificationIdFor(noticeId: String): Int = NOTIFICATION_ID_BASE + (noticeId.hashCode() and NOTIFICATION_ID_MASK)

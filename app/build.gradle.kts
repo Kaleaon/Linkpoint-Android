@@ -59,7 +59,6 @@ plugins {
     // (first publish run on the new toolchain, Dec 1, 2026). The Compose
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.firebase.appdistribution)
@@ -288,6 +287,31 @@ if (skipNativeBuild) {
                 throw org.gradle.api.GradleException(
                     "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
                         "$blockedTaskPath. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
+                )
+            }
+        }
+    }
+}
+
+val skipFilamentMaterials =
+    providers
+        .gradleProperty("linkpoint.skipFilamentMaterials")
+        .map { it.equals("true", ignoreCase = true) }
+        .orElse(false)
+        .get()
+
+if (skipFilamentMaterials) {
+    val blockedSkipFilamentMaterialsTaskPattern =
+        Regex(
+            """^(?:assemble|bundle(?!.*ClassesTo(?:Compile|Runtime)Jar$)|package(?!(?:.*Resources$|.*UnitTestForUnitTest$))|connected|build$)|Atd.*AndroidTest""",
+        )
+    tasks.configureEach {
+        if (blockedSkipFilamentMaterialsTaskPattern.containsMatchIn(name)) {
+            val blockedTaskPath = path
+            doFirst {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.skipFilamentMaterials=true cannot be used with packaging, bundle, APK, or device-test task(s): " +
+                        "$blockedTaskPath. Omit -Plinkpoint.skipFilamentMaterials=true so Filament .filamat materials are compiled and staged.",
                 )
             }
         }
@@ -750,7 +774,7 @@ androidComponents {
             StageAppFunctionsSchemaAssetsTask::outputAssetsDir,
         )
     }
-    if (compileFilamentMaterials != null) {
+    if (compileFilamentMaterials != null && !skipFilamentMaterials) {
         onVariants { variant ->
             val stageTaskName =
                 "stage${variant.name.replaceFirstChar { it.uppercaseChar() }}FilamentMaterialsAssets"
@@ -885,14 +909,6 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
-    // WorkManager is already pulled in transitively at runtime by
-    // androidx.glance:glance-appwidget; compileOnly exposes it to the app
-    // compileClasspath (ScheduledGroupNoticeWorker/Coordinator) without a
-    // forbidden main implementation dependency or unverified transitive
-    // lifecycle-service 2.1.0 POM.
-    compileOnly(libs.androidx.work.runtime) {
-        isTransitive = false
-    }
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.webkit)
     implementation(libs.androidx.exifinterface)

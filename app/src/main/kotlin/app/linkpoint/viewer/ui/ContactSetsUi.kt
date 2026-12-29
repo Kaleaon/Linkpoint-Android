@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -74,9 +72,12 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTintedSurfaceText
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -98,6 +99,7 @@ import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
@@ -317,8 +319,8 @@ internal fun ContactSetBatchActionBar(
         )
         ThemedCard(
             modifier = Modifier.fillMaxWidth(),
-            border = LocalLinkpointLook.current.borderStroke(color = swatch.copy(alpha = 0.55f)),
-            containerColor = swatch.copy(alpha = 0.08f),
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(swatch, alpha = 0.55f)),
+            containerColor = MaterialTheme.colorScheme.themedSurfaceTint(swatch, alpha = 0.08f),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -730,10 +732,12 @@ internal fun ContactSetsManagerSheet(
         sheetState = sheetState,
         onClose = onDismiss,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 240.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(
+            modifier = Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.92f),
             sets = sets,
             friends = friends,
             onCreateSet = onCreateSet,
@@ -974,7 +978,7 @@ internal fun ContactSetsManagerContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .compactChromeAdaptiveVerticalScroll(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -1371,7 +1375,7 @@ internal fun AvatarMarkColorPickerStrip(
             .fillMaxWidth()
             .testTag("${testTagPrefix}_picker_strip"),
         role = ThemedSurfaceRole.TILE,
-        containerColor = stripSurface.copy(alpha = 0.90f),
+        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
         ThemedFlowActionRow(
@@ -1705,10 +1709,12 @@ internal fun TeleportRallyDetailSheet(
         sheetState = sheetState,
         onClose = onCloseSheet,
         closeTestTag = "teleport_rally_sheet_close_btn",
+        compactBodyHeaderReserve = 120.dp,
         scrollableBody = false,
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         TeleportRallyDetailContent(
             rally = rally,
             isConnected = isConnected,
@@ -1720,7 +1726,7 @@ internal fun TeleportRallyDetailSheet(
             },
             onCloseSheet = onCloseSheet,
             showTitleHeader = false,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false),
         )
     }
 }

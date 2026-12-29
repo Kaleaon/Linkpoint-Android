@@ -590,23 +590,10 @@ internal fun FloaterWindowFrame(
                 Column(modifier = containerSizeModifier) {
                     var lastTitlebarTapUptimeMs by remember(panelId) { mutableLongStateOf(0L) }
                     val titlebarFocusShape = chrome.titleBarFocusShape
-                    val wc = look.desktopAdaptation.windowChrome
-                    val titleBarCornerRadius = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
-                        (if (shaded) layout.cornerSmall else layout.cornerLarge).coerceAtLeast(0.dp)
-                    } else {
-                        (if (shaded) wc.panelRadius * 0.8f else wc.panelRadius)
-                            .takeIf { it > 0.dp }
-                            ?: if (shaded) layout.cornerSmall else layout.cornerMedium
-                    }
                     val headerDecorationModifier = when {
                         isSharpBevel -> Modifier
 
-                        isRoundedBevel -> Modifier.roundedTactileBevel(
-                            cornerRadius = titleBarCornerRadius,
-                            bottomCornerRadius = if (shaded) titleBarCornerRadius else 0.dp,
-                            raised = true,
-                            drawRim = false,
-                        )
+                        isRoundedBevel -> Modifier
 
                         isFrostedChrome ->
                             Modifier
@@ -927,6 +914,13 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier
                                     .weight(1f)
                                     .linkpointHeading()
+                                    .then(
+                                        if (renderedTitle != displayTitle) {
+                                            Modifier.semantics { contentDescription = displayTitle }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .testTag("floater_title_$panelId"),
                             )
                         }

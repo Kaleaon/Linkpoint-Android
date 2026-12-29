@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -91,13 +90,13 @@ fun ThemedLinearTrack(
     } else {
         null
     }
-    val fillSheenBrush = if (isSkeuomorphBevel && !highContrast) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
-                0.5f to Color.Transparent,
-                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
-            ),
+    val fillSheenBrush = if (isSkeuomorphBevel) {
+        skeuomorphFillSheenBrush(
+            isLight = lp.isLight,
+            scrim = cs.scrim,
+            surfaceContainerLowest = cs.surfaceContainerLowest,
+            specularHighlight = lp.specularHighlight,
+            highContrast = highContrast,
         )
     } else {
         null
@@ -191,13 +190,13 @@ fun ThemedStackedTrack(
     } else {
         null
     }
-    val segmentSheenBrush = if (isSkeuomorphBevel && !highContrast) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
-                0.5f to Color.Transparent,
-                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
-            ),
+    val segmentSheenBrush = if (isSkeuomorphBevel) {
+        skeuomorphFillSheenBrush(
+            isLight = lp.isLight,
+            scrim = cs.scrim,
+            surfaceContainerLowest = cs.surfaceContainerLowest,
+            specularHighlight = lp.specularHighlight,
+            highContrast = highContrast,
         )
     } else {
         null

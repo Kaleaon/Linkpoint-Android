@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.LayoutIdParentData
 import androidx.compose.ui.layout.Measurable
@@ -11,8 +12,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -322,5 +329,51 @@ class SafeListItemLayoutTest {
             "Raw Material3 ListItem found (use SafeListItem): $violations",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun safeListItemDisablesDefaultCardBorders() {
+        val safeListItemFile = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/SafeListItem.kt")
+        assertTrue("Expected SafeListItem.kt at $safeListItemFile", safeListItemFile.exists())
+        val src = safeListItemFile.readText()
+        val themedSurfaceCallCount = Regex("""\bThemedSurface\s*\(""").findAll(src).count()
+        val disabledBorderCount = Regex("""\buseDefaultBorder\s*=\s*false\b""").findAll(src).count()
+        assertTrue("SafeListItem must delegate to at least one ThemedSurface", themedSurfaceCallCount >= 2)
+        assertEquals(
+            "Every ThemedSurface call in SafeListItem must pass useDefaultBorder = false so list rows never draw default card borders",
+            themedSurfaceCallCount,
+            disabledBorderCount,
+        )
+
+        val terminalPack = LayoutPacks.TERMINAL
+        val palette = Palettes.ALL.first { !it.light }
+        for (highContrast in listOf(false, true)) {
+            val scheme = buildLinkpointColorScheme(palette, terminalPack, highContrast = highContrast)
+            val extra = buildLinkpointExtraColors(palette, terminalPack, scheme, highContrast = highContrast)
+            val look = LookResolver.resolve(
+                layout = terminalPack,
+                colorScheme = scheme,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = highContrast,
+            )
+            for (role in listOf(ThemedSurfaceRole.CARD, ThemedSurfaceRole.TILE)) {
+                for (containerColor in listOf(Color.Transparent, scheme.primaryContainer.copy(alpha = 0.25f))) {
+                    val (style, _) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = false,
+                        role = role,
+                        containerColor = containerColor,
+                        useDefaultBorder = false,
+                    )
+                    assertNull(
+                        "SafeListItem backing surface (role=$role, highContrast=$highContrast, container=$containerColor) must not draw a default border",
+                        style.border,
+                    )
+                }
+            }
+        }
     }
 }

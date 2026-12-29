@@ -53,7 +53,7 @@ CANONICAL_BUILD_CACHE_WRITERS = {
     ),
     "app-build": (
         "app-build",
-        ["app-build-", "core-"],
+        ["app-build-", "app-debug-", "core-"],
     ),
     "wear-test-and-lint": (
         "wear-test",
@@ -1606,8 +1606,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:compileFilamentMaterials",
             ":app:compileDebugKotlin",
             ":app:compileDebugUnitTestKotlin",
+            ":app:compileNativeOpenJpegHost",
+            ":app:compileNativeVorbisHost",
+            ":app:compileNativeOpenJpegHostBenchmark",
+            ":app:compileNativeVorbisHostBenchmark",
         ):
             self.assertIn(task, compile_run)
+        self.assertIn("restore-config-cache", compile_by_id)
+        _, compile_config_step = compile_by_id["restore-config-cache"]
+        compile_task_signature = str((compile_config_step.get("with") or {}).get("task-signature") or "")
+        for task in (
+            ":app:compileNativeOpenJpegHost",
+            ":app:compileNativeVorbisHost",
+            ":app:compileNativeOpenJpegHostBenchmark",
+            ":app:compileNativeVorbisHostBenchmark",
+        ):
+            self.assertIn(task, compile_task_signature)
         self.assertNotIn(":app:mergeDexBenchmark", compile_run)
         self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", compile_run)
         self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_run)
@@ -1661,7 +1675,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             s.get("id"): (idx, s) for idx, s in enumerate(checks_steps) if isinstance(s, dict) and s.get("id")
         }
         self.assertIn("app-checks", checks_by_id)
-        _, checks_step = checks_by_id["app-checks"]
+        checks_idx, checks_step = checks_by_id["app-checks"]
         checks_run = str(checks_step.get("run") or "")
         for task in (
             ":app:verifyDesignTokensParity",
@@ -1674,13 +1688,25 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
             ":viewer-host:testDebugUnitTest",
+            ":viewer-theme:testDebugUnitTest",
+            ":viewer-ui-state:testDebugUnitTest",
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
             ":app:mergeDexBenchmark",
         ):
             self.assertIn(task, checks_run)
-        self.assertIn("--dependency-verification=strict", checks_run)
-        self.assertIn("--continue", checks_run)
+        for flag in (
+            "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+            "--dependency-verification=strict",
+            "--continue",
+        ):
+            self.assertIn(flag, checks_run)
+        self.assertNotIn("--project-cache-dir", checks_run)
         self.assertNotIn(":app:testDebugUnitTest", checks_run)
         save_config_idx = next(
             idx
@@ -1705,6 +1731,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "--init-script tools/ci/gradle-cache-retention.init.gradle.kts",
             ":app:resolveVerificationDependencies",
             "-Plinkpoint.enableSpotless=false",
+            "-Plinkpoint.skipNativeBuild=true",
             "-Dorg.gradle.unsafe.isolated-projects=false",
             "--no-configuration-cache",
             "--dependency-verification=strict",
@@ -1716,24 +1743,49 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             for s in checks_steps
             if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
         )
+        checks_task_sig = str((restore_config_step.get("with") or {}).get("task-signature") or "")
         self.assertNotIn(
             ":app:resolveVerificationDependencies",
-            str((restore_config_step.get("with") or {}).get("task-signature") or ""),
+            checks_task_sig,
             "app-checks config-cache task-signature must stay isolated from the non-PR dependency warm-up step",
         )
+        for token in (
+            ":app:compileDebugKotlin",
+            ":core:compileKotlin",
+            "-Plinkpoint.skipNativeBuild=true",
+            "-Plinkpoint.maxConcurrentTestModules=2",
+            "-Dorg.gradle.unsafe.isolated-projects=true",
+        ):
+            self.assertIn(token, checks_task_sig)
         isolated_steps = [
             (idx, s)
             for idx, s in enumerate(checks_steps)
             if isinstance(s, dict) and "-Dorg.gradle.unsafe.isolated-projects=true" in str(s.get("run") or "")
         ]
-        self.assertEqual(len(isolated_steps), 1, "Expected Project Isolation and Android Spotless step in app-checks")
+        self.assertEqual(
+            len(isolated_steps),
+            1,
+            "Expected Project Isolation to be verified in the single primary app-checks Gradle invocation",
+        )
         isolated_idx, isolated_step = isolated_steps[0]
-        self.assertGreater(
+        self.assertEqual(
+            isolated_idx,
+            checks_idx,
+            "Project Isolation must be verified inside the primary app-checks step rather than a second cold JVM",
+        )
+        self.assertLess(
             isolated_idx,
             save_config_idx,
-            "Project Isolation and Android Spotless step must run after saving app-checks Gradle configuration cache",
+            "Consolidated app-checks step must run before saving app-checks Gradle configuration cache",
         )
         self.assertEqual(isolated_step.get("if"), "needs.detect-changes.outputs.app == 'true'")
+        self.assertFalse(
+            any(
+                isinstance(s, dict) and s.get("name") == "Verify Gradle Project Isolation"
+                for s in checks_steps
+            ),
+            "app-checks must not launch a redundant Verify Gradle Project Isolation step",
+        )
         self.assertNotIn(":app:verifyRoborazziDebug", checks_run)
         self.assertNotIn(":app:lintDebug", checks_run)
 
@@ -2046,6 +2098,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         for expected_job in (
             ("reusable-verify.yml", "app-compile-debug"),
+            ("reusable-verify.yml", "app-checks"),
             ("reusable-verify.yml", "app-unit-tests"),
             ("reusable-verify.yml", "app-roborazzi"),
             ("reusable-verify.yml", "app-lint-debug"),
@@ -2067,7 +2120,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
 
         native_ndk_jobs = [
             ("reusable-verify.yml", job_id, self._jobs[job_id])
-            for job_id in ("app-checks", "app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
+            for job_id in ("app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
         ] + [
             ("publish.yml", "build", all_workflows["publish.yml"]["jobs"]["build"]),
         ]
@@ -2194,6 +2247,129 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertTrue(any("missing-flag-array-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-job" in v for v in violations), violations)
         self.assertFalse(any("compliant-array-job" in v for v in violations), violations)
+
+    def test_non_shader_jobs_skip_filament_materials_and_matc_setup(self) -> None:
+        all_workflows = {
+            wf_path.name: _load_workflow(wf_path)
+            for wf_path in sorted((REPO_ROOT / ".github" / "workflows").glob("*.yml"))
+        }
+
+        def arrays_with_flag(run_script: str, flag: str) -> set[str]:
+            arrays: set[str] = set()
+            for var_name, op, body in _BASH_ARRAY_ASSIGN_RE.findall(run_script):
+                if op == "=":
+                    arrays.discard(var_name)
+                if flag in body:
+                    arrays.add(var_name)
+            return arrays
+
+        skip_materials_jobs = (
+            ("reusable-verify.yml", "app-roborazzi", True),
+            ("reusable-verify.yml", "benchmarks", True),
+            ("roborazzi-record.yml", "record", False),
+            ("benchmark-baseline-refresh.yml", "refresh-baseline", True),
+            ("benchmark-record.yml", "record-benchmark", False),
+        )
+        for wf_name, job_id, has_config_cache in skip_materials_jobs:
+            with self.subTest(skip_materials_job=f"{wf_name}:{job_id}"):
+                job = all_workflows[wf_name]["jobs"][job_id]
+                steps = job["steps"]
+                uses_list = [str(s.get("uses") or "") for s in steps if isinstance(s, dict)]
+                self.assertNotIn(
+                    "./.github/actions/setup-filament-matc",
+                    uses_list,
+                    f"{wf_name}:{job_id} must not invoke setup-filament-matc",
+                )
+                if has_config_cache:
+                    config_steps = [
+                        s
+                        for s in steps
+                        if isinstance(s, dict)
+                        and s.get("uses") == "./.github/actions/setup-gradle-config-cache"
+                    ]
+                    self.assertEqual(len(config_steps), 1)
+                    task_sig = str((config_steps[0].get("with") or {}).get("task-signature") or "")
+                    self.assertIn(
+                        "-Plinkpoint.skipFilamentMaterials=true",
+                        task_sig,
+                        f"{wf_name}:{job_id} config cache task-signature must include -Plinkpoint.skipFilamentMaterials=true",
+                    )
+
+                gradlew_lines_checked = 0
+                for step in steps:
+                    if not isinstance(step, dict):
+                        continue
+                    run_script = str(step.get("run") or "")
+                    if "./gradlew" not in run_script:
+                        continue
+                    flagged_arrays = arrays_with_flag(run_script, "-Plinkpoint.skipFilamentMaterials=true")
+                    for line in _extract_gradlew_build_lines(run_script):
+                        gradlew_lines_checked += 1
+                        has_flag = "-Plinkpoint.skipFilamentMaterials=true" in line or any(
+                            var_name in flagged_arrays
+                            for var_name in _BASH_ARRAY_EXPANSION_RE.findall(line)
+                        )
+                        self.assertTrue(
+                            has_flag,
+                            f"{wf_name}:{job_id}: ./gradlew invocation must pass "
+                            f"-Plinkpoint.skipFilamentMaterials=true: {line}",
+                        )
+                self.assertGreaterEqual(gradlew_lines_checked, 1)
+
+        # app-unit-tests drops setup-filament-matc (relying on warmed app-compile-debug build cache + PR delta)
+        # while keeping material staging enabled for the 4 shader contract unit tests.
+        unit_job = self._jobs["app-unit-tests"]
+        unit_steps = unit_job["steps"]
+        unit_uses = [str(s.get("uses") or "") for s in unit_steps if isinstance(s, dict)]
+        self.assertNotIn(
+            "./.github/actions/setup-filament-matc",
+            unit_uses,
+            "app-unit-tests must not invoke setup-filament-matc",
+        )
+        for step in unit_steps:
+            if not isinstance(step, dict):
+                continue
+            self.assertNotIn(
+                "-Plinkpoint.skipFilamentMaterials=true",
+                str(step.get("run") or ""),
+                "app-unit-tests must keep Filament material staging enabled for shader contract tests",
+            )
+            task_sig = str((step.get("with") or {}).get("task-signature") or "")
+            self.assertNotIn(
+                "-Plinkpoint.skipFilamentMaterials=true",
+                task_sig,
+                "app-unit-tests task-signature must not skip Filament materials",
+            )
+
+        # Packaging, compile, release lint, and device-test jobs must never skip Filament materials.
+        protected_material_jobs = [
+            ("reusable-verify.yml", job_id, self._jobs[job_id])
+            for job_id in (
+                "app-compile-debug",
+                "app-build",
+                "app-lint-release",
+                "app-instrumentation",
+                "app-macrobenchmark",
+                "import-build-compile",
+            )
+        ] + [
+            ("publish.yml", "build", all_workflows["publish.yml"]["jobs"]["build"]),
+        ]
+        for wf_name, job_id, job in protected_material_jobs:
+            with self.subTest(protected_material_job=f"{wf_name}:{job_id}"):
+                for step in job["steps"]:
+                    if not isinstance(step, dict):
+                        continue
+                    self.assertNotIn(
+                        "-Plinkpoint.skipFilamentMaterials=true",
+                        str(step.get("run") or ""),
+                        f"{wf_name}:{job_id}: protected job must not pass -Plinkpoint.skipFilamentMaterials=true",
+                    )
+                    self.assertNotIn(
+                        "-Plinkpoint.skipFilamentMaterials=true",
+                        str((step.get("with") or {}).get("task-signature") or ""),
+                        f"{wf_name}:{job_id}: protected job task-signature must not skip Filament materials",
+                    )
 
 
     def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:
@@ -3701,7 +3877,9 @@ fi
                 gradle_steps = [
                     (idx, s)
                     for idx, s in enumerate(steps)
-                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                    if isinstance(s, dict)
+                    and "./gradlew" in str(s.get("run") or "")
+                    and str(s.get("run") or "").strip() != "./gradlew --stop || true"
                 ]
                 expected_gradle_steps = 2 if job_id in {"app-build", "app-macrobenchmark"} else 1
                 self.assertEqual(len(gradle_steps), expected_gradle_steps)
@@ -4921,6 +5099,7 @@ fi
                     if isinstance(step, dict) and "./gradlew" in str(step.get("run") or "")
                 ]
                 self.assertTrue(gradle_steps, f"{job_id}: expected at least one ./gradlew step")
+                job_invocations = []
                 for step in gradle_steps:
                     run_script = str(step.get("run") or "")
                     unfolded = re.sub(r"\\\r?\n", " ", run_script)
@@ -4931,18 +5110,26 @@ fi
                         and "./gradlew --stop" not in line
                         and not line.strip().startswith("#")
                     ]
-                    self.assertTrue(invocations, f"{job_id}: expected ./gradlew invocation")
-                    for invocation in invocations:
-                        self.assertIn(
-                            "-Plinkpoint.enableSpotless=false",
-                            invocation,
-                            f"{job_id}: non-Spotless Gradle invocation must pass -Plinkpoint.enableSpotless=false: {invocation}",
-                        )
+                    job_invocations.extend(invocations)
+                self.assertTrue(job_invocations, f"{job_id}: expected ./gradlew invocation")
+                for invocation in job_invocations:
+                    self.assertIn(
+                        "-Plinkpoint.enableSpotless=false",
+                        invocation,
+                        f"{job_id}: non-Spotless Gradle invocation must pass -Plinkpoint.enableSpotless=false: {invocation}",
+                    )
 
+        self.assertFalse(
+            any(
+                isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation"
+                for step in self._jobs["app-checks"]["steps"]
+            ),
+            "app-checks must verify Project Isolation in its primary Gradle invocation",
+        )
         isolation_step = next(
             step
             for step in self._jobs["app-checks"]["steps"]
-            if isinstance(step, dict) and step.get("name") == "Verify Gradle Project Isolation"
+            if isinstance(step, dict) and step.get("id") == "app-checks"
         )
         isolation_run = str(isolation_step.get("run") or "")
         for task in (
@@ -4952,8 +5139,11 @@ fi
             self.assertIn(task, isolation_run)
         self.assertNotIn("spotlessCheck", isolation_run)
         self.assertNotIn("--dry-run", isolation_run)
+        self.assertNotIn("--project-cache-dir", isolation_run)
         self.assertIn("-Plinkpoint.enableSpotless=false", isolation_run)
-        self.assertNotIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
+        self.assertIn("-Plinkpoint.skipNativeBuild=true", isolation_run)
+        self.assertIn("-Plinkpoint.maxConcurrentTestModules=2", isolation_run)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=true", isolation_run)
 
         wear_job = self._jobs["wear-test-and-lint"]
         self.assertEqual(wear_job.get("needs"), ["detect-changes"])
