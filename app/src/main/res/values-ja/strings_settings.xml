@@ -3165,6 +3165,7 @@
     <string name="sound_ui_preview_teleport">テレポート</string>
     <string name="sound_ui_reset_button">リセット</string>
     <string name="sound_ui_source_android_tone">Android通知音</string>
+    <string name="sound_ui_source_android_tone_silent">Android通知音 · サイレント</string>
     <string name="sound_ui_source_custom">カスタムSLサウンド</string>
     <string name="sound_ui_source_custom_named">カスタムSLサウンド · %1$s</string>
     <string name="sound_ui_source_default_chime">既定のチャイム</string>

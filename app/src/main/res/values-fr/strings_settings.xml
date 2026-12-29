@@ -3315,6 +3315,7 @@
     <string name="sound_ui_preview_teleport">Téléportation</string>
     <string name="sound_ui_reset_button">Réinitialiser</string>
     <string name="sound_ui_source_android_tone">Sonnerie Android</string>
+    <string name="sound_ui_source_android_tone_silent">Sonnerie Android · Silencieux</string>
     <string name="sound_ui_source_custom">Son SL personnalisé</string>
     <string name="sound_ui_source_custom_named">Son SL personnalisé · %1$s</string>
     <string name="sound_ui_source_default_chime">Son par défaut</string>

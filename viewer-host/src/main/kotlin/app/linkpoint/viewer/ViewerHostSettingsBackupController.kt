@@ -108,6 +108,7 @@ import app.linkpoint.viewer.data.lodFactor
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.maxDrawnObjects
 import app.linkpoint.viewer.data.maxTextureDimension
+import app.linkpoint.viewer.data.migrateUnifiedLindenSalesThresholdIfNeeded
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
@@ -422,6 +423,7 @@ class ViewerHostSettingsBackupController(
         )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
+        val _ = prefs.migrateUnifiedLindenSalesThresholdIfNeeded()
         host.audioSettings.value = AudioSettings.load(prefs)
         host.uiSounds.onSettingsChanged(host.audioSettings.value)
         if (prevHapticsEnabled != host.hapticFeedbackEnabled.value ||
