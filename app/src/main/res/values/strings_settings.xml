@@ -877,11 +877,13 @@
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
+    <string name="settings_cache_shared_mute_list_cache_label">Mute List Cache</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notecard Drafts</string>
     <string name="settings_cache_shared_offline_outbox_label">Offline Outbox Queue</string>
     <string name="settings_cache_shared_offline_studio_project_label">Offline Studio Project</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit Lookbook Thumbnails</string>
     <string name="settings_cache_shared_performance_deck_label">Performance Deck</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">User Preference Data</string>
     <string name="settings_cache_shared_rent_leases_label">Rent Leases</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Script Dialog Shortcuts</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>

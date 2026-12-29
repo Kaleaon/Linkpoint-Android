@@ -957,11 +957,13 @@
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
     <string name="settings_cache_shared_inbound_shares_label">الصور المشتركة الواردة</string>
     <string name="settings_cache_shared_linden_ledger_label">سجل معاملات &#x2066;L$&#x2069;</string>
+    <string name="settings_cache_shared_mute_list_cache_label">ذاكرة قائمة الكتم المؤقتة</string>
     <string name="settings_cache_shared_notecard_drafts_label">مسودات بطاقات الملاحظات</string>
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
     <string name="settings_cache_shared_offline_studio_project_label">مشروع الاستوديو دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
     <string name="settings_cache_shared_performance_deck_label">لوحة الأداء</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">بيانات تفضيلات المستخدم</string>
     <string name="settings_cache_shared_rent_leases_label">عقود الإيجار</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">اختصارات حوارات السكربت</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">فهرس سجل السفر</string>
