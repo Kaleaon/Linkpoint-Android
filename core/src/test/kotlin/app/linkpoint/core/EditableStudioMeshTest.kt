@@ -1,15 +1,19 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.scene.EditableStudioMesh
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimToColladaExporter
 import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -142,5 +146,78 @@ class EditableStudioMeshTest {
             val _ = EditableStudioMesh.fromMesh(PrimMesh(listOf(MeshFace(0, FloatArray(3), FloatArray(3), FloatArray(2), intArrayOf(0, 1, 2)))))
         }
         assertEquals(positionBefore, mesh.vertexPosition(0))
+    }
+
+    @Test
+    fun vertexIdsForSelectionAndSelectionCentroidSupportVertexEdgeAndTriangleModes() {
+        val mesh = EditableStudioMesh.fromPrim(PrimParams())
+        assertNull(mesh.selectionCentroid(SubObjectEditMode.VERTEX, emptySet()))
+
+        val v0 = mesh.vertexPosition(0)
+        assertEquals(setOf(0), mesh.vertexIdsForSelection(SubObjectEditMode.VERTEX, setOf(0)))
+        assertEquals(v0, mesh.selectionCentroid(SubObjectEditMode.VERTEX, setOf(0)))
+
+        val edge = mesh.edge(0)
+        val edgeVerts = mesh.vertexIdsForSelection(SubObjectEditMode.EDGE, setOf(0))
+        assertEquals(setOf(edge.first, edge.second), edgeVerts)
+        val expectedEdgeMid = (mesh.vertexPosition(edge.first) + mesh.vertexPosition(edge.second)) * 0.5f
+        val actualEdgeMid = mesh.selectionCentroid(SubObjectEditMode.EDGE, setOf(0))!!
+        assertEquals(expectedEdgeMid.x, actualEdgeMid.x, 1e-5f)
+        assertEquals(expectedEdgeMid.y, actualEdgeMid.y, 1e-5f)
+        assertEquals(expectedEdgeMid.z, actualEdgeMid.z, 1e-5f)
+
+        val tri = mesh.triangle(0)
+        val triVerts = mesh.vertexIdsForSelection(SubObjectEditMode.TRIANGLE, setOf(0))
+        assertEquals(setOf(tri.a, tri.b, tri.c), triVerts)
+        val triCenter = mesh.selectionCentroid(SubObjectEditMode.TRIANGLE, setOf(0))
+        assertNotNull(triCenter)
+    }
+
+    @Test
+    fun encodeToLlMeshRoundTripsEditedVerticesAndClampsMaterialSlots() {
+        val edited = EditableStudioMesh.fromPrim(PrimParams())
+            .translateVertices(listOf(0), Vec3(0.35f, 0f, 0f))
+        val encoded = edited.encodeToLlMesh()
+        assertTrue(encoded.isNotEmpty())
+        val decoded = LlMesh.decode(encoded, preferred = "high_lod")
+        assertEquals(edited.toPrimMesh().faces.size, decoded.faces.size)
+        val expectedMaxX = edited.toPrimMesh().bounds()!![3]
+        val decodedMaxX = decoded.faces.maxOf { face ->
+            var maxVal = Float.NEGATIVE_INFINITY
+            var i = 0
+            while (i < face.positions.size) {
+                if (face.positions[i] > maxVal) maxVal = face.positions[i]
+                i += 3
+            }
+            maxVal
+        }
+        assertEquals(expectedMaxX, decodedMaxX, 0.01f)
+
+        // Verify a 9-face prim encodes without throwing by clamping face indices to SL's 8-slot limit
+        val nineFacePositions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f)
+        val nineFaceNormals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f)
+        val nineFaceUvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f)
+        val nineFaceMesh = EditableStudioMesh.fromMesh(
+            PrimMesh((0 until 9).map { idx -> MeshFace(idx, nineFacePositions, nineFaceNormals, nineFaceUvs, intArrayOf(0, 1, 2)) }),
+        )
+        val clampedEncoded = nineFaceMesh.encodeToLlMesh()
+        assertNotNull(LlMesh.decode(clampedEncoded, preferred = "high_lod"))
+    }
+
+    @Test
+    fun isRiggedDetectsSkinWeightsOnPrimMesh() {
+        val unrigged = PrimVolume.build(PrimParams())
+        assertFalse(EditableStudioMesh.isRigged(unrigged))
+
+        val riggedFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = intArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            skinWeights = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f),
+        )
+        assertTrue(EditableStudioMesh.isRigged(PrimMesh(listOf(riggedFace))))
     }
 }

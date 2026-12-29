@@ -329,6 +329,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarSkinStartNs).coerceAtLeast(0L)
             stepDynamicEffects(now)
         }
+        updateDynamicBlendOrders(pose)
         syncBeacon(now)
         val hudSyncStartNs = System.nanoTime()
         CoreTrace.section("Linkpoint.HudSync") {
@@ -1049,5 +1050,61 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
+    }
+}
+
+internal fun WorldRendererSceneSyncDelegate.updateDynamicBlendOrders(pose: CameraPose) {
+    with(host) {
+        val trackedCount = multiFaceBlendDrawn.size
+        if (trackedCount == 0) return
+        val camX = camPos[0]
+        val camY = camPos[1]
+        val camZ = camPos[2]
+        val rawFwdX = pose.center.x - pose.eye.x
+        val rawFwdY = pose.center.y - pose.eye.y
+        val rawFwdZ = pose.center.z - pose.eye.z
+        val fwdLenSq = rawFwdX * rawFwdX + rawFwdY * rawFwdY + rawFwdZ * rawFwdZ
+        val camFwdX: Float
+        val camFwdY: Float
+        val camFwdZ: Float
+        if (fwdLenSq > 1e-12f) {
+            val invLen = 1f / sqrt(fwdLenSq)
+            camFwdX = rawFwdX * invLen
+            camFwdY = rawFwdY * invLen
+            camFwdZ = rawFwdZ * invLen
+        } else {
+            camFwdX = 0f
+            camFwdY = 1f
+            camFwdZ = 0f
+        }
+        val scratch = blendOrderScratch
+        for (i in 0 until trackedCount) {
+            val d = multiFaceBlendDrawn[i]
+            if (d.isHiddenInScene) continue
+            val targetEntity = d.blendOrderEntity
+            if (targetEntity == 0) continue
+            val faceIndices = d.blendOrderFaceIndices
+            val appliedRanks = d.appliedBlendOrders ?: continue
+            val state = d.blendOrderState ?: continue
+            val inst = rm.getInstance(targetEntity)
+            if (inst == 0) continue
+            val _ = WorldRenderOptimization.DynamicBlendOrder.updateBlendOrders(
+                faceIndices = faceIndices,
+                faceLocalSortCenters = d.faceLocalSortCenters,
+                modelMatrix = d.tx,
+                camX = camX,
+                camY = camY,
+                camZ = camZ,
+                camFwdX = camFwdX,
+                camFwdY = camFwdY,
+                camFwdZ = camFwdZ,
+                transformRevision = d.transformRevision,
+                state = state,
+                appliedRanks = appliedRanks,
+                scratch = scratch,
+            ) { primIdx, newBlendOrder ->
+                rm.setBlendOrderAt(inst, primIdx, newBlendOrder)
+            }
+        }
     }
 }

@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.NotificationManager
 import android.content.Context
+import app.linkpoint.viewer.audio.ParcelAudioMediaLibraryService
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.Prefs
@@ -33,7 +34,8 @@ object LocaleRefreshCoordinator {
      * Re-registers notification channels for [BackgroundNotificationManager],
      * [VoiceCallNotifications], [UpdateNotifications], [ViewerService], [LocalGridService], and
      * [McpBridgeService], refreshes any active foreground, update-ready, and parcel audio media
-     * notifications, restarts active on-device voice live caption sessions with the updated app
+     * notifications and [ParcelAudioMediaLibraryService] Android Auto browse labels/briefings,
+     * restarts active on-device voice live caption sessions with the updated app
      * locale, pushes an update to [PresenceGlanceWidget], requests a refresh for Quick Settings
      * tiles, and refreshes dynamic and pinned launcher shortcuts.
      */
@@ -99,7 +101,8 @@ object LocaleRefreshCoordinator {
             },
             refreshParcelAudioMedia = {
                 val host = activeHost
-                host?.refreshParcelAudioLocale(context)
+                val _ = runCatching { host?.refreshParcelAudioLocale(context) }
+                ParcelAudioMediaLibraryService.refreshActiveLocale(context)
             },
             refreshVoiceLiveCaptions = {
                 val host = activeHost

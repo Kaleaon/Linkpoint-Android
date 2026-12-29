@@ -136,6 +136,11 @@ fun LindenPaymentModal(
     val balance by session.balance.collectAsStateWithLifecycle()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
+    val payBlockedByRlva = !target.isAssetUploadFeeTarget() && commerceRlva.payBlockedByRlva
+    val payBlockedMessage = if (payBlockedByRlva) commerceRlva.payBlockedMessage else null
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val objectOwners by session.objectOwners.collectAsStateWithLifecycle()
     val groupOwnedObjects by session.groupOwnedObjects.collectAsStateWithLifecycle()
@@ -283,6 +288,7 @@ fun LindenPaymentModal(
     val modalState = LindenPaymentModalState(
         host = host, target = target, onDismiss = onDismiss, session = session,
         context = context, cs = cs, lp = lp, balance = balance, isConnected = isConnected,
+        payBlockedByRlva = payBlockedByRlva, payBlockedMessage = payBlockedMessage,
         biometricPaymentEnabled = biometricPaymentEnabled,
         biometricPaymentThreshold = biometricPaymentThreshold,
         spendGuardrails = spendGuardrails, buyCurrencyUrl = buyCurrencyUrl,

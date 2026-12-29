@@ -2,6 +2,8 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.LookAtTargetState
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.model.OverheadChatUtterance
 import app.linkpoint.core.model.ScriptDebugObjectGroup
 import app.linkpoint.core.scene.AvatarComplexity
@@ -309,6 +311,30 @@ class SharedProjectedWorldLabelCoordinator {
             }
         }
 
+    @Volatile var renderMetadataMask: Int = 0
+        set(value) {
+            val sanitized = value and RenderMetadataOverlay.PROJECTED_LABEL_MASK
+            if (field != sanitized) {
+                field = sanitized
+                lastProjectedLabelsNanos = 0L
+                if (sanitized == 0) {
+                    pruneProjectedLabelsImmediate()
+                }
+            }
+        }
+
+    @Volatile var renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS
+        set(value) {
+            val clamped = value.coerceIn(
+                RenderDebugFilter.MIN_RENDER_METADATA_RANGE_METERS,
+                RenderDebugFilter.MAX_RENDER_METADATA_RANGE_METERS,
+            )
+            if (field != clamped) {
+                field = clamped
+                lastProjectedLabelsNanos = 0L
+            }
+        }
+
     /** Reset throttle state and clear any published projected labels (called when rendering stops). */
     fun reset() {
         lastProjectedLabelsNanos = 0L
@@ -473,6 +499,10 @@ class SharedProjectedWorldLabelCoordinator {
         val includeSpatialPins = showSpatialPinLabels && activeSpatialPins.isNotEmpty()
         val activeObjectBudgetBadges = objectBudgetBadges
         val includeObjectBudget = showObjectBudgetXRay && activeObjectBudgetBadges.isNotEmpty()
+        val activeRenderMetadataMask = renderMetadataMask
+        val activeRenderMetadataRange = renderMetadataRangeMeters
+        val includeRenderMetadata = (activeRenderMetadataMask and RenderMetadataOverlay.PROJECTED_LABEL_MASK) != 0 &&
+            activeRenderMetadataRange > 0f
         val hasScriptErrors = scriptDebugGroups.any { it.errorCount > 0 }
         val wantLookAt = showLookAtCrosshairs && lookAtTargets.isNotEmpty()
         if (destroyed || cubemapPoseOverride != null || viewportWidth <= 0 || viewportHeight <= 0) {
@@ -487,7 +517,14 @@ class SharedProjectedWorldLabelCoordinator {
             }
             return
         }
-        if (!allowAnyHover && !allowAvatars && !includeBubbles && !includeVoiceBubbles && !includeSpatialPins && !includeObjectBudget) {
+        if (!allowAnyHover &&
+            !allowAvatars &&
+            !includeBubbles &&
+            !includeVoiceBubbles &&
+            !includeSpatialPins &&
+            !includeObjectBudget &&
+            !includeRenderMetadata
+        ) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
             }
@@ -518,7 +555,14 @@ class SharedProjectedWorldLabelCoordinator {
         val isStereo = stereoPreviewEnabled && viewportWidth >= 2
         val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
         val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        if (allowAnyHover || allowAvatars || includeBubbles || includeVoiceBubbles || includeSpatialPins || includeObjectBudget) {
+        if (allowAnyHover ||
+            allowAvatars ||
+            includeBubbles ||
+            includeVoiceBubbles ||
+            includeSpatialPins ||
+            includeObjectBudget ||
+            includeRenderMetadata
+        ) {
             val briefRevealSnapshot = if (showAvatars && allowAvatarNames && nameplateConfig.mode == AvatarNameplateMode.BRIEFLY) {
                 updateBriefRevealTimestamps(
                     scene = scene,
@@ -576,6 +620,8 @@ class SharedProjectedWorldLabelCoordinator {
                 objectBudgetBadges = activeObjectBudgetBadges,
                 avatarNameplateConfig = nameplateConfig,
                 briefRevealTimestampsMs = briefRevealSnapshot,
+                renderMetadataMask = activeRenderMetadataMask,
+                renderMetadataRangeMeters = activeRenderMetadataRange,
                 maxAvatarDistanceMeters = normalizedMaxAvatarDistanceMeters,
             )
             val hudLabels = if (allowHudHover && !stereoPreviewEnabled && hudHoverLabelsProvider != null) {
@@ -726,7 +772,16 @@ class SharedProjectedWorldLabelCoordinator {
         val allowVoiceBubbles = showVoiceCaptionBubbles && allowVoiceCaptionBubbles && voiceCaptionInputs.isNotEmpty()
         val allowSpatialPins = showSpatialPinLabels && spatialPins.isNotEmpty()
         val allowObjectBudget = showObjectBudgetXRay && objectBudgetBadges.isNotEmpty()
-        val filtered = if (!allowAnyHover && !allowAvatars && !allowBubbles && !allowVoiceBubbles && !allowSpatialPins && !allowObjectBudget) {
+        val allowRenderMetadata = (renderMetadataMask and RenderMetadataOverlay.PROJECTED_LABEL_MASK) != 0
+        val filtered = if (
+            !allowAnyHover &&
+            !allowAvatars &&
+            !allowBubbles &&
+            !allowVoiceBubbles &&
+            !allowSpatialPins &&
+            !allowObjectBudget &&
+            !allowRenderMetadata
+        ) {
             emptyList()
         } else {
             current.mapNotNull { label ->
@@ -765,6 +820,8 @@ class SharedProjectedWorldLabelCoordinator {
                     ProjectedWorldLabelKind.SPATIAL_PIN -> label.takeIf { allowSpatialPins }
 
                     ProjectedWorldLabelKind.OBJECT_BUDGET -> label.takeIf { allowObjectBudget }
+
+                    ProjectedWorldLabelKind.RENDER_METADATA -> label.takeIf { allowRenderMetadata }
                 }
             }
         }

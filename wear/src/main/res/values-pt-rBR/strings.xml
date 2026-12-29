@@ -53,7 +53,11 @@
         <item quantity="many">%1$d MIs não lidas</item>
         <item quantity="other">%1$d MIs não lidas</item>
     </plurals>
-    <string name="wear_complication_im_short">%1$d MI</string>
+    <plurals name="wear_complication_im_short">
+        <item quantity="one">%1$d MI</item>
+        <item quantity="many">%1$d MIs</item>
+        <item quantity="other">%1$d MIs</item>
+    </plurals>
     <string name="wear_complication_im_title">MIs</string>
     <string name="wear_complication_label">Status do Linkpoint</string>
     <string name="wear_complication_offline_cd">Linkpoint desconectado</string>
@@ -144,7 +148,11 @@
         <item quantity="many">%1$d ofertas</item>
         <item quantity="other">%1$d ofertas</item>
     </plurals>
-    <string name="wear_unread_im_count">%1$d MI</string>
+    <plurals name="wear_unread_im_count">
+        <item quantity="one">%1$d MI</item>
+        <item quantity="many">%1$d MIs</item>
+        <item quantity="other">%1$d MIs</item>
+    </plurals>
     <string name="wear_voice_live">Mic. ativo</string>
     <string name="wear_voice_muted">Silenciado</string>
     <string name="wear_voice_off">Voz desativada</string>

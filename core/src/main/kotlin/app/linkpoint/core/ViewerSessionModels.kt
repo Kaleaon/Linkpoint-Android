@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.voice.VoiceChannelInfo
 import app.linkpoint.core.voice.VoiceFailure
@@ -45,6 +46,21 @@ data class RlvaSitReach(
     val avatarDistanceMeters: Float? = null,
 ) {
     val blockedByRlva: Boolean get() = !allowed
+}
+
+/**
+ * Side-effect-free result of evaluating RLVa eligibility for a viewport click action or first-click
+ * Shared Media tap via [WorldInteractionRlvaGate.queryClickAction].
+ */
+data class RlvaClickActionDecision(
+    val allowed: Boolean,
+    val typedReason: SessionNoticeReason? = null,
+) {
+    val blockedByRlva: Boolean get() = !allowed
+
+    companion object {
+        val ALLOWED = RlvaClickActionDecision(allowed = true)
+    }
 }
 
 /**

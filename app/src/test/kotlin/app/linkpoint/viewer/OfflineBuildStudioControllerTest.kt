@@ -2138,4 +2138,60 @@ class OfflineBuildStudioControllerTest {
         assertEquals(2, legacyExported.linkOrder)
         assertNull(legacyExported.inspectInfo)
     }
+
+    @Test
+    fun importPfsAcceptsLegacyJsonStudioPlanWithSculptPhysicsMaterialsAndMissingAssets() = runTest {
+        val assetStore = newAssetStore()
+        val controller = newController(assetStore = assetStore)
+        controller.ensureLoaded()
+
+        val localTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000777")
+        val sculptId = UUID.fromString("44444444-1111-4000-8000-000000000001")
+        val matId = UUID.fromString("44444444-1111-4000-8000-000000000002")
+        val pngBytes = MinimalRgbaPngCodec.encodePng(ByteArray(2 * 2 * 4) { 120 }, 2, 2)
+        val encodedPng = kotlin.io.encoding.Base64.Default.encode(pngBytes)
+        val legacyJson = """
+            {
+              "version": 1,
+              "name": "Legacy Controller Plan",
+              "prims": [
+                {
+                  "name": "Legacy Pillar",
+                  "textures": {
+                    "default": {"textureId": "$localTexId"}
+                  },
+                  "sculpt": {"assetId": "$sculptId", "type": 5},
+                  "physicsData": {
+                    "physicsShapeType": 2,
+                    "density": 1200.0,
+                    "friction": 0.7,
+                    "restitution": 0.3,
+                    "gravityMultiplier": 1.0
+                  },
+                  "materialIds": ["$matId"]
+                }
+              ],
+              "localTextures": [
+                {
+                  "localTextureId": "$localTexId",
+                  "name": "Swatch",
+                  "imageBytesBase64": "$encodedPng"
+                }
+              ]
+            }
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+
+        val result = controller.importPfs(ByteArrayInputStream(legacyJson))
+        assertEquals("Legacy Controller Plan", result.project.manifest.projectName)
+        assertTrue(result.appliedMigrations.isEmpty())
+        assertEquals(setOf(sculptId, matId), result.missingAssetIds)
+
+        val restoredPrim = controller.snapshotProject().prims.single()
+        assertEquals("Legacy Pillar", restoredPrim.name)
+        assertEquals(sculptId, restoredPrim.sculpt?.assetId)
+        assertEquals(5, restoredPrim.sculpt?.type)
+        assertEquals(2, restoredPrim.physicsData?.physicsShapeType)
+        assertEquals(listOf(matId), restoredPrim.materialIds)
+        assertTrue(assetStore.contains(localTexId))
+    }
 }

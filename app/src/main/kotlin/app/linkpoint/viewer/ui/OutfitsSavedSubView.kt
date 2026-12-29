@@ -98,7 +98,7 @@ internal fun OutfitsSavedSubView(
     var selectedTag by remember { mutableStateOf<OutfitTag?>(null) }
     var selectedColorArgb by rememberSaveable { mutableStateOf<Int?>(null) }
     var showColorMatcher by remember { mutableStateOf(false) }
-    var changeThumbnailTarget by remember { mutableStateOf<app.linkpoint.core.model.InventoryFolder?>(null) }
+    var changeThumbnailTargetFolderId by rememberSaveable { mutableStateOf<String?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
 
@@ -276,7 +276,7 @@ internal fun OutfitsSavedSubView(
                     }
                 },
                 onTogglePin = { val _ = host.togglePinnedOutfit(folder.id) },
-                onRefreshThumbnail = { changeThumbnailTarget = folder },
+                onRefreshThumbnail = { changeThumbnailTargetFolderId = folder.id.toString() },
                 onWear = {
                     if (!isConnected || isOutfitMutationBusy) return@OutfitsSavedLookbookCardItem
                     actionScope.launch {
@@ -516,20 +516,29 @@ internal fun OutfitsSavedSubView(
         onDismiss = { showColorMatcher = false },
     )
 
-    val pendingThumbnail = changeThumbnailTarget
-    if (pendingThumbnail != null) {
-        val latestFolder =
-            outfitFolders.firstOrNull { it.id == pendingThumbnail.id }
-                ?: host.session.inventory.value.folders[pendingThumbnail.id]
-                ?: pendingThumbnail
-        ChangeThumbnailSheet(
-            host = host,
-            target = ChangeThumbnailTarget.OutfitFolder(latestFolder),
-            onDismiss = { changeThumbnailTarget = null },
-            onStatusMessage = { msg, isErr ->
-                onStatus(OutfitStatusMessage(msg, isError = isErr))
-            },
-        )
+    val pendingThumbnailFolderId = changeThumbnailTargetFolderId
+    if (pendingThumbnailFolderId != null) {
+        val parsedId = runCatching { UUID.fromString(pendingThumbnailFolderId) }.getOrNull()
+        val latestFolder = if (parsedId != null) {
+            outfitFolders.firstOrNull { it.id == parsedId }
+                ?: host.session.inventory.value.folders[parsedId]
+        } else {
+            null
+        }
+        if (latestFolder != null) {
+            ChangeThumbnailSheet(
+                host = host,
+                target = ChangeThumbnailTarget.OutfitFolder(latestFolder),
+                onDismiss = { changeThumbnailTargetFolderId = null },
+                onStatusMessage = { msg, isErr ->
+                    onStatus(OutfitStatusMessage(msg, isError = isErr))
+                },
+            )
+        } else {
+            LaunchedEffect(pendingThumbnailFolderId) {
+                changeThumbnailTargetFolderId = null
+            }
+        }
     }
 }
 
