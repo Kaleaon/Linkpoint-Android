@@ -108,11 +108,13 @@ fragment {
             }
             vec3 specTint = specSample.rgb * materialParams.uSpecColor;
             float specPeak = clamp(max(specTint.r, max(specTint.g, specTint.b)), 0.0, 1.0);
+            vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);
             float gloss = clamp(materialParams.uSpecExp * normalAlpha, 0.0, 1.0);
             float env = clamp(materialParams.uEnvIntensity * specSample.a, 0.0, 1.0);
             material.roughness = clamp((1.0 - gloss) * (1.0 - 0.5 * env), 0.08, 1.0);
             material.metallic = 0.0;
             material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);
+            material.specularColorFactor = srgbToLinear(clamp(specChroma, 0.0, 1.0));
         } else {
             if (materialParams.uUseMetallicRoughnessMap > 0.5) {
                 vec2 mruv = khrUv(uv, materialParams.uKhrMrXform, materialParams.uKhrMrRotation);
@@ -123,6 +125,7 @@ fragment {
                 material.roughness = clamp(materialParams.uRoughness, 0.045, 1.0);
                 material.metallic = clamp(materialParams.uMetallic, 0.0, 1.0);
             }
+            material.specularColorFactor = vec3(1.0);
         }
 
         highp vec3 fragPos = getWorldPosition();
@@ -143,7 +146,8 @@ fragment {
                 vec3 mirrorV = toCam / max(length(toCam), 0.001);
                 float mirrorNdotV = max(dot(worldNormal, mirrorV), 0.001);
                 float dielectricF0 = 0.16 * material.reflectance * material.reflectance;
-                vec3 mirrorF0 = mix(vec3(dielectricF0), material.baseColor.rgb, material.metallic);
+                vec3 mirrorDielectricF0 = min(vec3(dielectricF0) * material.specularColorFactor, vec3(1.0));
+                vec3 mirrorF0 = mix(mirrorDielectricF0, material.baseColor.rgb, material.metallic);
                 vec3 mirrorFresnel = mirrorF0 + (max(vec3(1.0 - mirrorRoughness), mirrorF0) - mirrorF0) * pow(1.0 - mirrorNdotV, 5.0);
                 float mirrorStrength = clamp(materialParams.uMirrorStrength, 0.0, 2.0);
                 float mirrorBlend = clamp(mirrorStrength, 0.0, 1.0);
