@@ -11,10 +11,10 @@ import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
 import app.linkpoint.viewer.data.sleepTimerFadeSeconds
 import app.linkpoint.viewer.data.sleepTimerPostFadeAction
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -67,7 +67,7 @@ class ViewerHostSleepTimerRobolectricTest {
     fun parcelAudioPlayerStopForSleepTimerClearsContinuityWithoutTriggeringManualStopCallback() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = ViewerHost(context)
-        val playerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val playerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
         val sleepMultiplier = MutableStateFlow(1f)
         var manualStopCalls = 0
         val player = ParcelAudioPlayer(
