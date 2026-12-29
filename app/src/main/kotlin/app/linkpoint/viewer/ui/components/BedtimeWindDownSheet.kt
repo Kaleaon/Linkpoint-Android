@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,12 +49,15 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.SleepTimerFadeCurve
 import app.linkpoint.viewer.audio.SleepTimerPostFadeAction
 import app.linkpoint.viewer.audio.SleepTimerState
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import kotlin.math.roundToInt
 
@@ -78,12 +79,13 @@ fun SleepTimerChip(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
     val active = sleepTimerState.isActive
-    val chipShape = RoundedCornerShape(percent = 50)
+    val chipShape = look.badgeShape
     val containerColor = if (active) cs.tertiary.copy(alpha = 0.16f) else cs.surfaceContainerHigh
-    val borderColor = if (active) cs.tertiary.copy(alpha = 0.45f) else cs.outlineVariant
+    val borderColor = if (active) cs.tertiary else cs.outlineVariant
     val contentColor = if (active) cs.tertiary else cs.onSurfaceVariant
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
     val interactionSource = remember { MutableInteractionSource() }
@@ -131,9 +133,9 @@ fun SleepTimerChip(
             contentAlignment = Alignment.Center,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = if (active || !compactInactive) 10.dp else 0.dp),
+                modifier = Modifier.padding(horizontal = if (active || !compactInactive) density.listSpacing else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
             ) {
                 Icon(
                     imageVector = LinkpointIcons.System.DarkMode,
@@ -150,6 +152,7 @@ fun SleepTimerChip(
                         ),
                         color = contentColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                 } else if (!compactInactive) {
@@ -158,6 +161,7 @@ fun SleepTimerChip(
                         style = MaterialTheme.typography.labelMedium,
                         color = contentColor,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         softWrap = false,
                     )
                 }
@@ -219,6 +223,7 @@ fun BedtimeWindDownSheetContent(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
     val layout = LocalLinkpointLayout.current
     val ruleWidth = resolveShellRuleWidth(layout.borderWidth)
     val minTouchTarget = look.densityTokens.minTouchTarget.coerceAtLeast(48.dp)
@@ -264,12 +269,12 @@ fun BedtimeWindDownSheetContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = density.controlHorizontalPadding, vertical = density.cardPadding)
             .testTag("bedtime_wind_down_content"),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
         // Header + Large Tabular Countdown
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -289,7 +294,7 @@ fun BedtimeWindDownSheetContent(
             }
             Row(
                 verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 Text(
                     text = countdownHeadline,
@@ -308,7 +313,7 @@ fun BedtimeWindDownSheetContent(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(bottom = 4.dp)
+                        .padding(bottom = density.microSpacing)
                         .testTag("bedtime_countdown_subtitle"),
                 )
             }
@@ -316,7 +321,7 @@ fun BedtimeWindDownSheetContent(
 
         // 1. Duration Preset Pills (15m, 30m, 45m, 60m) + Custom toggle
         val effectiveFontScale = currentEffectiveFontScale()
-        val presetSpacing = look.densityTokens.listSpacing
+        val presetSpacing = density.compactSpacing
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val compactPresetControls = isCompactActionBarSpace(
                 maxWidth = maxWidth,
@@ -405,7 +410,7 @@ fun BedtimeWindDownSheetContent(
         }
 
         // 2. Fade-out duration slider (10s–120s, default 30s)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -446,7 +451,7 @@ fun BedtimeWindDownSheetContent(
         }
 
         // 3. "When timer ends" single-select radio group
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
             Text(
                 text = stringResource(R.string.bedtime_wind_down_when_ends_label),
                 style = MaterialTheme.typography.labelMedium,
@@ -454,7 +459,7 @@ fun BedtimeWindDownSheetContent(
             )
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -500,7 +505,7 @@ fun BedtimeWindDownSheetContent(
         // 4. Compact Lock-Screen Media Notification Preview Strip
         ThemedSurface(
             containerColor = cs.surfaceContainerHigh,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bedtime_notification_preview"),
@@ -508,13 +513,13 @@ fun BedtimeWindDownSheetContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = density.menuItemHorizontalPadding, vertical = density.rowVerticalPadding),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
@@ -542,7 +547,7 @@ fun BedtimeWindDownSheetContent(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     Text(
                         text = stringResource(R.string.media_action_pause),
@@ -577,8 +582,8 @@ fun BedtimeWindDownSheetContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(bottom = density.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             ThemedButton(
                 onClick = onExtend15m,
@@ -617,8 +622,12 @@ private fun BedtimePresetPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val shape = RoundedCornerShape(percent = 50)
-    val containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.22f) else cs.surfaceContainerHigh
+    val shape = look.badgeShape
+    val containerColor = if (selected) {
+        cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.22f)
+    } else {
+        cs.surfaceContainerHigh
+    }
     val borderColor = if (selected) cs.primary else cs.outlineVariant
     val textColor = if (selected) cs.primary else cs.onSurfaceVariant
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
@@ -680,10 +689,16 @@ private fun BedtimeActionRadioRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
     val layout = LocalLinkpointLayout.current
     val ruleWidth = resolveShellRuleWidth(layout.borderWidth)
     val interactionSource = remember { MutableInteractionSource() }
-    val rowBg = if (isSelected) cs.primaryContainer.copy(alpha = 0.14f) else Color.Transparent
+    val rowBg = if (isSelected) {
+        cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.14f)
+    } else {
+        Color.Transparent
+    }
+    val radioShape = look.badgeShape
 
     Row(
         modifier = modifier
@@ -702,7 +717,7 @@ private fun BedtimeActionRadioRow(
                 selected = isSelected
                 stateDescription = label
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = density.sectionSpacing, vertical = density.cardPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -717,13 +732,13 @@ private fun BedtimeActionRadioRow(
         Box(
             modifier = Modifier
                 .size(22.dp)
-                .clip(CircleShape)
-                .background(if (isSelected) cs.primaryContainer else Color.Transparent, CircleShape)
+                .clip(radioShape)
+                .background(if (isSelected) cs.primaryContainer else Color.Transparent, radioShape)
                 .then(
                     if (!isSelected) {
                         Modifier.themedBorder(
                             border = look.borderStroke(color = cs.outlineVariant, width = ruleWidth),
-                            shape = CircleShape,
+                            shape = radioShape,
                         )
                     } else {
                         Modifier

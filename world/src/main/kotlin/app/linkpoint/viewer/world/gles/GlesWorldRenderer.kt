@@ -202,6 +202,7 @@ class GlesWorldRenderer(
     internal var lastItemMirrorActive: Boolean = false
     internal val parcelOverlayRenderer = GlesParcelOverlayRenderer()
     internal val physicsOverlayRenderer = GlesPhysicsOverlayRenderer(session, meshes)
+    internal val arrayGhostOverlayRenderer = GlesArrayGhostOverlayRenderer()
     internal val renderMetadataOverlayRenderer = GlesRenderMetadataOverlayRenderer(session)
 
     @Volatile

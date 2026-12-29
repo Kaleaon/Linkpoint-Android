@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -46,9 +47,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.lsl.LslPreprocessorConfig
 import app.linkpoint.core.script.ScriptLintDiagnostic
+import app.linkpoint.core.script.ScriptLintSeverity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -447,7 +450,8 @@ internal fun ScriptEditorToolbar(
     canRedo: Boolean,
     availableSnippets: List<ScriptSnippet>,
     showSearchToolbar: Boolean,
-    lintIssueCount: Int,
+    lintErrorCount: Int,
+    lintWarningCount: Int,
     lintBannerExpanded: Boolean,
     showDictateButton: Boolean,
     isDictating: Boolean,
@@ -501,7 +505,8 @@ internal fun ScriptEditorToolbar(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ScriptLintStatusBadge(
-                    issueCount = lintIssueCount,
+                    errorCount = lintErrorCount,
+                    warningCount = lintWarningCount,
                     expanded = lintBannerExpanded,
                     onClick = onToggleLintBanner,
                 )
@@ -795,31 +800,48 @@ internal fun LslScriptDiagnosticsList(
     source: String,
     onPerformSimulatorSave: () -> Unit,
     onJumpToOffset: (Int) -> Unit,
+    onApplyQuickFix: (ScriptLintDiagnostic) -> Unit = {},
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val density = LocalLinkpointDensity.current
     if (showingLocalLint) {
+        val errorCount = lintDiagnostics.count { it.severity == ScriptLintSeverity.ERROR }
+        val warningCount = lintDiagnostics.count { it.severity == ScriptLintSeverity.WARNING }
+        val warningsOnly = errorCount == 0 && warningCount > 0
+        val headerColor = if (warningsOnly) lp.warn else cs.error
+        val headerIcon = if (warningsOnly) LinkpointIcons.Status.Warning else LinkpointIcons.Status.BadgeAlert
+        val headerTitle = if (warningsOnly) {
+            pluralStringResource(
+                R.plurals.world_lsl_script_editor_lint_advisory_banner_title,
+                warningCount,
+                warningCount,
+            )
+        } else {
+            pluralStringResource(
+                R.plurals.world_lsl_script_editor_local_lint_banner_title,
+                lintDiagnostics.size,
+                lintDiagnostics.size,
+            )
+        }
         AdaptiveContentActionRow(
             content = {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f),
                 ) {
                     Icon(
-                        imageVector = LinkpointIcons.Status.BadgeAlert,
+                        imageVector = headerIcon,
                         contentDescription = null,
-                        tint = cs.error,
+                        tint = headerColor,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        text = pluralStringResource(
-                            R.plurals.world_lsl_script_editor_local_lint_banner_title,
-                            lintDiagnostics.size,
-                            lintDiagnostics.size,
-                        ),
+                        text = headerTitle,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.error,
+                        color = headerColor,
                     )
                 }
             },
@@ -847,39 +869,120 @@ internal fun LslScriptDiagnosticsList(
                 diag.line,
                 diag.column,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .audioClickable(
-                        role = Role.Button,
-                        onClickLabel = jumpLabel,
-                    ) {
-                        val offset = LslScriptEditorLogic.lineColToOffset(
-                            source = source,
-                            line = diag.line,
-                            col = diag.column,
-                        )
-                        onJumpToOffset(offset)
-                    }
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
-                    .testTag("lsl_local_lint_row_$index"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Text(
-                    text = formatScriptLintDiagnostic(context, diag),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = cs.error,
-                    modifier = Modifier.weight(1f),
+            if (diag.severity == ScriptLintSeverity.WARNING) {
+                val quickFix = diag.quickFix
+                val impactTip = formatScriptLintImpactTip(context, diag)
+                val warningTitle = formatScriptLintWarningTitle(context, diag)
+                AdaptiveContentActionRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .audioClickable(
+                            role = Role.Button,
+                            onClickLabel = jumpLabel,
+                        ) {
+                            val offset = LslScriptEditorLogic.lineColToOffset(
+                                source = source,
+                                line = diag.line,
+                                col = diag.column,
+                            )
+                            onJumpToOffset(offset)
+                        }
+                        .padding(horizontal = density.microSpacing, vertical = density.compactSpacing)
+                        .testTag("lsl_local_lint_row_$index"),
+                    content = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.Warning,
+                                contentDescription = null,
+                                tint = lp.warn,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = warningTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = lp.warn,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                if (impactTip != null) {
+                                    Text(
+                                        text = impactTip,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    actions = {
+                        if (quickFix != null && !readOnly) {
+                            ThemedButton(
+                                onClick = { onApplyQuickFix(diag) },
+                                variant = ThemedButtonVariant.TONAL,
+                                modifier = Modifier
+                                    .testTag("lsl_lint_quick_fix_$index")
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = formatScriptLintQuickFixLabel(context, quickFix),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.ChevronRight,
+                                contentDescription = null,
+                                tint = lp.warn,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    },
                 )
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ChevronRight,
-                    contentDescription = null,
-                    tint = cs.error,
-                    modifier = Modifier.size(16.dp),
-                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .audioClickable(
+                            role = Role.Button,
+                            onClickLabel = jumpLabel,
+                        ) {
+                            val offset = LslScriptEditorLogic.lineColToOffset(
+                                source = source,
+                                line = diag.line,
+                                col = diag.column,
+                            )
+                            onJumpToOffset(offset)
+                        }
+                        .padding(horizontal = density.microSpacing, vertical = density.compactSpacing)
+                        .testTag("lsl_local_lint_row_$index"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Text(
+                        text = formatScriptLintDiagnostic(context, diag),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        color = cs.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = null,
+                        tint = cs.error,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }

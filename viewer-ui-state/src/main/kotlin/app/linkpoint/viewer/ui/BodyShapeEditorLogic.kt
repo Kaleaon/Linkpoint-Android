@@ -64,20 +64,24 @@ object BodyShapeEditorLogic {
     /**
      * Derive visible sliders from [slot], [selectedCategory], [query], and avatar sex [isMale].
      * Always incorporates [slot] so switching from Skin/Clothing back to Shape never returns stale
-     * or empty results.
+     * or empty results. Matches both canonical English and resolved localized labels/categories.
      */
     fun visibleSliders(
         slot: WearableType,
         selectedCategory: String,
         query: String,
         isMale: Boolean,
+        labelResolver: (ShapeSliderSpec) -> String = { it.label },
+        categoryResolver: (String) -> String = { it },
     ): List<ShapeSliderSpec> {
         val slotSliders = slidersForSlotAndSex(slot, isMale)
         val trimmed = query.trim()
         return when {
             trimmed.isNotEmpty() -> slotSliders.filter { spec ->
                 spec.label.contains(trimmed, ignoreCase = true) ||
-                    spec.category.contains(trimmed, ignoreCase = true)
+                    spec.category.contains(trimmed, ignoreCase = true) ||
+                    labelResolver(spec).contains(trimmed, ignoreCase = true) ||
+                    categoryResolver(spec.category).contains(trimmed, ignoreCase = true)
             }
 
             slot == WearableType.SHAPE -> slotSliders.filter { it.category == selectedCategory }
@@ -92,11 +96,18 @@ object BodyShapeEditorLogic {
         selectedCategory: String,
         query: String,
         isMale: Boolean,
+        labelResolver: (ShapeSliderSpec) -> String = { it.label },
+        categoryResolver: (String) -> String = { it },
     ): Map<String, List<ShapeSliderSpec>> {
         val slotSliders = slidersForSlotAndSex(slot, isMale)
         val trimmed = query.trim()
         return when {
-            trimmed.isNotEmpty() -> filterShapeSliders(slotSliders, trimmed)
+            trimmed.isNotEmpty() -> filterShapeSliders(
+                sliders = slotSliders,
+                query = trimmed,
+                labelResolver = labelResolver,
+                categoryResolver = categoryResolver,
+            )
 
             slot == WearableType.SHAPE -> {
                 val catSliders = slotSliders.filter { it.category == selectedCategory }

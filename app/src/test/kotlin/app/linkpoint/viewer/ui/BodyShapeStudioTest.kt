@@ -78,6 +78,7 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
@@ -260,6 +261,79 @@ class BodyShapeStudioTest {
 
         val emptyMatches = filterShapeSliders(VisualParams.EDITABLE_SLIDERS, "zzzz-nonexistent")
         assertTrue(emptyMatches.isEmpty())
+    }
+
+    @Test
+    fun dualLanguageSliderSearchMatchesBothLocalizedAndCanonicalEnglishTerms() {
+        val localizedLabels = mapOf(
+            33 to "Körpergröße",
+            36 to "Schultern",
+            VisualParams.PARAM_ID_HOVER to "Tragbare Form-Schwebehöhe",
+        )
+        val localizedCategories = mapOf(
+            "Body" to "Körper",
+            "Torso" to "Oberkörper",
+        )
+        val labelResolver: (ShapeSliderSpec) -> String = { localizedLabels[it.id] ?: it.label }
+        val categoryResolver: (String) -> String = { localizedCategories[it] ?: it }
+
+        // filterShapeSliders matches localized label, localized category, and canonical English
+        val localizedLabelMatch = filterShapeSliders(
+            sliders = VisualParams.EDITABLE_SLIDERS,
+            query = "körpergröße",
+            labelResolver = labelResolver,
+            categoryResolver = categoryResolver,
+        )
+        assertTrue(localizedLabelMatch.values.flatten().any { it.id == 33 })
+
+        val localizedCategoryMatch = filterShapeSliders(
+            sliders = VisualParams.EDITABLE_SLIDERS,
+            query = "oberkörper",
+            labelResolver = labelResolver,
+            categoryResolver = categoryResolver,
+        )
+        assertTrue(localizedCategoryMatch.values.flatten().any { it.id == 36 })
+
+        val canonicalEnglishStillMatches = filterShapeSliders(
+            sliders = VisualParams.EDITABLE_SLIDERS,
+            query = "HEIGHT",
+            labelResolver = labelResolver,
+            categoryResolver = categoryResolver,
+        )
+        assertTrue(canonicalEnglishStillMatches.values.flatten().any { it.id == 33 })
+
+        // BodyShapeEditorLogic.visibleSliders matches both localized and canonical English queries
+        val visibleByLocalizedHover = BodyShapeEditorLogic.visibleSliders(
+            slot = WearableType.SHAPE,
+            selectedCategory = "Head",
+            query = "schwebehöhe",
+            isMale = false,
+            labelResolver = labelResolver,
+            categoryResolver = categoryResolver,
+        )
+        assertTrue(visibleByLocalizedHover.any { it.id == VisualParams.PARAM_ID_HOVER })
+
+        val visibleByEnglishHover = BodyShapeEditorLogic.visibleSliders(
+            slot = WearableType.SHAPE,
+            selectedCategory = "Head",
+            query = "hover",
+            isMale = false,
+            labelResolver = labelResolver,
+            categoryResolver = categoryResolver,
+        )
+        assertTrue(visibleByEnglishHover.any { it.id == VisualParams.PARAM_ID_HOVER })
+
+        // BodyShapeEditorLogic.visibleGroupedSliders groups under canonical category keys
+        val groupedByLocalizedCategory = BodyShapeEditorLogic.visibleGroupedSliders(
+            slot = WearableType.SHAPE,
+            selectedCategory = "Head",
+            query = "oberkörper",
+            isMale = false,
+            labelResolver = labelResolver,
+            categoryResolver = categoryResolver,
+        )
+        assertTrue(groupedByLocalizedCategory.containsKey("Torso"))
+        assertTrue(groupedByLocalizedCategory["Torso"].orEmpty().any { it.id == 36 })
     }
 
     @Test

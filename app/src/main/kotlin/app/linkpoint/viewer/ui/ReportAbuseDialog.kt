@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -350,7 +349,10 @@ fun ReportAbuseDialog(
                     expanded = categoryMenuOpen,
                     onDismissRequest = { categoryMenuOpen = false },
                     modifier = Modifier
-                        .heightIn(max = 320.dp)
+                        .adaptiveViewportMaxHeight(
+                            viewportFraction = 0.45f,
+                            fallbackMaxHeight = 320.dp,
+                        )
                         .testTag("report_abuse_category_menu"),
                 ) {
                     AbuseReportCategory.entries.forEach { cat ->

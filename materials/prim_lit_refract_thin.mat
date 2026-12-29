@@ -7,12 +7,17 @@
 // linear RG transmission/thickness map (uTransmissionThicknessMap) while preserving
 // spot-light projectors and standalone uOcclusionMap within the 9-sampler FL1 cap.
 //!define PBR_LIT_SKIP_LOCAL_BOX_PROBE
+//!define PBR_LIT_REFRACT_THIN
 material {
     name : prim_lit_refract_thin,
     shadingModel : lit,
     blending : opaque,
     refractionMode : screenspace,
-    refractionType : thin,
+    // refractionType thin breaks matc 1.82 (generated code references
+    // material.dispersion, absent from the 1.82 material struct; build
+    // run 52451113420). Solid compiles and keeps screen-space refraction
+    // for thicknessFactor <= 0 faces; restore thin on Filament upgrade.
+    refractionType : solid,
     doubleSided : false,
     postLightingBlending : transparent,
     specularAntiAliasing : true,

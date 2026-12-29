@@ -48,11 +48,16 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
@@ -2465,8 +2470,8 @@ class OfflineBuildStudioComposeRobolectricTest {
         val localTexId = UUID.randomUUID()
         val state = OfflineBuildStudioState()
         val prim = state.createPrim(OfflinePrimShapePreset.BOX).copy(
-            sculpt = app.linkpoint.core.scene.SculptInfo(assetId = meshId, type = 5),
-            textures = app.linkpoint.core.scene.TextureEntry(
+            sculpt = SculptInfo(assetId = meshId, type = 5),
+            textures = TextureEntry(
                 default = FaceAppearance(
                     textureId = localTexId,
                     color = floatArrayOf(1f, 1f, 1f, 1f),
@@ -2478,9 +2483,9 @@ class OfflineBuildStudioComposeRobolectricTest {
             ),
         )
         val meshDecodeCalls = AtomicInteger(0)
-        val decodedMesh = app.linkpoint.core.scene.LlMesh.Decoded(
+        val decodedMesh = LlMesh.Decoded(
             lod = "high_lod",
-            faces = app.linkpoint.core.scene.PrimVolume.build(PrimParams()).faces,
+            faces = PrimVolume.build(PrimParams()).faces,
             hasSkin = false,
         )
 
@@ -2504,8 +2509,8 @@ class OfflineBuildStudioComposeRobolectricTest {
                     baseMaterialProvider = { null },
                     materialOverridesProvider = { null },
                     localTextureExists = { it == localTexId },
-                    maxMeshInflatedBytes = app.linkpoint.core.scene.AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
-                    maxSculptSourcePixels = app.linkpoint.core.scene.AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
+                    maxMeshInflatedBytes = AssetStreamingTier.STANDARD.meshMaxInflatedBytes,
+                    maxSculptSourcePixels = AssetStreamingTier.STANDARD.sculptMaxSourcePixels,
                     onDismiss = {},
                     onConfirmExport = { _, _, _ -> },
                 )

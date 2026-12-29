@@ -526,6 +526,7 @@
     <string name="offline_build_edit_kind_prim_params">Formparameter</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
     <string name="offline_build_edit_kind_scale">Skalierung</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">Unterobjekt-Mesh-Bearbeitung</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="one">%1$s wiederhergestellt (%2$d Prim)</item>
         <item quantity="other">%1$s wiederhergestellt (%2$d Prims)</item>
@@ -578,6 +579,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">Ansicht in den 3D-Vorschaumodus wechseln</string>
     <string name="offline_build_studio_viewport_reset">Ansicht zurücksetzen</string>
     <string name="offline_build_studio_viewport_reset_cd">Kamera der 3D-Ansicht zurücksetzen</string>
+    <string name="offline_build_sub_object_banner_converted">In bearbeitbares Mesh umgewandelt. Parametrische Formregler sind für dieses Prim nun deaktiviert.</string>
+    <string name="offline_build_sub_object_banner_locked">Entsperre dieses Prim, bevor du die Unterobjekt-Mesh-Geometrie umwandelst oder bearbeitest.</string>
+    <string name="offline_build_sub_object_banner_rigged">Geriggte Meshes mit Hautgewichten oder Gelenken können im Unterobjektmodus nicht bearbeitet werden.</string>
+    <string name="offline_build_sub_object_convert_action">In bearbeitbares Mesh umwandeln</string>
+    <string name="offline_build_sub_object_convert_confirm">Umwandeln</string>
+    <string name="offline_build_sub_object_convert_dialog_body">Durch die Umwandlung dieses parametrischen Prims in ein bearbeitbares Mesh wird seine aktuelle Form in Vertices, Kanten und Dreiecke überführt. Parametrische Formregler gelten dann nicht mehr, die Umwandlung lässt sich jedoch rückgängig machen.</string>
+    <string name="offline_build_sub_object_convert_dialog_title">In bearbeitbares Mesh umwandeln?</string>
+    <string name="offline_build_sub_object_edit_enter">Unterobjekte bearbeiten</string>
+    <string name="offline_build_sub_object_edit_exit">Unterobjektmodus beenden</string>
+    <string name="offline_build_sub_object_mode_edge">Kante</string>
+    <string name="offline_build_sub_object_mode_triangle">Dreieck</string>
+    <string name="offline_build_sub_object_mode_vertex">Scheitelpunkt</string>
+    <string name="offline_build_sub_object_section_title">Unterobjekt-Mesh-Editor</string>
+    <string name="offline_build_sub_object_selection_hint">Tippe im Ansichtsfenster auf einen Scheitelpunkt, eine Kante oder ein Dreieck und ziehe das Gizmo zum Verschieben.</string>
+    <string name="offline_build_sub_object_selection_summary">Ausgewählt: %1$d · V:%2$d K:%3$d D:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">Die 3D-Vorschau ist auf diesem Grafik-Backend nicht verfügbar; stattdessen wird das 2D-Vorschaubild angezeigt.</string>
     <string name="offline_dressing_room_close_cd">Ankleide schließen</string>
     <string name="offline_dressing_room_light_neutral_daylight">Tageslicht</string>
@@ -2059,6 +2075,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_state_off">AUS</string>
     <string name="shell_state_on">EIN</string>
     <string name="shell_subview_build_align_short">AUSR</string>
+    <string name="shell_subview_build_array_short">REI</string>
     <string name="shell_subview_build_contents_short">INH</string>
     <string name="shell_subview_build_create_short">NEU</string>
     <string name="shell_subview_build_features_short">FUNK</string>
