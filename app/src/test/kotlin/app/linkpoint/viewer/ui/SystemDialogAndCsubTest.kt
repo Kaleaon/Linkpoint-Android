@@ -879,7 +879,10 @@ class SystemDialogAndCsubTest {
         assertFalse("Root activeContent must not stack ScriptPermissionBanner inline", root.contains("ScriptPermissionBanner(host)"))
         assertFalse("Root activeContent must not stack ScriptDialogCard inline", root.contains("ScriptDialogCard(host)"))
 
-        val notif = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val notif = listOf(
+            "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
+            "app/linkpoint/viewer/ui/NotificationCardActionRows.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("NotificationCenterUi must detect region restart alerts", notif.contains("RegionRestartAlertDetector.isRegionRestartAlert("))
         assertTrue("NotificationCenterUi must wire TELEPORT HOME", notif.contains("host.session.teleportHome()"))
 
@@ -1459,7 +1462,7 @@ class SystemDialogAndCsubTest {
     fun `migrated dialogs and sheets use ThemedSegmentedSelector and reject unapproved custom Role Tab strips`() {
         val migratedTabFiles = listOf(
             "DefaultCreationPermissionsDialog.kt",
-            "InventoryLinkManagerSheet.kt",
+            "InventoryLinkManagerComponents.kt",
             "BuildStudioAlignUi.kt",
             "WorldTouchCockpit.kt",
             "GridSplashPanel.kt",
@@ -1517,6 +1520,7 @@ class SystemDialogAndCsubTest {
 
         val removedHelpers = listOf(
             "InventoryLinkManagerSheet.kt" to "fun SegmentedTabButton(",
+            "InventoryLinkManagerComponents.kt" to "fun SegmentedTabButton(",
             "BuildStudioAlignUi.kt" to "fun AlignModeChip(",
             "BuildStudioAlignUi.kt" to "fun AlignAxisButton(",
             "TerrainSculptStudio.kt" to "fun TerrainSegmentButton(",

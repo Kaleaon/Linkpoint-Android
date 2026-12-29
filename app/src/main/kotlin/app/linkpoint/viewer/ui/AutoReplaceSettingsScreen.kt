@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalModalTransitionAudioActive
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -99,11 +100,6 @@ internal fun AutoReplaceSettingsScreen(
     modifier: Modifier = Modifier,
     embeddedInModal: Boolean = false,
 ) {
-    BackHandlerWithSoftKey(
-        registerSoftKeys = !embeddedInModal,
-        onBack = onBack,
-    )
-
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -209,163 +205,202 @@ internal fun AutoReplaceSettingsScreen(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
 
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("auto_replace_settings_screen"),
-        containerColor = cs.surface,
-        contentWindowInsets = if (embeddedInModal) WindowInsets(0) else safeAreaChromeInsets(),
-        topBar = {
-            ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
-                containerColor = cs.surfaceContainer,
-                useDefaultBorder = false,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (embeddedInModal) Modifier else Modifier.safeTopBarPadding())
-                        .defaultMinSize(minHeight = 64.dp)
-                        .padding(horizontal = densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    ThemedIconButton(
-                        onClick = onBack,
-                        playInteractionSound = !LocalModalTransitionAudioActive.current,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
-                            .testTag("auto_replace_back_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.Back,
-                            contentDescription = stringResource(R.string.settings_auto_replace_back_cd),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.settings_auto_replace_screen_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                }
-            }
-        },
-    ) { innerPadding ->
-        ResponsiveLazyColumn(
+    PredictiveBackContentHost(
+        enabled = true,
+        onBack = onBack,
+        registerSoftKeys = !embeddedInModal,
+        modifier = modifier.fillMaxSize(),
+    ) {
+        Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = densityTokens.screenContentPadding,
-        ) {
-            // 1. Master Toggle Card
-            item(key = "master_toggle_card") {
-                ThemedCard(
+                .testTag("auto_replace_settings_screen"),
+            containerColor = cs.surface,
+            contentWindowInsets = if (embeddedInModal) WindowInsets(0) else safeAreaChromeInsets(),
+            topBar = {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.PANEL,
+                    containerColor = cs.surfaceContainer,
+                    useDefaultBorder = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (embeddedInModal) Modifier else Modifier.safeTopBarPadding())
+                            .defaultMinSize(minHeight = 64.dp)
+                            .padding(horizontal = densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.cardPadding),
+                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     ) {
-                        val enableTitle = stringResource(R.string.settings_auto_replace_enable_title)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = enableTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = cs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_auto_replace_enable_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                        ThemedSwitch(
-                            checked = enabled,
-                            onCheckedChange = { host.setChatAutoReplaceEnabled(it) },
+                        ThemedIconButton(
+                            onClick = onBack,
+                            playInteractionSound = !LocalModalTransitionAudioActive.current,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
-                                .semantics { contentDescription = enableTitle }
-                                .testTag("auto_replace_master_switch"),
+                                .testTag("auto_replace_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Nav.Back,
+                                contentDescription = stringResource(R.string.settings_auto_replace_back_cd),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_auto_replace_screen_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
                         )
                     }
                 }
-            }
-
-            // 2. Import List / Export List Action Row
-            item(key = "import_export_row") {
-                AdaptiveCompactActionRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (look.cardStackSpacing == 0.dp) {
-                                Modifier.padding(vertical = look.listSpacing)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    spacing = densityTokens.listSpacing,
-                    primaryAction = { actionModifier ->
-                        ThemedButton(
-                            onClick = {
-                                val _ = importLauncher.safeLaunch(arrayOf("text/xml", "application/xml", "*/*")) {
-                                    statusIsError = true
-                                    statusBanner = ctx.getString(R.string.picker_file_unavailable)
-                                }
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = actionModifier
-                                .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                                .testTag("auto_replace_import_button"),
+            },
+        ) { innerPadding ->
+            ResponsiveLazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = densityTokens.screenContentPadding,
+            ) {
+                // 1. Master Toggle Card
+                item(key = "master_toggle_card") {
+                    ThemedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.cardPadding),
                         ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Upload,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                            val enableTitle = stringResource(R.string.settings_auto_replace_enable_title)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = enableTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_auto_replace_enable_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                            ThemedSwitch(
+                                checked = enabled,
+                                onCheckedChange = { host.setChatAutoReplaceEnabled(it) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = densityTokens.minTouchTarget, minHeight = densityTokens.minTouchTarget)
+                                    .semantics { contentDescription = enableTitle }
+                                    .testTag("auto_replace_master_switch"),
                             )
-                            Spacer(Modifier.width(densityTokens.itemSpacing))
-                            Text(stringResource(R.string.settings_auto_replace_import_list))
                         }
-                    },
-                    secondaryAction = { actionModifier ->
-                        ThemedButton(
-                            onClick = {
-                                val _ = exportLauncher.safeLaunch(DEFAULT_EXPORT_FILENAME) {
-                                    statusIsError = true
-                                    statusBanner = ctx.getString(R.string.picker_file_unavailable)
-                                }
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = actionModifier
-                                .defaultMinSize(minHeight = densityTokens.minTouchTarget)
-                                .testTag("auto_replace_export_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(densityTokens.itemSpacing))
-                            Text(stringResource(R.string.settings_auto_replace_export_list))
-                        }
-                    },
-                )
-            }
+                    }
+                }
 
-            // Optional inline status / validation error banner
-            statusBanner?.let { bannerText ->
-                item(key = "status_banner") {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = if (statusIsError) cs.errorContainer else cs.primaryContainer,
-                        contentColor = if (statusIsError) cs.onErrorContainer else cs.onPrimaryContainer,
-                        useDefaultBorder = false,
+                // 2. Import List / Export List Action Row
+                item(key = "import_export_row") {
+                    AdaptiveCompactActionRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (look.cardStackSpacing == 0.dp) {
+                                    Modifier.padding(vertical = look.listSpacing)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                        spacing = densityTokens.listSpacing,
+                        primaryAction = { actionModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    val _ = importLauncher.safeLaunch(arrayOf("text/xml", "application/xml", "*/*")) {
+                                        statusIsError = true
+                                        statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                                    }
+                                },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = actionModifier
+                                    .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                                    .testTag("auto_replace_import_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Upload,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(densityTokens.itemSpacing))
+                                Text(stringResource(R.string.settings_auto_replace_import_list))
+                            }
+                        },
+                        secondaryAction = { actionModifier ->
+                            ThemedButton(
+                                onClick = {
+                                    val _ = exportLauncher.safeLaunch(DEFAULT_EXPORT_FILENAME) {
+                                        statusIsError = true
+                                        statusBanner = ctx.getString(R.string.picker_file_unavailable)
+                                    }
+                                },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = actionModifier
+                                    .defaultMinSize(minHeight = densityTokens.minTouchTarget)
+                                    .testTag("auto_replace_export_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(densityTokens.itemSpacing))
+                                Text(stringResource(R.string.settings_auto_replace_export_list))
+                            }
+                        },
+                    )
+                }
+
+                // Optional inline status / validation error banner
+                statusBanner?.let { bannerText ->
+                    item(key = "status_banner") {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            containerColor = if (statusIsError) cs.errorContainer else cs.primaryContainer,
+                            contentColor = if (statusIsError) cs.onErrorContainer else cs.onPrimaryContainer,
+                            useDefaultBorder = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (look.cardStackSpacing == 0.dp) {
+                                        Modifier.padding(bottom = look.listSpacing)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .testTag("auto_replace_status_banner")
+                                .then(
+                                    if (statusIsError) {
+                                        Modifier.linkpointAssertiveAlert()
+                                    } else {
+                                        Modifier.linkpointPoliteStatus(bannerText)
+                                    },
+                                ),
+                        ) {
+                            Text(
+                                text = bannerText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(
+                                    horizontal = densityTokens.menuItemHorizontalPadding,
+                                    vertical = densityTokens.rowVerticalPadding,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                // 3. Replacement Lists Section Header
+                item(key = "lists_section_header") {
+                    AdaptiveCompactEntityHeader(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
@@ -374,151 +409,119 @@ internal fun AutoReplaceSettingsScreen(
                                 } else {
                                     Modifier
                                 },
-                            )
-                            .testTag("auto_replace_status_banner")
-                            .then(
-                                if (statusIsError) {
-                                    Modifier.linkpointAssertiveAlert()
-                                } else {
-                                    Modifier.linkpointPoliteStatus(bannerText)
-                                },
                             ),
-                    ) {
-                        Text(
-                            text = bannerText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(
-                                horizontal = densityTokens.menuItemHorizontalPadding,
-                                vertical = densityTokens.rowVerticalPadding,
-                            ),
-                        )
-                    }
-                }
-            }
-
-            // 3. Replacement Lists Section Header
-            item(key = "lists_section_header") {
-                AdaptiveCompactEntityHeader(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (look.cardStackSpacing == 0.dp) {
-                                Modifier.padding(bottom = look.listSpacing)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    title = {
-                        Text(
-                            text = stringResource(R.string.settings_auto_replace_lists_header),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    },
-                    trailing = {
-                        ThemedButton(
-                            onClick = { showNewListDialog = true },
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("auto_replace_new_list_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.settings_auto_replace_new_list))
-                        }
-                    },
-                )
-            }
-
-            // 4. Stacked Priority List Cards
-            if (lists.isEmpty()) {
-                item(key = "lists_empty") {
-                    ThemedCard(
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_auto_replace_no_lists),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-            } else {
-                itemsIndexed(lists, key = { _, item -> "list_${item.name}" }) { index, list ->
-                    AutoReplaceListCard(
-                        list = list,
-                        index = index,
-                        lastIndex = lists.lastIndex,
-                        isSelected = selectedList?.name == list.name,
-                        onSelect = { selectedListName = list.name },
-                        onMoveUp = { host.moveAutoReplaceList(index, -1) },
-                        onMoveDown = { host.moveAutoReplaceList(index, +1) },
-                        onDelete = { deleteCandidateList = list },
-                    )
-                }
-            }
-
-            // 5. Entries Section Header & Divided Entries Card
-            if (selectedList != null) {
-                item(key = "entries_section_header") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.settings_auto_replace_entries_in_list,
-                                selectedList.name,
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .semantics { heading() },
-                        )
-                        ThemedButton(
-                            onClick = {
-                                entryEditorRequest = EntryEditorRequest(listName = selectedList.name)
-                            },
-                            variant = ThemedButtonVariant.TEXT,
-                            contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("auto_replace_add_entry_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Add,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.settings_auto_replace_add_entry))
-                        }
-                    }
-                }
-
-                item(key = "entries_card_${selectedList.name}") {
-                    AutoReplaceEntriesCard(
-                        selectedList = selectedList,
-                        onEditEntry = { keyword, replacement ->
-                            entryEditorRequest = EntryEditorRequest(
-                                listName = selectedList.name,
-                                originalKeyword = keyword,
-                                initialKeyword = keyword,
-                                initialReplacement = replacement,
+                        title = {
+                            Text(
+                                text = stringResource(R.string.settings_auto_replace_lists_header),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.semantics { heading() },
                             )
                         },
+                        trailing = {
+                            ThemedButton(
+                                onClick = { showNewListDialog = true },
+                                variant = ThemedButtonVariant.TEXT,
+                                contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("auto_replace_new_list_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.settings_auto_replace_new_list))
+                            }
+                        },
                     )
+                }
+
+                // 4. Stacked Priority List Cards
+                if (lists.isEmpty()) {
+                    item(key = "lists_empty") {
+                        ThemedCard(
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_auto_replace_no_lists),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    itemsIndexed(lists, key = { _, item -> "list_${item.name}" }) { index, list ->
+                        AutoReplaceListCard(
+                            list = list,
+                            index = index,
+                            lastIndex = lists.lastIndex,
+                            isSelected = selectedList?.name == list.name,
+                            onSelect = { selectedListName = list.name },
+                            onMoveUp = { host.moveAutoReplaceList(index, -1) },
+                            onMoveDown = { host.moveAutoReplaceList(index, +1) },
+                            onDelete = { deleteCandidateList = list },
+                        )
+                    }
+                }
+
+                // 5. Entries Section Header & Divided Entries Card
+                if (selectedList != null) {
+                    item(key = "entries_section_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_auto_replace_entries_in_list,
+                                    selectedList.name,
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .semantics { heading() },
+                            )
+                            ThemedButton(
+                                onClick = {
+                                    entryEditorRequest = EntryEditorRequest(listName = selectedList.name)
+                                },
+                                variant = ThemedButtonVariant.TEXT,
+                                contentPadding = PaddingValues(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("auto_replace_add_entry_button"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.settings_auto_replace_add_entry))
+                            }
+                        }
+                    }
+
+                    item(key = "entries_card_${selectedList.name}") {
+                        AutoReplaceEntriesCard(
+                            selectedList = selectedList,
+                            onEditEntry = { keyword, replacement ->
+                                entryEditorRequest = EntryEditorRequest(
+                                    listName = selectedList.name,
+                                    originalKeyword = keyword,
+                                    initialKeyword = keyword,
+                                    initialReplacement = replacement,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }

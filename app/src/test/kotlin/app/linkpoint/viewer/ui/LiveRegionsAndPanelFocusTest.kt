@@ -233,7 +233,12 @@ class LiveRegionsAndPanelFocusTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
         ).joinToString("\n", transform = ::readAppSource)
-        val systemDialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
+        val systemDialogHost = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogRestartAndAlertSheets.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogOfferAndPermissionSheets.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogScriptSheet.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         val graphics = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt")
         val more = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
         val teleport = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt")
@@ -472,7 +477,7 @@ class LiveRegionsAndPanelFocusTest {
                 "ThemedInlineStatusText(",
                 "map_search_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/NotificationCardActionRows.kt" to listOf(
                 "ThemedInlineStatusText(",
                 "notif_experience_error_",
                 "notif_reconnecting_notice_",
@@ -483,7 +488,7 @@ class LiveRegionsAndPanelFocusTest {
                 "ThemedInlineStatusText(",
                 "ao_notecard_import_error",
             ),
-            "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt" to listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogOfferAndPermissionSheets.kt" to listOf(
                 "ThemedInlineStatusText(",
                 "script_permission_reconnecting_notice",
             ),
