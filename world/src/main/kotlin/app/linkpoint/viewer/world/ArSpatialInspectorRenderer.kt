@@ -1509,6 +1509,13 @@ class ArSpatialInspectorRenderer(
                 baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
             )
 
+        WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT ->
+            mats.faceLitRefractThin(
+                app = faceApp,
+                texture = baseTex,
+                baseTextureRequiresShaderSrgbDecode = baseNeedsSrgbDecode,
+            )
+
         WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
             mats.faceLit(
                 app = faceApp,
