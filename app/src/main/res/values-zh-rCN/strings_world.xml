@@ -3728,21 +3728,40 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="other">%1$d 条性能建议 · 可安全编译</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">本地语法检查：%1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">无问题</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">延迟健康 · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">高频重复传感器 (%1$s秒)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">过于频繁的传感器会增加模拟器负载。</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">高频计时器 (%1$s秒)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">低于 1 秒的计时器会增加模拟器帧时间。</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="other">%1$d 个问题</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">第 %1$d 行 · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">闭合符号 \'%1$s\' 不匹配（第 %4$d 行的 \'%3$s\' 需要 \'%2$s\'）</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">语句末尾缺少 \';\'</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">未过滤的 0 频道监听</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">会处理区域内的全部公共聊天。</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">仅限所有者</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">设为 2.0s</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">设为 1.0s</string>
     <string name="world_lsl_script_editor_lint_severity_error">错误</string>
     <string name="world_lsl_script_editor_lint_severity_warning">警告</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">循环内休眠 (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">在循环中调用 %1$s 会阻塞脚本事件队列。</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">第 %1$d 行的 \'repeat\' 代码块必须使用 \'until\' 闭合，而不是 \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">未闭合的 \'%1$s\' 代码块（缺少 \'%2$s\'）</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">意外的 \'end\'，缺少对应的代码块开始标记</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">意外的 \'until\'，缺少对应的 \'repeat\'</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">未闭合的 \'%1$s\'（缺少 \'%2$s\'）</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">意外的闭合符号 \'%1$s\'，缺少对应的 \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">无限制列表增长 (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">在循环或重复事件中追加可能导致 Mono 栈堆冲突。</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">未知的 LSL 函数 \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">未知的 SLua 函数 \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">未闭合的块注释 \'/*\'</string>

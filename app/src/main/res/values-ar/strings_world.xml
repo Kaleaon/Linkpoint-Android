@@ -4538,8 +4538,22 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="zero">%1$d تنبيه أداء · آمن للترجمة</item>
+        <item quantity="one">تنبيه أداء واحد (%1$d) · آمن للترجمة</item>
+        <item quantity="two">تنبيها أداء (%1$d) · آمن للترجمة</item>
+        <item quantity="few">%1$d تنبيهات أداء · آمن للترجمة</item>
+        <item quantity="many">%1$d تنبيه أداء · آمن للترجمة</item>
+        <item quantity="other">%1$d تنبيه أداء · آمن للترجمة</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">فحص الصياغة المحلي: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">لا توجد مشكلات</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">صحة الأداء · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">مستشعر متكرر سريع (%1$s ث)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">المستشعرات المتكررة بكثرة تزيد حمل المحاكي.</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">مؤقت سريع (%1$s ث)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">المؤقتات الأقل من ثانية تزيد زمن إطار المحاكي.</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="zero">%1$d مشكلة</item>
         <item quantity="one">مشكلة واحدة (%1$d)</item>
@@ -4548,16 +4562,26 @@
         <item quantity="many">%1$d مشكلة</item>
         <item quantity="other">%1$d مشكلة</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">السطر %1$d · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">علامة إغلاق غير متطابقة \'%1$s\' (المتوقع \'%2$s\' لـ \'%3$s\' في السطر %4$d)</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">الفاصلة المنقوطة \';\' مفقودة في نهاية العبارة</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">مستمع مفتوح على القناة 0</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">يعالج كل المحادثة العامة في المنطقة.</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">تصفية للمالك</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">ضبط 2.0ث</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">ضبط 1.0ث</string>
     <string name="world_lsl_script_editor_lint_severity_error">خطأ</string>
     <string name="world_lsl_script_editor_lint_severity_warning">تحذير</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">توقف داخل حلقة (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">استدعاء %1$s داخل حلقة يوقف طابور أحداث السكربت.</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">يجب إغلاق كتلة \'repeat\' في السطر %1$d بـ \'until\' وليس \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">كتلة \'%1$s\' غير مغلقة (ينقصها \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">\'end\' غير متوقعة بدون بداية كتلة مطابقة</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">\'until\' غير متوقعة بدون \'repeat\' مطابقة</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' غير مغلق (ينقصه \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">علامة إغلاق غير متوقعة \'%1$s\' بدون \'%2$s\' مطابقة</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">نمو قائمة غير محدود (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">الإضافة داخل الحلقات أو الأحداث المتكررة قد تسبب تصادم ذاكرة Mono.</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">دالة LSL غير معروفة \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">دالة SLua غير معروفة \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">تعليق كتلي غير منتهٍ \'/*\'</string>

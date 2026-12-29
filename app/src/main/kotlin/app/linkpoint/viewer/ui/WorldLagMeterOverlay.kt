@@ -293,7 +293,10 @@ internal fun WorldLagMeterOverlay(
                 val bodyHeightModifier = if (maxHeight != Dp.Unspecified) {
                     Modifier.weight(1f, fill = false)
                 } else {
-                    Modifier.heightIn(max = 420.dp)
+                    Modifier.adaptiveViewportMaxHeight(
+                        viewportFraction = 0.55f,
+                        fallbackMaxHeight = 420.dp,
+                    )
                 }
                 Column(
                     modifier = Modifier

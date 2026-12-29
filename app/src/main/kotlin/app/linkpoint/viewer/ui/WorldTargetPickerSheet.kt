@@ -204,6 +204,11 @@ internal fun WorldTargetPickerSheet(
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
 
     var selectedFilter by rememberSaveable { mutableStateOf(TargetPickerFilter.ALL) }
+    val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
+        TargetPickerFilter.OBJECTS
+    } else {
+        selectedFilter
+    }
     var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
 

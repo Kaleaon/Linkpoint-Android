@@ -870,7 +870,10 @@ internal fun GroupsChat(
                             useDefaultBorder = false,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 260.dp)
+                                .adaptiveViewportMaxHeight(
+                                    viewportFraction = 0.38f,
+                                    fallbackMaxHeight = 260.dp,
+                                )
                                 .testTag("group_session_notice_list"),
                         ) {
                             if (sessionNotices.isEmpty()) {

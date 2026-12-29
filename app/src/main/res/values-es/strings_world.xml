@@ -4052,23 +4052,44 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="one">%1$d aviso de rendimiento · Listo para compilar</item>
+        <item quantity="many">%1$d avisos de rendimiento · Listo para compilar</item>
+        <item quantity="other">%1$d avisos de rendimiento · Listo para compilar</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">Comprobación de sintaxis local: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">Sin problemas</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">Salud de lag · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">Sensor repetitivo rápido (%1$ss)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">Los sensores frecuentes aumentan la carga del simulador.</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">Temporizador rápido (%1$ss)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">Los temporizadores menores a 1 s aumentan el tiempo de fotograma.</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="one">%1$d problema</item>
         <item quantity="many">%1$d problemas</item>
         <item quantity="other">%1$d problemas</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">Línea %1$d · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Cierre \'%1$s\' no coincidente (se esperaba \'%2$s\' para \'%3$s\' en la línea %4$d)</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">Falta \';\' al final de la instrucción</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">Escucha abierta en canal 0</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">Procesa todo el chat público de la región.</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">Filtrar al propietario</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">Fijar 2.0s</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">Fijar 1.0s</string>
     <string name="world_lsl_script_editor_lint_severity_error">FALLO</string>
     <string name="world_lsl_script_editor_lint_severity_warning">ADVERTENCIA</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">Pausa dentro de bucle (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">Llamar a %1$s en un bucle bloquea las colas de eventos.</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">El bloque \'repeat\' de la línea %1$d debe cerrarse con \'until\', no con \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">Bloque \'%1$s\' sin cerrar (falta \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">\'end\' inesperado sin un inicio de bloque coincidente</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">\'until\' inesperado sin un \'repeat\' coincidente</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">\'%1$s\' sin cerrar (falta \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Cierre inesperado \'%1$s\' sin \'%2$s\' coincidente</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">Crecimiento sin límite de lista (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">Agregar elementos en bucles o eventos repetitivos arriesga desbordar Mono.</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">Función LSL desconocida \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">Función SLua desconocida \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Comentario de bloque \'/*\' sin cerrar</string>

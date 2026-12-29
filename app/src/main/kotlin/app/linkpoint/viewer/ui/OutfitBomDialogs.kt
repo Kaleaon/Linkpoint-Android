@@ -178,6 +178,7 @@ fun SaveOutfitDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                // guardrail-allow-fixed-dialog-height: 4:3 outfit thumbnail preview container
                 .heightIn(max = 160.dp)
                 .aspectRatio(4f / 3f)
                 .clip(MaterialTheme.shapes.medium)

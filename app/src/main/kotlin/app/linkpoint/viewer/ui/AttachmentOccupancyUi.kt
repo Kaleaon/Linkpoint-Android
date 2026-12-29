@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -70,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
@@ -887,12 +887,20 @@ internal fun AttachmentConflictResolverSheet(
         onDismissRequest = onDismiss,
         title = title,
         subtitle = subtitle,
+        scrollableBody = false,
         modifier = Modifier.testTag("attachment_conflict_resolver_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (!isCapMode) {
+                        Modifier.compactChromeAdaptiveVerticalScroll(columnScope = this)
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
@@ -1059,7 +1067,7 @@ internal fun AttachmentConflictResolverSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp)
+                        .adaptiveSheetListHeight(columnScope = this, phoneMaxHeight = 260.dp)
                         .testTag("conflict_cap_detach_list"),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                 ) {

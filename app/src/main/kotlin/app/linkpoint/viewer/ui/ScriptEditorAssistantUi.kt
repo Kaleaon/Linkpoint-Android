@@ -47,12 +47,14 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 
 /**
- * Compact toolbar pill displaying the current offline lint diagnostic count (or clean status).
+ * Compact toolbar pill displaying the current offline lint diagnostic status:
+ * syntax error (red), Lag Health warning (amber), or clean (green).
  * Tapping toggles the local diagnostics list in `lsl_status_banner`.
  */
 @Composable
 internal fun ScriptLintStatusBadge(
-    issueCount: Int,
+    errorCount: Int,
+    warningCount: Int,
     expanded: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -62,14 +64,41 @@ internal fun ScriptLintStatusBadge(
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val badgeGap = (layout.look.gap * 0.5f).coerceAtLeast(4.dp)
-    val badgeText = if (issueCount > 0) {
-        pluralStringResource(R.plurals.world_lsl_script_editor_lint_issues, issueCount, issueCount)
-    } else {
-        stringResource(R.string.world_lsl_script_editor_lint_badge_clean)
+    val hasErrors = errorCount > 0
+    val hasWarnings = warningCount > 0
+    val badgeText = when {
+        hasErrors && hasWarnings -> {
+            val errPart = pluralStringResource(R.plurals.world_lsl_script_editor_lint_issues, errorCount, errorCount)
+            val warnPart = stringResource(R.string.world_lsl_script_editor_lint_badge_lag_health, warningCount)
+            stringResource(R.string.world_lsl_script_editor_lint_badge_errors_and_warnings, errPart, warnPart)
+        }
+
+        hasErrors -> pluralStringResource(R.plurals.world_lsl_script_editor_lint_issues, errorCount, errorCount)
+
+        hasWarnings -> stringResource(R.string.world_lsl_script_editor_lint_badge_lag_health, warningCount)
+
+        else -> stringResource(R.string.world_lsl_script_editor_lint_badge_clean)
     }
     val cdText = stringResource(R.string.world_lsl_script_editor_lint_badge_cd, badgeText)
-    val containerColor = if (issueCount > 0) cs.errorContainer else cs.surfaceContainerHigh
-    val contentColor = if (issueCount > 0) cs.onErrorContainer else lp.ok
+    val containerColor = when {
+        hasErrors -> cs.errorContainer
+        else -> cs.surfaceContainerHigh
+    }
+    val contentColor = when {
+        hasErrors -> cs.onErrorContainer
+        hasWarnings -> lp.warn
+        else -> lp.ok
+    }
+    val borderColor = when {
+        hasErrors -> cs.error
+        hasWarnings -> lp.warn
+        else -> cs.outlineVariant
+    }
+    val icon = when {
+        hasErrors -> LinkpointIcons.Status.BadgeAlert
+        hasWarnings -> LinkpointIcons.Status.Warning
+        else -> LinkpointIcons.Status.Confirm
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -89,8 +118,8 @@ internal fun ScriptLintStatusBadge(
             shape = look.badgeShape,
             containerColor = containerColor,
             contentColor = contentColor,
-            useDefaultBorder = expanded || issueCount == 0,
-            borderColor = if (issueCount > 0) cs.error else cs.outlineVariant,
+            useDefaultBorder = expanded || !hasErrors,
+            borderColor = borderColor,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -98,7 +127,7 @@ internal fun ScriptLintStatusBadge(
                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
             ) {
                 Icon(
-                    imageVector = if (issueCount > 0) LinkpointIcons.Status.BadgeAlert else LinkpointIcons.Status.Confirm,
+                    imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier.size(14.dp),

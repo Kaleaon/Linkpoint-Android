@@ -948,6 +948,7 @@ class OneHandedHudComposeRobolectricTest {
                 widthDp = viewportWidth,
                 heightDp = viewportHeight,
                 layoutSettings = settings,
+                hudAdjustActive = !zenModeActive,
                 bannerActive = !zenModeActive,
                 bannerHeightDp = 56.dp,
             )

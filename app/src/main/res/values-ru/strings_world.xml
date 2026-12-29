@@ -4214,24 +4214,46 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="one">%1$d совет по производительности · Можно компилировать</item>
+        <item quantity="few">%1$d совета по производительности · Можно компилировать</item>
+        <item quantity="many">%1$d советов по производительности · Можно компилировать</item>
+        <item quantity="other">%1$d совета по производительности · Можно компилировать</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">Локальная проверка синтаксиса: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">Ошибок нет</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">Лаг-контроль · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">Частый повтор сенсора (%1$s с)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">Частые сенсоры повышают нагрузку на симулятор.</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">Частый таймер (%1$s с)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">Таймеры короче 1 с увеличивают время кадра симулятора.</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="one">%1$d ошибка</item>
         <item quantity="few">%1$d ошибки</item>
         <item quantity="many">%1$d ошибок</item>
         <item quantity="other">%1$d ошибки</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">Строка %1$d · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Несоответствующий закрывающий символ \'%1$s\' (ожидался \'%2$s\' для \'%3$s\' в строке %4$d)</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">Отсутствует \';\' в конце оператора</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">Открытый слушатель канала 0</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">Обрабатывает весь публичный чат в регионе.</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">Только владелец</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">Задать 2.0с</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">Задать 1.0с</string>
     <string name="world_lsl_script_editor_lint_severity_error">ОШИБКА</string>
     <string name="world_lsl_script_editor_lint_severity_warning">ПРЕДУПРЕЖДЕНИЕ</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">Пауза в цикле (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">Вызов %1$s внутри цикла блокирует очередь событий скрипта.</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">Блок \'repeat\' в строке %1$d должен закрываться \'until\', а не \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">Незакрытый блок \'%1$s\' (отсутствует \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">Неожиданный \'end\' без соответствующего начала блока</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">Неожиданный \'until\' без соответствующего \'repeat\'</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">Незакрытый \'%1$s\' (отсутствует \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Неожиданный закрывающий символ \'%1$s\' без соответствующего \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">Неограниченный рост списка (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">Добавление в циклах или событиях грозит переполнением памяти Mono.</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">Неизвестная функция LSL \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">Неизвестная функция SLua \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Незакрытый блочный комментарий \'/*\'</string>
