@@ -4078,7 +4078,7 @@ workflow_paths.each do |file_path|
         has_restore_config_cache_action = true if step["id"].to_s.strip == "restore-config-cache"
         scope = with_cfg["scope"].to_s.strip
         key_version = with_cfg["key-version"].to_s.strip
-        key_version = "v4" if key_version.empty?
+        key_version = "v5" if key_version.empty?
         if scope.empty?
           errors << "#{loc}: ./.github/actions/setup-gradle-config-cache must define a non-empty scope"
         else
@@ -4091,6 +4091,12 @@ workflow_paths.each do |file_path|
         raw_restore_path = with_cfg["path"].to_s.strip
         unless raw_restore_path.empty?
           restore_paths = raw_restore_path.lines.map(&:strip).reject(&:empty?)
+          has_build_logic_gradle_path = restore_paths.any? do |p|
+            p == "build-logic/.gradle" || p.end_with?("/build-logic/.gradle")
+          end
+          unless has_build_logic_gradle_path
+            errors << "#{loc}: ./.github/actions/setup-gradle-config-cache path must include build-logic/.gradle"
+          end
           has_build_logic_path = restore_paths.any? do |p|
             p == "build-logic/build" || p.end_with?("/build-logic/build")
           end
@@ -4109,6 +4115,12 @@ workflow_paths.each do |file_path|
       end
       next unless targets_config_cache
 
+      has_build_logic_gradle_save_path = cache_paths.any? do |p|
+        p == "build-logic/.gradle" || p.end_with?("/build-logic/.gradle")
+      end
+      unless has_build_logic_gradle_save_path
+        errors << "#{loc}: actions/cache/save targeting .gradle/configuration-cache must also include build-logic/.gradle"
+      end
       has_build_logic_save_path = cache_paths.any? do |p|
         p == "build-logic/build" || p.end_with?("/build-logic/build")
       end
@@ -4902,6 +4914,116 @@ unless ruleset_only
               end
             end
           end
+        end
+      end
+    end
+  end
+
+  # Verify external debug signing workflow coverage and release isolation:
+  # 1. Every caller of ./.github/workflows/reusable-verify.yml must explicitly forward all four DEBUG_KEYSTORE_* secrets.
+  # 2. Every workflow job executing debug or benchmark APK tasks (excluding --dry-run) must invoke ./.github/actions/setup-debug-keystore
+  #    with all four secrets before the Gradle step.
+  # 3. publish.yml release jobs (build, build-wear) must never reference DEBUG_KEYSTORE_* / DEBUG_KEY_* secrets or invoke setup-debug-keystore.
+  required_debug_signing_secrets = {
+    "keystore_base64" => "DEBUG_KEYSTORE_BASE64",
+    "store_password" => "DEBUG_KEYSTORE_PASSWORD",
+    "key_alias" => "DEBUG_KEY_ALIAS",
+    "key_password" => "DEBUG_KEY_PASSWORD"
+  }
+  debug_apk_task_re = /(?:^|[\s"':])(?:assemble(?:Debug|DebugAndroidTest|Benchmark)|package(?:Debug|DebugAndroidTest|Benchmark)|install(?:Debug|Benchmark)|[A-Za-z0-9_]+(?:Debug|Benchmark)AndroidTest)(?=$|[\s"'\\])/
+  dry_run_flag_re = /(?:^|\s)(?:--dry-run|-m)(?=$|\s)/
+  debug_secret_ref_re = /\b(?:DEBUG_KEYSTORE_[A-Z0-9_]*|DEBUG_KEY_(?:ALIAS|PASSWORD))\b/
+
+  step_runs_debug_or_benchmark_apk = lambda do |run_script|
+    next false unless run_script.is_a?(String) && run_script.include?("gradlew")
+    uncommented = run_script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+    joined = uncommented.gsub(/\\\r?\n/, " ")
+    logical_lines = joined.lines.map(&:strip).reject(&:empty?)
+    gradlew_lines = logical_lines.select { |line| line.match?(/(?:^|[\s;&|])(?:\.\/)?gradlew\b/) && !line.match?(/gradlew\s+--stop\b/) }
+    next false if gradlew_lines.empty?
+    real_gradlew_lines = gradlew_lines.reject { |line| line.match?(dry_run_flag_re) }
+    next false if real_gradlew_lines.empty?
+    next true if real_gradlew_lines.any? { |line| line.match?(debug_apk_task_re) }
+    dry_run_gradlew_lines = gradlew_lines.select { |line| line.match?(dry_run_flag_re) }
+    non_dry_run_lines = logical_lines - dry_run_gradlew_lines
+    non_dry_run_lines.any? { |line| line.match?(debug_apk_task_re) }
+  end
+
+  find_release_debug_leak = lambda do |node, path_label, leaks|
+    case node
+    when Hash
+      node.each do |k, v|
+        if k.to_s.match?(debug_secret_ref_re) || k.to_s.include?("setup-debug-keystore")
+          leaks << "#{path_label}.#{k}"
+        end
+        find_release_debug_leak.call(v, "#{path_label}.#{k}", leaks)
+      end
+    when Array
+      node.each_with_index { |item, idx| find_release_debug_leak.call(item, "#{path_label}[#{idx}]", leaks) }
+    when String
+      if node.match?(debug_secret_ref_re) || node.include?("setup-debug-keystore")
+        leaks << path_label
+      end
+    end
+  end
+
+  Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort.each do |wf_path|
+    wf_name = File.basename(wf_path)
+    wf_data = YAML.safe_load(File.read(wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+    next unless wf_data.is_a?(Hash) && wf_data["jobs"].is_a?(Hash)
+
+    wf_data["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash)
+      job_id_s = job_id.to_s
+
+      if job["uses"].to_s.strip == "./.github/workflows/reusable-verify.yml"
+        job_secrets = job["secrets"]
+        if !job_secrets.is_a?(Hash)
+          errors << "#{wf_name} (job #{job_id_s}): caller of ./.github/workflows/reusable-verify.yml must define an explicit secrets mapping forwarding #{required_debug_signing_secrets.values.join(', ')} (got #{job_secrets.inspect})"
+        else
+          required_debug_signing_secrets.each_value do |secret_name|
+            expected_expr = "${{ secrets.#{secret_name} }}"
+            actual_expr = job_secrets[secret_name].to_s.strip
+            unless actual_expr == expected_expr
+              errors << "#{wf_name} (job #{job_id_s}): caller of ./.github/workflows/reusable-verify.yml must forward #{secret_name}: #{expected_expr} (got #{job_secrets[secret_name].inspect})"
+            end
+          end
+        end
+      end
+
+      job_steps = job["steps"].is_a?(Array) ? job["steps"] : []
+      first_apk_gradle_idx = job_steps.index do |step|
+        step.is_a?(Hash) && step_runs_debug_or_benchmark_apk.call(step["run"])
+      end
+      if first_apk_gradle_idx
+        setup_indices = job_steps.each_index.select do |idx|
+          step = job_steps[idx]
+          step.is_a?(Hash) && step["uses"].to_s.strip == "./.github/actions/setup-debug-keystore"
+        end
+        valid_setup_idx = setup_indices.find { |idx| idx < first_apk_gradle_idx }
+        if valid_setup_idx.nil?
+          errors << "#{wf_name} (job #{job_id_s}): job runs debug or benchmark APK Gradle tasks without invoking ./.github/actions/setup-debug-keystore before the Gradle step"
+        else
+          setup_with = job_steps[valid_setup_idx]["with"]
+          if !setup_with.is_a?(Hash)
+            errors << "#{wf_name} (job #{job_id_s}): ./.github/actions/setup-debug-keystore step must pass all four DEBUG_KEYSTORE_* inputs via with:"
+          else
+            required_debug_signing_secrets.each do |input_name, secret_name|
+              expected_expr = "${{ secrets.#{secret_name} }}"
+              actual_expr = setup_with[input_name].to_s.strip
+              unless actual_expr == expected_expr
+                errors << "#{wf_name} (job #{job_id_s}): ./.github/actions/setup-debug-keystore step must pass #{input_name}: #{expected_expr} (got #{setup_with[input_name].inspect})"
+              end
+            end
+          end
+        end
+      end
+
+      if wf_name == "publish.yml" && %w[build build-wear].include?(job_id_s)
+        leaks = []
+        find_release_debug_leak.call(job, "jobs.#{job_id_s}", leaks)
+        unless leaks.empty?
+          errors << "publish.yml (job #{job_id_s}): release build job must not reference DEBUG_KEYSTORE_* secrets or invoke setup-debug-keystore (found at #{leaks.uniq.join(', ')})"
         end
       end
     end

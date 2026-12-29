@@ -77,6 +77,7 @@ import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -166,17 +167,17 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         flow.value = value
     }
 
+    @Suppress("UNCHECKED_CAST")
     private fun awaitConnectedPersistenceScope(host: ViewerHost) {
         val trackerField = ViewerHost::class.java.getDeclaredField("sessionPersistenceScopeTracker")
         trackerField.isAccessible = true
         val tracker = trackerField.get(host)
-        val currentOrNull = tracker.javaClass.getDeclaredMethod("currentOrNull")
-        currentOrNull.isAccessible = true
+        val getScopeFlow = tracker.javaClass.getDeclaredMethod("getScopeFlow")
+        getScopeFlow.isAccessible = true
+        val scopeFlow = getScopeFlow.invoke(tracker) as StateFlow<*>
         runBlocking {
-            withTimeout(10_000L) {
-                while (currentOrNull.invoke(tracker) == null) {
-                    kotlinx.coroutines.delay(10L)
-                }
+            val _ = withTimeout(10_000L) {
+                scopeFlow.first { it != null }
             }
         }
     }
@@ -1128,6 +1129,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             val legacyBytes = legacyFile.length()
             assertTrue("Legacy flat file bytes should be positive", legacyBytes > 0L)
             host.hopItineraryController.bindAccount(customScope)
+            host.hopItineraryController.ensureHydrated()
+            runBlocking {
+                withTimeout(10_000L) {
+                    val _ = host.hopItineraryController.state.first { it.itineraries.size == 1 }
+                }
+            }
             assertEquals(1, host.hopItineraryController.state.value.itineraries.size)
 
             val overviewBefore = host.caches.overview()

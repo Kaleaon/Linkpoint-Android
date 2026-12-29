@@ -1643,7 +1643,7 @@ class BuildManifestIntegrityTest {
         val serializationPluginPattern = Regex("""libs\.plugins\.kotlin\.serialization\b""")
         val serializationJsonDepPattern = Regex("""libs\.kotlinx\.serialization\.json\b""")
 
-        for (module in listOf("world", "media-audio", "viewer-ui-state", "app")) {
+        for (module in listOf("world", "media-audio", "viewer-ui-state", "viewer-contracts", "viewer-host", "app")) {
             val srcDir = File(root, "$module/src")
             assertTrue("$module/src directory must exist", srcDir.isDirectory)
             val kotlinFiles = srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
