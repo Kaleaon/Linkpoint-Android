@@ -27,6 +27,7 @@ import app.linkpoint.viewer.setVisualComfortSmoothSkyLightning
 import app.linkpoint.viewer.setVisualComfortStrobeRateCap
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
@@ -51,6 +52,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                     host = host,
                     initialEdge = activeToolbarPickerEdge,
                     onDismiss = { toolbarButtonsPickerEdge = null },
+                    archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
                 )
             }
             // Bottom Sheet: Camera Modes & Categorized World Tools Modal Sheets (never top-anchored)

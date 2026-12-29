@@ -473,6 +473,7 @@ class WorldRenderer(
      */
     internal val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
+    internal val visionSphereOverlay = VisionSphereOverlayRenderer(engine, scene, materials)
     internal val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
     internal val projectorGoboAtlasPass = ProjectorGoboAtlasPass(engine, { materials.ensureProjectorGoboBlitMaterial() }, textureDestroyer)
     internal val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
@@ -1259,6 +1260,17 @@ class WorldRenderer(
                 field = value
                 vsyncDirty = true
                 val _ = framePacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = false)
+            }
+        }
+
+    /** User-selected governor degradation priority (`Balanced`, `Protect avatars`, `Protect world`). */
+    @Volatile override var governorDegradationPriority: app.linkpoint.core.scene.GovernorDegradationPriority =
+        app.linkpoint.core.scene.GovernorDegradationPriority.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                val _ = framePacing.updateDegradationPriority(value)
+                forceSync = true
             }
         }
 

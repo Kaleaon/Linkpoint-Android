@@ -80,11 +80,13 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
         privacyShieldState.map { it.isActive }.distinctUntilChanged(),
         rlvaEnabled,
         session.rlvaRestrictions,
-    ) { shieldActive, rlvaOn, _ ->
+        canShowNearby,
+    ) { shieldActive, rlvaOn, _, showNearby ->
         WearCompanionPrivacyPolicy.resolve(
             privacyShieldActive = shieldActive,
             canShowNames = !rlvaOn || session.rlva.canShowNames(),
             canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+            canShowNearby = showNearby,
         )
     }.distinctUntilChanged()
     scope.launch {
@@ -135,7 +137,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
                 combine(
                     session.state,
-                    session.nearby,
+                    visibleNearby,
                     wearPrivacyPolicyFlow,
                 ) { state, nearby, privacyPolicy ->
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
@@ -268,7 +270,17 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 )
             }
             if (accounts.isNotEmpty() || landmarks.isNotEmpty()) {
-                scheduleAppSearchLandmarksSync()
+                val persistenceScope = connectedPersistenceScope()
+                if (persistenceScope != null && isPersistenceScopeActive(persistenceScope)) {
+                    scheduleAppSearchLandmarksSync(
+                        accountScope = persistenceScope.accountKey,
+                        gridKey = persistenceScope.gridKey,
+                        residentName = persistenceScope.residentName,
+                        persistenceScope = persistenceScope,
+                    )
+                } else {
+                    scheduleAppSearchLandmarksSync(persistenceScope = null)
+                }
             }
         }
     }
@@ -306,7 +318,7 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
     WearCompanionPublisher.nearbyRadarProvider = { _ ->
         WearCompanionSnapshotMapper.mapNearbyRadar(
             connectionState = session.state.value,
-            nearby = session.nearby.value,
+            nearby = visibleNearby.value,
             knownNameLookup = { id -> session.knownName(id) },
             privacyPolicy = currentWearCompanionPrivacyPolicy(),
         )

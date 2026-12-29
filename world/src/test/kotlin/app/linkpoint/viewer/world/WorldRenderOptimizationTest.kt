@@ -6382,4 +6382,154 @@ class WorldRenderOptimizationTest {
             WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(null, null),
         )
     }
+
+    @Test
+    fun `resolveQualityPostOptions preserves explicit presetLevel when SsaoQuality is OFF on High, High-Ultra, and Ultra`() {
+        for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            val withExplicitPreset = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.FXAA,
+                ssaoQuality = SsaoQuality.OFF,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = preset.level,
+                fxaaSupported = true,
+                postProcessingSupported = true,
+            )
+            assertFalse("Explicit preset ${preset.key} should keep SSAO disabled", withExplicitPreset.ssaoEnabled)
+            assertTrue("Explicit preset ${preset.key} with SSAO off must keep SSR enabled", withExplicitPreset.ssrEnabled)
+            assertTrue(
+                "Explicit preset ${preset.key} with SSAO off and SSR enabled must require post-processing",
+                withExplicitPreset.requiresPostProcessing,
+            )
+            assertEquals(
+                "Explicit preset ${preset.key} with SSAO off must keep HIGH HDR color buffer quality",
+                FilamentQualityLevel.HIGH,
+                withExplicitPreset.hdrColorBufferQuality,
+            )
+        }
+
+        // Omitting presetLevel still falls back to inferring LOW (0) from SsaoQuality.OFF for legacy callers.
+        val inferredWithoutPreset = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+            fxaaSupported = true,
+            postProcessingSupported = true,
+        )
+        val explicitUltra = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            fxaaSupported = true,
+            postProcessingSupported = true,
+        )
+        assertEquals(FilamentQualityLevel.MEDIUM, inferredWithoutPreset.hdrColorBufferQuality)
+        assertTrue(
+            "Explicit ULTRA presetLevel with SsaoQuality.OFF must preserve higher SSR maxDistance than omitted presetLevel",
+            explicitUltra.ssrMaxDistance > inferredWithoutPreset.ssrMaxDistance,
+        )
+    }
+
+    @Test
+    fun `view quality, post options, and local-probe teardown agree when effectiveDynamicSkyIbl is false on software GL`() {
+        val rawDynamicSkyIbl = true
+        val postProcessingSupported = false
+        val effectiveDynamicSkyIbl = rawDynamicSkyIbl && postProcessingSupported
+        assertFalse(effectiveDynamicSkyIbl)
+
+        for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                presetLevel = preset.level,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            val profile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
+                postProcessingActive = postProcessingSupported,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = preset.level,
+                fxaaSupported = postProcessingSupported,
+                postProcessingSupported = postProcessingSupported,
+            )
+            assertFalse("Preset ${preset.key} viewQuality.ssrEnabled must be false when effectiveDynamicSkyIbl is false", viewQuality.ssrEnabled)
+            assertFalse("Preset ${preset.key} profile.ssrEnabled must be false when effectiveDynamicSkyIbl is false", profile.ssrEnabled)
+            assertFalse("Preset ${preset.key} profile.requiresPostProcessing must be false on software GL", profile.requiresPostProcessing)
+        }
+
+        var clearedLocalProbe = false
+        var restoredOutdoorReflections = false
+        var destroyedIndirectLight = false
+        detachLocalProbeBeforeRelease(
+            hasActiveLocalProbe = true,
+            dynamicSkyIbl = effectiveDynamicSkyIbl,
+            iblInstalled = true,
+            clearActiveLocalProbe = { clearedLocalProbe = true },
+            restoreOutdoorReflections = { restoredOutdoorReflections = true },
+            destroyIndirectLight = { destroyedIndirectLight = true },
+        )
+        assertTrue("Local probe state must still be cleared on software GL teardown", clearedLocalProbe)
+        assertFalse("Software GL teardown must not restore outdoor IBL reflections when effectiveDynamicSkyIbl is false", restoredOutdoorReflections)
+        assertTrue("Software GL teardown must destroy any installed IndirectLight when effectiveDynamicSkyIbl is false", destroyedIndirectLight)
+    }
+
+    @Test
+    fun `WorldRenderer delegates wire active presetLevel and effectiveDynamicSkyIbl through sync and local-probe teardown`() {
+        val envDelegateSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererEnvironmentDelegate")
+        val syncGlowBody = envDelegateSrc.substringAfter("fun syncGlow()").substringBefore("fun syncQualityPostOptions()")
+        val syncQualityBody = envDelegateSrc.substringAfter("fun syncQualityPostOptions()")
+
+        assertTrue(
+            "syncGlow must pass active presetLevel to resolveQualityPostOptions",
+            syncGlowBody.contains("presetLevel = currentGraphicsPreset().level"),
+        )
+        assertTrue(
+            "syncGlow must pass effectiveDynamicSkyIbl to resolveQualityPostOptions",
+            syncGlowBody.contains("dynamicSkyIbl = effectiveDynamicSkyIbl"),
+        )
+        assertFalse(
+            "syncGlow must not pass raw dynamicSkyIbl",
+            syncGlowBody.contains("dynamicSkyIbl = dynamicSkyIbl"),
+        )
+        assertTrue(
+            "syncQualityPostOptions must pass effectiveDynamicSkyIbl to resolveViewQuality and resolveQualityPostOptions",
+            syncQualityBody.contains("dynamicSkyIbl = effectiveDynamicSkyIbl"),
+        )
+        assertFalse(
+            "syncQualityPostOptions must not pass raw dynamicSkyIbl",
+            syncQualityBody.contains("dynamicSkyIbl = dynamicSkyIbl"),
+        )
+
+        val diagDelegateSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererDiagnosticsDelegate")
+        val detachBody = diagDelegateSrc.substringAfter("fun detachLocalProbeFromIbl()").substringBefore("fun drainPendingTrim(")
+        val trimBody = diagDelegateSrc.substringAfter("fun drainPendingTrim(")
+
+        assertTrue(
+            "detachLocalProbeFromIbl must pass effectiveDynamicSkyIbl",
+            detachBody.contains("dynamicSkyIbl = effectiveDynamicSkyIbl"),
+        )
+        assertFalse(
+            "detachLocalProbeFromIbl must not pass raw dynamicSkyIbl",
+            detachBody.contains("dynamicSkyIbl = dynamicSkyIbl"),
+        )
+        assertTrue(
+            "drainPendingTrim must gate local-probe teardown on effectiveDynamicSkyIbl",
+            trimBody.contains("(!effectiveDynamicSkyIbl && ibl.installed)"),
+        )
+        assertFalse(
+            "drainPendingTrim must not gate local-probe teardown on raw dynamicSkyIbl",
+            trimBody.contains("(!dynamicSkyIbl && ibl.installed)"),
+        )
+    }
 }
