@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
@@ -90,6 +91,16 @@ internal fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder,
     trackFill,
     ColorContrast.chromeFloor(highContrast),
+)
+
+internal data class ArtDecoDiamondSliderThumbGeometry(
+    val thumbSide: Dp,
+    val thumbRotatedBounds: Dp,
+)
+
+internal fun resolveArtDecoDiamondSliderThumbGeometry(): ArtDecoDiamondSliderThumbGeometry = ArtDecoDiamondSliderThumbGeometry(
+    thumbSide = 16.dp,
+    thumbRotatedBounds = 23.dp,
 )
 
 // Material 3 Slider expands horizontal semantics bounds by 10.dp on each side;
@@ -314,14 +325,22 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.ART_DECO_DIAMOND -> {
+                            val geometry = resolveArtDecoDiamondSliderThumbGeometry()
                             Box(
                                 modifier = Modifier
-                                    .size(16.dp)
-                                    .rotate(45f)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                    .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, resolved.controlThumbOn),
-                            )
+                                    .size(geometry.thumbRotatedBounds)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_artdeco"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(geometry.thumbSide)
+                                        .rotate(45f)
+                                        .background(resolved.controlTrackOn)
+                                        .border(1.5.dp, resolved.controlThumbOn),
+                                )
+                            }
                         }
 
                         SliderThumbStyle.EDITORIAL_MARKER -> {
@@ -475,6 +494,7 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
+                        .testTag("skin_slider_track")
                         .themedEnabledState(enabled, stateTokens.disabledAlpha)
                         .fillMaxWidth()
                         .height(14.dp),
