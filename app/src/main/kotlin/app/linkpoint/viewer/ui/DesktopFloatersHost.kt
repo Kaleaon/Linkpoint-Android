@@ -1074,7 +1074,10 @@ private fun DesktopFloaterSystemAndToolsContent(
 
         DesktopFloaterContentTarget.GRID_CONSOLE -> GridConsoleScreen(host)
 
-        DesktopFloaterContentTarget.VOICE -> VoiceControlsSheet(host = host)
+        DesktopFloaterContentTarget.VOICE -> VoiceControlsSheet(
+            host = host,
+            embeddedInFloater = true,
+        )
 
         else -> Box(
             modifier = Modifier

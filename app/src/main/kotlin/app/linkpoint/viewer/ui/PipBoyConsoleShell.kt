@@ -26,7 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -112,10 +114,11 @@ internal fun PipBoyConsoleShell(
         selectedDestination = state.selectedDestination,
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
-    // A compact-height wide tabletop suppresses the rail, so its old wide bottom bar was the
-    // only non-World telemetry outlet. Keep the restored navigation dock and make telemetry
-    // available on demand below the compact header rather than permanently shrinking the body.
-    val useCompactNonWorldTelemetry = state.isWide && !compactPolicy.useStartRail &&
+    // When compact height suppresses the start rail on non-World tabs (both narrow viewports
+    // below 560dp and wide tabletop/keypad postures), keep the restored navigation dock and make
+    // telemetry available on demand below the compact header rather than permanently shrinking
+    // the body.
+    val useCompactNonWorldTelemetry = !compactPolicy.useStartRail &&
         collapseHeaderToSingleLine && !isCompactWorldMode
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -335,7 +338,10 @@ internal fun PipBoyConsoleShell(
                                     } else {
                                         state
                                     }
-                                    HeaderActionIcons(headerActionState)
+                                    HeaderActionIcons(
+                                        state = headerActionState,
+                                        reservedLeadingWidthDp = if (useFloatingTelemetry || useCompactNonWorldTelemetry) 48.dp else 0.dp,
+                                    )
                                 },
                                 modifier = Modifier.padding(
                                     start = LocalLinkpointDensity.current.listSpacing,
@@ -356,7 +362,7 @@ internal fun PipBoyConsoleShell(
                                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                 modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                             )
-                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
+                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = pipBoyContrastTokens.sectionDivider)
                         }
                     }
                 },

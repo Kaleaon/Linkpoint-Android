@@ -43,8 +43,11 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
@@ -564,6 +567,7 @@ private fun FloaterResizeHandle(
     attachTestTag: Boolean = true,
     pointerInputKeySuffix: String = "body",
 ) {
+    val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -571,6 +575,8 @@ private fun FloaterResizeHandle(
     val interactionSource = remember(panelId, edge, pointerInputKeySuffix) { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isPrimaryHandle = edge == FloaterResizeEdge.BOTTOM_RIGHT
+    val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
 
     val latestCurrentRect by rememberUpdatedState(currentRect)
     val latestCurrentViewport by rememberUpdatedState(currentViewport)
@@ -590,6 +596,10 @@ private fun FloaterResizeHandle(
                 hovered = isHovered,
                 dragged = isResizing,
                 borderWidth = look.controlBorderWidth,
+                drawBorder = shouldDrawFloaterInteractiveDragBorder(
+                    isSharpBevel = isSharpBevel,
+                    isRoundedBevel = isRoundedBevel,
+                ),
             )
             .then(
                 if (isPrimaryHandle) {

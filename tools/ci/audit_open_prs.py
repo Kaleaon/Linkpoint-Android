@@ -66,6 +66,15 @@ LABEL_MERGE_CONFLICT = "merge-conflict"
 LABEL_STALE_BRANCH = "stale-branch"
 LABEL_AUTO_MERGE_EXCLUDED = "auto-merge-excluded"
 LABEL_DUPLICATE_PR = "duplicate-pr"
+AUTO_CLOSE_OPT_OUT_LABELS: frozenset[str] = frozenset(
+    {
+        "keep-open",
+        "keep-draft",
+        "do-not-close",
+        "no-auto-close",
+    }
+)
+AUTO_CLOSE_COMMENT_MARKER = "<!-- linkpoint-pr-audit-auto-closed -->"
 DRAFT_MANAGED_LABELS: frozenset[str] = frozenset(
     {
         LABEL_MERGE_CONFLICT,
@@ -75,6 +84,10 @@ DRAFT_MANAGED_LABELS: frozenset[str] = frozenset(
 
 DUPLICATE_JACCARD_THRESHOLD = 0.70
 DUPLICATE_MIN_OVERLAPPING_FILES = 2
+_STITCH_BRANCH_SLUG_RE = re.compile(
+    r"^(?:refs/heads/)?stitch/([a-z0-9][a-z0-9._-]*?)-jm\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
 _DUPLICATE_TITLE_PREFIX_RE = re.compile(
     r"^(?:[\[(]\s*(?:wip|draft)\s*[\])]\s*|(?:wip|draft)\s*[:\-–—]\s*|wip\s+)",
     re.IGNORECASE,
@@ -470,6 +483,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       merged
       mergedAt
       baseRefName
+      headRefName
     }
   }
 }
@@ -493,6 +507,7 @@ query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
         number
         title
         baseRefName
+        headRefName
         merged
         mergedAt
       }
@@ -598,6 +613,7 @@ class PullRequestMergeState:
     merged_at: str = ""
     title: str = ""
     replaces_pr_number: int | None = None
+    head_ref_name: str = ""
 
     def __post_init__(self) -> None:
         if self.replaces_pr_number is None and self.title:
@@ -667,6 +683,7 @@ class DuplicatePrCandidate:
     merge_state_status: str = ""
     replaces_pr_number: int | None = None
     is_cross_repository: bool = False
+    head_ref_name: str = ""
 
     def __post_init__(self) -> None:
         if self.replaces_pr_number is None:
@@ -687,6 +704,9 @@ class DuplicatePrInfo:
     replaces_target_number: int | None = None
     explicitly_superseded: bool = False
     canonical_is_viable: bool = True
+    matched_by_branch_slug: bool = False
+    branch_slug: str = ""
+    superseded_by_merged_sibling: bool = False
 
 
 @dataclass(frozen=True)
@@ -1401,13 +1421,60 @@ def _compute_file_jaccard(
     return intersection_count / union_count, intersection_count
 
 
+def extract_branch_slug(head_ref_name: str) -> str:
+    """Extract a normalized lowercase branch slug from ``stitch/<slug>-jm<N>-<uuid>`` branch names."""
+    ref = str(head_ref_name or "").strip()
+    if not ref:
+        return ""
+    match = _STITCH_BRANCH_SLUG_RE.match(ref)
+    if not match:
+        return ""
+    return match.group(1).strip("-_.").lower()
+
+
+def has_auto_close_opt_out_label(pr: PullRequestSnapshot) -> bool:
+    """Return True when a PR carries an explicit human opt-out label preventing automatic closure."""
+    return any(
+        str(label or "").strip().lower() in AUTO_CLOSE_OPT_OUT_LABELS
+        for label in pr.labels
+    )
+
+
+def was_reopened_after_bot_closure(
+    pr: PullRequestSnapshot,
+    *,
+    allowed_bot_logins: Iterable[str] | None = None,
+) -> bool:
+    """Return True when an open PR already has an allowed bot auto-closure comment (indicating manual reopen)."""
+    for comment in pr.comments:
+        if COMMENT_MARKER not in comment.body:
+            continue
+        if not is_allowed_bot_author(comment.author_login, allowed_bot_logins=allowed_bot_logins):
+            continue
+        if AUTO_CLOSE_COMMENT_MARKER in comment.body or "#### Closed as Superseded" in comment.body:
+            return True
+    return False
+
+
 def format_duplicate_match_reason(info: DuplicatePrInfo) -> str:
     """Format a human-readable explanation of why a PR was matched as a duplicate."""
     if info.preserved_without_siblings:
         return "preserved existing duplicate-pr label during single-PR audit"
     reasons: list[str] = []
+    if info.superseded_by_merged_sibling:
+        if info.matched_by_branch_slug and info.branch_slug:
+            reasons.append(f"matching branch slug `{info.branch_slug}` merged into main")
+        elif info.canonical_pr_number is not None:
+            reasons.append(f"recorded canonical PR #{info.canonical_pr_number} merged into main")
+        else:
+            reasons.append("canonical sibling merged into main")
     if info.matched_by_title:
         reasons.append("identical normalized title")
+    if info.matched_by_branch_slug and not info.superseded_by_merged_sibling:
+        if info.branch_slug:
+            reasons.append(f"shared branch slug ({info.branch_slug})")
+        else:
+            reasons.append("shared branch slug")
     if info.matched_by_replaces:
         if info.replaces_target_number is not None:
             reasons.append(f"replacement reference (Replaces #{info.replaces_target_number})")
@@ -1450,6 +1517,14 @@ def detect_duplicate_prs(
             continue
 
         norm_titles = {pr.number: normalize_pr_title(pr.title) for pr in group_prs}
+        branch_slugs = {
+            pr.number: (
+                extract_branch_slug(getattr(pr, "head_ref_name", ""))
+                if not pr.is_cross_repository
+                else ""
+            )
+            for pr in group_prs
+        }
         replaces_targets: dict[int, int | None] = {}
         for pr in group_prs:
             target = (
@@ -1484,10 +1559,11 @@ def detect_duplicate_prs(
                 else:
                     parent[ra] = rb
 
-        edge_reasons: dict[tuple[int, int], tuple[bool, float | None, int, bool, int | None]] = {}
+        edge_reasons: dict[tuple[int, int], tuple[bool, float | None, int, bool, int | None, bool, str]] = {}
         for i in range(len(group_prs)):
             pr_a = group_prs[i]
             title_a = norm_titles[pr_a.number]
+            slug_a = branch_slugs[pr_a.number]
             files_a = file_sets[pr_a.number]
             target_a = replaces_targets[pr_a.number]
             for j in range(i + 1, len(group_prs)):
@@ -1496,8 +1572,11 @@ def detect_duplicate_prs(
                 if pr_a.is_cross_repository != pr_b.is_cross_repository:
                     continue
                 title_b = norm_titles[pr_b.number]
+                slug_b = branch_slugs[pr_b.number]
                 target_b = replaces_targets[pr_b.number]
                 matched_by_title = bool(title_a) and title_a == title_b
+                matched_by_branch_slug = bool(slug_a) and slug_a == slug_b
+                matched_slug = slug_a if matched_by_branch_slug else ""
 
                 matched_by_replaces = False
                 replaces_target: int | None = None
@@ -1524,7 +1603,7 @@ def detect_duplicate_prs(
                         file_overlap_ratio = jaccard
                         overlapping_count = overlap
 
-                if matched_by_title or matched_by_files or matched_by_replaces:
+                if matched_by_title or matched_by_files or matched_by_replaces or matched_by_branch_slug:
                     union(pr_a.number, pr_b.number)
                     key = (min(pr_a.number, pr_b.number), max(pr_a.number, pr_b.number))
                     edge_reasons[key] = (
@@ -1533,6 +1612,8 @@ def detect_duplicate_prs(
                         overlapping_count,
                         matched_by_replaces,
                         replaces_target,
+                        matched_by_branch_slug,
+                        matched_slug,
                     )
 
         components: dict[int, list[PullRequestSnapshot | DuplicatePrCandidate]] = {}
@@ -1616,8 +1697,10 @@ def detect_duplicate_prs(
                     overlapping_count,
                     matched_by_replaces,
                     replaces_target,
+                    matched_by_branch_slug,
+                    matched_slug,
                 ) = (
-                    reason if reason is not None else (False, None, 0, False, None)
+                    reason if reason is not None else (False, None, 0, False, None, False, "")
                 )
                 duplicate_map[member.number] = DuplicatePrInfo(
                     canonical_pr_number=canonical.number,
@@ -1629,6 +1712,8 @@ def detect_duplicate_prs(
                     replaces_target_number=replaces_target,
                     explicitly_superseded=member.number in explicitly_superseded_by_canonical,
                     canonical_is_viable=_is_viable(canonical),
+                    matched_by_branch_slug=matched_by_branch_slug,
+                    branch_slug=matched_slug,
                 )
 
     return duplicate_map
@@ -1665,6 +1750,35 @@ def build_inbound_merged_replacements(
         if existing is None or _replacement_rank(merged_pr) > _replacement_rank(existing):
             inbound[target] = merged_pr
     return inbound
+
+
+def build_merged_by_branch_slug(
+    merged_prs: Sequence[PullRequestMergeState] | None,
+    *,
+    base_branch: str,
+) -> dict[str, PullRequestMergeState]:
+    """Map normalized stitch branch slugs to the latest merged PR targeting base_branch."""
+    if not merged_prs or not base_branch:
+        return {}
+
+    by_slug: dict[str, PullRequestMergeState] = {}
+
+    def _merge_rank(item: PullRequestMergeState) -> tuple[float, int]:
+        ts = _parse_iso_timestamp(item.merged_at)
+        return (ts.timestamp() if ts is not None else 0.0, item.number)
+
+    for merged_pr in merged_prs:
+        if not merged_pr.merged or merged_pr.state.upper() != "MERGED":
+            continue
+        if merged_pr.base_ref_name != base_branch:
+            continue
+        slug = extract_branch_slug(merged_pr.head_ref_name)
+        if not slug:
+            continue
+        existing = by_slug.get(slug)
+        if existing is None or _merge_rank(merged_pr) > _merge_rank(existing):
+            by_slug[slug] = merged_pr
+    return by_slug
 
 
 def propagate_merged_replacements(
@@ -1840,9 +1954,20 @@ def evaluate_superseded_closure(
     preserve_duplicate_state: bool = False,
     inbound_merged_replacements: dict[int, PullRequestMergeState] | None = None,
     propagated_merged_replacement: PropagatedMergedReplacement | None = None,
+    merged_by_branch_slug: dict[str, PullRequestMergeState] | None = None,
 ) -> str | None:
     """Return a closure reason if an open non-draft PR is provably superseded, else None (fail closed)."""
-    if not close_superseded or pr.is_draft or pr.in_merge_queue or preserve_duplicate_state:
+    if (
+        not close_superseded
+        or pr.is_draft
+        or pr.in_merge_queue
+        or preserve_duplicate_state
+        or pr.is_cross_repository
+    ):
+        return None
+    if has_auto_close_opt_out_label(pr) or was_reopened_after_bot_closure(
+        pr, allowed_bot_logins=allowed_bot_logins
+    ):
         return None
 
     # Condition 0a: An explicit inbound replacement PR (Replaces/Supersedes #<pr.number>)
@@ -1902,12 +2027,56 @@ def evaluate_superseded_closure(
                     f"superseded by merged PR #{merged_pr.number} on `{pr.base_ref_name}`"
                 )
 
-    # Titles and merged siblings identify candidates, never prove their work landed.
-    # A complete empty PR diff is required before any remaining automatic closure.
-    if not pr.files_complete or pr.changed_files:
+    # Fail closed on truncated file lists before any remaining automatic closure.
+    if not pr.files_complete:
         return None
-    # Never close a pull request whose canonical sibling is still open.
-    if duplicate_info is not None and duplicate_info.canonical_pr_number is not None:
+    # Never close a pull request whose open canonical sibling is still open.
+    if (
+        duplicate_info is not None
+        and duplicate_info.canonical_pr_number is not None
+        and not duplicate_info.superseded_by_merged_sibling
+    ):
+        return None
+
+    # Condition 2a: GraphQL confirms recorded canonical sibling merged into main
+    # (qualifies even when changed_files is non-empty).
+    recorded_canonical = extract_recorded_canonical_pr_number(
+        pr, allowed_bot_logins=allowed_bot_logins
+    )
+    if (
+        recorded_canonical is not None
+        and recorded_canonical != pr.number
+        and pr.base_ref_name == "main"
+        and callable(lookup_merge_state)
+    ):
+        canonical_state = lookup_merge_state(recorded_canonical)
+        if (
+            canonical_state is not None
+            and canonical_state.merged
+            and canonical_state.state.upper() == "MERGED"
+            and canonical_state.base_ref_name == "main"
+        ):
+            return f"Recorded canonical sibling PR #{recorded_canonical} merged into `main`"
+
+    # Condition 2b: Exact normalized branch-slug sibling merged into main
+    # (qualifies even when changed_files is non-empty).
+    branch_slug = extract_branch_slug(pr.head_ref_name)
+    if branch_slug and pr.base_ref_name == "main" and merged_by_branch_slug:
+        merged_slug_pr = merged_by_branch_slug.get(branch_slug)
+        if (
+            merged_slug_pr is not None
+            and merged_slug_pr.number != pr.number
+            and merged_slug_pr.merged
+            and merged_slug_pr.state.upper() == "MERGED"
+            and merged_slug_pr.base_ref_name == "main"
+        ):
+            return (
+                f"Sibling PR #{merged_slug_pr.number} with matching branch slug "
+                f"`{branch_slug}` merged into `main`"
+            )
+
+    # Remaining heuristics require a complete empty PR diff.
+    if pr.changed_files:
         return None
 
     # Condition 1: GraphQL confirms (Replaces #N) target merged into the same base branch.
@@ -1927,24 +2096,6 @@ def evaluate_superseded_closure(
                 f"Target PR #{replaces_target} referenced by `Replaces #{replaces_target}` "
                 f"merged into `{pr.base_ref_name}`"
             )
-
-    # Condition 2: GraphQL confirms recorded canonical sibling merged into main.
-    recorded_canonical = extract_recorded_canonical_pr_number(
-        pr, allowed_bot_logins=allowed_bot_logins
-    )
-    if (
-        recorded_canonical is not None
-        and recorded_canonical != pr.number
-        and pr.base_ref_name == "main"
-        and callable(lookup_merge_state)
-    ):
-        canonical_state = lookup_merge_state(recorded_canonical)
-        if (
-            canonical_state is not None
-            and canonical_state.merged
-            and canonical_state.base_ref_name == "main"
-        ):
-            return f"Recorded canonical sibling PR #{recorded_canonical} merged into `main`"
 
     # Condition 3: Complete diff against main has zero changed files while labeled duplicate-pr.
     if (
@@ -2125,13 +2276,14 @@ def classify_pr(
         or is_empty_diff
         or manual_duplicate_label
         or duplicate_info.preserved_without_siblings
+        or duplicate_info.superseded_by_merged_sibling
     ):
         desired_labels.add(LABEL_DUPLICATE_PR)
 
     waiting_reasons: list[str] = []
     if should_close and effective_close_reason:
         waiting_reasons.append(
-            f"Possible supersession requires manual review: {effective_close_reason}"
+            f"Superseded and scheduled for automatic closure: {effective_close_reason}"
         )
     if is_duplicate and duplicate_info is not None:
         if duplicate_info.canonical_pr_number is not None:
@@ -2323,11 +2475,13 @@ def render_triage_comment(
 
     if decision.should_close and decision.close_reason:
         lines.append("")
-        lines.append("#### Possible Supersession (Manual Review)")
+        lines.append("#### Closed as Superseded")
         lines.append(
-            f"Possible supersession: {decision.close_reason}. "
-            "This PR and its active checks remain intact. Review unique changes before closing manually."
+            f"Closing this superseded pull request: {decision.close_reason}. "
+            "Active pull request CI runs are being cancelled. "
+            "If this branch contains unique follow-up work, reopen this PR or add the `keep-open` label to prevent automatic closure."
         )
+        lines.append(AUTO_CLOSE_COMMENT_MARKER)
 
     if decision.is_duplicate and decision.duplicate_info is not None:
         dup = decision.duplicate_info
@@ -2910,6 +3064,11 @@ def plan_actions(
         removable_labels = (current_labels & managed_names) - decision.desired_labels
         if preserve_unknown_merge_conflict:
             removable_labels.discard(LABEL_MERGE_CONFLICT)
+        if (
+            decision.duplicate_info is not None
+            and decision.duplicate_info.superseded_by_merged_sibling
+        ):
+            removable_labels.discard(LABEL_DUPLICATE_PR)
         labels_to_remove = tuple(sorted(removable_labels))
 
     existing_bot_comments = [
@@ -3357,6 +3516,7 @@ class GitHubClient:
                         merge_state_status=str(node.get("mergeStateStatus") or ""),
                         replaces_pr_number=parsed_replaces,
                         is_cross_repository=node.get("isCrossRepository") is not False,
+                        head_ref_name=str(node.get("headRefName") or ""),
                     )
                 )
                 if pr_number is not None and number != pr_number:
@@ -3648,6 +3808,7 @@ class GitHubClient:
                         merged_at=str(node.get("mergedAt") or ""),
                         title=title,
                         replaces_pr_number=parsed_replaces,
+                        head_ref_name=str(node.get("headRefName") or ""),
                     )
                 )
             pages += 1
@@ -3700,6 +3861,7 @@ class GitHubClient:
             merged=bool(pr_node.get("merged")),
             base_ref_name=str(pr_node.get("baseRefName") or ""),
             merged_at=str(pr_node.get("mergedAt") or ""),
+            head_ref_name=str(pr_node.get("headRefName") or ""),
         )
 
     def fetch_pull_request_mergeability(
@@ -3995,12 +4157,56 @@ def apply_actions(
 
     if plan.labels_to_add:
         if not dry_run:
-            client.add_labels(pr.number, plan.labels_to_add)
+            use_branch_client_for_dup = (
+                branch_update_client is not None
+                and LABEL_DUPLICATE_PR in plan.labels_to_add
+                and callable(getattr(branch_update_client, "add_labels", None))
+            )
+            if use_branch_client_for_dup:
+                other_labels = tuple(lbl for lbl in plan.labels_to_add if lbl != LABEL_DUPLICATE_PR)
+                if other_labels:
+                    client.add_labels(pr.number, other_labels)
+                try:
+                    branch_update_client.add_labels(pr.number, (LABEL_DUPLICATE_PR,))
+                except (RuntimeError, urllib.error.HTTPError) as exc:
+                    status_code = _extract_http_status_code(exc)
+                    if status_code in (403, 404):
+                        print(
+                            f"[audit_open_prs] warning: failed to add {LABEL_DUPLICATE_PR!r} via "
+                            f"branch_update_client on PR #{pr.number} (HTTP {status_code}); "
+                            f"falling back to default client: {exc}",
+                            file=sys.stderr,
+                        )
+                        client.add_labels(pr.number, (LABEL_DUPLICATE_PR,))
+                    else:
+                        raise
+            else:
+                client.add_labels(pr.number, plan.labels_to_add)
         executed.append(f"{prefix}add labels {list(plan.labels_to_add)}")
 
     for label in plan.labels_to_remove:
         if not dry_run:
-            client.remove_label(pr.number, label)
+            if (
+                label == LABEL_DUPLICATE_PR
+                and branch_update_client is not None
+                and callable(getattr(branch_update_client, "remove_label", None))
+            ):
+                try:
+                    branch_update_client.remove_label(pr.number, label)
+                except (RuntimeError, urllib.error.HTTPError) as exc:
+                    status_code = _extract_http_status_code(exc)
+                    if status_code in (403, 404):
+                        print(
+                            f"[audit_open_prs] warning: failed to remove {label!r} via "
+                            f"branch_update_client on PR #{pr.number} (HTTP {status_code}); "
+                            f"falling back to default client: {exc}",
+                            file=sys.stderr,
+                        )
+                        client.remove_label(pr.number, label)
+                    else:
+                        raise
+            else:
+                client.remove_label(pr.number, label)
         executed.append(f"{prefix}remove label {label!r}")
 
     branch_update_requested = plan.request_branch_update or plan.request_dependabot_rebase
@@ -4123,16 +4329,33 @@ def apply_actions(
             client.disable_auto_merge(pr.node_id)
         executed.append(f"{prefix}disable auto-merge")
 
-    # Even manually constructed or stale plans cannot close PRs or cancel CI.
-    # A title, duplicate marker, or file-name match is not integration proof.
     if plan.cancel_workflow_runs and pr.head_ref_oid:
-        executed.append(
-            f"{prefix}report only: preserve active pull_request workflow runs (head={pr.head_ref_oid[:12]})"
-        )
+        if not dry_run:
+            cancel_fn = getattr(client, "cancel_active_pr_workflow_runs", None)
+            cancelled_ids = cancel_fn(pr.number, pr.head_ref_oid) if callable(cancel_fn) else []
+            if cancelled_ids:
+                executed.append(
+                    f"cancel {len(cancelled_ids)} active pull_request workflow run(s) (head={pr.head_ref_oid[:12]})"
+                )
+            else:
+                executed.append(
+                    f"cancel active pull_request workflow runs (0 active, head={pr.head_ref_oid[:12]})"
+                )
+        else:
+            executed.append(
+                f"{prefix}cancel active pull_request workflow runs (head={pr.head_ref_oid[:12]})"
+            )
 
     if plan.close_pr:
         reason_text = plan.close_reason or "superseded"
-        executed.append(f"{prefix}report only: possible supersession ({reason_text})")
+        if not dry_run:
+            closed = client.close_pull_request(pr.node_id)
+            if closed:
+                executed.append(f"close PR ({reason_text})")
+            else:
+                executed.append(f"skip close PR (already closed/merged: {reason_text})")
+        else:
+            executed.append(f"{prefix}close PR ({reason_text})")
 
     if plan.enable_auto_merge:
         if not dry_run:
@@ -4282,6 +4505,7 @@ def audit_pull_requests(
 
     effective_preserve_duplicate = preserve_duplicate_state and not all_open_prs
     inbound_merged_by_base: dict[str, dict[int, PullRequestMergeState]] = {}
+    merged_by_branch_slug_by_base: dict[str, dict[str, PullRequestMergeState]] = {}
     if close_superseded and not effective_preserve_duplicate:
         base_branches = sorted(
             {pr.base_ref_name for pr in duplicate_pool if not pr.is_draft and pr.base_ref_name}
@@ -4302,6 +4526,10 @@ def audit_pull_requests(
                 merged_for_base = None
             if merged_for_base is not None:
                 inbound_merged_by_base[base_branch] = build_inbound_merged_replacements(
+                    merged_for_base,
+                    base_branch=base_branch,
+                )
+                merged_by_branch_slug_by_base[base_branch] = build_merged_by_branch_slug(
                     merged_for_base,
                     base_branch=base_branch,
                 )
@@ -4436,6 +4664,64 @@ def audit_pull_requests(
                 preserved_without_siblings=True,
             )
 
+        merged_slugs_for_base = merged_by_branch_slug_by_base.get(enriched.base_ref_name)
+        opted_out_or_reopened = (
+            has_auto_close_opt_out_label(enriched)
+            or was_reopened_after_bot_closure(enriched, allowed_bot_logins=allowed_bot_logins)
+        )
+        if (
+            duplicate_info is None
+            and not effective_preserve_duplicate
+            and not enriched.is_cross_repository
+            and enriched.base_ref_name == "main"
+            and (not opted_out_or_reopened or LABEL_DUPLICATE_PR in enriched.labels)
+        ):
+            recorded_canonical = extract_recorded_canonical_pr_number(
+                enriched, allowed_bot_logins=allowed_bot_logins
+            )
+            merged_canonical_pr: PullRequestMergeState | None = None
+            if recorded_canonical is not None and recorded_canonical != enriched.number:
+                cand_state = lookup_merge_state(recorded_canonical)
+                if (
+                    cand_state is not None
+                    and cand_state.merged
+                    and cand_state.state.upper() == "MERGED"
+                    and cand_state.base_ref_name == "main"
+                ):
+                    merged_canonical_pr = cand_state
+
+            pr_branch_slug = extract_branch_slug(enriched.head_ref_name)
+            merged_slug_pr = (
+                merged_slugs_for_base.get(pr_branch_slug)
+                if pr_branch_slug and merged_slugs_for_base
+                else None
+            )
+            if (
+                merged_slug_pr is not None
+                and (
+                    merged_slug_pr.number == enriched.number
+                    or not merged_slug_pr.merged
+                    or merged_slug_pr.state.upper() != "MERGED"
+                    or merged_slug_pr.base_ref_name != "main"
+                )
+            ):
+                merged_slug_pr = None
+
+            if merged_canonical_pr is not None:
+                duplicate_info = DuplicatePrInfo(
+                    canonical_pr_number=merged_canonical_pr.number,
+                    superseded_by_merged_sibling=True,
+                    canonical_is_viable=False,
+                )
+            elif merged_slug_pr is not None:
+                duplicate_info = DuplicatePrInfo(
+                    canonical_pr_number=merged_slug_pr.number,
+                    matched_by_branch_slug=True,
+                    branch_slug=pr_branch_slug,
+                    superseded_by_merged_sibling=True,
+                    canonical_is_viable=False,
+                )
+
         close_reason = evaluate_superseded_closure(
             enriched,
             duplicate_info,
@@ -4445,6 +4731,7 @@ def audit_pull_requests(
             preserve_duplicate_state=effective_preserve_duplicate,
             inbound_merged_replacements=inbound_merged_by_base.get(enriched.base_ref_name),
             propagated_merged_replacement=propagated_merged_map.get(enriched.number),
+            merged_by_branch_slug=merged_slugs_for_base,
         )
 
         decision = classify_pr(
@@ -4804,7 +5091,12 @@ def audit_pull_requests(
                 else None
             ),
             "should_close": decision.should_close,
-            "closed": False,
+            "closed": (
+                plan.close_pr
+                and not dry_run
+                and error_message is None
+                and any(action.startswith("close PR (") for action in actions)
+            ),
             "close_reason": decision.close_reason,
             "actions": actions,
             "error": error_message,
@@ -5172,7 +5464,11 @@ def format_step_summary(
                     )
         closed_items = [item for item in non_draft_results if item.get("should_close")]
         if closed_items:
-            heading = "### Possible Supersession (Manual Review Only)"
+            heading = (
+                "### Superseded Pull Requests (Dry-Run — Would Close)"
+                if dry_run
+                else "### Auto-Closed Superseded Pull Requests"
+            )
             lines.extend(["", heading, ""])
             for item in closed_items:
                 reason = _sanitize_markdown_cell(str(item.get("close_reason") or "superseded"))
@@ -5367,7 +5663,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_false",
         dest="close_superseded",
         default=True,
-        help="Disable supersession reporting (closure and cancellation are always report-only).",
+        help="Disable automatic closure of provably superseded pull requests.",
     )
     parser.add_argument(
         "--dynamic-queue-warning-threshold",

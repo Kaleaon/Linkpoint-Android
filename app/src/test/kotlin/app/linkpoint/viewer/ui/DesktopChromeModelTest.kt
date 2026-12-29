@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
@@ -369,6 +371,104 @@ class DesktopChromeModelTest {
         assertNull(res.state.openMenu)
         assertEquals(2, res.state.restoreFocusToMenuIndex)
         assertFalse(res.releaseFocus)
+    }
+
+    @Test
+    fun waiAriaMenuNavigation_tabDismissesOpenDropdownAndHoverHelpersSyncMenusAndItems() {
+        val floaters = defaultDesktopFloaters()
+
+        // Tab is unconsumed when no dropdown is open (allows normal focus traversal out of menubar).
+        val closedState = DesktopMenuNavigationState(focusedMenuIndex = 1, openMenu = null)
+        val closedTab = DesktopMenuNavigationReducer.onKeyDown(closedState, Key.Tab, floaters)
+        assertFalse(closedTab.consumed)
+        assertEquals(closedState, closedTab.state)
+        assertFalse(closedTab.releaseFocus)
+        assertNull(closedTab.sound)
+
+        // Tab closes an open dropdown without restoring header focus, releases focus, and emits close sound.
+        val openView = DesktopMenuNavigationReducer.openMenu(2, floaters)
+        val openTab = DesktopMenuNavigationReducer.onKeyDown(openView, Key.Tab, floaters)
+        assertTrue(openTab.consumed)
+        assertNull(openTab.state.openMenu)
+        assertEquals(-1, openTab.state.activeItemIndex)
+        assertNull(openTab.state.restoreFocusToMenuIndex)
+        assertTrue(openTab.releaseFocus)
+        assertEquals(UiInteractionSound.DRAWER_CLOSE, openTab.sound)
+        assertNull(openTab.invokedAction)
+
+        // Hovering a header while closed must not open a menu.
+        val hoverWhileClosed = DesktopMenuNavigationReducer.onHeaderHover(
+            state = closedState,
+            menuIndex = 0,
+            floaters = floaters,
+        )
+        assertEquals(closedState, hoverWhileClosed)
+
+        // Hovering a sibling header while open switches menus and skips disabled items.
+        val openFile = DesktopMenuNavigationReducer.openMenu(0, floaters)
+        val switchedToEdit = DesktopMenuNavigationReducer.onHeaderHover(
+            state = openFile,
+            menuIndex = 1,
+            floaters = floaters,
+            canUndo = false,
+            canRedo = true,
+        )
+        assertEquals(DesktopMenuId.EDIT, switchedToEdit.openMenu)
+        assertEquals(1, switchedToEdit.focusedMenuIndex)
+        val editItemsUndoDisabled = buildDesktopMenuItems(
+            DesktopMenuId.EDIT,
+            floaters,
+            canUndo = false,
+            canRedo = true,
+        )
+        assertEquals("edit_redo", editItemsUndoDisabled[switchedToEdit.activeItemIndex].id)
+
+        // Hovering the already-open header is idempotent and preserves activeItemIndex.
+        val editWithSelectionMoved = switchedToEdit.copy(activeItemIndex = 3)
+        val rehoveredEdit = DesktopMenuNavigationReducer.onHeaderHover(
+            state = editWithSelectionMoved,
+            menuIndex = 1,
+            floaters = floaters,
+            canUndo = false,
+            canRedo = true,
+        )
+        assertEquals(editWithSelectionMoved, rehoveredEdit)
+
+        // onItemHover updates activeItemIndex for interactive items only.
+        val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
+        val snapshotIndex = fileItems.indexOfFirst { it.id == "file_snapshot" }
+        val separatorIndex = fileItems.indexOfFirst { it.isSeparator }
+        assertTrue(snapshotIndex >= 0)
+        assertTrue(separatorIndex >= 0)
+
+        val hoveredInteractive = DesktopMenuNavigationReducer.onItemHover(openFile, snapshotIndex, fileItems)
+        assertEquals(snapshotIndex, hoveredInteractive.activeItemIndex)
+
+        val hoveredSeparator = DesktopMenuNavigationReducer.onItemHover(hoveredInteractive, separatorIndex, fileItems)
+        assertEquals(hoveredInteractive, hoveredSeparator)
+
+        val hoveredOutOfBounds = DesktopMenuNavigationReducer.onItemHover(hoveredInteractive, 999, fileItems)
+        assertEquals(hoveredInteractive, hoveredOutOfBounds)
+
+        val undoIndex = editItemsUndoDisabled.indexOfFirst { it.id == "edit_undo" }
+        assertTrue(undoIndex >= 0)
+        assertFalse(editItemsUndoDisabled[undoIndex].isInteractive)
+        val hoveredDisabled = DesktopMenuNavigationReducer.onItemHover(switchedToEdit, undoIndex, editItemsUndoDisabled)
+        assertEquals(switchedToEdit, hoveredDisabled)
+
+        val hoveredWhileClosed = DesktopMenuNavigationReducer.onItemHover(closedState, 0, fileItems)
+        assertEquals(closedState, hoveredWhileClosed)
+
+        // findHoveredMenuHeaderIndex resolves matching header screen bounds and ignores misses.
+        val headerBounds = listOf(
+            Rect(left = 0f, top = 0f, right = 80f, bottom = 48f),
+            Rect(left = 84f, top = 0f, right = 160f, bottom = 48f),
+            null,
+        )
+        assertEquals(0, findHoveredMenuHeaderIndex(Offset(40f, 24f), headerBounds))
+        assertEquals(1, findHoveredMenuHeaderIndex(Offset(100f, 24f), headerBounds))
+        assertNull(findHoveredMenuHeaderIndex(Offset(82f, 24f), headerBounds))
+        assertNull(findHoveredMenuHeaderIndex(Offset(200f, 100f), headerBounds))
     }
 
     @Test
@@ -3695,5 +3795,111 @@ class DesktopChromeModelTest {
                 isDesktopFloatersMode = false,
             ),
         )
+    }
+
+    @Test
+    fun resolveDesktopFloaterBadgeCountAndLayoutBuilderMapCommunicationBadgesAndClampNegatives() {
+        val badges = mapOf(
+            NavDestination.CHAT to 7,
+            NavDestination.FRIENDS to 3,
+            NavDestination.GROUPS to 12,
+        )
+        assertEquals(7, resolveDesktopFloaterBadgeCount("chat", badges))
+        assertEquals(3, resolveDesktopFloaterBadgeCount("friends", badges))
+        assertEquals(12, resolveDesktopFloaterBadgeCount("groups", badges))
+        assertEquals(12, resolveDesktopFloaterBadgeCount("notices", badges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("inventory", badges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("map", badges))
+
+        val negativeBadges = mapOf(
+            NavDestination.CHAT to -4,
+            NavDestination.FRIENDS to 0,
+            NavDestination.GROUPS to -1,
+        )
+        assertEquals(0, resolveDesktopFloaterBadgeCount("chat", negativeBadges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("friends", negativeBadges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("groups", negativeBadges))
+        assertEquals(0, resolveDesktopFloaterBadgeCount("notices", negativeBadges))
+
+        val floaters = buildDesktopFloatersFromLayout(
+            layoutState = null,
+            destinationBadges = badges,
+        ).associateBy { it.id }
+        assertEquals(7, floaters["chat"]?.unreadCount)
+        assertEquals(3, floaters["friends"]?.unreadCount)
+        assertEquals(12, floaters["groups"]?.unreadCount)
+        assertEquals(12, floaters["notices"]?.unreadCount)
+        assertEquals(0, floaters["inventory"]?.unreadCount)
+        assertEquals(0, floaters["radar"]?.unreadCount)
+    }
+
+    @Test
+    fun defaultDesktopDockButtonsDisableMovementAndHomeOfflineWhileKeepingLocalToolsEnabled() {
+        val onlineButtons = defaultDesktopDockButtons(isConnected = true).associateBy { it.id }
+        assertTrue(onlineButtons.values.all { it.enabled })
+
+        val offlineButtons = defaultDesktopDockButtons(isConnected = false).associateBy { it.id }
+        assertEquals(false, offlineButtons[DesktopDockButtonId.HOME]?.enabled)
+        assertEquals(false, offlineButtons[DesktopDockButtonId.FLY]?.enabled)
+        assertEquals(false, offlineButtons[DesktopDockButtonId.SIT]?.enabled)
+
+        assertEquals(true, offlineButtons[DesktopDockButtonId.SNAP]?.enabled)
+        assertEquals(true, offlineButtons[DesktopDockButtonId.MINI]?.enabled)
+        assertEquals(true, offlineButtons[DesktopDockButtonId.INV]?.enabled)
+        assertEquals(true, offlineButtons[DesktopDockButtonId.AO]?.enabled)
+        assertEquals(true, offlineButtons[DesktopDockButtonId.SUN]?.enabled)
+    }
+
+    @Test
+    fun worldMenuItemsAndNavigationReducerSkipDisabledActionsWhenDisconnected() {
+        val floaters = defaultDesktopFloaters()
+        val onlineWorld = buildDesktopMenuItems(
+            menuId = DesktopMenuId.WORLD,
+            floaters = floaters,
+            isConnected = true,
+        ).associateBy { it.id }
+        assertEquals(true, onlineWorld["world_teleport_home"]?.enabled)
+        assertEquals(true, onlineWorld["world_fly"]?.enabled)
+        assertEquals(true, onlineWorld["world_sit"]?.enabled)
+
+        val offlineWorldItems = buildDesktopMenuItems(
+            menuId = DesktopMenuId.WORLD,
+            floaters = floaters,
+            isConnected = false,
+        )
+        val offlineWorld = offlineWorldItems.associateBy { it.id }
+        assertEquals(false, offlineWorld["world_teleport_home"]?.enabled)
+        assertEquals(false, offlineWorld["world_fly"]?.enabled)
+        assertEquals(false, offlineWorld["world_sit"]?.enabled)
+        assertEquals(true, offlineWorld["world_map"]?.enabled)
+        assertEquals(true, offlineWorld["world_minimap"]?.enabled)
+        assertEquals(true, offlineWorld["world_places"]?.enabled)
+        assertEquals(true, offlineWorld["world_environment"]?.enabled)
+        assertEquals(true, offlineWorld["world_parcel"]?.enabled)
+
+        // Opening World menu offline skips disabled Teleport Home and focuses Map.
+        var nav = DesktopMenuNavigationReducer.openMenu(
+            menuIndex = DesktopMenuId.WORLD.ordinal,
+            floaters = floaters,
+            isConnected = false,
+        )
+        assertEquals(DesktopMenuId.WORLD, nav.openMenu)
+        assertEquals("world_map", offlineWorldItems[nav.activeItemIndex].id)
+
+        // Navigating down from Places skips separator + disabled Fly/Sit + separator and lands on Environment.
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isConnected = false).state
+        assertEquals("world_minimap", offlineWorldItems[nav.activeItemIndex].id)
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isConnected = false).state
+        assertEquals("world_places", offlineWorldItems[nav.activeItemIndex].id)
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionDown, floaters, isConnected = false).state
+        assertEquals("world_environment", offlineWorldItems[nav.activeItemIndex].id)
+
+        // Navigating back up skips disabled Sit/Fly and returns to Places.
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.DirectionUp, floaters, isConnected = false).state
+        assertEquals("world_places", offlineWorldItems[nav.activeItemIndex].id)
+
+        // MoveHome skips disabled Teleport Home and focuses Map.
+        nav = DesktopMenuNavigationReducer.onKeyDown(nav, Key.MoveHome, floaters, isConnected = false).state
+        assertEquals("world_map", offlineWorldItems[nav.activeItemIndex].id)
     }
 }

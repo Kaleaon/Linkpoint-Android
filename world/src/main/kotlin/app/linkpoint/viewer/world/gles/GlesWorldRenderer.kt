@@ -1260,6 +1260,9 @@ class GlesWorldRenderer(
             skipFrameSpuriousCount = skipFrameStats.spuriousCount,
             skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
             skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
+            pboStagingBytes = tex?.pboRingBytes ?: 0L,
+            pboUploadCount = tex?.pboUploadCount ?: 0L,
+            pboCpuFallbackCount = tex?.pboCpuFallbackCount ?: 0L,
         )
     }
 

@@ -4339,6 +4339,43 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun geometryPopoverResetWindowUnshadesAndExpandsControllerBackedFloater() {
+        host.floatLayoutPanel("inventory", LpRect(120, 760, 420, 360))
+        val _ = host.setLayoutPanelShaded("inventory", true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(host.layoutState.value.panels["inventory"]?.shaded == true)
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("floater_geometry_inventory").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_reset_inventory").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(host.layoutState.value.panels["inventory"]?.shaded == true)
+        assertFalse("inventory" in host.shadedLayoutPanels.value)
+        assertNull(host.layoutState.value.panels["inventory"]?.floatRectDp)
+        val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+    }
+
+    @Test
     fun shouldHoistDesktopDockedToolAndBridgeLifecycleRespectModeZenAndClear() {
         assertTrue(
             shouldHoistDesktopDockedTool(

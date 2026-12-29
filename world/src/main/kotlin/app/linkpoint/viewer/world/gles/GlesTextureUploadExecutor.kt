@@ -61,6 +61,7 @@ internal inline fun GlesTextureCache.stageToPboAndUpload(
         pboId = glOps.glGenBuffer()
         if (pboId == 0) {
             drainGlErrors()
+            pboCpuFallbackCount++
             uploadDirectCpu()
             return
         }
@@ -82,6 +83,7 @@ internal inline fun GlesTextureCache.stageToPboAndUpload(
             writePixels(mapped)
             val unmapped = glOps.glUnmapBuffer(GLES30.GL_PIXEL_UNPACK_BUFFER)
             if (unmapped) {
+                pboUploadCount++
                 uploadFromBoundPbo()
                 return
             }
@@ -91,6 +93,7 @@ internal inline fun GlesTextureCache.stageToPboAndUpload(
         glOps.glBindBuffer(GLES30.GL_PIXEL_UNPACK_BUFFER, 0)
         pboBound = false
         drainGlErrors()
+        pboCpuFallbackCount++
         uploadDirectCpu()
     } finally {
         if (pboBound) {
