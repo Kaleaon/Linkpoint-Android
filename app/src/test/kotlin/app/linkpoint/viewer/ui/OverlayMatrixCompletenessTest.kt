@@ -17,9 +17,10 @@ import java.nio.file.Files
  *    `linkpoint-design/docs/screen-catalog.json`) and [OverlayRegistry.CATALOG_ENTRIES]
  *    (all 4 `overlayArchetypes` and all 22 `androidOverlays`, including strict `androidSource`
  *    filename parity with `File(entry.sourceFile).name` and on-disk existence).
- * 2. All concrete production overlay files (`*Dialog(s)`, `*Sheet(s)`, `*Modal(s)`, `*Drawer(s)`)
- *    under `app/src/main/kotlin/app/linkpoint/viewer/ui/` (excluding the 3 shared shell primitives
- *    under `components/`) and [OverlayRegistry.CONCRETE_ENTRIES].
+ * 2. All concrete production overlay files (`*Dialog(s)`, `*Sheet(s)`, `*Modal(s)`, `*Drawer(s)`,
+ *    `*Overlay(s)`, `*Deck`) under `app/src/main/kotlin/app/linkpoint/viewer/ui/` (excluding the 3
+ *    shared shell primitives under `components/`, multi-overlay coordinator hosts, and the 7
+ *    non-interactive 3D viewport/canvas projection overlays) and [OverlayRegistry.CONCRETE_ENTRIES].
  *
  * Mirrors [CatalogScreenMatrixCompletenessTest] so any newly added concrete overlay file or
  * canonical overlay catalog entry fails fast in CI until registered in [OverlayRegistry].
@@ -186,6 +187,71 @@ class OverlayMatrixCompletenessTest {
         )
     }
 
+    private fun evaluateConcreteOverlayCoverage(
+        allMatchedPaths: Set<String>,
+        registeredConcretePaths: Set<String>,
+        coordinatorHostPaths: Set<String> = COORDINATOR_HOST_PATHS,
+        sharedShellPrimitivePaths: Set<String> = SHARED_SHELL_PRIMITIVE_PATHS,
+        viewportCanvasExemptionPaths: Set<String> = VIEWPORT_CANVAS_EXEMPTION_PATHS,
+    ): List<String> {
+        val diagnostics = mutableListOf<String>()
+
+        val staleCoordinatorHosts = coordinatorHostPaths - allMatchedPaths
+        if (staleCoordinatorHosts.isNotEmpty()) {
+            diagnostics += "Coordinator host paths no longer exist or no longer match " +
+                "CONCRETE_OVERLAY_FILENAME_REGEX (${staleCoordinatorHosts.size}): $staleCoordinatorHosts"
+        }
+
+        val stalePrimitives = sharedShellPrimitivePaths - allMatchedPaths
+        if (stalePrimitives.isNotEmpty()) {
+            diagnostics += "Shared shell primitive paths no longer exist or no longer match " +
+                "CONCRETE_OVERLAY_FILENAME_REGEX (${stalePrimitives.size}): $stalePrimitives"
+        }
+
+        val staleViewportCanvasExemptions = viewportCanvasExemptionPaths - allMatchedPaths
+        if (staleViewportCanvasExemptions.isNotEmpty()) {
+            diagnostics += "Viewport-canvas exemption paths no longer exist or no longer match " +
+                "CONCRETE_OVERLAY_FILENAME_REGEX (${staleViewportCanvasExemptions.size}): " +
+                "$staleViewportCanvasExemptions"
+        }
+
+        val coordinatorPrimitiveOverlap = coordinatorHostPaths.intersect(sharedShellPrimitivePaths)
+        if (coordinatorPrimitiveOverlap.isNotEmpty()) {
+            diagnostics += "COORDINATOR_HOST_PATHS and SHARED_SHELL_PRIMITIVE_PATHS must not overlap: " +
+                "$coordinatorPrimitiveOverlap"
+        }
+
+        val coordinatorCanvasOverlap = coordinatorHostPaths.intersect(viewportCanvasExemptionPaths)
+        if (coordinatorCanvasOverlap.isNotEmpty()) {
+            diagnostics += "COORDINATOR_HOST_PATHS and VIEWPORT_CANVAS_EXEMPTION_PATHS must not overlap: " +
+                "$coordinatorCanvasOverlap"
+        }
+
+        val primitiveCanvasOverlap = sharedShellPrimitivePaths.intersect(viewportCanvasExemptionPaths)
+        if (primitiveCanvasOverlap.isNotEmpty()) {
+            diagnostics += "SHARED_SHELL_PRIMITIVE_PATHS and VIEWPORT_CANVAS_EXEMPTION_PATHS must not overlap: " +
+                "$primitiveCanvasOverlap"
+        }
+
+        val discoveredFiles = allMatchedPaths
+            .filterNot { relativePath ->
+                relativePath in sharedShellPrimitivePaths ||
+                    relativePath in coordinatorHostPaths ||
+                    relativePath in viewportCanvasExemptionPaths
+            }
+            .toSet()
+
+        val missingFiles = (discoveredFiles - registeredConcretePaths).sorted()
+        val staleEntries = (registeredConcretePaths - discoveredFiles).sorted()
+        if (missingFiles.isNotEmpty() || staleEntries.isNotEmpty()) {
+            diagnostics += "Concrete overlay files missing from OverlayRegistry.CONCRETE_ENTRIES " +
+                "(${missingFiles.size}): $missingFiles\nStale entries no longer on disk " +
+                "(${staleEntries.size}): $staleEntries"
+        }
+
+        return diagnostics
+    }
+
     @Test
     fun allConcreteOverlayFilesAreRegisteredInOverlayRegistry() {
         val uiRoot = resolveUiSourceRoot()
@@ -195,35 +261,9 @@ class OverlayMatrixCompletenessTest {
             .sorted()
             .toSet()
 
-        val staleCoordinatorHosts = COORDINATOR_HOST_PATHS - allMatchedPaths
-        assertTrue(
-            "Coordinator host paths no longer exist or no longer match CONCRETE_OVERLAY_FILENAME_REGEX " +
-                "(${staleCoordinatorHosts.size}): $staleCoordinatorHosts",
-            staleCoordinatorHosts.isEmpty(),
-        )
-
-        val stalePrimitives = SHARED_SHELL_PRIMITIVE_PATHS - allMatchedPaths
-        assertTrue(
-            "Shared shell primitive paths no longer exist under ${uiRoot.path} " +
-                "(${stalePrimitives.size}): $stalePrimitives",
-            stalePrimitives.isEmpty(),
-        )
-
-        val overlappingExclusions = COORDINATOR_HOST_PATHS.intersect(SHARED_SHELL_PRIMITIVE_PATHS)
-        assertTrue(
-            "COORDINATOR_HOST_PATHS and SHARED_SHELL_PRIMITIVE_PATHS must not overlap: $overlappingExclusions",
-            overlappingExclusions.isEmpty(),
-        )
-
-        val discoveredFiles = allMatchedPaths
-            .filterNot { relativePath ->
-                relativePath in SHARED_SHELL_PRIMITIVE_PATHS || relativePath in COORDINATOR_HOST_PATHS
-            }
-            .sorted()
-
         assertTrue(
             "Expected concrete overlay files under ${uiRoot.path}",
-            discoveredFiles.isNotEmpty(),
+            allMatchedPaths.isNotEmpty(),
         )
 
         val standaloneEntries = OverlayRegistry.CONCRETE_ENTRIES.filter { it.composableSymbol == null }
@@ -239,12 +279,13 @@ class OverlayMatrixCompletenessTest {
             .map { it.relativeFilePath }
             .toSet()
 
-        val missingFiles = discoveredFiles.toSet() - registeredConcretePaths
-        val staleEntries = registeredConcretePaths - discoveredFiles.toSet()
+        val coverageDiagnostics = evaluateConcreteOverlayCoverage(
+            allMatchedPaths = allMatchedPaths,
+            registeredConcretePaths = registeredConcretePaths,
+        )
         assertTrue(
-            "Concrete overlay files missing from OverlayRegistry.CONCRETE_ENTRIES (${missingFiles.size}): " +
-                "$missingFiles\nStale entries no longer on disk (${staleEntries.size}): $staleEntries",
-            missingFiles.isEmpty() && staleEntries.isEmpty(),
+            coverageDiagnostics.joinToString("\n"),
+            coverageDiagnostics.isEmpty(),
         )
 
         val surfaceIds = OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }
@@ -279,6 +320,60 @@ class OverlayMatrixCompletenessTest {
     }
 
     @Test
+    fun concreteOverlayGuardRejectsUnregisteredOverlayAndStaleViewportCanvasExemption() {
+        assertTrue(
+            "CONCRETE_OVERLAY_FILENAME_REGEX must match *Overlay.kt files",
+            CONCRETE_OVERLAY_FILENAME_REGEX.matches("SampleHudBannerOverlay.kt"),
+        )
+        assertTrue(
+            "CONCRETE_OVERLAY_FILENAME_REGEX must match *Overlays.kt files",
+            CONCRETE_OVERLAY_FILENAME_REGEX.matches("SampleHudOverlays.kt"),
+        )
+
+        val missingDiagnostics = evaluateConcreteOverlayCoverage(
+            allMatchedPaths = setOf(
+                "SampleHudBannerOverlay.kt",
+                "SampleHudOverlays.kt",
+                "SampleCanvasOverlay.kt",
+            ),
+            registeredConcretePaths = emptySet(),
+            coordinatorHostPaths = emptySet(),
+            sharedShellPrimitivePaths = emptySet(),
+            viewportCanvasExemptionPaths = setOf("SampleCanvasOverlay.kt"),
+        )
+        assertTrue(
+            "Expected unregistered *Overlay.kt and *Overlays.kt files to fail completeness check; got: $missingDiagnostics",
+            missingDiagnostics.any {
+                it.contains("SampleHudBannerOverlay.kt") && it.contains("SampleHudOverlays.kt")
+            },
+        )
+
+        val staleCanvasDiagnostics = evaluateConcreteOverlayCoverage(
+            allMatchedPaths = setOf("SampleHudBannerOverlay.kt"),
+            registeredConcretePaths = setOf("SampleHudBannerOverlay.kt"),
+            coordinatorHostPaths = emptySet(),
+            sharedShellPrimitivePaths = emptySet(),
+            viewportCanvasExemptionPaths = setOf("DeletedCanvasOverlay.kt"),
+        )
+        assertTrue(
+            "Expected stale viewport-canvas exemption path to fail completeness check; got: $staleCanvasDiagnostics",
+            staleCanvasDiagnostics.any { it.contains("DeletedCanvasOverlay.kt") },
+        )
+
+        val overlapDiagnostics = evaluateConcreteOverlayCoverage(
+            allMatchedPaths = setOf("SharedCanvasHost.kt"),
+            registeredConcretePaths = emptySet(),
+            coordinatorHostPaths = setOf("SharedCanvasHost.kt"),
+            sharedShellPrimitivePaths = emptySet(),
+            viewportCanvasExemptionPaths = setOf("SharedCanvasHost.kt"),
+        )
+        assertTrue(
+            "Expected overlapping coordinator and viewport-canvas exemptions to fail completeness check; got: $overlapDiagnostics",
+            overlapDiagnostics.any { it.contains("SharedCanvasHost.kt") && it.contains("must not overlap") },
+        )
+    }
+
+    @Test
     fun allEmbeddedOverlaysInUiFilesAreRegisteredInOverlayRegistry() {
         val uiRoot = resolveUiSourceRoot()
         val discoveredEmbedded = EmbeddedOverlayScanner.scanDirectory(uiRoot)
@@ -310,9 +405,16 @@ class OverlayMatrixCompletenessTest {
             registeredKeys.toSet().size,
         )
 
+        for (nonModalKey in MULTI_OVERLAY_NON_MODAL_KEYS) {
+            assertTrue(
+                "Expected multi-overlay HUD composable '$nonModalKey' to be registered in OverlayRegistry.CONCRETE_ENTRIES",
+                nonModalKey in registeredKeys,
+            )
+        }
+
         val diagnostics = evaluateEmbeddedOverlayCoverage(
             discovered = discovered,
-            registeredKeys = registeredKeys.toSet(),
+            registeredKeys = registeredKeys.toSet() - MULTI_OVERLAY_NON_MODAL_KEYS,
             allowlist = EMBEDDED_OVERLAY_HELPER_ALLOWLIST,
         )
         assertTrue(
@@ -616,7 +718,7 @@ class OverlayMatrixCompletenessTest {
         const val CATALOG_RESOURCE_PATH = "screen-catalog.json"
         val SURFACE_ID_REGEX = Regex("^[a-z0-9_]+$")
         val CONCRETE_OVERLAY_FILENAME_REGEX = Regex(
-            ".*((Dialog|Dialogs|Sheet|Sheets|Modal|Modals|Drawer|Drawers)(Host)?|Deck)\\.kt$",
+            ".*((Dialog|Dialogs|Sheet|Sheets|Modal|Modals|Drawer|Drawers)(Host)?|Overlay|Overlays|Deck)\\.kt$",
         )
 
         /**
@@ -641,6 +743,33 @@ class OverlayMatrixCompletenessTest {
             "InventoryModalsHost.kt",
             "SystemDialogSheetHost.kt",
             "WorldOverlaySheetHost.kt",
+        )
+
+        /**
+         * Non-interactive 3D viewport projection and canvas-only overlays that draw reticles,
+         * marquee boxes, projected world labels, gizmos, or pass-through camera overlays without
+         * standalone interactive UI surfaces.
+         * Fails CI if any listed file is renamed or deleted, or overlaps with another exclusion set.
+         */
+        val VIEWPORT_CANVAS_EXEMPTION_PATHS: Set<String> = setOf(
+            "BuildMarqueeOverlay.kt",
+            "ProjectedLookAtCrosshairOverlay.kt",
+            "ProjectedWorldLabelOverlay.kt",
+            "StylusHoverReticleOverlay.kt",
+            "ViewportGizmoOverlay.kt",
+            "ViewportHoverTooltipOverlay.kt",
+            "WorldPhototoolsOverlay.kt",
+        )
+
+        /**
+         * Non-modal HUD composables registered from multi-overlay `*Overlays.kt` files that are
+         * verified directly by [OverlayFormFactorMatrixComposeRobolectricTest] rather than matched
+         * by [EmbeddedOverlayScanner]'s modal-shell suffix scan.
+         */
+        val MULTI_OVERLAY_NON_MODAL_KEYS: Set<String> = setOf(
+            "GriefGuardOverlays.kt#GriefGuardHudBanner",
+            "McpHudOverlays.kt#McpHudKillSwitchChip",
+            "McpHudOverlays.kt#McpApprovalOverlayCard",
         )
 
         val REQUIRED_EMBEDDED_OVERLAY_KEYS: Set<String> = setOf(

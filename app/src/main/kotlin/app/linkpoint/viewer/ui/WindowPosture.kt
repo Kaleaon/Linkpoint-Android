@@ -45,6 +45,7 @@ internal val COMPACT_LOCAL_TRANSCRIPT_HEADER_FOLD_MIN_HEIGHT: Dp = 280.dp
 internal val COMPACT_GROUP_DETAIL_BOTTOM_ACTIONS_FOLD_MIN_HEIGHT: Dp = 280.dp
 internal val COMPACT_DESTINATIONS_SCROLL_MIN_HEIGHT: Dp = 460.dp
 internal val COMPACT_SCRIPT_EDITOR_BODY_SCROLL_MIN_HEIGHT: Dp = 280.dp
+internal val COMPACT_SCRIPT_CONSOLE_UNIFIED_SCROLL_MIN_HEIGHT: Dp = 600.dp
 internal val COMPACT_MAP_SEARCH_HUD_SIDE_BY_SIDE_MAX_HEIGHT: Dp = 220.dp
 internal val COMPACT_MAP_SEARCH_HUD_MIN_WIDTH: Dp = 340.dp
 internal val COMPACT_DISCONNECT_LIST_MIN_HEIGHT: Dp = 360.dp
@@ -587,6 +588,12 @@ internal fun shouldUseOwnDestinationsScroll(
  * IME-reduced containers (`< 280.dp`).
  */
 internal fun shouldUseCompactScriptEditorBodyScroll(availableHeight: Dp): Boolean = availableHeight < COMPACT_SCRIPT_EDITOR_BODY_SCROLL_MIN_HEIGHT
+
+/**
+ * Returns `true` when the script debug console should enable unified outer scrolling on short
+ * or IME-reduced viewports (`< 600.dp`) so the log list and command bar are not crushed.
+ */
+internal fun shouldUseCompactScriptConsoleUnifiedScroll(availableHeight: Dp): Boolean = availableHeight < COMPACT_SCRIPT_CONSOLE_UNIFIED_SCROLL_MIN_HEIGHT
 
 /**
  * Returns `true` when the post-disconnect chat sheet should render a unified compact list in
