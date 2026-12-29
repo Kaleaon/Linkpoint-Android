@@ -386,7 +386,7 @@ internal fun RegionRestartLandmarkPicker(
                     )
                     .testTag(selectorTestTag),
                 containerColor = cs.surfaceContainerLowest,
-                border = LocalLinkpointLook.current.borderStroke(color = if (expanded) cs.primary else cs.outlineVariant),
+                borderColor = if (expanded) cs.primary else null,
             ) {
                 Row(
                     modifier = Modifier

@@ -83,7 +83,7 @@ internal fun resolveThemedSurfaceRuleStyle(
         allowRuleBorderRouting = allowRuleBorderRouting,
     )
     if (
-        role != ThemedSurfaceRole.CARD ||
+        (role != ThemedSurfaceRole.CARD && role != ThemedSurfaceRole.TILE) ||
         !useDefaultBorder ||
         (border != null && !routeExplicitBorder) ||
         (border == null && borderColor != null && !allowRuleBorderRouting)

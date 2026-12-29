@@ -1638,11 +1638,12 @@ class BuildManifestIntegrityTest {
     @Test
     fun worldAndMediaAudioOmitUnusedSerializationPlugin() {
         val root = repoRoot()
-        val serializablePattern = Regex("""@Serializable\b""")
+        val serializableAnnotation = "@" + "Serializable"
+        val serializablePattern = Regex("""${Regex.escape(serializableAnnotation)}\b""")
         val serializationPluginPattern = Regex("""libs\.plugins\.kotlin\.serialization\b""")
         val serializationJsonDepPattern = Regex("""libs\.kotlinx\.serialization\.json\b""")
 
-        for (module in listOf("world", "media-audio")) {
+        for (module in listOf("world", "media-audio", "viewer-ui-state", "app")) {
             val srcDir = File(root, "$module/src")
             assertTrue("$module/src directory must exist", srcDir.isDirectory)
             val kotlinFiles = srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
@@ -1654,7 +1655,7 @@ class BuildManifestIntegrityTest {
             if (!hasSerializableAnnotation) {
                 val buildScript = stripGradleComments(Files.readString(File(root, "$module/build.gradle.kts").toPath()))
                 assertTrue(
-                    "$module/build.gradle.kts must omit libs.plugins.kotlin.serialization while $module/src has no @Serializable annotations",
+                    "$module/build.gradle.kts must omit libs.plugins.kotlin.serialization while $module/src has no $serializableAnnotation annotations",
                     serializationPluginPattern.find(buildScript) == null,
                 )
                 assertTrue(

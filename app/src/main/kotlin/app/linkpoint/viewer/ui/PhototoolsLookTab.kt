@@ -652,8 +652,10 @@ internal fun PhototoolsDofControls(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val tracksLiveFlow = cinematicLook.dofFocusMode == DofFocusMode.AUTO ||
+        cinematicLook.dofFocusMode == DofFocusMode.TRACK_SUBJECT
     val effectiveLiveDofFocusDistanceMeters = if (
-        cinematicLook.dofFocusMode == DofFocusMode.AUTO &&
+        tracksLiveFlow &&
         liveDofFocusDistanceMetersFlow != null
     ) {
         liveDofFocusDistanceMetersFlow.collectAsStateWithLifecycle().value
@@ -685,7 +687,7 @@ internal fun PhototoolsDofControls(
                 DofFocusMode.AUTO -> cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
 
                 DofFocusMode.LOCKED, DofFocusMode.TRACK_SUBJECT -> cinematicLook.copy(
-                    dofFocusMode = DofFocusMode.LOCKED,
+                    dofFocusMode = mode,
                     dofFocusDistanceMeters = resolvedDisplayDistance,
                 )
 

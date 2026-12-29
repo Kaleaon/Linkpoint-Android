@@ -166,7 +166,6 @@ internal fun PlacesLandmarkFolderRow(
         role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = (indentLevel * 16).dp)

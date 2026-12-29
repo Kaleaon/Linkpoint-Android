@@ -1503,6 +1503,8 @@ fun ThemedHudChip(
             onLongClickLabel = onLongClickLabel,
             onLongClick = onLongClick,
             sound = null,
+            interactionSource = chipInteractionSource,
+            indication = interactionIndication,
             onClick = hapticClick,
         )
 
@@ -1554,6 +1556,7 @@ fun ThemedHudChip(
             stateTokens.hudDisabledContentColor
         }
     val skeuomorphChipElevation = if (
+        !recessed &&
         pack.navChrome == NavChrome.SKEUOMORPH &&
         enabled &&
         !highContrast &&
@@ -1608,7 +1611,7 @@ fun ThemedHudChip(
                 },
             )
 
-        pack.navChrome == NavChrome.SKEUOMORPH -> {
+        !recessed && pack.navChrome == NavChrome.SKEUOMORPH -> {
             val bevelCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
             val bevelRaised = rememberSkeuomorphBevelRaised(
                 look = resolvedLook,
@@ -1681,12 +1684,12 @@ fun ThemedHudChip(
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
-                ),
+                )
+                .then(skinSurfaceModifier),
         ) {
             val chipFg = if (isFrostedChip) LocalContentColor.current else effectiveFg
             Row(
                 modifier = Modifier
-                    .then(skinSurfaceModifier)
                     .clip(resolvedShape)
                     .then(aeroGlossModifier)
                     .then(

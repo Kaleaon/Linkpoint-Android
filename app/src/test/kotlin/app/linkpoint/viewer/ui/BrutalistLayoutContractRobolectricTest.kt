@@ -116,6 +116,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.RadioControlStyle
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SkinControlProfile
 import app.linkpoint.viewer.theme.SliderThumbStyle
@@ -144,6 +145,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
@@ -154,6 +156,7 @@ import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.sectionTitleDividerStyle
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -3578,5 +3581,76 @@ class BrutalistLayoutContractRobolectricTest {
         assertEquals(1.dp, observedTerminalEmphasis)
         assertEquals(0.5.dp, observedLiquidGlassInactiveTile)
         assertEquals(4.dp, observedLiquidGlassShutter)
+    }
+
+    @Test
+    fun brutalistSectionTitleRenders1dpUnderlineAndSubtleDividerEnforces1dpFloor() {
+        assertEquals(
+            SectionTitleDividerKind.SINGLE,
+            LookResolver.sectionTitleChromeFor(NavChrome.BRUTALIST).dividerKind,
+        )
+        assertEquals(
+            ThemedDividerStyle.SINGLE,
+            sectionTitleDividerStyle(NavChrome.BRUTALIST),
+        )
+
+        val firstPalette = Palettes.ALL.first()
+        composeRule.setContent {
+            LinkpointTheme(palette = firstPalette, layout = brutalistPack) {
+                ThemedSectionTitle(
+                    title = "Grid Settings",
+                    modifier = Modifier.testTag("brutalist_section_title"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("brutalist_section_title").assertIsDisplayed()
+        val dividerBounds = composeRule
+            .onNodeWithTag("section_title_single_divider", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Brutalist ThemedSectionTitle underline must render with 1.dp thickness",
+            1f,
+            (dividerBounds.bottom - dividerBounds.top).value,
+            0.25f,
+        )
+
+        for (palette in Palettes.ALL) {
+            val stdCs = buildLinkpointColorScheme(palette, brutalistPack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, brutalistPack, stdCs, highContrast = false)
+            val stdLook = LookResolver.resolve(brutalistPack, stdCs, stdExtra, highContrast = false)
+            val stdSubtle = resolveThemedDividerStyle(stdLook, style = ThemedDividerStyle.SUBTLE)
+            assertEquals(
+                "${palette.key}: Brutalist SUBTLE divider must preserve 1.dp floor in standard contrast",
+                1.dp,
+                stdSubtle.thickness,
+            )
+            assertEquals(1.dp, stdSubtle.secondaryThickness)
+            val stdContrast = ColorContrast.contrastRatio(stdSubtle.color, stdLook.cardContrastSurface.copy(alpha = 1f))
+            assertTrue(
+                "${palette.key}: Brutalist SUBTLE divider must meet WCAG AA chrome contrast >= 3.0:1, got $stdContrast",
+                stdContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
+            )
+
+            val hcCs = buildLinkpointColorScheme(palette, brutalistPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, brutalistPack, hcCs, highContrast = true)
+            val hcLook = LookResolver.resolve(brutalistPack, hcCs, hcExtra, highContrast = true)
+            val hcSubtle = resolveThemedDividerStyle(
+                look = hcLook,
+                style = ThemedDividerStyle.SUBTLE,
+                highContrast = true,
+            )
+            assertTrue(
+                "${palette.key}: High-contrast Brutalist SUBTLE divider must be >= 2.dp, got ${hcSubtle.thickness}",
+                hcSubtle.thickness >= 2.dp,
+            )
+            val hcContrast = ColorContrast.contrastRatio(hcSubtle.color, hcLook.cardContrastSurface.copy(alpha = 1f))
+            assertTrue(
+                "${palette.key}: High-contrast Brutalist SUBTLE divider must meet 4.5:1 contrast, got $hcContrast",
+                hcContrast >= 4.5 - 0.01,
+            )
+        }
     }
 }

@@ -363,13 +363,12 @@ internal fun AddCustomGridDialog(
                         )
                     }
                     if (discoveredGrids.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.custom_grid_nearby_scanning),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("custom_grid_nearby_scanning"),
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.custom_grid_nearby_scanning),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("custom_grid_nearby_scanning"),
                         )
                     } else {
                         discoveredGrids.forEachIndexed { index, grid ->

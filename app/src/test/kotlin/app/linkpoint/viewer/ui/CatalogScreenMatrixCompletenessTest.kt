@@ -1,7 +1,12 @@
 package app.linkpoint.viewer.ui
 
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,7 +31,6 @@ import java.io.File
  */
 class CatalogScreenMatrixCompletenessTest {
 
-    @Serializable
     private data class CanonicalScreenCatalogFixture(
         val schemaVersion: Int,
         val sourceCommit: String,
@@ -38,14 +42,12 @@ class CatalogScreenMatrixCompletenessTest {
         val androidOverlays: List<AndroidOverlayFixtureEntry>,
     )
 
-    @Serializable
     private data class CanonicalScreenFixtureEntry(
         val id: String,
         val label: String,
         val tier: String,
     )
 
-    @Serializable
     private data class AndroidUnmodeledScreenFixtureEntry(
         val id: String,
         val label: String,
@@ -55,13 +57,11 @@ class CatalogScreenMatrixCompletenessTest {
         val tier: String,
     )
 
-    @Serializable
     private data class OverlayArchetypeFixtureEntry(
         val id: String,
         val name: String,
     )
 
-    @Serializable
     private data class AndroidOverlayFixtureEntry(
         val id: String,
         val label: String,
@@ -69,20 +69,17 @@ class CatalogScreenMatrixCompletenessTest {
         val archetype: String,
     )
 
-    @Serializable
     private data class AndroidScreenCatalogBindingsFixture(
         val schemaVersion: Int,
         val canonicalScreens: List<CanonicalScreenBindingEntry>,
         val androidUnmodeledScreens: List<AndroidUnmodeledScreenBindingEntry>,
     )
 
-    @Serializable
     private data class CanonicalScreenBindingEntry(
         val catalogId: String,
         val registryId: String,
     )
 
-    @Serializable
     private data class AndroidUnmodeledScreenBindingEntry(
         val catalogId: String,
         val registryId: String,
@@ -93,8 +90,16 @@ class CatalogScreenMatrixCompletenessTest {
         val displayNameOverride: String? = null,
     )
 
-    private val catalogJson = Json { ignoreUnknownKeys = true }
-    private val bindingsJson = Json { ignoreUnknownKeys = false }
+    private fun JsonObject.requireString(key: String): String = requireNotNull(this[key]) { "Missing required string key '$key'" }.jsonPrimitive.content
+
+    private fun JsonObject.optionalString(key: String): String? = this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content
+
+    private fun JsonObject.requireInt(key: String): Int = requireNotNull(this[key]) { "Missing required int key '$key'" }.jsonPrimitive.int
+
+    private fun JsonObject.requireOnlyKeys(context: String, allowed: Set<String>) {
+        val unknown = keys - allowed
+        require(unknown.isEmpty()) { "Unexpected keys in $context: ${unknown.sorted()}" }
+    }
 
     private fun loadCanonicalCatalog(): CanonicalScreenCatalogFixture {
         val stream = requireNotNull(
@@ -103,7 +108,48 @@ class CatalogScreenMatrixCompletenessTest {
             "Missing test resource $CATALOG_RESOURCE_PATH"
         }
         val raw = stream.use { it.readBytes().decodeToString() }
-        return catalogJson.decodeFromString(CanonicalScreenCatalogFixture.serializer(), raw)
+        val root = Json.parseToJsonElement(raw).jsonObject
+        return CanonicalScreenCatalogFixture(
+            schemaVersion = root.requireInt("schemaVersion"),
+            sourceCommit = root.requireString("sourceCommit"),
+            contentHash = root.requireString("contentHash"),
+            sourceContentHash = root.requireString("sourceContentHash"),
+            screens = requireNotNull(root["screens"]).jsonArray.map { element ->
+                val obj = element.jsonObject
+                CanonicalScreenFixtureEntry(
+                    id = obj.requireString("id"),
+                    label = obj.requireString("label"),
+                    tier = obj.requireString("tier"),
+                )
+            },
+            androidUnmodeledScreens = requireNotNull(root["androidUnmodeledScreens"]).jsonArray.map { element ->
+                val obj = element.jsonObject
+                AndroidUnmodeledScreenFixtureEntry(
+                    id = obj.requireString("id"),
+                    label = obj.requireString("label"),
+                    sourceKind = obj.requireString("sourceKind"),
+                    androidRoute = obj.optionalString("androidRoute"),
+                    androidSource = obj.requireString("androidSource"),
+                    tier = obj.requireString("tier"),
+                )
+            },
+            overlayArchetypes = requireNotNull(root["overlayArchetypes"]).jsonArray.map { element ->
+                val obj = element.jsonObject
+                OverlayArchetypeFixtureEntry(
+                    id = obj.requireString("id"),
+                    name = obj.requireString("name"),
+                )
+            },
+            androidOverlays = requireNotNull(root["androidOverlays"]).jsonArray.map { element ->
+                val obj = element.jsonObject
+                AndroidOverlayFixtureEntry(
+                    id = obj.requireString("id"),
+                    label = obj.requireString("label"),
+                    androidSource = obj.requireString("androidSource"),
+                    archetype = obj.requireString("archetype"),
+                )
+            },
+        )
     }
 
     private fun loadAndroidBindings(): AndroidScreenCatalogBindingsFixture {
@@ -113,7 +159,49 @@ class CatalogScreenMatrixCompletenessTest {
             "Missing test resource $BINDINGS_RESOURCE_PATH"
         }
         val raw = stream.use { it.readBytes().decodeToString() }
-        return bindingsJson.decodeFromString(AndroidScreenCatalogBindingsFixture.serializer(), raw)
+        val root = Json.parseToJsonElement(raw).jsonObject
+        root.requireOnlyKeys(
+            context = BINDINGS_RESOURCE_PATH,
+            allowed = setOf("schemaVersion", "canonicalScreens", "androidUnmodeledScreens"),
+        )
+        return AndroidScreenCatalogBindingsFixture(
+            schemaVersion = root.requireInt("schemaVersion"),
+            canonicalScreens = requireNotNull(root["canonicalScreens"]).jsonArray.map { element ->
+                val obj = element.jsonObject
+                obj.requireOnlyKeys(
+                    context = "$BINDINGS_RESOURCE_PATH.canonicalScreens[]",
+                    allowed = setOf("catalogId", "registryId"),
+                )
+                CanonicalScreenBindingEntry(
+                    catalogId = obj.requireString("catalogId"),
+                    registryId = obj.requireString("registryId"),
+                )
+            },
+            androidUnmodeledScreens = requireNotNull(root["androidUnmodeledScreens"]).jsonArray.map { element ->
+                val obj = element.jsonObject
+                obj.requireOnlyKeys(
+                    context = "$BINDINGS_RESOURCE_PATH.androidUnmodeledScreens[]",
+                    allowed = setOf(
+                        "catalogId",
+                        "registryId",
+                        "routeType",
+                        "moreScreenEnum",
+                        "sourceFile",
+                        "composable",
+                        "displayNameOverride",
+                    ),
+                )
+                AndroidUnmodeledScreenBindingEntry(
+                    catalogId = obj.requireString("catalogId"),
+                    registryId = obj.requireString("registryId"),
+                    routeType = obj.requireString("routeType"),
+                    moreScreenEnum = obj.optionalString("moreScreenEnum"),
+                    sourceFile = obj.requireString("sourceFile"),
+                    composable = obj.requireString("composable"),
+                    displayNameOverride = obj.optionalString("displayNameOverride"),
+                )
+            },
+        )
     }
 
     private fun resolveUiSourceDirectory(): File {

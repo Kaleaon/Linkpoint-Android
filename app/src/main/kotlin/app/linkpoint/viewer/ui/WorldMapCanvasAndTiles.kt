@@ -475,6 +475,7 @@ internal fun WorldMapCanvasPanel(
                     color = if (lm.isFavorite) cs.tertiaryContainer else cs.secondaryContainer,
                     contentColor = if (lm.isFavorite) cs.onTertiaryContainer else cs.onSecondaryContainer,
                     borderColor = if (lm.isFavorite) cs.tertiary else cs.secondary,
+                    allowRuleBorderRouting = false,
                     modifier = Modifier
                         .offset { IntOffset((lmPt.x - 14f).roundToInt(), (lmPt.y - 14f).roundToInt()) }
                         .size(28.dp)
