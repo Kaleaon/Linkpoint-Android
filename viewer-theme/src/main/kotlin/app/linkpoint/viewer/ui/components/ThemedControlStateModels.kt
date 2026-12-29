@@ -1453,6 +1453,7 @@ fun resolveThemedCardSurfacePolicy(
         allowRuleBorderRouting = allowRuleBorderRouting,
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        chromeProfile = look.chromeProfile,
     )
 }
 
@@ -1467,6 +1468,7 @@ fun resolveThemedSurfacePolicy(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
     allowSurfaceTreatment: Boolean = true,
@@ -1513,6 +1515,7 @@ fun resolveThemedSurfacePolicy(
         contentColor = contentColor,
         border = effectiveBorder,
         useDefaultBorder = useDefaultBorder,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
         allowSurfaceTreatment = allowSurfaceTreatment,
@@ -1554,6 +1557,8 @@ fun resolveThemedSurfacePolicy(
         allowRuleBorderRouting = allowRuleBorderRouting,
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        chromeProfile = look.chromeProfile,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
     )
     return style to policy
 }

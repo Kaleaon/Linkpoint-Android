@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -58,10 +59,14 @@ fun resolveThemedSurfaceBackdropPolicy(
     highContrast: Boolean = false,
     minTextContrast: Double = ColorContrast.textFloor(highContrast),
     minChromeContrast: Double = ColorContrast.chromeFloor(highContrast),
+    chromeProfile: ChromeProfile = ChromeProfile.STANDARD,
+    allowBorderlessInBrutalist: Boolean = false,
 ): ThemedSurfaceBackdropPolicy {
     val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
         resolvedContainerColor.alpha >= minBackdropAlpha
-    val resolvedBorder = callerBorder ?: if (useDefaultBorder) defaultBorder else null
+    val enforceDefaultBorder = useDefaultBorder ||
+        (chromeProfile == ChromeProfile.BRUTALIST && !allowBorderlessInBrutalist)
+    val resolvedBorder = callerBorder ?: if (enforceDefaultBorder) defaultBorder else null
     val nestedInFrostedHost = inFrostedHost &&
         glassEnabled &&
         surfaceTreatment == SurfaceTreatment.FROSTED
