@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
@@ -53,7 +52,6 @@ internal fun resolveFrutigerAeroControlCornerRadius(
 ): Dp {
     val maxRadius = (minOf(width, height) / 2f).coerceAtLeast(0.dp)
     if (shape == RectangleShape) return 0.dp
-    if (shape == CircleShape) return maxRadius
     if (shape is CornerBasedShape) {
         val probeDensity = Density(1f)
         val probeSize = Size(width.value.coerceAtLeast(0f), height.value.coerceAtLeast(0f))
