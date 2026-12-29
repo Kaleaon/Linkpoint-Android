@@ -16,7 +16,11 @@ data class FavoriteWearableEntry(
     val effectiveAssetType: Int,
     val displayName: String,
     val creationDate: Int,
-)
+) {
+    /** True when [effectiveAssetType] is an attachable object (`6`) or mesh (`49`). */
+    val isAttachment: Boolean
+        get() = InventoryState.isAttachableAssetType(effectiveAssetType)
+}
 
 /**
  * Scoped inventory projection for the Favorite Wearables tab and Inventory action sheet,

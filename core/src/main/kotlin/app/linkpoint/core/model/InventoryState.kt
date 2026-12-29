@@ -708,6 +708,12 @@ data class InventoryState(
     fun isAttachableItem(item: InventoryItem): Boolean = isAttachableAssetType(effectiveAssetType(item))
 
     /**
+     * True when [item] (or its resolved `AT_LINK` target / unloaded link `invType` fallback)
+     * is eligible for Favorite Wearables (clothing `5`, body part `13`, object `6`, or mesh `49`).
+     */
+    fun isFavoriteWearableItem(item: InventoryItem): Boolean = isFavoriteWearableAssetType(effectiveAssetType(item))
+
+    /**
      * Determine the effective asset type from an already-resolved [InventoryItem] (the result of
      * [resolveItem]), avoiding redundant link resolution in hot filtering loops.
      */
@@ -1849,6 +1855,12 @@ data class InventoryState(
 
         /** True when [assetType] is an attachable object (`6`) or mesh (`49`). */
         fun isAttachableAssetType(assetType: Int): Boolean = assetType == 6 || assetType == 49
+
+        /**
+         * True when [assetType] is eligible for Favorite Wearables: clothing (`5`), body parts
+         * (`13`), or any attachable asset type ([isAttachableAssetType]: object `6` or mesh `49`).
+         */
+        fun isFavoriteWearableAssetType(assetType: Int): Boolean = assetType == 5 || assetType == 13 || isAttachableAssetType(assetType)
 
         private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
             Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
