@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -310,7 +312,7 @@ class RlvaCommerceUiGatesRobolectricTest {
                     host = app.host,
                     target = PaymentTarget.Resident(
                         id = residentId,
-                        initialName = "Alice Resident",
+                        name = "Alice Resident",
                         prefilledAmountLinden = 50,
                     ),
                     onDismiss = {},
@@ -343,7 +345,9 @@ class RlvaCommerceUiGatesRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val _ = composeRule.onNodeWithTag("payment_review_button").assertIsEnabled().performClick()
+        val _ = composeRule.onNodeWithTag("payment_review_button")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("payment_confirm_send_button").assertIsEnabled()
 

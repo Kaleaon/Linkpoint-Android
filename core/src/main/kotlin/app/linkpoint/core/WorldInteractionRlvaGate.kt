@@ -382,6 +382,7 @@ internal class WorldInteractionRlvaGate(
 
     private fun decisionToClickActionDecision(decision: Decision): RlvaClickActionDecision = when (decision) {
         Decision.Allowed -> RlvaClickActionDecision.ALLOWED
+
         is Decision.Blocked -> RlvaClickActionDecision(
             allowed = false,
             typedReason = decision.typedReason,
