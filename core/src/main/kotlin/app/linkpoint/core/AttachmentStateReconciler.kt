@@ -540,6 +540,12 @@ internal class AttachmentStateReconciler(
         recentOptimisticCofRemovals[itemId] = clock()
     }
 
+    fun clearOptimisticCofRemovals(itemIds: Collection<UUID>) {
+        for (id in itemIds) {
+            val _ = recentOptimisticCofRemovals.remove(id)
+        }
+    }
+
     fun consumeOptimisticCofRemoval(itemId: UUID): Boolean {
         val ts = recentOptimisticCofRemovals.remove(itemId) ?: return false
         return clock() - ts <= optimisticCofDedupWindowMs
