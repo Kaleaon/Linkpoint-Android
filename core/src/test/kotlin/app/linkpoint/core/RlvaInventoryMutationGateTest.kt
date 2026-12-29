@@ -21,6 +21,7 @@ import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornItemBlockedAction
+import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -44,6 +45,7 @@ class RlvaInventoryMutationGateTest {
 
     private class RecordingUdpSender : UdpInventoryPacketSender {
         val calls = ArrayList<String>()
+        val createdLinks = ArrayList<Triple<UUID, String, String>>()
 
         override fun createFolder(folderId: UUID, parentId: UUID, name: String, folderType: Int) {
             val _ = calls.add("createFolder:$parentId")
@@ -84,6 +86,7 @@ class RlvaInventoryMutationGateTest {
 
         override suspend fun linkItem(folderId: UUID, targetId: UUID, assetType: Int, invType: Int, name: String, description: String): String? {
             val _ = calls.add("linkItem:$folderId->$targetId")
+            val _ = createdLinks.add(Triple(folderId, name, description))
             return null
         }
     }
@@ -581,6 +584,129 @@ class RlvaInventoryMutationGateTest {
                 assertTrue(
                     "Expected copyable item share to send ImprovedInstantMessage",
                     sentPackets.value.contains(Msg.ImprovedInstantMessage),
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `bulk link replace and delete pre-filter worn and RLVa items and use resolved replacement target`() = runBlocking {
+        val rlvRootId = UUID(0, 740)
+        val lockedId = UUID(0, 741)
+        val unlockedId = UUID(0, 742)
+        val protectedId = UUID(0, 743)
+        val clothingId = UUID(0, 744)
+
+        val oldTargetId = UUID(10, 740)
+        val newTargetId = UUID(10, 741)
+        val wornLinkId = UUID(10, 742)
+        val lockedLinkId = UUID(10, 743)
+        val protectedLinkId = UUID(10, 744)
+        val unlockedLinkId = UUID(10, 745)
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, rlvRootId, "Locked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(unlockedId, rlvRootId, "Unlocked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(protectedId, MockGrid.INV_ROOT, "Protected Vault", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(clothingId, MockGrid.INV_ROOT, "Clothing", typeDefault = 5),
+            )
+            extraFolderItems[clothingId] = listOf(
+                MockGrid.MockInventoryItemSpec(oldTargetId, clothingId, "Old Shirt", assetType = 5, invType = 18),
+                MockGrid.MockInventoryItemSpec(
+                    id = newTargetId,
+                    parentId = clothingId,
+                    name = "Live New Shirt",
+                    assetType = 5,
+                    invType = 18,
+                ),
+            )
+            extraFolderItems[lockedId] = listOf(
+                MockGrid.MockInventoryItemSpec(lockedLinkId, lockedId, "Locked Shirt Link", assetType = ViewerSession.AT_LINK, invType = 18, assetId = oldTargetId),
+            )
+            extraFolderItems[protectedId] = listOf(
+                MockGrid.MockInventoryItemSpec(protectedLinkId, protectedId, "Protected Shirt Link", assetType = ViewerSession.AT_LINK, invType = 18, assetId = oldTargetId),
+            )
+            extraFolderItems[unlockedId] = listOf(
+                MockGrid.MockInventoryItemSpec(wornLinkId, unlockedId, "Worn Shirt Link", assetType = ViewerSession.AT_LINK, invType = 18, assetId = oldTargetId),
+                MockGrid.MockInventoryItemSpec(unlockedLinkId, unlockedId, "Mutable Shirt Link", assetType = ViewerSession.AT_LINK, invType = 18, assetId = oldTargetId),
+            )
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "bulk-link-guards-test"),
+                )
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(clothingId, force = true)
+                session.fetchInventoryFolder(lockedId, force = true)
+                session.fetchInventoryFolder(protectedId, force = true)
+                session.fetchInventoryFolder(unlockedId, force = true)
+                session.setUserProtectedFolderIds(setOf(protectedId))
+                session.wornWearablesStore.seedForTest(
+                    mapOf(
+                        WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, wornLinkId, UUID.randomUUID())),
+                    ),
+                )
+
+                val sender = RecordingUdpSender()
+                session.setInventoryRepositoryForTest(
+                    InventoryRepository(
+                        aisClient = null,
+                        udpDataSource = UdpInventoryDataSource(packetSender = sender),
+                        mutationGate = session.createInventoryMutationGate(),
+                    ),
+                )
+
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@detach:Locked=n")
+
+                val oldTarget = session.inventory.value.findItem(oldTargetId)!!
+                val liveTarget = session.inventory.value.findItem(newTargetId)!!
+                val staleTarget = liveTarget.copy(name = "Stale Shirt Name", description = "Stale description")
+                val wornLink = session.inventory.value.findItem(wornLinkId)!!
+                val lockedLink = session.inventory.value.findItem(lockedLinkId)!!
+                val protectedLink = session.inventory.value.findItem(protectedLinkId)!!
+                val unlockedLink = session.inventory.value.findItem(unlockedLinkId)!!
+
+                // 1. Replace skips worn, RLVa-locked, and user-protected links, and uses live resolved target metadata.
+                val replaceResult = session.replaceInventoryLinksAsync(
+                    links = listOf(wornLink, lockedLink, protectedLink, unlockedLink),
+                    replacementTarget = staleTarget,
+                )
+                yield()
+                assertEquals(1, replaceResult.succeededCount)
+                assertEquals(3, replaceResult.skippedCount)
+                assertEquals(0, replaceResult.failedCount)
+                assertEquals(setOf(unlockedId), replaceResult.affectedFolderIds)
+                assertEquals(listOf(Triple(unlockedId, "Live New Shirt", liveTarget.description)), sender.createdLinks)
+                assertEquals(listOf("linkItem:$unlockedId->$newTargetId", "removeItem:$unlockedLinkId"), sender.calls)
+
+                sender.calls.clear()
+                sender.createdLinks.clear()
+
+                // 2. Delete skips worn, RLVa-locked, user-protected, and non-link items.
+                val deleteResult = session.deleteInventoryLinksAsync(
+                    listOf(wornLink, lockedLink, protectedLink, oldTarget, unlockedLink),
+                )
+                yield()
+                assertEquals(1, deleteResult.succeededCount)
+                assertEquals(4, deleteResult.skippedCount)
+                assertEquals(0, deleteResult.failedCount)
+                assertEquals(setOf(unlockedId), deleteResult.affectedFolderIds)
+                assertEquals(listOf("removeItem:$unlockedLinkId"), sender.calls)
+                assertTrue(
+                    "Expected RlvaInventoryRestricted notice, got ${notices.value}",
+                    notices.value.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaInventoryRestricted },
                 )
             } finally {
                 session.logout()
