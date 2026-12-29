@@ -964,19 +964,86 @@ class RlvaEngine(
         return !store.hasRestrictionKey("showhud")
     }
 
+    /** Target classification for scoped RLVa touch evaluation (`@touchhud`, `@touchworld`, `@touchattachself`, `@touchattachother`). */
+    enum class TouchScope(
+        internal val behaviour: String,
+        internal val requiresShowHud: Boolean,
+        internal val compositeRestrictBehaviours: List<String>,
+        internal val additionalExceptionBehaviours: List<String>,
+    ) {
+        HUD(
+            behaviour = "touchhud",
+            requiresShowHud = true,
+            compositeRestrictBehaviours = listOf("touchall"),
+            additionalExceptionBehaviours = emptyList(),
+        ),
+        WORLD(
+            behaviour = "touchworld",
+            requiresShowHud = false,
+            compositeRestrictBehaviours = listOf("touchall"),
+            additionalExceptionBehaviours = emptyList(),
+        ),
+        SELF_ATTACHMENT(
+            behaviour = "touchattachself",
+            requiresShowHud = false,
+            compositeRestrictBehaviours = listOf("touchattach", "touchall"),
+            additionalExceptionBehaviours = listOf("touchattach"),
+        ),
+        OTHER_ATTACHMENT(
+            behaviour = "touchattachother",
+            requiresShowHud = false,
+            compositeRestrictBehaviours = listOf("touchattach", "touchall"),
+            additionalExceptionBehaviours = listOf("touchattach"),
+        ),
+    }
+
+    /**
+     * True if the user may touch a target identified by one or more candidate UUIDs in [targetIds]
+     * (such as a child prim UUID and its linkset/attachment root UUID) under the given [scope].
+     *
+     * Enforces `@interact=n`, `@showhud=n` for [TouchScope.HUD], and per-prim `@touchme=n` plus
+     * `@touchthis:<uuid>=n` across every candidate UUID before evaluating the scoped behaviour,
+     * composite restrictions (`@touchall`, plus `@touchattach` for attachments), and `*_sec` /
+     * `@permissive=n` per-object exception ownership across all candidate UUIDs in one pass.
+     */
+    fun canTouchTarget(
+        scope: TouchScope,
+        targetIds: Collection<UUID>,
+    ): Boolean {
+        if (!enabled) return true
+        if (!canInteract()) return false
+        if (scope.requiresShowHud && !canShowHud()) return false
+        val targetKeys = if (targetIds.isEmpty()) {
+            emptyList()
+        } else {
+            buildList(targetIds.size) {
+                for (id in targetIds) {
+                    val key = id.toString()
+                    if (key !in this) {
+                        if (!canTouchMe(id) || !canTouchThis(id)) return false
+                        val _ = add(key)
+                    }
+                }
+            }
+        }
+        return store.canPerformExceptable(
+            behaviour = scope.behaviour,
+            targetKeys = targetKeys,
+            compositeRestrictBehaviours = scope.compositeRestrictBehaviours,
+            additionalExceptionBehaviours = scope.additionalExceptionBehaviours,
+        )
+    }
+
     /**
      * True if the user may touch/interact with the worn HUD identified by [hudObjectId].
      * Blocked while `@showhud=n` is active, while `@touchthis:<uuid>=n` or
      * `@touchhud:<uuid>=n` targets [hudObjectId], or while `@touchhud=n` / `@touchall=n`
      * is active without a matching `@touchhud:<uuid>=add` exception.
      */
-    fun canTouchHud(hudObjectId: UUID? = null): Boolean = !enabled || (
-        canInteract() &&
-            canShowHud() &&
-            canTouchMe(hudObjectId) &&
-            canTouchThis(hudObjectId) &&
-            canPerformExceptable("touchhud", hudObjectId, compositeRestrictBehaviours = listOf("touchall"))
-        )
+    fun canTouchHud(hudObjectId: UUID? = null): Boolean = !enabled || canTouchTarget(
+        scope = TouchScope.HUD,
+        targetIds = hudObjectId?.let(::listOf) ?: emptyList(),
+    )
 
     /**
      * True if the user may touch a worn HUD prim identified by [childId] whose attachment root is
@@ -986,18 +1053,13 @@ class RlvaEngine(
      */
     fun canTouchHud(childId: UUID?, rootId: UUID?): Boolean {
         if (!enabled) return true
-        if (!canInteract()) return false
-        if (!canShowHud()) return false
-        val hasDistinctRoot = rootId != null && rootId != childId
-        if (!canTouchMe(childId)) return false
-        if (hasDistinctRoot && !canTouchMe(rootId)) return false
-        if (!canTouchThis(childId)) return false
-        if (hasDistinctRoot && !canTouchThis(rootId)) return false
-        val targets = buildList(2) {
-            childId?.let { add(it.toString()) }
-            if (hasDistinctRoot) add(rootId.toString())
+        val targets = when {
+            childId == null && rootId == null -> emptyList()
+            childId == null -> listOf(rootId!!)
+            rootId == null || rootId == childId -> listOf(childId)
+            else -> listOf(childId, rootId)
         }
-        return store.canPerformExceptable("touchhud", targets, compositeRestrictBehaviours = listOf("touchall"))
+        return canTouchTarget(TouchScope.HUD, targets)
     }
 
     /** True if [objectId] is not self-locked against touch via `@touchme=n`. */
@@ -1019,12 +1081,10 @@ class RlvaEngine(
      * Enforces `@interact=n`, `@touchme=n`, `@touchthis:<uuid>=n`, `@touchall=n`, and `@touchworld=n`
      * (and `*_sec`), honoring explicit `@touchworld:<uuid>=add` exceptions.
      */
-    fun canTouchWorld(objectId: UUID? = null): Boolean = !enabled || (
-        canInteract() &&
-            canTouchMe(objectId) &&
-            canTouchThis(objectId) &&
-            canPerformExceptable("touchworld", objectId, compositeRestrictBehaviours = listOf("touchall"))
-        )
+    fun canTouchWorld(objectId: UUID? = null): Boolean = !enabled || canTouchTarget(
+        scope = TouchScope.WORLD,
+        targetIds = objectId?.let(::listOf) ?: emptyList(),
+    )
 
     /**
      * True if touching attachments is globally permitted (`@interact`, `@touchattach`, and `@touchall` inactive).
@@ -1040,17 +1100,10 @@ class RlvaEngine(
      * and `@touchattachself=n` (and `*_sec`), honoring `@touchattachself:<uuid>=add` and
      * `@touchattach:<uuid>=add` exceptions.
      */
-    fun canTouchAttachSelf(objectId: UUID? = null): Boolean = !enabled || (
-        canInteract() &&
-            canTouchMe(objectId) &&
-            canTouchThis(objectId) &&
-            canPerformExceptable(
-                behaviour = "touchattachself",
-                targetId = objectId,
-                compositeRestrictBehaviours = listOf("touchattach", "touchall"),
-                additionalExceptionBehaviours = listOf("touchattach"),
-            )
-        )
+    fun canTouchAttachSelf(objectId: UUID? = null): Boolean = !enabled || canTouchTarget(
+        scope = TouchScope.SELF_ATTACHMENT,
+        targetIds = objectId?.let(::listOf) ?: emptyList(),
+    )
 
     /**
      * True if the user may touch an attachment worn by another avatar identified by [objectId].
@@ -1058,17 +1111,10 @@ class RlvaEngine(
      * and `@touchattachother=n` (and `*_sec`), honoring `@touchattachother:<uuid>=add` and
      * `@touchattach:<uuid>=add` exceptions.
      */
-    fun canTouchAttachOther(objectId: UUID? = null): Boolean = !enabled || (
-        canInteract() &&
-            canTouchMe(objectId) &&
-            canTouchThis(objectId) &&
-            canPerformExceptable(
-                behaviour = "touchattachother",
-                targetId = objectId,
-                compositeRestrictBehaviours = listOf("touchattach", "touchall"),
-                additionalExceptionBehaviours = listOf("touchattach"),
-            )
-        )
+    fun canTouchAttachOther(objectId: UUID? = null): Boolean = !enabled || canTouchTarget(
+        scope = TouchScope.OTHER_ATTACHMENT,
+        targetIds = objectId?.let(::listOf) ?: emptyList(),
+    )
 
     /** Target classification for scoped RLVa edit evaluation (`@editworld` vs `@editattach`). */
     enum class EditScope(internal val behaviour: String) {
