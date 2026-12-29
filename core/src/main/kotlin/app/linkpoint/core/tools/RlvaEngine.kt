@@ -36,7 +36,7 @@ class RlvaEngine(
     private val objectNames = ConcurrentHashMap<UUID, String>()
     private val objectOwners = ConcurrentHashMap<UUID, UUID>()
     private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaObjectSphereState>()
-    private val debugSettingObjects: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+    private val debugSettingsByObject = ConcurrentHashMap<UUID, MutableSet<String>>()
     private val standOrigin = AtomicReference<RlvaStandOrigin?>(null)
     private val auditLogLock = Any()
     private val auditLogBuffer = ArrayDeque<RlvaAuditEntry>(MAX_AUDIT_LOG_ENTRIES)
@@ -185,18 +185,21 @@ class RlvaEngine(
                         store.clearObject(objectId)
                         clearResolvedThisLocksForObject(objectId)
                         val _ = sphereParamsByObject.remove(objectId)
-                        if (debugSettingObjects.remove(objectId)) {
+                        if (debugSettingsByObject.remove(objectId)?.isNotEmpty() == true) {
                             effects += RlvaEffect.ClearDebugSettings(sourceObjectId = objectId)
                         }
                     } else {
                         val removedKeys = store.clearMatchingAndCollect(objectId) { it.contains(filter, ignoreCase = true) }
                         clearResolvedThisLocksMatching(objectId, filter, removedKeys)
                         handleFilteredSphereClear(store, sphereParamsByObject, objectId, removedKeys)
-                        if (objectId in debugSettingObjects && (
-                                "setdebug".contains(filter, ignoreCase = true) ||
-                                    RlvaDebugSettingAllowlist.ALLOWED_KEYS.any { "setdebug_$it".contains(filter, ignoreCase = true) }
-                                )
-                        ) {
+                        var matchedDebugKey = false
+                        val _ = debugSettingsByObject.computeIfPresent(objectId) { _, keys ->
+                            if (keys.removeIf { canonicalKey -> matchesDebugSettingFilter(canonicalKey, filter) }) {
+                                matchedDebugKey = true
+                            }
+                            if (keys.isEmpty()) null else keys
+                        }
+                        if (matchedDebugKey) {
                             effects += RlvaEffect.ClearDebugSettings(sourceObjectId = objectId, filter = filter)
                         }
                     }
@@ -486,7 +489,11 @@ class RlvaEngine(
                             continue
                         }
                         if (param.equals("force", ignoreCase = true) && option.isNotEmpty()) {
-                            val _ = debugSettingObjects.add(objectId)
+                            val _ = debugSettingsByObject.compute(objectId) { _, existing ->
+                                val keys = existing ?: ConcurrentHashMap.newKeySet()
+                                val _ = keys.add(canonicalKey)
+                                keys
+                            }
                             effects += RlvaEffect.SetDebugSetting(sourceObjectId = objectId, settingName = canonicalKey, rawValue = option)
                         }
                     } else if (behaviour.startsWith("getdebug_")) {
@@ -645,6 +652,9 @@ class RlvaEngine(
         store.apply(objectId, behaviour, normalizeOption(option), param)
     }
 
+    private fun matchesDebugSettingFilter(canonicalKey: String, filter: String): Boolean = "setdebug".contains(filter, ignoreCase = true) ||
+        "setdebug_$canonicalKey".contains(filter, ignoreCase = true)
+
     private fun normalizeOption(option: String): String = option.trim().trim('/').lowercase()
 
     /** Remove all restrictions and exceptions owned by a detached/deleted object. */
@@ -654,6 +664,7 @@ class RlvaEngine(
         val _ = objectNames.remove(objectId)
         val _ = objectOwners.remove(objectId)
         val _ = sphereParamsByObject.remove(objectId)
+        val _ = debugSettingsByObject.remove(objectId)
         debugSettingBridge?.restoreForObject(objectId)
     }
 
@@ -664,7 +675,7 @@ class RlvaEngine(
         val _ = out.addAll(objectNames.keys)
         val _ = out.addAll(objectOwners.keys)
         val _ = out.addAll(sphereParamsByObject.keys)
-        val _ = out.addAll(debugSettingObjects)
+        val _ = out.addAll(debugSettingsByObject.keys)
         return out
     }
 
@@ -683,7 +694,7 @@ class RlvaEngine(
             if (objectNames.remove(objectId) != null) removed = true
             if (objectOwners.remove(objectId) != null) removed = true
             if (sphereParamsByObject.remove(objectId) != null) removed = true
-            if (debugSettingObjects.remove(objectId)) removed = true
+            if (debugSettingsByObject.remove(objectId) != null) removed = true
             debugSettingBridge?.restoreForObject(objectId)
         }
         return removed
@@ -702,7 +713,7 @@ class RlvaEngine(
         val removedObjectNames = objectNames.keys.removeIf { it !in keepIds }
         val removedObjectOwners = objectOwners.keys.removeIf { it !in keepIds }
         val removedSpheres = sphereParamsByObject.keys.removeIf { it !in keepIds }
-        val removedDebug = debugSettingObjects.removeIf { it !in keepIds }
+        val removedDebug = debugSettingsByObject.keys.removeIf { it !in keepIds }
         for (id in dropped) {
             debugSettingBridge?.restoreForObject(id)
         }
@@ -716,7 +727,7 @@ class RlvaEngine(
         objectNames.clear()
         objectOwners.clear()
         sphereParamsByObject.clear()
-        debugSettingObjects.clear()
+        debugSettingsByObject.clear()
         standOrigin.set(null)
         debugSettingBridge?.restoreAll()
     }
