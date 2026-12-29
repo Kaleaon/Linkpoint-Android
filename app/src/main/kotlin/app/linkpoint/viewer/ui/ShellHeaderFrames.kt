@@ -350,6 +350,7 @@ internal fun ShellTopBarFrame(
     applyStatusBarsPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
     bannerOutsideSurface: Boolean = false,
+    bannerOutsideSurfaceGap: Dp = LocalLinkpointDensity.current.microSpacing,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     shape: Shape = RectangleShape,
@@ -423,11 +424,17 @@ internal fun ShellTopBarFrame(
             val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
             val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
             if (bannerOutsideSurface) {
+                val bannerActive = rememberErrorRecoveryBannerActive(host)
                 Column(
                     modifier = bookClampModifier
                         .then(modifier)
                         .fillMaxWidth()
                         .then(statusBarPaddingModifier),
+                    verticalArrangement = if (bannerActive && bannerOutsideSurfaceGap > 0.dp) {
+                        Arrangement.spacedBy(bannerOutsideSurfaceGap)
+                    } else {
+                        Arrangement.Top
+                    },
                 ) {
                     ErrorRecoveryBanner(host)
                     DecoratedChromeSurface(
