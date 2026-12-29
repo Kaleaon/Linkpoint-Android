@@ -26,7 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1310,5 +1313,260 @@ class StudioLocalAssetStoreTest {
         val imported = importStore.importBundledPng(clearEntry.id, "Imported Clear Alpha", bundledPng)
         assertNotNull(imported)
         assertTrue(imported!!.textureData.isFullyTransparent)
+    }
+
+    @Test
+    fun `unloaded ID-keyed reads lazily load persisted metadata on cold startup and after lazy switchProject`() {
+        val projectA = tempFolder.newFolder("lazy_reads_project_a")
+        val projectB = tempFolder.newFolder("lazy_reads_project_b")
+
+        val seedA = StudioLocalAssetStore.forDeviceTier(projectA, DeviceTier.STANDARD)
+        val (entryA, _) = seedA.register("Alpha", 16, 16, patternedRgba(16, 16), false)
+        val expectedPngA = seedA.readPngBytes(entryA.id)!!
+
+        val seedB = StudioLocalAssetStore.forDeviceTier(projectB, DeviceTier.STANDARD)
+        val (entryB, _) = seedB.register("Beta", 16, 16, patternedRgba(16, 16), false)
+        val expectedPngB = seedB.readPngBytes(entryB.id)!!
+
+        val nonLocalId = UUID.randomUUID()
+
+        // 1. Cold startup with autoLoad = false: non-local UUIDs and size must not load; each ID-keyed read must load.
+        fun newColdStore(): StudioLocalAssetStore = StudioLocalAssetStore.forDeviceTier(
+            projectDir = projectA,
+            deviceTier = DeviceTier.STANDARD,
+            autoLoad = false,
+        )
+
+        val getStore = newColdStore()
+        assertFalse(getStore.isLoaded)
+        assertEquals(0, getStore.size)
+        assertNull(getStore.get(nonLocalId))
+        assertFalse("get() with non-local UUID must not trigger manifest load", getStore.isLoaded)
+        assertEquals(entryA.id, getStore.get(entryA.id)?.id)
+        assertTrue(getStore.isLoaded)
+        assertEquals(1, getStore.size)
+
+        val resolveStore = newColdStore()
+        assertNull(resolveStore.resolveTextureData(nonLocalId))
+        assertFalse("resolveTextureData() with non-local UUID must not trigger manifest load", resolveStore.isLoaded)
+        assertNotNull(resolveStore.resolveTextureData(entryA.id))
+        assertTrue(resolveStore.isLoaded)
+
+        val readBytesStore = newColdStore()
+        assertNull(readBytesStore.readPngBytes(nonLocalId))
+        assertFalse("readPngBytes() with non-local UUID must not trigger manifest load", readBytesStore.isLoaded)
+        assertArrayEquals(expectedPngA, readBytesStore.readPngBytes(entryA.id))
+        assertTrue(readBytesStore.isLoaded)
+
+        val hasPngStore = newColdStore()
+        assertFalse(hasPngStore.hasPng(nonLocalId))
+        assertFalse("hasPng() with non-local UUID must not trigger manifest load", hasPngStore.isLoaded)
+        assertTrue(hasPngStore.hasPng(entryA.id))
+        assertTrue(hasPngStore.isLoaded)
+
+        val streamStore = newColdStore()
+        assertFalse(streamStore.streamPngTo(nonLocalId, ByteArrayOutputStream()))
+        assertFalse("streamPngTo() with non-local UUID must not trigger manifest load", streamStore.isLoaded)
+        val streamedA = ByteArrayOutputStream()
+        assertTrue(streamStore.streamPngTo(entryA.id, streamedA))
+        assertArrayEquals(expectedPngA, streamedA.toByteArray())
+        assertTrue(streamStore.isLoaded)
+
+        // 2. Post-switchProject(..., loadImmediately = false): each ID-keyed read must load projectB on demand.
+        getStore.switchProject(projectB, loadImmediately = false)
+        assertFalse(getStore.isLoaded)
+        assertEquals(0, getStore.size)
+        assertEquals(entryB.id, getStore.get(entryB.id)?.id)
+        assertTrue(getStore.isLoaded)
+
+        resolveStore.switchProject(projectB, loadImmediately = false)
+        assertFalse(resolveStore.isLoaded)
+        assertNotNull(resolveStore.resolveTextureData(entryB.id))
+        assertTrue(resolveStore.isLoaded)
+
+        readBytesStore.switchProject(projectB, loadImmediately = false)
+        assertFalse(readBytesStore.isLoaded)
+        assertArrayEquals(expectedPngB, readBytesStore.readPngBytes(entryB.id))
+        assertTrue(readBytesStore.isLoaded)
+
+        hasPngStore.switchProject(projectB, loadImmediately = false)
+        assertFalse(hasPngStore.isLoaded)
+        assertTrue(hasPngStore.hasPng(entryB.id))
+        assertTrue(hasPngStore.isLoaded)
+
+        streamStore.switchProject(projectB, loadImmediately = false)
+        assertFalse(streamStore.isLoaded)
+        val streamedB = ByteArrayOutputStream()
+        assertTrue(streamStore.streamPngTo(entryB.id, streamedB))
+        assertArrayEquals(expectedPngB, streamedB.toByteArray())
+        assertTrue(streamStore.isLoaded)
+    }
+
+    @Test
+    fun `streamPngTo persists LRU access metadata and flushAccessMetadata flushes without dirtying failed streams`() {
+        val projectDir = tempFolder.newFolder("stream_lru_flush")
+        var nowMs = 1_000L
+        val store = StudioLocalAssetStore(
+            projectDir = projectDir,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 3,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            clockMs = { nowMs },
+        )
+
+        val (first, _) = store.register("First", 16, 16, patternedRgba(16, 16), false)
+        nowMs = 2_000L
+        val (second, _) = store.register("Second", 16, 16, patternedRgba(16, 16), false)
+        nowMs = 3_000L
+        val (third, _) = store.register("Third", 16, 16, patternedRgba(16, 16), false)
+
+        // First streamPngTo touch flushes immediately.
+        nowMs = 4_000L
+        val outFirst = ByteArrayOutputStream()
+        assertTrue(store.streamPngTo(first.id, outFirst))
+        assertTrue(outFirst.size() > 0)
+        assertTrue(store.manifestFile.readText().contains("\"lastAccessedAtMs\":4000"))
+
+        // Second streamPngTo touch within throttle window stays in RAM until flushAccessMetadata() is called.
+        nowMs = 4_500L
+        val outSecond = ByteArrayOutputStream()
+        assertTrue(store.streamPngTo(second.id, outSecond))
+        assertTrue(outSecond.size() > 0)
+        assertFalse(store.manifestFile.readText().contains("\"lastAccessedAtMs\":4500"))
+
+        store.flushAccessMetadata()
+        assertTrue(store.manifestFile.readText().contains("\"lastAccessedAtMs\":4500"))
+
+        // Failed stream (missing PNG) must not dirty or rewrite manifest.json.
+        assertTrue(store.pngFileFor(third.id).delete())
+        val manifestBeforeMissing = store.manifestFile.readText()
+        nowMs = 20_000L
+        assertFalse(store.streamPngTo(third.id, ByteArrayOutputStream()))
+        store.flushAccessMetadata()
+        assertEquals(manifestBeforeMissing, store.manifestFile.readText())
+
+        // Failed stream (oversized PNG > CONSTRAINED_MAX_INPUT_BYTES) must not dirty or rewrite manifest.json.
+        RandomAccessFile(store.pngFileFor(second.id), "rw").use { raf ->
+            raf.setLength(StudioLocalAssetStore.CONSTRAINED_MAX_INPUT_BYTES + 1024L)
+        }
+        val manifestBeforeOversized = store.manifestFile.readText()
+        nowMs = 30_000L
+        assertFalse(store.streamPngTo(second.id, ByteArrayOutputStream()))
+        store.flushAccessMetadata()
+        assertEquals(manifestBeforeOversized, store.manifestFile.readText())
+
+        // Failed stream (OutputStream throws IOException) must not dirty or rewrite manifest.json.
+        val manifestBeforeIoError = store.manifestFile.readText()
+        nowMs = 40_000L
+        val failingOutput = object : OutputStream() {
+            override fun write(b: Int): Unit = throw IOException("simulated write failure")
+
+            override fun write(b: ByteArray, off: Int, len: Int): Unit = throw IOException("simulated write failure")
+        }
+        var threwIo = false
+        try {
+            val _ = store.streamPngTo(first.id, failingOutput)
+        } catch (_: IOException) {
+            threwIo = true
+        }
+        assertTrue("Expected IOException from failing OutputStream", threwIo)
+        store.flushAccessMetadata()
+        assertEquals(manifestBeforeIoError, store.manifestFile.readText())
+
+        // Calling flushAccessMetadata() on an unloaded store must be a no-op and not trigger disk load.
+        val unloaded = StudioLocalAssetStore.forDeviceTier(projectDir, DeviceTier.STANDARD, autoLoad = false)
+        assertFalse(unloaded.isLoaded)
+        unloaded.flushAccessMetadata()
+        assertFalse(unloaded.isLoaded)
+    }
+
+    @Test
+    fun `readManifestLocked recovers valid synthetic-UUID PNGs on corrupt or oversized manifest and enforces disk quotas`() {
+        // 1. Corrupt manifest: recover valid synthetic-UUID PNGs and clean up invalid/non-POT/oversized/orphan/tmp files.
+        val corruptDir = tempFolder.newFolder("recover_corrupt_manifest")
+        val seedStore = StudioLocalAssetStore.forDeviceTier(corruptDir, DeviceTier.CONSTRAINED)
+        val (valid1, _) = seedStore.register("Valid 1", 16, 16, patternedRgba(16, 16), false)
+        val (valid2, _) = seedStore.register("Valid 2", 32, 16, patternedRgba(32, 16, alpha = 128), true)
+
+        val validPngBytes = seedStore.readPngBytes(valid1.id)!!
+        val strayNonUuid = File(seedStore.assetsDir, "stray_name.png").apply { writeBytes(validPngBytes) }
+        val nonLocalUuidFile = File(seedStore.assetsDir, "${UUID.randomUUID()}.png").apply { writeBytes(validPngBytes) }
+        val corruptLocalUuid = LocalTextureRegistry.generateSyntheticUuid(901L, 50_000L)
+        val corruptLocalPng = File(seedStore.assetsDir, "$corruptLocalUuid.png").apply { writeBytes(ByteArray(64) { 0x7A }) }
+        val nonPotLocalUuid = LocalTextureRegistry.generateSyntheticUuid(902L, 50_000L)
+        val nonPotPngBytes = MinimalRgbaPngCodec.encodePng(patternedRgba(12, 12), 12, 12)
+        val nonPotLocalPng = File(seedStore.assetsDir, "$nonPotLocalUuid.png").apply { writeBytes(nonPotPngBytes) }
+        val oversizedLocalUuid = LocalTextureRegistry.generateSyntheticUuid(903L, 50_000L)
+        val oversizedLocalPng = File(seedStore.assetsDir, "$oversizedLocalUuid.png")
+        RandomAccessFile(oversizedLocalPng, "rw").use { raf ->
+            raf.setLength(StudioLocalAssetStore.CONSTRAINED_MAX_INPUT_BYTES + 2048L)
+        }
+        val strayTmp = File(seedStore.assetsDir, "interrupted.png.tmp").apply { writeBytes(ByteArray(32) { 0x11 }) }
+
+        seedStore.manifestFile.writeText("{corrupt json", Charsets.UTF_8)
+
+        val recoveredStore = StudioLocalAssetStore.forDeviceTier(corruptDir, DeviceTier.CONSTRAINED)
+        assertEquals(2, recoveredStore.size)
+        assertTrue(recoveredStore.contains(valid1.id))
+        assertTrue(recoveredStore.contains(valid2.id))
+        assertTrue(recoveredStore.pngFileFor(valid1.id).isFile)
+        assertTrue(recoveredStore.pngFileFor(valid2.id).isFile)
+        assertNotNull(recoveredStore.resolveTextureData(valid1.id))
+        val hydrated2 = recoveredStore.resolveTextureData(valid2.id)
+        assertNotNull(hydrated2)
+        assertEquals(32, hydrated2!!.width)
+        assertEquals(16, hydrated2.height)
+        assertTrue(hydrated2.hasAlpha)
+
+        val rewrittenManifest = recoveredStore.manifestFile.readText(Charsets.UTF_8)
+        assertTrue(rewrittenManifest.contains(valid1.id.toString()))
+        assertTrue(rewrittenManifest.contains(valid2.id.toString()))
+
+        assertFalse("Non-UUID stray PNG must be deleted", strayNonUuid.exists())
+        assertFalse("Non-local UUID PNG must be deleted", nonLocalUuidFile.exists())
+        assertFalse("Corrupt local-UUID PNG must be deleted", corruptLocalPng.exists())
+        assertFalse("Non-power-of-two local-UUID PNG must be deleted", nonPotLocalPng.exists())
+        assertFalse("Oversized local-UUID PNG must be deleted", oversizedLocalPng.exists())
+        assertFalse("Stray .tmp file must be deleted", strayTmp.exists())
+
+        // 2. Oversized (> 2 MiB) manifest: recover valid PNGs and enforce disk quota after recovery.
+        val oversizedDir = tempFolder.newFolder("recover_oversized_manifest")
+        val quotaSeed = StudioLocalAssetStore.forDeviceTier(oversizedDir, DeviceTier.STANDARD)
+        val (t1, _) = quotaSeed.register("T1", 16, 16, patternedRgba(16, 16), false)
+        val (t2, _) = quotaSeed.register("T2", 16, 16, patternedRgba(16, 16), false)
+        val (t3, _) = quotaSeed.register("T3", 16, 16, patternedRgba(16, 16), false)
+        assertTrue(quotaSeed.pngFileFor(t1.id).setLastModified(1_000_000L))
+        assertTrue(quotaSeed.pngFileFor(t2.id).setLastModified(2_000_000L))
+        assertTrue(quotaSeed.pngFileFor(t3.id).setLastModified(3_000_000L))
+
+        RandomAccessFile(quotaSeed.manifestFile, "rw").use { raf ->
+            raf.setLength(2L * 1024L * 1024L + 4096L)
+        }
+
+        val evictedAfterRecovery = ArrayList<UUID>()
+        val quotaRecovered = StudioLocalAssetStore(
+            projectDir = oversizedDir,
+            maxEntries = 8,
+            maxTotalBytes = 4L * 1024L * 1024L,
+            maxDimension = 256,
+            maxDiskEntries = 2,
+            maxDiskBytes = 10L * 1024L * 1024L,
+            onDiskEvicted = { ids -> val _ = evictedAfterRecovery.addAll(ids) },
+        )
+        assertEquals(2, quotaRecovered.size)
+        assertFalse("Oldest recovered PNG must be evicted by disk quota", quotaRecovered.contains(t1.id))
+        assertFalse(quotaRecovered.pngFileFor(t1.id).exists())
+        assertEquals(listOf(t1.id), evictedAfterRecovery)
+        assertTrue(quotaRecovered.contains(t2.id))
+        assertTrue(quotaRecovered.contains(t3.id))
+        assertNotNull(quotaRecovered.resolveTextureData(t2.id))
+        assertNotNull(quotaRecovered.resolveTextureData(t3.id))
+        assertTrue(quotaRecovered.manifestFile.length() < 2L * 1024L * 1024L)
+        val quotaManifestText = quotaRecovered.manifestFile.readText(Charsets.UTF_8)
+        assertFalse(quotaManifestText.contains(t1.id.toString()))
+        assertTrue(quotaManifestText.contains(t2.id.toString()))
+        assertTrue(quotaManifestText.contains(t3.id.toString()))
     }
 }
