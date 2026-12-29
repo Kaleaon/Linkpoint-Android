@@ -1601,6 +1601,115 @@ class PrimToColladaExporterTest {
         assertTrue(pngPayload.contentEquals(extracted[0]))
     }
 
+    @Test
+    fun singlePrimExportInvokesMeshResolverOncePerTier() {
+        val sphereParams = PrimParams(pathCurve = 0x20, profileCurve = 5)
+        val prim = SimObject(
+            localId = 9101L,
+            fullId = UUID(0L, 9101L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+        )
+
+        // Single-file export invokes meshResolver once (Pass 1 reuses resolved PrimMesh in Pass 2).
+        var singleCalls = 0
+        val singleResult = PrimToColladaExporter.exportLinkset(
+            objects = listOf(prim),
+            meshResolver = { _, detail ->
+                singleCalls++
+                PrimVolume.build(sphereParams, detail = detail)
+            },
+        )
+        assertEquals(1, singleCalls)
+        assertTrue(singleResult.summary.triangleCount > 0)
+
+        // 4-LOD package export invokes meshResolver once per LOD tier (4 total calls).
+        val callsByDetail = LinkedHashMap<Int, Int>()
+        val outDir = Files.createTempDirectory("collada_single_prim_lod_").toFile()
+        try {
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = listOf(prim),
+                outputDirectory = outDir,
+                meshResolver = { _, detail ->
+                    callsByDetail[detail] = (callsByDetail[detail] ?: 0) + 1
+                    PrimVolume.build(sphereParams, detail = detail)
+                },
+            )
+            assertEquals(4, callsByDetail.size)
+            for (tier in 0..3) {
+                val detail = MeshLod.primDetailForTier(tier)
+                assertEquals("Expected single call for tier $tier (detail=$detail)", 1, callsByDetail[detail])
+            }
+            assertTrue(pkg.highLod.summary.triangleCount > pkg.mediumLod.summary.triangleCount)
+            assertTrue(pkg.mediumLod.summary.triangleCount > pkg.lowLod.summary.triangleCount)
+            assertTrue(pkg.lowLod.summary.triangleCount > pkg.lowestLod.summary.triangleCount)
+        } finally {
+            val _ = outDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun multiPrimLodStreamingDecimatesSingleLodCustomMeshesLazilyWithoutPrebuildingAllNodes() {
+        val sphereParams = PrimParams(pathCurve = 0x20, profileCurve = 5)
+        val highSphere = PrimVolume.build(sphereParams, detail = MeshLod.primDetailForTier(3))
+        val highSphereTris = highSphere.faces.sumOf { it.indices.size / 3 }
+        val primA = SimObject(
+            localId = 9201L,
+            fullId = UUID(0L, 9201L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+        )
+        val primB = SimObject(
+            localId = 9202L,
+            fullId = UUID(0L, 9202L),
+            position = Vec3(2f, 0f, 0f),
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+        )
+
+        // Single-LOD custom resolver: returns highSphere for every detail, forcing fallback decimation.
+        // Because high-LOD meshes are not retained in carriedMeshes, medium_lod fetches highDetail on demand
+        // to decimate, then carries only the decimated mesh across Pass 2 and into low/lowest tiers.
+        val outDir = Files.createTempDirectory("collada_lazy_single_lod_").toFile()
+        try {
+            val singleLodCalls = ArrayList<Pair<Long, Int>>()
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = listOf(primA, primB),
+                outputDirectory = outDir,
+                meshResolver = { obj, detail ->
+                    val _ = singleLodCalls.add(obj.localId to detail)
+                    highSphere
+                },
+            )
+            assertEquals(highSphereTris * 2, pkg.highLod.summary.triangleCount)
+            assertTrue(pkg.mediumLod.summary.triangleCount < pkg.highLod.summary.triangleCount)
+            assertTrue(pkg.lowLod.summary.triangleCount <= pkg.mediumLod.summary.triangleCount)
+            assertTrue(pkg.lowestLod.summary.triangleCount <= pkg.lowLod.summary.triangleCount)
+            assertTrue(pkg.physicsConvex.summary.triangleCount >= 8)
+            // During medium_lod, fallback decimation retains the decimated mesh in nextCarried so Pass 2
+            // reuses it; therefore each prim's medDetail should only be queried once (in Pass 1).
+            val medDetail = MeshLod.primDetailForTier(2)
+            assertEquals(1, singleLodCalls.count { it == (primA.localId to medDetail) })
+            assertEquals(1, singleLodCalls.count { it == (primB.localId to medDetail) })
+            // In-memory exportLinksetLodPackage matches directory streaming monotonically.
+            val memPkg = PrimToColladaExporter.exportLinksetLodPackage(
+                objects = listOf(primA, primB),
+                meshResolver = { _, _ -> highSphere },
+            )
+            assertEquals(pkg.highLod.summary.triangleCount, memPkg.highLod.summary.triangleCount)
+            assertEquals(pkg.mediumLod.summary.triangleCount, memPkg.mediumLod.summary.triangleCount)
+            assertEquals(pkg.lowLod.summary.triangleCount, memPkg.lowLod.summary.triangleCount)
+            assertEquals(pkg.lowestLod.summary.triangleCount, memPkg.lowestLod.summary.triangleCount)
+        } finally {
+            val _ = outDir.deleteRecursively()
+        }
+    }
+
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {
         val out = FloatArray(16)
         for (r in 0 until 4) {
