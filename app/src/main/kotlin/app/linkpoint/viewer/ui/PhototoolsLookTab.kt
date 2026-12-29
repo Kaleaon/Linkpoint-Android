@@ -25,8 +25,6 @@ import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.scene.StudioLightPlacement
-import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -495,98 +493,15 @@ internal fun PhototoolsLookTabContent(
                     modifier = Modifier.testTag("phototools_passthrough_notice"),
                 )
             }
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_phototools_studio_light_title),
-                summary = stringResource(R.string.world_phototools_studio_light_summary),
-                checked = cinematicLook.studioLight.enabled,
-                onCheckedChange = {
+            PhototoolsStudioLightRigSection(
+                studioLight = cinematicLook.studioLight,
+                thermalCapActive = studioLightThermalCapActive,
+                onStudioLightChange = { updatedRig ->
                     host.auroraWeather.updateCinematicLook(
-                        cinematicLook.copy(
-                            studioLight = cinematicLook.studioLight.copy(enabled = it),
-                        ),
+                        cinematicLook.copy(studioLight = updatedRig),
                     )
                 },
-                modifier = Modifier.testTag("phototools_studio_light"),
             )
-            if (cinematicLook.studioLight.enabled) {
-                ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalSpacing = 6.dp,
-                ) {
-                    for (placement in StudioLightPlacement.entries) {
-                        ThemedChip(
-                            selected = cinematicLook.studioLight.placement == placement,
-                            onClick = {
-                                host.auroraWeather.updateCinematicLook(
-                                    cinematicLook.copy(
-                                        studioLight = cinematicLook.studioLight.copy(
-                                            placement = placement,
-                                        ),
-                                    ),
-                                )
-                            },
-                            label = { Text(stringResource(studioLightPlacementLabelRes(placement))) },
-                            modifier = Modifier.testTag(
-                                "phototools_studio_light_${placement.name.lowercase()}",
-                            ),
-                        )
-                    }
-                }
-                val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_phototools_studio_light_intensity),
-                    value = cinematicLook.studioLight.intensityCandela,
-                    onValueChange = {
-                        host.auroraWeather.updateCinematicLook(
-                            cinematicLook.copy(
-                                studioLight = cinematicLook.studioLight.copy(
-                                    intensityCandela = it,
-                                ),
-                            ),
-                        )
-                    },
-                    valueRange = 0f..240f,
-                    valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = candelaUnitTemplate) },
-                    sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
-                )
-                if (
-                    shouldShowStudioLightThermalCapNotice(
-                        studioLightEnabled = cinematicLook.studioLight.enabled,
-                        thermalCapActive = studioLightThermalCapActive,
-                    )
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.world_phototools_studio_light_thermal_cap,
-                            StudioLightState.THERMAL_CAP_CANDELA.toInt(),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag(
-                            "phototools_studio_light_thermal_cap",
-                        ),
-                    )
-                }
-                val kelvinUnitTemplate = stringResource(R.string.world_phototools_unit_kelvin)
-                ThemedLabeledSlider(
-                    label = stringResource(
-                        R.string.world_phototools_studio_light_color_temperature,
-                    ),
-                    value = cinematicLook.studioLight.colorTemperatureKelvin,
-                    onValueChange = {
-                        host.auroraWeather.updateCinematicLook(
-                            cinematicLook.copy(
-                                studioLight = cinematicLook.studioLight.copy(
-                                    colorTemperatureKelvin = it,
-                                ),
-                            ),
-                        )
-                    },
-                    valueRange = 2200f..7500f,
-                    valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = kelvinUnitTemplate) },
-                    sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
-                )
-            }
         }
     }
     ThemedAccordionSection(

@@ -419,7 +419,7 @@ class WorldRenderer(
     internal var appliedTransparentPassthrough: Boolean = false
     internal var appliedArCoreBackdrop: Boolean = false
     internal var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
-    internal var studioLightEntity: Int? = null
+    internal val studioLightEntities: IntArray = IntArray(app.linkpoint.core.scene.StudioLightSlot.entries.size)
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
