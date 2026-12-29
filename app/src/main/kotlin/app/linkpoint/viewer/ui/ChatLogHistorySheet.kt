@@ -399,7 +399,7 @@ fun ChatLogHistorySheet(
                     modifier = listModifier
                         .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.heightIn(max = 620.dp) else Modifier)
                         .testTag("chat_logs_body_list"),
-                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
+                    contentPadding = PaddingValues(vertical = look.densityTokens.microSpacing),
                 ) {
                     item(key = "chat_logs_controls") {
                         Column(
@@ -685,7 +685,7 @@ fun ChatLogHistorySheet(
                             if (window.hasMore) {
                                 item(key = "chat_logs_load_more") {
                                     Box(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = look.densityTokens.microSpacing),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         ThemedButton(
