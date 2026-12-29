@@ -1,11 +1,16 @@
 package app.linkpoint.viewer.update
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -15,8 +20,10 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.updateSkippedTag
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.SKEUOMORPH_LINEAR_PROGRESS_TAG
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -232,5 +239,76 @@ class UpdateGateComposeRobolectricTest {
 
         assertEquals(downloadingState, controller.state.value)
         val _ = composeRule.onNodeWithTag("update_downloading_dialog").assertIsDisplayed()
+    }
+
+    @Test
+    fun downloadingDialogDelegatesToThemedLinearProgressIndicatorUnderSkeuomorph() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(app)
+        val controller = UpdateController(
+            app = app,
+            prefs = prefs,
+            scope = newManagedScope(),
+            appInForeground = MutableStateFlow(true),
+            notificationPoster = object : UpdateNotificationPoster {
+                override fun postReadyToInstall(release: ReleaseInfo) = Unit
+                override fun cancel() = Unit
+            },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val release = sampleRelease("v2.0.0.264")
+        controller.setStateForTest(UpdateUiState.Downloading(release = release, downloaded = 512L, total = 1024L))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }, layout = LayoutPacks.SKEUOMORPH) {
+                UpdateGate(controller = controller, runAutoCheck = false)
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("update_progress").assertIsDisplayed()
+        assertEquals(
+            ProgressBarRangeInfo(current = 0.5f, range = 0f..1f),
+            composeRule.onNodeWithTag("update_progress").fetchSemanticsNode()
+                .config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        composeRule.onAllNodesWithTag(SKEUOMORPH_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+            .assertCountEquals(1)
+
+        // Indeterminate download (total == 0) also renders Skeuomorph themed progress indicator
+        controller.setStateForTest(UpdateUiState.Downloading(release = release, downloaded = 0L, total = 0L))
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag(SKEUOMORPH_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+            .assertCountEquals(1)
+    }
+
+    @Test
+    fun downloadingDialogDoesNotMountSkeuomorphRendererUnderDefaultPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prefs = Prefs(app)
+        val controller = UpdateController(
+            app = app,
+            prefs = prefs,
+            scope = newManagedScope(),
+            appInForeground = MutableStateFlow(true),
+            notificationPoster = object : UpdateNotificationPoster {
+                override fun postReadyToInstall(release: ReleaseInfo) = Unit
+                override fun cancel() = Unit
+            },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val release = sampleRelease("v2.0.0.265")
+        controller.setStateForTest(UpdateUiState.Downloading(release = release, downloaded = 256L, total = 1024L))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                UpdateGate(controller = controller, runAutoCheck = false)
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("update_progress").assertIsDisplayed()
+        composeRule.onAllNodesWithTag(SKEUOMORPH_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+            .assertCountEquals(0)
     }
 }

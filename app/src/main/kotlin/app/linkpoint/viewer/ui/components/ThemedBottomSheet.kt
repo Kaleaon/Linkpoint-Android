@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -47,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -55,6 +58,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -62,8 +68,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.R
@@ -74,11 +82,13 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
@@ -89,6 +99,7 @@ import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
 import app.linkpoint.viewer.ui.safeBottomBarPadding
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import kotlin.math.roundToInt
 
 /**
  * Semantic drag-handle geometry per [LayoutPack] so bottom sheets replace the stock Material 3
@@ -126,8 +137,8 @@ enum class AdaptiveSheetArchetype {
     /**
      * `creative-studio-sheet` (e.g. Theme Studio): bottom sheet `< 600.dp`, single-column
      * centered modal capped at `min(640.dp, 85% viewport)` for `600..839.dp`, two-column trailing
-     * side sheet capped at `min(680.dp, 75% viewport)` for `840..1023.dp`, and `860.dp` two-column
-     * centered modal `>= 1024.dp`.
+     * side sheet capped at `min(840.dp, viewport - 32.dp)` for `840..1023.dp` so four `176.dp`
+     * tiles fit at all densities, and `1040.dp` two-column centered modal `>= 1024.dp`.
      */
     CREATIVE_STUDIO,
 }
@@ -160,6 +171,128 @@ val LocalAdaptiveSheetSpec = compositionLocalOf {
 }
 
 /**
+ * Active horizontal split-cockpit geometry for the leading 3D World pane in window coordinates,
+ * published via [LocalSplitCockpitWorldPaneBounds] so [AdaptiveSheetArchetype.WORLD_HUD_DRAWER]
+ * can anchor to the trailing edge of the leading World pane without colliding with the trailing
+ * 44% docked 2D cockpit pane.
+ */
+data class SplitCockpitWorldPaneBounds(
+    val isHorizontalSplitActive: Boolean = false,
+    val leftPx: Float = 0f,
+    val topPx: Float = 0f,
+    val widthPx: Float = 0f,
+    val heightPx: Float = 0f,
+) {
+    val rightPx: Float get() = leftPx + widthPx
+    val bottomPx: Float get() = topPx + heightPx
+    val hasValidBounds: Boolean get() = isHorizontalSplitActive && widthPx > 0f && heightPx > 0f
+}
+
+/**
+ * Publishes the active horizontal split-cockpit leading World pane bounds (in window pixels) to
+ * modal overlays opened from the 3D World viewport.
+ */
+val LocalSplitCockpitWorldPaneBounds = compositionLocalOf { SplitCockpitWorldPaneBounds() }
+
+/**
+ * Pure, JVM-testable helper computing fallback leading World pane bounds in window coordinates
+ * before `onGloballyPositioned` fires on the live `world_split_primary_pane`.
+ */
+fun resolveHorizontalSplitWorldPaneBounds(
+    isHorizontalSplitActive: Boolean,
+    containerOriginInWindow: Offset,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
+    worldWeight: Float,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+): SplitCockpitWorldPaneBounds {
+    if (!isHorizontalSplitActive || containerWidthPx <= 0f || containerHeightPx <= 0f) {
+        return SplitCockpitWorldPaneBounds(isHorizontalSplitActive = isHorizontalSplitActive)
+    }
+    val clampedWeight = worldWeight.coerceIn(0f, 1f)
+    val paneWidthPx = containerWidthPx * clampedWeight
+    val paneLeftPx = if (layoutDirection == LayoutDirection.Rtl) {
+        containerOriginInWindow.x + (containerWidthPx - paneWidthPx)
+    } else {
+        containerOriginInWindow.x
+    }
+    return SplitCockpitWorldPaneBounds(
+        isHorizontalSplitActive = true,
+        leftPx = paneLeftPx,
+        topPx = containerOriginInWindow.y,
+        widthPx = paneWidthPx,
+        heightPx = containerHeightPx,
+    )
+}
+
+internal enum class WorldHudDrawerSplitAnchorMode {
+    FULL_WINDOW_UNSCRIMMED,
+    LEADING_WORLD_PANE_UNSCRIMMED,
+    CONSTRAINED_SCRIMMED_FALLBACK,
+}
+
+internal data class WorldHudDrawerSplitPlacement(
+    val mode: WorldHudDrawerSplitAnchorMode,
+    val useScrimFallback: Boolean,
+)
+
+/**
+ * Pure, JVM-testable placement resolver for [AdaptiveSheetArchetype.WORLD_HUD_DRAWER] in
+ * horizontal split-cockpit mode.
+ *
+ * - Full-window World, vertical stacked splits, and hinge-constrained foldable postures preserve
+ *   their existing un-scrimmed [HingeSafeModalFrame] / `Alignment.CenterEnd` behavior.
+ * - Active horizontal split-cockpit anchors the drawer inside the leading World pane when that
+ *   pane can cleanly host [drawerMaxWidthDp].
+ * - When the leading pane is narrower than [drawerMaxWidthDp] (or has no valid bounds yet), falls
+ *   back to a scrimmed overlay (`FLAG_DIM_BEHIND` enabled) so the drawer never floats un-scrimmed
+ *   over the trailing 2D docked pane.
+ */
+internal fun resolveWorldHudDrawerSplitPlacement(
+    archetype: AdaptiveSheetArchetype,
+    presentation: AdaptiveSheetPresentation,
+    drawerMaxWidthDp: Dp,
+    splitWorldPaneBounds: SplitCockpitWorldPaneBounds,
+    density: Density,
+    isHingeConstrained: Boolean,
+): WorldHudDrawerSplitPlacement {
+    if (
+        archetype != AdaptiveSheetArchetype.WORLD_HUD_DRAWER ||
+        presentation != AdaptiveSheetPresentation.TRAILING_SIDE_SHEET ||
+        !splitWorldPaneBounds.isHorizontalSplitActive ||
+        isHingeConstrained
+    ) {
+        return WorldHudDrawerSplitPlacement(
+            mode = WorldHudDrawerSplitAnchorMode.FULL_WINDOW_UNSCRIMMED,
+            useScrimFallback = false,
+        )
+    }
+    if (!splitWorldPaneBounds.hasValidBounds) {
+        return WorldHudDrawerSplitPlacement(
+            mode = WorldHudDrawerSplitAnchorMode.CONSTRAINED_SCRIMMED_FALLBACK,
+            useScrimFallback = true,
+        )
+    }
+    val leadingPaneWidthDp = with(density) { splitWorldPaneBounds.widthPx.toDp() }
+    val minRequiredWidthDp = if (drawerMaxWidthDp != Dp.Unspecified) {
+        drawerMaxWidthDp
+    } else {
+        340.dp
+    }
+    return if (leadingPaneWidthDp >= minRequiredWidthDp) {
+        WorldHudDrawerSplitPlacement(
+            mode = WorldHudDrawerSplitAnchorMode.LEADING_WORLD_PANE_UNSCRIMMED,
+            useScrimFallback = false,
+        )
+    } else {
+        WorldHudDrawerSplitPlacement(
+            mode = WorldHudDrawerSplitAnchorMode.CONSTRAINED_SCRIMMED_FALLBACK,
+            useScrimFallback = true,
+        )
+    }
+}
+
+/**
  * Pure breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp], optional
  * [safePaneWidthDp], optional [safePaneHeightDp], and optional reading [lookMeasure] to an
  * [AdaptiveSheetSpec].
@@ -186,84 +319,89 @@ fun resolveAdaptiveSheetSpec(
     } else {
         windowHeightDp
     }
-    if (effectiveHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
-        return AdaptiveSheetSpec(
+    val bottomSheetMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = Dp.Unspecified,
+        lookMeasure = lookMeasure,
+    )
+    val baseSpec = if (effectiveHeightDp < COMPACT_HEIGHT_MIN_DP.dp) {
+        AdaptiveSheetSpec(
             presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-            maxWidth = Dp.Unspecified,
+            maxWidth = bottomSheetMaxWidth,
             twoColumn = false,
         )
-    }
-    val baseSpec = when (archetype) {
-        AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
-            presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-            maxWidth = Dp.Unspecified,
-            twoColumn = false,
-        )
-
-        AdaptiveSheetArchetype.WORLD_HUD_DRAWER -> when {
-            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+    } else {
+        when (archetype) {
+            AdaptiveSheetArchetype.DEFAULT -> AdaptiveSheetSpec(
                 presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-                maxWidth = Dp.Unspecified,
+                maxWidth = bottomSheetMaxWidth,
                 twoColumn = false,
             )
 
-            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = 340.dp,
-                twoColumn = false,
-            )
+            AdaptiveSheetArchetype.WORLD_HUD_DRAWER -> when {
+                windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                    maxWidth = bottomSheetMaxWidth,
+                    twoColumn = false,
+                )
 
-            else -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = 360.dp,
-                twoColumn = false,
-            )
-        }
+                windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                    maxWidth = 340.dp,
+                    twoColumn = false,
+                )
 
-        AdaptiveSheetArchetype.CONTENT_READER -> when {
-            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-                maxWidth = Dp.Unspecified,
-                twoColumn = false,
-            )
+                else -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                    maxWidth = 360.dp,
+                    twoColumn = false,
+                )
+            }
 
-            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = effectiveResponsiveMaxWidth(maxWidth = 480.dp, lookMeasure = lookMeasure),
-                twoColumn = false,
-            )
+            AdaptiveSheetArchetype.CONTENT_READER -> when {
+                windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                    maxWidth = bottomSheetMaxWidth,
+                    twoColumn = false,
+                )
 
-            else -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-                maxWidth = effectiveResponsiveMaxWidth(maxWidth = 560.dp, lookMeasure = lookMeasure),
-                twoColumn = false,
-            )
-        }
+                windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                    maxWidth = effectiveResponsiveMaxWidth(maxWidth = 480.dp, lookMeasure = lookMeasure),
+                    twoColumn = false,
+                )
 
-        AdaptiveSheetArchetype.CREATIVE_STUDIO -> when {
-            windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
-                maxWidth = Dp.Unspecified,
-                twoColumn = false,
-            )
+                else -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                    maxWidth = effectiveResponsiveMaxWidth(maxWidth = 560.dp, lookMeasure = lookMeasure),
+                    twoColumn = false,
+                )
+            }
 
-            windowWidthDp < ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-                maxWidth = (windowWidthDp * 0.85f).coerceAtMost(640.dp),
-                twoColumn = false,
-            )
+            AdaptiveSheetArchetype.CREATIVE_STUDIO -> when {
+                windowWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                    maxWidth = bottomSheetMaxWidth,
+                    twoColumn = false,
+                )
 
-            windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-                maxWidth = (windowWidthDp * 0.75f).coerceAtMost(680.dp),
-                twoColumn = true,
-            )
+                windowWidthDp < ADAPTIVE_SHEET_STUDIO_TWO_COLUMN_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                    maxWidth = (windowWidthDp * 0.85f).coerceAtMost(640.dp),
+                    twoColumn = false,
+                )
 
-            else -> AdaptiveSheetSpec(
-                presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
-                maxWidth = 860.dp,
-                twoColumn = true,
-            )
+                windowWidthDp < ADAPTIVE_SHEET_DESKTOP_MIN_WIDTH_DP -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+                    maxWidth = (windowWidthDp - 32.dp).coerceAtMost(840.dp),
+                    twoColumn = true,
+                )
+
+                else -> AdaptiveSheetSpec(
+                    presentation = AdaptiveSheetPresentation.CENTERED_MODAL,
+                    maxWidth = 1040.dp,
+                    twoColumn = true,
+                )
+            }
         }
     }
     if (safePaneWidthDp == Dp.Unspecified || safePaneWidthDp <= 0.dp) {
@@ -290,7 +428,8 @@ fun resolveAdaptiveSheetSpec(
 internal fun adaptiveSheetScrimColorFor(
     archetype: AdaptiveSheetArchetype,
     scrimBaseColor: Color,
-): Color = if (archetype == AdaptiveSheetArchetype.WORLD_HUD_DRAWER) {
+    forceScrimFallback: Boolean = false,
+): Color = if (archetype == AdaptiveSheetArchetype.WORLD_HUD_DRAWER && !forceScrimFallback) {
     Color.Transparent
 } else {
     scrimBaseColor.copy(alpha = 0.55f)
@@ -620,14 +759,21 @@ fun ThemedDockedSheetSurface(
                     ),
                 )
             }
-            FrostedBackdropScope(
-                active = isFrostedHost,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = resolvedLook.liquidGlassForeground,
-                glassAlpha = 0.88f,
-                refractionStrength = 0.95f,
-            ) {
-                content()
+            val sheetTonalTier = resolveTonalSurfaceTier(
+                containerColor = tokens.opaqueSurfaceRef,
+                colorScheme = cs,
+                fallback = LocalTonalContainerTier.current,
+            )
+            CompositionLocalProvider(LocalTonalContainerTier provides sheetTonalTier) {
+                FrostedBackdropScope(
+                    active = isFrostedHost,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = resolvedLook.liquidGlassForeground,
+                    glassAlpha = 0.88f,
+                    refractionStrength = 0.95f,
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -655,6 +801,7 @@ fun ThemedBottomSheet(
     onClose: (() -> Unit)? = onDismissRequest,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     enableReaderTypographyToggle: Boolean = false,
     scrollableBody: Boolean = true,
@@ -686,6 +833,7 @@ fun ThemedBottomSheet(
         onClose = onClose,
         closeTestTag = closeTestTag,
         closeContentDescription = closeContentDescription,
+        leadingHeaderContent = leadingHeaderContent,
         headerActions = headerActions,
         enableReaderTypographyToggle = enableReaderTypographyToggle,
         scrollableBody = scrollableBody,
@@ -751,6 +899,7 @@ fun ThemedBottomSheet(
         onClose = null,
         closeTestTag = null,
         closeContentDescription = null,
+        leadingHeaderContent = null,
         headerActions = null,
         enableReaderTypographyToggle = false,
         scrollableBody = scrollableBody,
@@ -805,6 +954,7 @@ private fun ThemedBottomSheetImpl(
     onClose: (() -> Unit)?,
     closeTestTag: String?,
     closeContentDescription: String?,
+    leadingHeaderContent: (@Composable () -> Unit)?,
     headerActions: (@Composable () -> Unit)?,
     enableReaderTypographyToggle: Boolean,
     scrollableBody: Boolean,
@@ -895,6 +1045,7 @@ private fun ThemedBottomSheetImpl(
     val currentAccentColor by rememberUpdatedState(accentColor)
     val currentCloseTestTag by rememberUpdatedState(closeTestTag)
     val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
+    val currentLeadingHeaderContent by rememberUpdatedState(leadingHeaderContent)
     val currentHeaderActions by rememberUpdatedState(headerActions)
     val currentEnableReaderTypographyToggle by rememberUpdatedState(enableReaderTypographyToggle)
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
@@ -930,14 +1081,23 @@ private fun ThemedBottomSheetImpl(
                     null
                 },
             )
+            val modalSheetTonalTier = resolveTonalSurfaceTier(
+                containerColor = tokens.opaqueSurfaceRef,
+                colorScheme = cs,
+                fallback = LocalTonalContainerTier.current,
+            )
             CompositionLocalProvider(
                 LocalAdaptiveSheetSpec provides currentAdaptiveSpec,
                 LocalInsideModalWindow provides true,
+                LocalEmbeddedInFloater provides false,
+                LocalTonalContainerTier provides modalSheetTonalTier,
             ) {
+                var panelHasFocus by remember { mutableStateOf(false) }
                 NonModalPanelFocusEffect(
                     panelFocusRequester = currentHeaderFocusRequester,
                     restoreFocusRequester = currentRestoreFocusRequester,
                     focusKey = currentFocusKey,
+                    panelHasFocus = { panelHasFocus },
                 )
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
@@ -945,33 +1105,35 @@ private fun ThemedBottomSheetImpl(
                 val imeVisible = rememberImeVisible()
                 ThemedDockedSheetSurface(
                     // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
-                    modifier = params.surfaceModifier.onPreviewKeyEvent { keyEvent ->
-                        if (
-                            currentSoftKeyRegistry?.dispatchComposeKeyEvent(
-                                keyEvent,
-                                focusedView = sheetView,
-                                isImeVisible = imeVisible,
-                            ) == true
-                        ) {
-                            true
-                        } else if (
-                            isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
-                            dpadCaptureCoordinator?.tryExitActiveCapture() == true
-                        ) {
-                            true
-                        } else if (
-                            shouldDismissOverlayOnKeyEvent(
-                                keyEvent.key,
-                                keyEvent.type,
-                                currentCanDismiss || currentOnDismissBlocked != null,
-                            )
-                        ) {
-                            currentHandleDismissRequest()
-                            true
-                        } else {
-                            false
-                        }
-                    },
+                    modifier = params.surfaceModifier
+                        .onFocusChanged { panelHasFocus = it.hasFocus }
+                        .onPreviewKeyEvent { keyEvent ->
+                            if (
+                                currentSoftKeyRegistry?.dispatchComposeKeyEvent(
+                                    keyEvent,
+                                    focusedView = sheetView,
+                                    isImeVisible = imeVisible,
+                                ) == true
+                            ) {
+                                true
+                            } else if (
+                                isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
+                                dpadCaptureCoordinator?.tryExitActiveCapture() == true
+                            ) {
+                                true
+                            } else if (
+                                shouldDismissOverlayOnKeyEvent(
+                                    keyEvent.key,
+                                    keyEvent.type,
+                                    currentCanDismiss || currentOnDismissBlocked != null,
+                                )
+                            ) {
+                                currentHandleDismissRequest()
+                                true
+                            } else {
+                                false
+                            }
+                        },
                     contentModifier = if (currentTitle == null && !currentDelegateHeaderFocus) {
                         Modifier
                             .focusRequester(currentHeaderFocusRequester)
@@ -1002,6 +1164,7 @@ private fun ThemedBottomSheetImpl(
                                 playCloseSound = currentPlayHeaderCloseSound,
                                 closeTestTag = currentCloseTestTag,
                                 closeContentDescription = currentCloseContentDescription,
+                                leadingHeaderContent = currentLeadingHeaderContent,
                                 headerActions = currentHeaderActions,
                                 enableReaderTypographyToggle = currentEnableReaderTypographyToggle,
                                 headerFocusRequester = currentHeaderFocusRequester,
@@ -1214,6 +1377,11 @@ private fun ThemedBottomSheetImpl(
                 }
             },
             sheetState = effectiveSheetState,
+            sheetMaxWidth = if (adaptiveSpec.maxWidth != Dp.Unspecified) {
+                adaptiveSpec.maxWidth
+            } else {
+                BottomSheetDefaults.SheetMaxWidth
+            },
             shape = RectangleShape,
             containerColor = Color.Transparent,
             contentColor = tokens.contentColor,
@@ -1260,12 +1428,25 @@ private fun ThemedBottomSheetImpl(
 
     if (mountDialogHost) {
         val presentation = adaptiveSpec.presentation
+        val splitWorldPaneBounds = LocalSplitCockpitWorldPaneBounds.current
+        val splitPlacement = resolveWorldHudDrawerSplitPlacement(
+            archetype = archetype,
+            presentation = presentation,
+            drawerMaxWidthDp = adaptiveSpec.maxWidth,
+            splitWorldPaneBounds = splitWorldPaneBounds,
+            density = density,
+            isHingeConstrained = safePane.isConstrained,
+        )
         val dialogScrimColor = when (presentation) {
             AdaptiveSheetPresentation.BOTTOM_SHEET -> cs.scrim.copy(alpha = 0.55f)
 
             AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
             AdaptiveSheetPresentation.CENTERED_MODAL,
-            -> adaptiveSheetScrimColorFor(archetype, cs.scrim)
+            -> adaptiveSheetScrimColorFor(
+                archetype = archetype,
+                scrimBaseColor = cs.scrim,
+                forceScrimFallback = splitPlacement.useScrimFallback,
+            )
         }
         val paneContentAlignment = when (presentation) {
             AdaptiveSheetPresentation.BOTTOM_SHEET -> Alignment.BottomCenter
@@ -1342,8 +1523,13 @@ private fun ThemedBottomSheetImpl(
                             }
                             val foldableMaxHeightDp =
                                 (activePane.paneHeightDp - remainingTopClearanceDp).coerceAtLeast(0.dp)
+                            val sheetMaxWidth = if (adaptiveSpec.maxWidth != Dp.Unspecified) {
+                                adaptiveSpec.maxWidth.coerceAtMost(activePane.paneWidthDp)
+                            } else {
+                                activePane.paneWidthDp
+                            }
                             modifier
-                                .widthIn(max = activePane.paneWidthDp)
+                                .widthIn(max = sheetMaxWidth)
                                 .fillMaxWidth()
                                 .heightIn(max = foldableMaxHeightDp)
                         }
@@ -1395,7 +1581,14 @@ private fun ThemedBottomSheetImpl(
                                 .testTag("adaptive_trailing_side_sheet"),
                             displayDragHandle = false,
                             surfaceInsetsModifier = Modifier.safeAreaChromePadding(
-                                WindowInsetsSides.End + WindowInsetsSides.Vertical,
+                                if (
+                                    splitPlacement.mode == WorldHudDrawerSplitAnchorMode.LEADING_WORLD_PANE_UNSCRIMMED &&
+                                    !activePane.isConstrained
+                                ) {
+                                    WindowInsetsSides.Vertical
+                                } else {
+                                    WindowInsetsSides.End + WindowInsetsSides.Vertical
+                                },
                             ),
                             applySurfaceImePadding = true,
                             applyPaneTitle = false,
@@ -1412,17 +1605,74 @@ private fun ThemedBottomSheetImpl(
                         )
                     }
 
-                    Box(
-                        modifier = outerBoxModifier,
-                        contentAlignment = paneContentAlignment,
-                    ) {
-                        Box(
-                            modifier = innerBoxModifier.pointerInput(Unit) {
-                                // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
-                                detectTapGestures {}
+                    val anchorToLeadingWorldPane =
+                        presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
+                            splitPlacement.mode == WorldHudDrawerSplitAnchorMode.LEADING_WORLD_PANE_UNSCRIMMED &&
+                            !activePane.isConstrained &&
+                            splitWorldPaneBounds.hasValidBounds
+
+                    if (anchorToLeadingWorldPane) {
+                        var anchorHostOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+                        Layout(
+                            content = {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) {
+                                    Box(
+                                        modifier = innerBoxModifier.pointerInput(Unit) {
+                                            // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
+                                            detectTapGestures {}
+                                        },
+                                    ) {
+                                        movableSheetSurfaceContent(slotParams)
+                                    }
+                                }
                             },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("world_hud_drawer_split_anchor_pane")
+                                .onGloballyPositioned { coords ->
+                                    val origin = coords.positionInWindow()
+                                    if (origin != anchorHostOriginInWindow) {
+                                        anchorHostOriginInWindow = origin
+                                    }
+                                },
+                        ) { measurables, constraints ->
+                            val maxW = constraints.maxWidth
+                            val maxH = constraints.maxHeight
+                            val paneLeft = (splitWorldPaneBounds.leftPx - anchorHostOriginInWindow.x)
+                                .roundToInt()
+                                .coerceIn(0, maxW)
+                            val paneTop = (splitWorldPaneBounds.topPx - anchorHostOriginInWindow.y)
+                                .roundToInt()
+                                .coerceIn(0, maxH)
+                            val paneWidth = splitWorldPaneBounds.widthPx
+                                .roundToInt()
+                                .coerceIn(0, (maxW - paneLeft).coerceAtLeast(0))
+                            val paneHeight = splitWorldPaneBounds.heightPx
+                                .roundToInt()
+                                .coerceIn(0, (maxH - paneTop).coerceAtLeast(0))
+                            val placeable = measurables.first().measure(
+                                Constraints.fixed(width = paneWidth, height = paneHeight),
+                            )
+                            layout(maxW, maxH) {
+                                placeable.place(x = paneLeft, y = paneTop)
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = outerBoxModifier,
+                            contentAlignment = paneContentAlignment,
                         ) {
-                            movableSheetSurfaceContent(slotParams)
+                            Box(
+                                modifier = innerBoxModifier.pointerInput(Unit) {
+                                    // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
+                                    detectTapGestures {}
+                                },
+                            ) {
+                                movableSheetSurfaceContent(slotParams)
+                            }
                         }
                     }
                 }

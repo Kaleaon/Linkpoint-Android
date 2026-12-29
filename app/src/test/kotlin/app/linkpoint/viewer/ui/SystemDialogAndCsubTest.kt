@@ -883,7 +883,10 @@ class SystemDialogAndCsubTest {
         assertFalse("Root activeContent must not stack ScriptPermissionBanner inline", root.contains("ScriptPermissionBanner(host)"))
         assertFalse("Root activeContent must not stack ScriptDialogCard inline", root.contains("ScriptDialogCard(host)"))
 
-        val notif = readAppSource("app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+        val notif = listOf(
+            "app/linkpoint/viewer/ui/NotificationCenterUi.kt",
+            "app/linkpoint/viewer/ui/NotificationCardActionRows.kt",
+        ).joinToString("\n", transform = ::readAppSource)
         assertTrue("NotificationCenterUi must detect region restart alerts", notif.contains("RegionRestartAlertDetector.isRegionRestartAlert("))
         assertTrue("NotificationCenterUi must wire TELEPORT HOME", notif.contains("host.session.teleportHome()"))
 
@@ -919,7 +922,9 @@ class SystemDialogAndCsubTest {
         assertTrue("MapScreen must render mini view", map.contains("map_mini_view"))
         assertTrue("MapScreen must render world view", map.contains("map_world_view"))
 
-        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt") + readAppSource("app/linkpoint/viewer/ui/OfflineGridScreen.kt")
+        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt") +
+            readAppSource("app/linkpoint/viewer/ui/GridConsoleScreen.kt") +
+            readAppSource("app/linkpoint/viewer/ui/OfflineGridScreen.kt")
         assertTrue("OfflineGridScreen must wire SCREEN_OFFLINE_GRID", destinations.contains("ScreenSubViewRegistry.SCREEN_OFFLINE_GRID"))
         assertTrue("GridConsoleScreen must wire SCREEN_GRID_CONSOLE", destinations.contains("ScreenSubViewRegistry.SCREEN_GRID_CONSOLE"))
         assertTrue("GridConsoleScreen must provide download action", destinations.contains("grid_console_download_button"))
@@ -1019,7 +1024,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.SCREEN_CACHE to "app/linkpoint/viewer/ui/MoreScreens.kt",
             ScreenSubViewRegistry.SCREEN_DIAGNOSTICS to "app/linkpoint/viewer/ui/MoreScreens.kt",
             ScreenSubViewRegistry.SCREEN_OFFLINE_GRID to "app/linkpoint/viewer/ui/OfflineGridScreen.kt",
-            ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/DestinationScreens.kt",
+            ScreenSubViewRegistry.SCREEN_GRID_CONSOLE to "app/linkpoint/viewer/ui/GridConsoleScreen.kt",
         )
 
         val sourceCache = mutableMapOf<String, String>()
@@ -1029,7 +1034,10 @@ class SystemDialogAndCsubTest {
             val source = sourceCache.getOrPut(consumerFile) { readAppSource(consumerFile) }
             assertTrue(
                 "$consumerFile must collect host.subViews.activeSubViews for $key",
-                source.contains("subViews.activeSubViews") || source.contains("subViews?.activeSubViews"),
+                source.contains("subViews.activeSubViews") ||
+                    source.contains("subViews?.activeSubViews") ||
+                    source.contains("subViews.activeSubViewFlow(") ||
+                    source.contains("subViews?.activeSubViewFlow("),
             )
             assertTrue(
                 "$consumerFile must consume ScreenSubViewRegistry.SCREEN_$key",
@@ -1461,7 +1469,7 @@ class SystemDialogAndCsubTest {
     fun `migrated dialogs and sheets use ThemedSegmentedSelector and reject unapproved custom Role Tab strips`() {
         val migratedTabFiles = listOf(
             "DefaultCreationPermissionsDialog.kt",
-            "InventoryLinkManagerSheet.kt",
+            "InventoryLinkManagerComponents.kt",
             "BuildStudioAlignUi.kt",
             "WorldTouchCockpit.kt",
             "GridSplashPanel.kt",
@@ -1519,6 +1527,7 @@ class SystemDialogAndCsubTest {
 
         val removedHelpers = listOf(
             "InventoryLinkManagerSheet.kt" to "fun SegmentedTabButton(",
+            "InventoryLinkManagerComponents.kt" to "fun SegmentedTabButton(",
             "BuildStudioAlignUi.kt" to "fun AlignModeChip(",
             "BuildStudioAlignUi.kt" to "fun AlignAxisButton(",
             "TerrainSculptStudio.kt" to "fun TerrainSegmentButton(",
@@ -1749,12 +1758,12 @@ class SystemDialogAndCsubTest {
             "LoginFormSections.kt",
             "LoginModeAndProfileSections.kt",
             "MeshUploadDialog.kt",
-            "OfflineBuildStudioScreen.kt",
+            "OfflineBuildStudioInspectorPane.kt",
             "OfflineColladaExportDialog.kt",
             "OfflineCompanionHubScreen.kt",
             "PipBoyInventoryTerminal.kt",
             "PostDisconnectChatSheet.kt",
-            "PresenceAndLogsUi.kt",
+            "ChatLogHistorySheet.kt",
             "VoiceControlsSheet.kt",
             "WorldInlineSubViewOverlay.kt",
             "WorldMapPhotoMemorySheet.kt",

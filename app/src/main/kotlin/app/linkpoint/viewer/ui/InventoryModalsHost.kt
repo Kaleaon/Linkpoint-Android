@@ -321,99 +321,39 @@ internal fun InventoryScreenModalsHost(
                 onDismiss = { showProtectedFoldersSheet = false },
             )
         }
-        if (showInventoryHygieneSheet) {
-            val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
-            val bulkPastTrashed = stringResource(R.string.inventory_bulk_past_trashed)
-            InventoryHygieneSheet(
-                host = host,
-                inv = inv,
-                crawlProgress = crawlProgress,
-                isConnected = mutationGate.isConnected,
-                isMutationBusy = uiState.mutationBusy,
-                onJumpToFolder = { folder ->
-                    showInventoryHygieneSheet = false
-                    applyFindOriginalResolution(
-                        FindOriginalResolution.Resolved(
-                            targetId = folder.id,
-                            isFolder = true,
-                            isLibrary = false,
-                            navigationPath = inv.navigationPathTo(folder.id),
-                        ),
-                    )
-                },
-                onJumpToItem = { item ->
-                    showInventoryHygieneSheet = false
-                    val isLibrary = inv.isLibraryItem(item) || inv.isLibraryFolder(item.parentId)
-                    applyFindOriginalResolution(
-                        FindOriginalResolution.Resolved(
-                            targetId = item.id,
-                            isFolder = false,
-                            isLibrary = isLibrary,
-                            navigationPath = inv.navigationPathTo(item.parentId),
-                        ),
-                    )
-                },
-                onTrashTargetsWithUndo = { folderIds, itemIds ->
-                    val totalCount = folderIds.size + itemIds.size
-                    if (totalCount == 0) return@InventoryHygieneSheet
-                    val preDeleteState = host.session.inventory.value
-                    val snapshotEntries = buildList {
-                        folderIds.forEach { folderId ->
-                            val folder = preDeleteState.folders[folderId]
-                            val parentId = folder?.parentId
-                            if (folder != null && parentId != null) {
-                                add(
-                                    InventoryUndoCommand.TrashedEntry(
-                                        id = folderId,
-                                        isFolder = true,
-                                        name = folder.name,
-                                        previousParentId = parentId,
-                                    ),
-                                )
-                            }
-                        }
-                        itemIds.forEach { itemId ->
-                            val item = preDeleteState.findItem(itemId)
-                            if (item != null) {
-                                add(
-                                    InventoryUndoCommand.TrashedEntry(
-                                        id = itemId,
-                                        isFolder = false,
-                                        name = item.name,
-                                        previousParentId = item.parentId,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                    runReversibleBulkOperation(
-                        bulkVerbDeleting,
-                        bulkPastTrashed,
-                        totalCount,
-                        false,
-                        { result ->
-                            val succeeded = snapshotEntries.filter { it.id !in result.failedIds }
-                            if (succeeded.isNotEmpty()) InventoryUndoCommand.Trash(succeeded) else null
-                        },
-                    ) { onProgress ->
-                        val result = host.session.trashInventoryTargetsBulkAsync(
-                            folderIds = folderIds,
-                            itemIds = itemIds,
-                            onProgress = onProgress,
-                        )
-                        host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnBulkDeleted(
-                            preDeleteState = preDeleteState,
-                            clipboard = host.inventoryClipboard.value,
-                            deletedItemIds = itemIds,
-                            deletedFolderIds = folderIds,
-                            failedIds = result.failedIds,
-                        )
-                        result
-                    }
-                },
-                onDismiss = { showInventoryHygieneSheet = false },
-            )
-        }
+        InventoryHygieneSheetHost(
+            visible = showInventoryHygieneSheet,
+            host = host,
+            inv = inv,
+            crawlProgress = crawlProgress,
+            isConnected = mutationGate.isConnected,
+            isMutationBusy = uiState.mutationBusy,
+            onJumpToFolder = { folder ->
+                showInventoryHygieneSheet = false
+                applyFindOriginalResolution(
+                    FindOriginalResolution.Resolved(
+                        targetId = folder.id,
+                        isFolder = true,
+                        isLibrary = false,
+                        navigationPath = inv.navigationPathTo(folder.id),
+                    ),
+                )
+            },
+            onJumpToItem = { item ->
+                showInventoryHygieneSheet = false
+                val isLibrary = inv.isLibraryItem(item) || inv.isLibraryFolder(item.parentId)
+                applyFindOriginalResolution(
+                    FindOriginalResolution.Resolved(
+                        targetId = item.id,
+                        isFolder = false,
+                        isLibrary = isLibrary,
+                        navigationPath = inv.navigationPathTo(item.parentId),
+                    ),
+                )
+            },
+            onDismiss = { showInventoryHygieneSheet = false },
+            runReversibleBulkOperation = runReversibleBulkOperation,
+        )
         InventoryOrganizeDialogsHost(
             host = host,
             ctx = ctx,
@@ -1293,6 +1233,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                     }
                 },
                 translationController = host.chatTranslationController,
+                documentAudioReader = host.documentAudioReader,
             )
         }
 
@@ -1418,7 +1359,12 @@ private fun InventoryPreviewAndEditorModalsHost(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 100.dp, max = 260.dp),
+                        .adaptiveViewportMaxHeight(
+                            viewportFraction = 0.35f,
+                            minHeight = 100.dp,
+                            minCapFloor = 100.dp,
+                            fallbackMaxHeight = 260.dp,
+                        ),
                 ) {
                     when {
                         editingNotecardLoading -> {
@@ -1485,6 +1431,13 @@ private fun InventoryPreviewAndEditorModalsHost(
             val occupancySnapshot = remember(wornAttachmentIds, sceneStructuralRevision, inv) {
                 host.session.attachmentOccupancySnapshot()
             }
+            val defaultReplacePreview = remember(pendingAttach, wornAttachmentIds, sceneStructuralRevision, inv) {
+                host.session.previewAttachConflict(
+                    item = pendingAttach,
+                    attachmentPt = 0,
+                    add = false,
+                )
+            }
             val pointBlockReason = remember(
                 pendingAttach,
                 rlvaEnabled,
@@ -1502,20 +1455,26 @@ private fun InventoryPreviewAndEditorModalsHost(
             }
             AttachmentPointPickerDialog(
                 itemName = pendingAttach.name,
-                onDismiss = { attachPickerItem = null },
+                onDismiss = {
+                    attachPickerItem = null
+                    attachPickerInitialFilter = AttachmentPointFilter.ALL
+                },
                 pointBlockReason = pointBlockReason,
                 selectionEnabled = canAttach,
                 occupancySnapshot = occupancySnapshot,
+                defaultReplacePreview = defaultReplacePreview,
                 initialFilter = attachPickerInitialFilter,
                 onSelect = { encodedPt, ptName, add ->
                     if (!canAttach) return@AttachmentPointPickerDialog
+                    val basePt = encodedPt and 0x7F
                     val preview = host.session.previewAttachConflict(
                         item = pendingAttach,
-                        attachmentPt = encodedPt and 0x7F,
+                        attachmentPt = basePt,
                         add = add,
                     )
-                    if (preview.exceedsAttachmentCap) {
+                    if (shouldOpenPickerAttachConflictSheet(basePt, preview, defaultReplacePreview)) {
                         attachPickerItem = null
+                        attachPickerInitialFilter = AttachmentPointFilter.ALL
                         pendingAttachConflict = preview
                         return@AttachmentPointPickerDialog
                     }
@@ -1531,6 +1490,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                         onError = ::showOutfitError,
                     )
                     attachPickerItem = null
+                    attachPickerInitialFilter = AttachmentPointFilter.ALL
                 },
             )
         }

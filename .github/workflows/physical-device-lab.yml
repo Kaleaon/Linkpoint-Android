@@ -84,6 +84,11 @@ on:
         required: false
         default: '5'
         type: string
+      target_ref:
+        description: 'Optional verified 40-character main commit SHA with passing Verify Gate CI (defaults to current main HEAD)'
+        required: false
+        default: ''
+        type: string
 
 # Read-only repository permissions: ftl-preflight, build, and report jobs hold only contents: read,
 # while checkout-free FTL dispatch jobs request id-token: write inside the physical-device-lab
@@ -108,6 +113,8 @@ jobs:
       contents: read
     outputs:
       ftl_configured: ${{ steps.check-config.outputs.ftl_configured }}
+      target_sha: ${{ steps.check-build-health.outputs.target_sha }}
+      build_health_status: ${{ steps.check-build-health.outputs.build_health_status }}
     steps:
       - name: Check Firebase Test Lab environment configuration
         id: check-config
@@ -169,6 +176,96 @@ jobs:
             echo "::warning::Physical Device Lab environment 'physical-device-lab' is unconfigured (missing: ${MISSING[*]}). APK build jobs will still run; Firebase Test Lab dispatch jobs (ftl-instrumentation, ftl-macrobenchmark, ftl-baseline-profile) will be skipped. See docs/PHYSICAL-DEVICE-LAB.md for provisioning instructions."
           fi
 
+      - name: Check main build health and resolve target commit
+        id: check-build-health
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET_REF: ${{ inputs.target_ref || '' }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          TARGET_SHA="${HEAD_SHA}"
+          TARGET_SOURCE="main HEAD"
+
+          if [ -n "${INPUT_TARGET_REF}" ]; then
+            if [[ ! "${INPUT_TARGET_REF}" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::Invalid target_ref '${INPUT_TARGET_REF}'. Must be a 40-character lowercase hexadecimal Git commit SHA on main."
+              exit 1
+            fi
+            COMPARE_STATUS="$(gh api "repos/${REPO}/compare/${INPUT_TARGET_REF}...${HEAD_SHA}" --jq '.status' 2>/dev/null || true)"
+            if ! printf '%s\n' "${COMPARE_STATUS}" | grep -Exq "ahead|identical"; then
+              echo "::error::target_ref '${INPUT_TARGET_REF}' is not a verified ancestor of main HEAD '${HEAD_SHA}' (compare status: '${COMPARE_STATUS:-unknown}')."
+              exit 1
+            fi
+            TARGET_SHA="${INPUT_TARGET_REF}"
+            TARGET_SOURCE="explicit target_ref (verified main commit)"
+          fi
+
+          CHECK_RUNS_JSON="$(gh api "repos/${REPO}/commits/${TARGET_SHA}/check-runs?per_page=100" 2>/dev/null || true)"
+          GATE_STATUS=""
+          GATE_CONCLUSION=""
+          if [ -n "${CHECK_RUNS_JSON}" ]; then
+            GATE_LINE="$(jq -r '
+              [.check_runs[]? | select(.name == "Verify Gate" or (.name | endswith("/ Verify Gate")))]
+              | sort_by(.id)
+              | last
+              | if . == null then "" else "\(.status // "")|\(.conclusion // "")" end
+            ' <<< "${CHECK_RUNS_JSON}" 2>/dev/null || true)"
+            GATE_STATUS="${GATE_LINE%%|*}"
+            GATE_CONCLUSION="${GATE_LINE#*|}"
+          fi
+
+          LATEST_GREEN_SHA=""
+          if [ "${GATE_STATUS}" != "completed" ] || [ "${GATE_CONCLUSION}" != "success" ]; then
+            LATEST_GREEN_SHA="$(gh api "repos/${REPO}/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=5" \
+              --jq '[.workflow_runs[]? | select(.head_branch == "main" and .conclusion == "success" and (.head_sha | test("^[0-9a-f]{40}$")))][0].head_sha // ""' 2>/dev/null || true)"
+          fi
+
+          BUILD_HEALTH_STATUS="pending"
+          if [ "${GATE_STATUS}" = "completed" ] && [ "${GATE_CONCLUSION}" = "success" ]; then
+            BUILD_HEALTH_STATUS="green"
+          elif [ "${GATE_STATUS}" = "completed" ] && [ -n "${GATE_CONCLUSION}" ]; then
+            BUILD_HEALTH_STATUS="failed"
+          fi
+
+          {
+            echo "### Physical Device Lab Build-Health Preflight"
+            echo ""
+            echo "- Event: \`${EVENT_NAME}\`"
+            echo "- Target commit: \`${TARGET_SHA}\` (${TARGET_SOURCE})"
+            echo "- \`Verify Gate\` status: \`${GATE_STATUS:-not-found}\` / \`${GATE_CONCLUSION:-none}\` (preflight: \`${BUILD_HEALTH_STATUS}\`)"
+            if [ -n "${LATEST_GREEN_SHA}" ]; then
+              echo "- Latest verified green \`main\` commit: \`${LATEST_GREEN_SHA}\`"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          if [ -n "${INPUT_TARGET_REF}" ] && [ "${BUILD_HEALTH_STATUS}" != "green" ]; then
+            REMEDIATION=""
+            if [ -n "${LATEST_GREEN_SHA}" ]; then
+              REMEDIATION=" Latest verified green main commit: ${LATEST_GREEN_SHA}."
+            fi
+            echo "::error::target_ref '${TARGET_SHA}' does not have a passing 'Verify Gate' check run (status=${GATE_STATUS:-not-found}, conclusion=${GATE_CONCLUSION:-none}); refusing to dispatch Firebase Test Lab against an unverified commit.${REMEDIATION}"
+            exit 1
+          fi
+
+          if [ "${BUILD_HEALTH_STATUS}" = "failed" ]; then
+            REMEDIATION=""
+            if [ -n "${LATEST_GREEN_SHA}" ]; then
+              REMEDIATION=" Re-run manually with target_ref=${LATEST_GREEN_SHA} or wait for a green main commit."
+            fi
+            echo "::error::Main build-health preflight failed for commit '${TARGET_SHA}' (Verify Gate concluded '${GATE_CONCLUSION}'); failing fast before APK builds and Firebase Test Lab dispatch.${REMEDIATION}"
+            exit 1
+          fi
+
+          if [ "${BUILD_HEALTH_STATUS}" = "pending" ]; then
+            echo "::warning::Verify Gate has not completed for commit '${TARGET_SHA}' (status=${GATE_STATUS:-not-found}); proceeding with build."
+          fi
+
+          echo "target_sha=${TARGET_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "build_health_status=${BUILD_HEALTH_STATUS}" >> "${GITHUB_OUTPUT}"
+
   build-instrumentation-apks:
     name: Build ARM64 Instrumentation APKs
     needs: [ftl-preflight]
@@ -184,6 +281,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.ftl-preflight.outputs.target_sha || github.sha }}
           persist-credentials: false
           fetch-depth: 2
 
@@ -210,7 +308,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ needs.ftl-preflight.outputs.target_sha || github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
@@ -221,6 +319,14 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: debug-arm64
+
+      - name: Set up external debug signing keystore (optional)
+        uses: ./.github/actions/setup-debug-keystore
+        with:
+          keystore_base64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          store_password: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          key_alias: ${{ secrets.DEBUG_KEY_ALIAS }}
+          key_password: ${{ secrets.DEBUG_KEY_PASSWORD }}
 
       - name: Build ARM64 debug and instrumentation APKs
         id: build-instrumentation-apks
@@ -324,6 +430,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.ftl-preflight.outputs.target_sha || github.sha }}
           persist-credentials: false
           fetch-depth: 2
 
@@ -350,7 +457,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ needs.ftl-preflight.outputs.target_sha || github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
@@ -362,6 +469,14 @@ jobs:
         with:
           profile: benchmark-arm64
           fallback_profiles: debug-arm64
+
+      - name: Set up external debug signing keystore (optional)
+        uses: ./.github/actions/setup-debug-keystore
+        with:
+          keystore_base64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          store_password: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          key_alias: ${{ secrets.DEBUG_KEY_ALIAS }}
+          key_password: ${{ secrets.DEBUG_KEY_PASSWORD }}
 
       - name: Build ARM64 benchmark APKs
         id: build-benchmark-apks
@@ -624,7 +739,7 @@ jobs:
 
   report-instrumentation:
     name: Report Physical ARM64 Instrumentation (PSS Soak & Thermal)
-    needs: [ftl-instrumentation]
+    needs: [ftl-preflight, ftl-instrumentation]
     if: >-
       !cancelled() &&
       github.repository == 'Kaleaon/Linkpoint-Android' &&
@@ -639,6 +754,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.ftl-preflight.outputs.target_sha || github.sha }}
           persist-credentials: false
           fetch-depth: 2
 
@@ -656,6 +772,7 @@ jobs:
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '35' }}
           DEVICE_MODEL: ${{ needs.ftl-instrumentation.outputs.device_model }}
           DEVICE_OS_VERSION: ${{ needs.ftl-instrumentation.outputs.device_os_version }}
+          TARGET_SHA: ${{ needs.ftl-preflight.outputs.target_sha || github.sha }}
         run: |
           set -euo pipefail
           TIMESTAMP_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -685,7 +802,7 @@ jobs:
             --require-hardware-soak \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
-            --provenance-commit-sha "${GITHUB_SHA}" \
+            --provenance-commit-sha "${TARGET_SHA}" \
             --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
             --provenance-device-profile "${DEVICE_PROFILE}" \
             --provenance-gpu-mode "${GPU_MODE}" \
@@ -709,7 +826,7 @@ jobs:
             --require-hardware-soak \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
-            --provenance-commit-sha "${GITHUB_SHA}" \
+            --provenance-commit-sha "${TARGET_SHA}" \
             --provenance-timestamp-utc "${TIMESTAMP_UTC}" \
             --provenance-device-profile "${DEVICE_PROFILE}" \
             --provenance-gpu-mode "${GPU_MODE}" \
@@ -950,7 +1067,7 @@ jobs:
 
   report-macrobenchmark:
     name: Report Physical ARM64 Macrobenchmarks (Vulkan & OpenGL ES)
-    needs: [ftl-macrobenchmark]
+    needs: [ftl-preflight, ftl-macrobenchmark]
     if: >-
       !cancelled() &&
       github.repository == 'Kaleaon/Linkpoint-Android' &&
@@ -965,6 +1082,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.ftl-preflight.outputs.target_sha || github.sha }}
           persist-credentials: false
           fetch-depth: 2
 
@@ -983,6 +1101,7 @@ jobs:
           P95_SOFT_THRESHOLD_PCT: ${{ inputs.p95_soft_threshold_pct || '25' }}
           P95_HARD_THRESHOLD_PCT: ${{ inputs.p95_hard_threshold_pct || '60' }}
           MIN_SAMPLES: ${{ inputs.min_samples || '5' }}
+          GITHUB_SHA: ${{ needs.ftl-preflight.outputs.target_sha || github.sha }}
         run: |
           set -euo pipefail
           BENCHMARK_ARGS=()

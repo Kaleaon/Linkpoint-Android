@@ -20,6 +20,7 @@ import app.linkpoint.core.model.ScriptTeleportRequestEvent
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.GroupNotificationDecision
 import java.util.UUID
 
 /**
@@ -122,7 +123,7 @@ object AlertEventClassifier {
         }
         if (isVipIm) {
             return AlertClassification(
-                soundEffect = UiSoundEffect.IM_RECEIVED,
+                soundEffect = UiSoundEffect.VIP_FRIEND_IM,
                 backgroundChannel = AlertBackgroundChannel.VIP_FRIEND_IM,
                 senderId = senderId,
                 respectDoNotDisturb = false,
@@ -137,8 +138,29 @@ object AlertEventClassifier {
     fun classifyGroupChat(
         entry: GroupChatEntry,
         keywordMatcher: KeywordAlertMatcher? = null,
+        policyDecision: GroupNotificationDecision? = null,
     ): AlertClassification? {
         if (entry.outgoing || entry.isHistorical) return null
+        if (policyDecision != null) {
+            if (!policyDecision.shouldAlertImmediately) return null
+            if (policyDecision.isCritical) {
+                return AlertClassification(
+                    soundEffect = UiSoundEffect.KEYWORD_ALERT,
+                    backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                    senderId = entry.fromId,
+                    priority = AlertPriority.CRITICAL,
+                    cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
+                )
+            }
+            return AlertClassification(
+                soundEffect = UiSoundEffect.GROUP_CHAT_MESSAGE,
+                backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
+                senderId = entry.fromId,
+                priority = AlertPriority.NORMAL,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            )
+        }
+        if (keywordMatcher != null && keywordMatcher.matchesNegative(entry.text)) return null
         if (keywordMatcher != null && keywordMatcher.matches(entry.text, KeywordAlertScope.GROUP_CHAT)) {
             return AlertClassification(
                 soundEffect = UiSoundEffect.KEYWORD_ALERT,
@@ -149,7 +171,7 @@ object AlertEventClassifier {
             )
         }
         return AlertClassification(
-            soundEffect = UiSoundEffect.IM_RECEIVED,
+            soundEffect = UiSoundEffect.GROUP_CHAT_MESSAGE,
             backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
             senderId = entry.fromId,
             priority = AlertPriority.NORMAL,
@@ -172,7 +194,7 @@ object AlertEventClassifier {
             )
         }
         return AlertClassification(
-            soundEffect = UiSoundEffect.IM_RECEIVED,
+            soundEffect = UiSoundEffect.CONFERENCE_CHAT_MESSAGE,
             backgroundChannel = AlertBackgroundChannel.PRIVATE_IM,
             senderId = entry.fromId,
             priority = AlertPriority.HIGH,
@@ -336,6 +358,17 @@ object AlertEventClassifier {
         NotificationKind.MISSED_VOICE_CALL,
         -> null
     }
+
+    /** Classifies a companion alt disconnect (auto-reconnect stopped) alert. */
+    fun classifyCompanionDisconnect(): AlertClassification = AlertClassification(
+        soundEffect = UiSoundEffect.ALERT,
+        backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
+        senderId = null,
+        respectDoNotDisturb = true,
+        bypassSystemDnd = false,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.ALERT,
+    )
 
     private fun parseUuidOrNull(raw: String?): UUID? = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { UUID.fromString(it) }.getOrNull() }
 }

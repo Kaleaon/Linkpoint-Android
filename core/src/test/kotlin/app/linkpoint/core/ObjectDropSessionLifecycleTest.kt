@@ -357,11 +357,41 @@ class ObjectDropSessionLifecycleTest {
                 // Zero ObjectDrop packets should have been transmitted across all rejected cases.
                 assertEquals(0, sim.receivedPackets.count { it.messageId == Msg.ObjectDrop })
 
-                // Lift @rez=n and drop via dropInventoryItemResult(cofLink.id) -> succeeds!
+                // Lift @rez=n, then verify @interact=n also blocks worn attachment drop -> BlockedByRlva + RlvaRezRestricted notice
                 sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@rez=y"))
                 val _ = session.rlvaRestrictions.awaitState(what = "@rez=n cleared") { restrictions ->
                     restrictions.none { it.objectId == controllerId && it.behaviour == "rez" }
                 }
+                assertTrue(session.rlva.canRez())
+
+                val rezNoticesBeforeInteract = notices.count {
+                    it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaRezRestricted
+                }
+                sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@interact=n"))
+                val _ = session.rlvaRestrictions.awaitState(what = "@interact=n active") { restrictions ->
+                    restrictions.any { it.objectId == controllerId && it.behaviour == "interact" }
+                }
+                assertFalse(session.rlva.canInteract())
+                assertFalse(session.rlva.canRez())
+                val interactBlocked = session.dropWornObjectResult(normalLocalId)
+                assertTrue("Expected BlockedByRlva for @interact=n, got $interactBlocked", interactBlocked is OutfitActionResult.BlockedByRlva)
+                assertTrue(
+                    "Expected RlvaRezRestricted notice for @interact=n",
+                    noticeSignal.awaitValue(what = "RlvaRezRestricted notice for @interact=n") {
+                        val count = notices.count {
+                            it is ViewerNotice.Error && it.typedReason == SessionNoticeReason.RlvaRezRestricted
+                        }
+                        if (count > rezNoticesBeforeInteract) true else null
+                    },
+                )
+                assertEquals(0, sim.receivedPackets.count { it.messageId == Msg.ObjectDrop })
+
+                // Lift @interact=n and drop via dropInventoryItemResult(cofLink.id) -> succeeds!
+                sim.inject(encodeOwnerSay(controllerId, agentId, "Controller", "@interact=y"))
+                val _ = session.rlvaRestrictions.awaitState(what = "@interact=n cleared") { restrictions ->
+                    restrictions.none { it.objectId == controllerId && it.behaviour == "interact" }
+                }
+                assertTrue(session.rlva.canInteract())
                 assertTrue(session.rlva.canRez())
                 val dropInvRes = session.dropInventoryItemResult(cofLink.id)
                 assertTrue("Expected Success from dropInventoryItemResult, got $dropInvRes", dropInvRes.isSuccess)

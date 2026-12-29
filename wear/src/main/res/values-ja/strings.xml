@@ -45,7 +45,9 @@
     <plurals name="wear_complication_im_long">
         <item quantity="other">未読 IM %1$d 件</item>
     </plurals>
-    <string name="wear_complication_im_short">%1$d IM</string>
+    <plurals name="wear_complication_im_short">
+        <item quantity="other">%1$d IM</item>
+    </plurals>
     <string name="wear_complication_im_title">IM</string>
     <string name="wear_complication_label">Linkpoint ステータス</string>
     <string name="wear_complication_offline_cd">Linkpoint オフライン</string>
@@ -122,7 +124,9 @@
     <plurals name="wear_tile_offers_count">
         <item quantity="other">オファー%1$d件</item>
     </plurals>
-    <string name="wear_unread_im_count">%1$d IM</string>
+    <plurals name="wear_unread_im_count">
+        <item quantity="other">%1$d IM</item>
+    </plurals>
     <string name="wear_voice_live">マイク有効</string>
     <string name="wear_voice_muted">ミュート中</string>
     <string name="wear_voice_off">ボイスオフ</string>

@@ -4,9 +4,11 @@ import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.PresenceConfig
@@ -34,6 +37,7 @@ import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
 import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
 import app.linkpoint.viewer.data.awayMessage
 import app.linkpoint.viewer.data.busyExemptFriendsFromTpDecline
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -456,5 +460,57 @@ class PresenceSettingsComposeRobolectricTest {
         assertTrue(app.host.session.presenceConfig.value.busyExemptFriendsFromTpDecline)
         assertTrue(app.host.prefs.autoAcceptFriendTp)
         assertTrue(app.host.prefs.busyExemptFriendsFromTpDecline)
+    }
+
+    @Test
+    fun swissGridPresenceStatusChipRendersAsHairlineTriggerWithoutBoxedBorder() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        resetPresenceDefaults(app)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SWISS) {
+                PresenceQuickStatusMenu(
+                    host = app.host,
+                    onOpenSettings = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialNode = composeRule.onNodeWithTag("presence_status_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, initialNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(
+            "Presence status Online. Tap to change.",
+            initialNode.config.getOrNull(SemanticsActions.OnClick)?.label,
+        )
+        val initialModifiers = initialNode.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+        assertFalse(
+            "PresenceStatusChip must not render a 4-sided BorderModifierNodeElement in Swiss Grid: $initialModifiers",
+            initialModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+
+        // Enable auto-response and verify stateDescription + badge remain intact in Swiss Grid.
+        app.host.setAutoResponseEnabled(true)
+        composeRule.waitForIdle()
+
+        val activeNode = composeRule.onNodeWithTag("presence_status_chip")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, activeNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(
+            "Presence status Online, auto-response active. Tap to change.",
+            activeNode.config.getOrNull(SemanticsActions.OnClick)?.label,
+        )
+        assertEquals("Auto-response active", activeNode.config.getOrNull(SemanticsProperties.StateDescription))
+        val _ = composeRule.onNodeWithTag("presence_status_auto_response_badge", useUnmergedTree = true).assertIsDisplayed()
+
+        // Tapping opens the quick status popover.
+        val _ = composeRule.onNodeWithTag("presence_status_chip").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("presence_quick_status_menu").assertIsDisplayed()
     }
 }

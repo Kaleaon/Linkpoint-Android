@@ -134,9 +134,9 @@ class HeaderThreeSlotAndSixTabRailContractTest {
             listOf(
                 NavDestination.CHAT,
                 NavDestination.FRIENDS,
-                NavDestination.RADAR,
                 NavDestination.MAP,
                 NavDestination.WORLD,
+                NavDestination.INVENTORY,
                 NavDestination.MORE,
             ),
             NavDestination.PRIMARY_ITEMS,
@@ -144,7 +144,6 @@ class HeaderThreeSlotAndSixTabRailContractTest {
         assertEquals(NavDestination.PRIMARY_ITEMS, NavigationLayoutProjection.DEFAULT.wideItems)
 
         val moreHubDestinations = setOf(
-            NavDestination.INVENTORY,
             NavDestination.OUTFITS,
             NavDestination.OBJECTS,
             NavDestination.PARCEL,

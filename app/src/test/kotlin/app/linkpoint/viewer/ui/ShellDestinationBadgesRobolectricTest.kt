@@ -2,13 +2,19 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -24,8 +30,13 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.NavigationLayoutPreset
+import app.linkpoint.viewer.data.NavigationLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +45,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -254,5 +266,241 @@ class ShellDestinationBadgesRobolectricTest {
         assertEquals(listOf(friendsLabel), clearedFriendsNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text })
         assertNull(clearedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription))
         sessionScope.cancel()
+    }
+
+    @Test
+    fun moreBadgeRollup_coversDefaultBuilderHiddenChatHiddenFriendsAndWideRail() {
+        val baseBadges = resolveShellDestinationBadges(
+            chatUnread = ChatUnreadState(localCount = 3),
+            unreadNotices = 4,
+            pendingOffersCount = 2,
+        )
+        val defaultProjection = NavigationLayoutPreset.DEFAULT.toSettings().toProjection()
+        val builderProjection = NavigationLayoutPreset.BUILDER.toSettings().toProjection()
+        val hiddenChatProjection = NavigationLayoutSettings(
+            destinationOrder = NavigationLayoutSettings.CANONICAL_DESTINATION_ORDER,
+            compactPrimarySlots = NavigationLayoutSettings.MIN_COMPACT_PRIMARY_SLOTS,
+        ).toProjection()
+
+        assertEquals(
+            0,
+            resolveShellDestinationBadgesWithMoreRollup(
+                baseBadges = baseBadges,
+                visibleNavDestinations = resolveVisibleNavDestinations(defaultProjection, RenderedNavChromeMode.COMPACT_BAR),
+            )[NavDestination.MORE],
+        )
+        assertEquals(
+            6,
+            resolveShellDestinationBadgesWithMoreRollup(
+                baseBadges = baseBadges,
+                visibleNavDestinations = resolveVisibleNavDestinations(builderProjection, RenderedNavChromeMode.COMPACT_BAR),
+            )[NavDestination.MORE],
+        )
+        assertEquals(
+            9,
+            resolveShellDestinationBadgesWithMoreRollup(
+                baseBadges = baseBadges,
+                visibleNavDestinations = resolveVisibleNavDestinations(hiddenChatProjection, RenderedNavChromeMode.COMPACT_BAR),
+            )[NavDestination.MORE],
+        )
+        assertEquals(
+            2,
+            resolveShellDestinationBadgesWithMoreRollup(
+                baseBadges = baseBadges,
+                visibleNavDestinations = listOf(NavDestination.WORLD, NavDestination.CHAT, NavDestination.GROUPS, NavDestination.MORE),
+            )[NavDestination.MORE],
+        )
+        assertEquals(
+            0,
+            resolveShellDestinationBadgesWithMoreRollup(
+                baseBadges = baseBadges,
+                visibleNavDestinations = resolveVisibleNavDestinations(defaultProjection, RenderedNavChromeMode.START_RAIL),
+            )[NavDestination.MORE],
+        )
+    }
+
+    @Test
+    fun moreScreen_hiddenPrimaryRecoveryTilesRenderBadgesInMetroAndStandardHubLayouts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var useMetro by mutableStateOf(false)
+        var badges by mutableStateOf(
+            mapOf(
+                NavDestination.CHAT to 7,
+                NavDestination.FRIENDS to 5,
+            ),
+        )
+        val visibleDestinations = listOf(NavDestination.WORLD, NavDestination.MAP, NavDestination.INVENTORY, NavDestination.MORE)
+
+        composeRule.setContent {
+            val layoutPack = if (useMetro) LayoutPacks.byKey("metro") else LayoutPacks.DEFAULT
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = layoutPack) {
+                Box(Modifier.size(width = 600.dp, height = 960.dp)) {
+                    MoreScreen(
+                        host = app.host,
+                        visibleNavDestinations = visibleDestinations,
+                        destinationBadges = badges,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Standard hub layout
+        val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertTextEquals("7")
+        val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertTextEquals("5")
+
+        // Metro layout
+        composeRule.runOnUiThread { useMetro = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertTextEquals("7")
+        val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertTextEquals("5")
+
+        // Zero badges omit recovery tile badge nodes.
+        composeRule.runOnUiThread { badges = emptyMap() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_item_nav_chat_badge", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("more_item_nav_friends_badge", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun win95StartButton_rendersBadgeAndTalkBackSemanticsInClassicShellAndDesktopTaskbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var moreBadge by mutableIntStateOf(0)
+        var renderDesktopTaskbar by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("win95")) {
+                val chromeState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Region",
+                    balance = "L$ 0",
+                    isWide = renderDesktopTaskbar,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    destinationBadges = mapOf(NavDestination.MORE to moreBadge),
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    desktopChrome = DesktopChromeState(enabled = renderDesktopTaskbar, clockText = "12:00"),
+                    splitMode = if (renderDesktopTaskbar) SplitCockpitMode.DESKTOP_FLOATERS else SplitCockpitMode.NONE,
+                )
+                if (renderDesktopTaskbar) {
+                    Box(Modifier.size(width = 1024.dp, height = 160.dp)) {
+                        DesktopTaskbar(state = chromeState)
+                    }
+                } else {
+                    Box(Modifier.size(width = 412.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(navChrome = NavChrome.WIN95_CLASSIC, state = chromeState) {
+                            Text("Win95 body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Classic shell at 0: no badge and no extra ContentDescription.
+        composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
+        val zeroClassicNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
+        assertNull(zeroClassicNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+        // Classic shell at 6: badge rendered and localized TalkBack unread semantics exposed.
+        composeRule.runOnUiThread { moreBadge = 6 }
+        composeRule.waitForIdle()
+        val expectedUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 6, 6)
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+        val badgedClassicNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
+        assertEquals(listOf(expectedUnread), badgedClassicNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+        // Desktop taskbar at 6: badge rendered and localized TalkBack unread semantics exposed.
+        composeRule.runOnUiThread { renderDesktopTaskbar = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+        val badgedDesktopNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
+        assertEquals(listOf(expectedUnread), badgedDesktopNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+        // Desktop taskbar at 0: badge omitted and no extra ContentDescription.
+        composeRule.runOnUiThread { moreBadge = 0 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
+        val zeroDesktopNode = composeRule.onNodeWithTag("win95_start_button").fetchSemanticsNode()
+        assertNull(zeroDesktopNode.config.getOrNull(SemanticsProperties.ContentDescription))
+    }
+
+    @Test
+    fun frutigerAeroStartOrb_rendersBadgeAndTalkBackSemanticsAcrossRailCompactBarAndDesktopTaskbar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var mode by mutableIntStateOf(0) // 0 = compact bar, 1 = wide rail, 2 = desktop taskbar
+        var moreBadge by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("frutiger_aero")) {
+                val isWide = mode != 0
+                val isDesktop = mode == 2
+                val chromeState = ShellChromeState(
+                    title = "World",
+                    subtitle = "Region",
+                    balance = "L$ 0",
+                    isWide = isWide,
+                    snack = remember { SnackbarHostState() },
+                    host = app.host,
+                    destinationBadges = mapOf(NavDestination.MORE to moreBadge),
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = NavDestination.WORLD,
+                    onSelectDestination = {},
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    desktopChrome = DesktopChromeState(enabled = isDesktop, clockText = "12:00"),
+                    splitMode = if (isDesktop) SplitCockpitMode.DESKTOP_FLOATERS else SplitCockpitMode.NONE,
+                )
+                if (isDesktop) {
+                    Box(Modifier.size(width = 1024.dp, height = 160.dp)) {
+                        DesktopTaskbar(state = chromeState)
+                    }
+                } else {
+                    val width = if (isWide) 1024.dp else 412.dp
+                    Box(Modifier.size(width = width, height = 768.dp)) {
+                        LinkpointNavChromeShell(navChrome = NavChrome.FRUTIGER_AERO, state = chromeState) {
+                            Text("Aero body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val startMenuLabel = app.getString(R.string.shell_classic_start_menu)
+        val expectedUnread = app.resources.getQuantityString(R.plurals.shell_tab_unread_count, 4, 4)
+
+        for (targetMode in listOf(0, 1, 2)) {
+            composeRule.runOnUiThread {
+                mode = targetMode
+                moreBadge = 0
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertDoesNotExist()
+            val zeroNode = composeRule.onNodeWithTag("aero_start_orb_button").fetchSemanticsNode()
+            assertEquals(listOf(startMenuLabel), zeroNode.config.getOrNull(SemanticsProperties.ContentDescription))
+
+            composeRule.runOnUiThread { moreBadge = 4 }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("nav_tab_badge_more", useUnmergedTree = true).assertExists()
+            val badgedNode = composeRule.onNodeWithTag("aero_start_orb_button").fetchSemanticsNode()
+            val descriptions = badgedNode.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+            assertTrue("Expected start menu label in $descriptions", startMenuLabel in descriptions)
+            assertTrue("Expected localized unread semantics in $descriptions", expectedUnread in descriptions)
+        }
     }
 }

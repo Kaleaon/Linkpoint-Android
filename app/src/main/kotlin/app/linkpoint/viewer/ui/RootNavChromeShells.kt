@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,14 +27,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -52,10 +50,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -68,7 +67,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -82,7 +80,6 @@ import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.themedBorder
 
 /** 1. Polished / Glass: rounded floating pill dock on mobile, sleek edge-docked side rail on wide screens. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PolishedGlassShell(
     state: ShellChromeState,
@@ -129,6 +126,11 @@ internal fun PolishedGlassShell(
     val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
         windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
+    )
+    val polishedPreferNonScrollWhenLabelsFit = shouldPreferNonScrollMicroFloatingDock(
+        bookDockWidthDp = bookDockWidthDp,
+        dockAvailableWidthDp = dockAvailableWidthDp,
+        itemCount = state.navLayout.compactItems.size,
     )
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     var startRailWidthPx by remember { mutableIntStateOf(0) }
@@ -360,6 +362,7 @@ internal fun PolishedGlassShell(
                             },
                         ),
                         windowInsets = snackbarWindowInsets,
+                        applyWorldBottomClearance = true,
                     )
                     if (showBottomDock) {
                         val dockPillRadius = 999.dp
@@ -414,6 +417,8 @@ internal fun PolishedGlassShell(
                                     overflowFadeColor = cs.surfaceContainerHigh,
                                     overflowChevronInset = 8.dp,
                                     overflowChevronTint = chromeFg,
+                                    overflowTabHorizontalPadding = 2.dp,
+                                    preferNonScrollWhenLabelsFit = polishedPreferNonScrollWhenLabelsFit,
                                 ) { dest, itemModifier, isScrollable ->
                                     val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                     val badgeCount = state.badgeCount(dest)
@@ -464,46 +469,6 @@ internal fun PolishedGlassShell(
     }
 }
 
-@Immutable
-internal data class TerminalShellChromeTokens(
-    val ruleWidth: Dp,
-    val railDividerColor: Color,
-    val barDividerColor: Color,
-)
-
-private fun blendSrgbOpaque(
-    background: Color,
-    foreground: Color,
-    alpha: Float,
-): Color = Color(
-    red = background.red + (foreground.red - background.red) * alpha,
-    green = background.green + (foreground.green - background.green) * alpha,
-    blue = background.blue + (foreground.blue - background.blue) * alpha,
-    alpha = 1f,
-)
-
-internal fun resolveTerminalShellChromeTokens(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): TerminalShellChromeTokens {
-    val surfaceBackgrounds = listOf(colorScheme.surface, colorScheme.background).distinct()
-    val railDividerColor = ColorContrast.ensureMinContrastAgainstAll(
-        fg = blendSrgbOpaque(colorScheme.background, colorScheme.primary, 0.5f),
-        backgrounds = surfaceBackgrounds,
-        minRatio = look.chromeFloor,
-    )
-    val barDividerColor = ColorContrast.ensureMinContrast(
-        fg = blendSrgbOpaque(colorScheme.surface, colorScheme.primary, 0.65f),
-        bg = colorScheme.surface,
-        minRatio = look.chromeFloor,
-    )
-    return TerminalShellChromeTokens(
-        ruleWidth = look.controlBorderWidth,
-        railDividerColor = railDividerColor,
-        barDividerColor = barDividerColor,
-    )
-}
-
 /** 2. Terminal: crisp wireframe chrome, monospace status readout, `>` active command tabs. */
 @Composable
 internal fun TerminalWireframeShell(
@@ -552,11 +517,15 @@ internal fun TerminalWireframeShell(
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = terminalChrome.railDividerColor)
                 }
+                val navLabel = stringResource(R.string.shell_root_nav)
+                val cleanNavLabel = navLabel.removePrefix("//").trimStart()
                 Text(
-                    stringResource(R.string.shell_root_nav),
+                    navLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
+                    modifier = Modifier
+                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
+                        .semantics { if (cleanNavLabel != navLabel) contentDescription = cleanNavLabel },
                 )
                 val isCompressed = fitMetrics.compressionPass > 0
                 for (dest in state.navLayout.wideItems) {
@@ -860,20 +829,34 @@ internal fun MetroPivotShell(
                         .testTag("shell_metro_pivot"),
                 ) {
                     val ultraCompactMetro = renderedNavChromeMode == RenderedNavChromeMode.COMPACT_BAR
+                    val hasSubscreenHeader = state.subscreenHeader != null
+                    val headerTitleStyle = if (hasSubscreenHeader) {
+                        MaterialTheme.typography.headlineSmall
+                    } else {
+                        MaterialTheme.typography.labelMedium
+                    }
+                    val headerTitleColor = if (hasSubscreenHeader) cs.onBackground else cs.primary
+                    val headerTitleFontWeight = if (hasSubscreenHeader) FontWeight.Light else FontWeight.Bold
+                    val headerTitleLetterSpacing = if (hasSubscreenHeader) {
+                        state.layout.headerLetterSpacing.sp
+                    } else {
+                        1.4.sp
+                    }
                     if (ultraCompactMetro) {
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = 0.dp),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = "",
-                            titleStyle = MaterialTheme.typography.labelMedium,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            titleLetterSpacing = 1.4.sp,
+                            titleStyle = headerTitleStyle,
+                            titleColor = headerTitleColor,
+                            titleFontWeight = headerTitleFontWeight,
+                            titleLetterSpacing = headerTitleLetterSpacing,
                             minHeight = 48.dp,
+                            subscreenTitleTransform = { it.lowercase() },
                         )
                     } else if (!compactWorldMode) {
-                        // Crisp WP7/Zune uppercase app eyebrow row
+                        // Crisp WP7/Zune uppercase app eyebrow row (or 24sp Light lowercase pivot title for hosted subscreens)
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
@@ -883,11 +866,12 @@ internal fun MetroPivotShell(
                             ),
                             titleText = stringResource(R.string.shell_root_linkpoint, state.title.uppercase()),
                             subtitleText = if (compactPhoneMode) "" else state.subtitle.lowercase(),
-                            titleStyle = MaterialTheme.typography.labelMedium,
-                            titleColor = cs.primary,
-                            titleFontWeight = FontWeight.Bold,
-                            titleLetterSpacing = 1.4.sp,
+                            titleStyle = headerTitleStyle,
+                            titleColor = headerTitleColor,
+                            titleFontWeight = headerTitleFontWeight,
+                            titleLetterSpacing = headerTitleLetterSpacing,
                             minHeight = compactHeaderMinHeight,
+                            subscreenTitleTransform = { it.lowercase() },
                         )
                     }
                     if (renderedNavChromeMode == RenderedNavChromeMode.PIVOT_ONLY) {
@@ -906,6 +890,7 @@ internal fun MetroPivotShell(
                                     Modifier
                                 },
                                 forceScroll = true,
+                                overflowFadeColor = cs.background,
                                 contentPadding = resolveMetroCompactPivotContentPadding(
                                     spacingUnit = spacingUnit,
                                     compactPhoneMode = compactPhoneMode,
@@ -946,6 +931,13 @@ internal fun MetroPivotShell(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
+                        val metroInlineIconSpacing = LocalLinkpointLook.current.densityTokens.microSpacing
+                        val metroPerTabBadgeExtraWidthDp = state.navLayout.compactItems.associateWith { dest ->
+                            rememberInlineBadgedTabIconExtraWidthDp(
+                                badgeCount = state.badgeCount(dest),
+                                iconSize = 16.dp,
+                            )
+                        }
                         AdaptiveCompactNavBar(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -955,9 +947,12 @@ internal fun MetroPivotShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
+                            overflowFadeColor = cs.surfaceContainerLow,
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             overflowLabelCasing = ShellTabLabelCasing.LOWERCASE,
                             overflowTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing,
+                            overflowInlineIconReservedWidthDp = 16.dp + metroInlineIconSpacing,
+                            overflowPerTabInlineReservedWidthDp = { dest -> metroPerTabBadgeExtraWidthDp[dest] ?: 0.dp },
                         ) { dest, itemModifier, isScrollable ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                             val badgeCount = state.badgeCount(dest)
@@ -1070,6 +1065,8 @@ internal fun RuleAndRailShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val effectiveFontScale = currentEffectiveFontScale()
+    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
     val activeTabIndicatorColor = resolveRuleAndRailActiveTabIndicatorColor(
         primary = cs.primary,
         primaryContainer = cs.primaryContainer,
@@ -1086,10 +1083,13 @@ internal fun RuleAndRailShell(
         if (compactPolicy.useStartRail) {
             val ruleRailMinHeaderHeight = resolveRuleAndRailMinHeaderHeight(
                 mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
-                fontScale = currentEffectiveFontScale(),
+                fontScale = effectiveFontScale,
             )
             val ruleRailBaseHeaderHeight = maxOf(
-                resolveRuleAndRailBaseHeaderHeight(compactPolicy.mergeHeaderIntoRail),
+                resolveRuleAndRailBaseHeaderHeight(
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    fontScale = effectiveFontScale,
+                ),
                 ruleRailMinHeaderHeight,
             )
             ScrollableShellRail(
@@ -1105,6 +1105,7 @@ internal fun RuleAndRailShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 68.dp,
                 baseHeaderHeight = ruleRailBaseHeaderHeight,
+                primaryItemMinHeight = resolveRuleAndRailPrimaryItemMinHeight(fontScale = effectiveFontScale),
                 minHeaderHeight = ruleRailMinHeaderHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
                 overflowFadeColor = cs.surfaceContainerLow,
@@ -1274,7 +1275,7 @@ internal fun RuleAndRailShell(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
-                    if (!compactPolicy.collapseHeaderToSingleLine) {
+                    if (!collapseHeader) {
                         // Signature leading double hairline architectural stepped rule with metallic gold highlights
                         ArtDecoRuleHeaderDivider(
                             modifier = Modifier.testTag("shell_rule_rail_top_divider"),
@@ -1285,12 +1286,11 @@ internal fun RuleAndRailShell(
                         )
                     }
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = {
                             ThemedHorizontalDivider(
                                 modifier = Modifier.testTag("shell_rule_rail_bottom_header_divider"),
                                 thickness = chromeRuleWidth,
-                                color = cs.outlineVariant,
                             )
                         },
                     ) {
@@ -1299,30 +1299,49 @@ internal fun RuleAndRailShell(
                             bg = cs.surface,
                             minRatio = ColorContrast.WCAG_AA_TEXT,
                         )
-                        val showRuleSubtitle = !compactPolicy.collapseHeaderToSingleLine && state.subtitle.isNotBlank()
+                        val subscreenHeader = state.subscreenHeader
+                        val activeRuleSubtitle = if (subscreenHeader != null) {
+                            subscreenHeader.subtitle.orEmpty()
+                        } else {
+                            state.subtitle
+                        }
+                        val showRuleSubtitle = !collapseHeader && activeRuleSubtitle.isNotBlank()
+                        val titleLetterSpacing = resolveRuleAndRailTitleLetterSpacing(
+                            isWide = state.isWide,
+                            isSubscreen = subscreenHeader != null,
+                            collapseHeader = collapseHeader,
+                            fontScale = effectiveFontScale,
+                            isUltraCompactWidth = state.isUltraCompactWidth,
+                        )
                         Column(Modifier.fillMaxWidth()) {
                             ShellHeaderRow(
                                 state = state,
                                 modifier =
                                 Modifier
                                     .padding(
-                                        start = LocalLinkpointDensity.current.screenPadding,
+                                        start = if (subscreenHeader != null) {
+                                            LocalLinkpointDensity.current.microSpacing
+                                        } else {
+                                            LocalLinkpointDensity.current.screenPadding
+                                        },
                                         end = LocalLinkpointDensity.current.microSpacing,
-                                        top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
-                                        bottom = if (compactPolicy.collapseHeaderToSingleLine || showRuleSubtitle) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                        top = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                        bottom = if (collapseHeader || showRuleSubtitle) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                     ).testTag("shell_rule_rail_header_row"),
-                                titleText = state.title.uppercase(),
+                                titleText = state.title,
+                                titleTransform = { it.uppercase() },
                                 subtitleText = "",
+                                showInlineSubtitle = false,
                                 titleStyle = MaterialTheme.typography.titleSmall,
                                 titleColor = headerTitleColor,
                                 titleFontWeight = FontWeight.SemiBold,
-                                titleLetterSpacing = 0.35.em,
-                                titleTextAlign = TextAlign.Center,
-                                collapseToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+                                titleLetterSpacing = titleLetterSpacing,
+                                titleTextAlign = TextAlign.Start,
+                                collapseToSingleLine = collapseHeader,
                             )
                             if (showRuleSubtitle) {
                                 Text(
-                                    text = state.subtitle.uppercase(),
+                                    text = activeRuleSubtitle.uppercase(),
                                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.16.em),
                                     color = ColorContrast.ensureMinContrast(
                                         fg = cs.onSurfaceVariant,
@@ -1465,7 +1484,7 @@ internal fun PressEditorialShell(
     val packGeometry = state.packGeometry
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeRuleWidth = maxOf(resolveShellRuleWidth(state.layout.borderWidth), state.look.controlBorderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     Row(Modifier.fillMaxSize().background(cs.background)) {
@@ -1509,6 +1528,8 @@ internal fun PressEditorialShell(
                         stringResource(R.string.shell_root_contents),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     ThemedHorizontalDivider(
                         thickness = (chromeRuleWidth * 1.5f).coerceAtLeast(1.5.dp),
@@ -1541,6 +1562,20 @@ internal fun PressEditorialShell(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
+                            Box(
+                                modifier =
+                                Modifier
+                                    .width((chromeRuleWidth * 1.5f).coerceAtLeast(2.dp))
+                                    .height(20.dp)
+                                    .background(if (active) cs.primary else Color.Transparent)
+                                    .then(
+                                        if (active) {
+                                            Modifier.testTag("press_rail_tab_indicator_${dest.testTagKey}")
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            )
                             Text(
                                 text = localizedTabLabel(dest, useRailLabel = true),
                                 style = MaterialTheme.typography.titleSmall.copy(
@@ -1555,7 +1590,11 @@ internal fun PressEditorialShell(
                             ShellTabBadge(count = badgeCount, destination = dest, active = active)
                         }
                         ThemedHorizontalDivider(
-                            thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp),
+                            thickness = if (state.look.highContrast) {
+                                chromeRuleWidth
+                            } else {
+                                (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp)
+                            },
                             style = ThemedDividerStyle.SUBTLE,
                         )
                     }
@@ -1618,6 +1657,7 @@ internal fun PressEditorialShell(
                         Column(
                             modifier =
                             itemModifier
+                                .then(if (isScrollable) Modifier.width(IntrinsicSize.Max) else Modifier)
                                 .minimumInteractiveComponentSize()
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(navShape)
@@ -1650,8 +1690,10 @@ internal fun PressEditorialShell(
                             Spacer(Modifier.height(2.dp))
                             Box(
                                 modifier =
-                                (if (isScrollable) Modifier.width(32.dp) else Modifier.fillMaxWidth(0.7f))
-                                    .height(chromeRuleWidth.coerceIn(1.dp, 1.5.dp))
+                                Modifier
+                                    .defaultMinSize(minWidth = 32.dp)
+                                    .fillMaxWidth(0.7f)
+                                    .height(chromeRuleWidth.coerceAtLeast(1.dp))
                                     .background(if (active) cs.primary else Color.Transparent)
                                     .then(
                                         if (active) {
@@ -1701,6 +1743,7 @@ internal fun CompactDockShell(
     )
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val effectiveFontScale = currentEffectiveFontScale()
     val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
     val railBudget = resolveCompactDockRailChromeBudget(
         baseGap = railBaseGap,
@@ -1723,6 +1766,7 @@ internal fun CompactDockShell(
                 itemCount = state.navLayout.wideItems.size,
                 baseItemHeight = 66.dp,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
+                primaryItemMinHeight = resolveCompactDockPrimaryItemMinHeight(fontScale = effectiveFontScale),
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,

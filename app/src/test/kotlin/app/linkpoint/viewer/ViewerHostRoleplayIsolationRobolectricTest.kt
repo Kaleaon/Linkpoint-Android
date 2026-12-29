@@ -53,12 +53,39 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
     }
 
+    private fun setSessionSelfId(host: ViewerHost, selfId: UUID) {
+        val field = host.session.javaClass.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(host.session, selfId)
+    }
+
+    private fun setConnectionStateAndAwait(host: ViewerHost, state: ConnectionState) {
+        if (host.session.state.value == state) return
+        val before = host.sessionStateCollectorProcessedCountForTesting.value
+        setSessionFlow(host, "_state", state)
+        runBlocking {
+            withTimeout(10_000L) {
+                val _ = host.sessionStateCollectorProcessedCountForTesting.first { it > before }
+            }
+        }
+    }
+
+    // Roleplay personas are account-scoped: save/activate only take effect
+    // inside a connected scope for the current avatar on the active grid.
+    // Establish that scope the way production does (selfId + CONNECTED,
+    // collector load, then explicit load) before mutating personas.
+    private fun establishRoleplayScope(host: ViewerHost, avatarId: UUID) {
+        setSessionSelfId(host, avatarId)
+        setConnectionStateAndAwait(host, ConnectionState.CONNECTED)
+        host.loadRoleplayPersonasForAvatar(avatarId)
+    }
+
     @Test
     fun disconnectResetsAllSixRoleplayFlowsAndClearsSessionOocOptions() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
 
-        setSessionFlow(host, "_state", ConnectionState.CONNECTED)
+        establishRoleplayScope(host, UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-222222222222"))
         val persona = RoleplayPersona(
             id = "agni-rp",
             displayName = "Agni Persona",
@@ -82,16 +109,9 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         assertTrue(host.session.chatOutboundOptions.wrapOutgoingOoc)
         assertEquals(OocBracketStyle.DOUBLE_BRACKET, host.session.chatOutboundOptions.oocBracketStyle)
 
-        setSessionFlow(host, "_state", ConnectionState.DISCONNECTED)
-        runBlocking {
-            withTimeout(5_000L) {
-                // resetSessionState() clears personas before the active id; wait for
-                // both so the assertions below cannot observe the reset mid-flight.
-                val _ = host.roleplayPersonas.first { it.isEmpty() }
-                val _ = host.activeRoleplayPersonaId.first { it == null }
-                val _ = host.roleplaySwitchStatus.first { it == null }
-            }
-        }
+        // Await the collector fully processing DISCONNECTED so the assertions
+        // below cannot observe the reset mid-flight.
+        setConnectionStateAndAwait(host, ConnectionState.DISCONNECTED)
 
         assertTrue(host.roleplayPersonas.value.isEmpty())
         assertNull(host.activeRoleplayPersonaId.value)
@@ -109,6 +129,7 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         val host = app.host
         val avatarId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-111111111111")
 
+        setConnectionStateAndAwait(host, ConnectionState.DISCONNECTED)
         host.selectActiveGrid(Grid.AGNI.key)
         awaitGridCacheIdleBlocking(host)
 
@@ -123,7 +144,7 @@ class ViewerHostRoleplayIsolationRobolectricTest {
             state = RoleplayPersonaStoreState(activePersonaId = agniPersona.id, personas = listOf(agniPersona)),
             gridScope = host.activeGridCacheKey.value,
         )
-        host.loadRoleplayPersonasForAvatar(avatarId)
+        establishRoleplayScope(host, avatarId)
         host.setRoleplayOocMode(true)
         host.activateRoleplayPersona(agniPersona)
         runBlocking {
@@ -135,7 +156,9 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         assertEquals(listOf(agniPersona), host.roleplayPersonas.value)
         assertTrue(host.session.chatOutboundOptions.wrapOutgoingOoc)
 
-        // Switching to Aditi while disconnected invokes clearAccountScopedState(), clearing all roleplay flows.
+        // Disconnect clears the Agni roleplay scope; switching to Aditi while
+        // disconnected then moves the cache namespace without reviving it.
+        setConnectionStateAndAwait(host, ConnectionState.DISCONNECTED)
         host.selectActiveGrid(Grid.ADITI.key)
         awaitGridCacheIdleBlocking(host)
 
@@ -148,7 +171,9 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         assertFalse(host.session.chatOutboundOptions.wrapOutgoingOoc)
         assertEquals(OocBracketStyle.DOUBLE_PAREN, host.session.chatOutboundOptions.oocBracketStyle)
 
-        // Mutate state then load Grid B (Aditi) with no active persona: all defaults must be restored.
+        // Reconnect on Grid B (Aditi), mutate state, then reload with no
+        // active persona: all defaults must be restored.
+        establishRoleplayScope(host, avatarId)
         host.setRoleplayOocMode(true)
         host.setRoleplayOocStyle(OocBracketStyle.DOUBLE_BRACKET)
         host.setLocalChatRange(LocalChatRange.SHOUT)
@@ -169,6 +194,10 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val sp = app.getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+
+        setConnectionStateAndAwait(host, ConnectionState.DISCONNECTED)
+        host.selectActiveGrid(Grid.AGNI.key)
+        awaitGridCacheIdleBlocking(host)
 
         host.prefs.gridKey = Grid.AGNI.key
         host.prefs.rememberedName = "Alice Resident"
@@ -192,6 +221,7 @@ class ViewerHostRoleplayIsolationRobolectricTest {
             defaultChatRange = PersonaChatRange.SHOUT,
             oocBracketStyle = OocBracketStyle.DOUBLE_BRACKET,
         )
+        establishRoleplayScope(host, UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-333333333333"))
         host.saveRoleplayPersona(persona)
         host.activateRoleplayPersona(persona)
         host.setRoleplayOocMode(true)
@@ -226,25 +256,30 @@ class ViewerHostRoleplayIsolationRobolectricTest {
     fun initialDisconnectedStartupDoesNotWipePreConnectRoleplayPersonas() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        val avatarId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-444444444444")
         val persona = RoleplayPersona(
             id = "pre-connect-rp",
             displayName = "Pre-Connect Persona",
             defaultChatRange = PersonaChatRange.SAY,
             oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
         )
-        host.saveRoleplayPersona(persona)
 
-        // Deterministically await the background session.state collector
-        // processing the initial DISCONNECTED emission (no wall-clock sleep):
-        // the processed counter only advances after the handler completes, so
-        // a regression that wipes pre-connect personas would land before it.
+        // Persist a persona for this avatar/grid, then run the disconnected
+        // startup path. Personas are account-scoped, so nothing loads (or is
+        // wiped) before connect; the persisted persona must survive and load
+        // once the connected scope is established.
+        setConnectionStateAndAwait(host, ConnectionState.DISCONNECTED)
+        host.selectActiveGrid(Grid.AGNI.key)
         awaitGridCacheIdleBlocking(host)
-        runBlocking {
-            withTimeout(5_000L) {
-                val _ = host.sessionStateCollectorProcessedCountForTesting.first { it > 0L }
-            }
-        }
+        host.prefs.saveRoleplayPersonas(
+            avatarId = avatarId,
+            state = RoleplayPersonaStoreState(activePersonaId = null, personas = listOf(persona)),
+            gridScope = host.activeGridCacheKey.value,
+        )
+        awaitGridCacheIdleBlocking(host)
+        assertTrue(host.roleplayPersonas.value.isEmpty())
 
+        establishRoleplayScope(host, avatarId)
         assertEquals(listOf(persona), host.roleplayPersonas.value)
     }
 }

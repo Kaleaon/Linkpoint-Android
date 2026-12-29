@@ -3,9 +3,12 @@ package app.linkpoint.viewer.ui
 import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +25,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,6 +39,7 @@ import app.linkpoint.core.diagnostics.TextureConsoleEntry
 import app.linkpoint.core.diagnostics.TextureConsoleSnapshot
 import app.linkpoint.core.diagnostics.TextureConsoleStreamState
 import app.linkpoint.core.model.AvatarProfile
+import app.linkpoint.core.model.RegionCombatSettings
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -86,6 +91,7 @@ import java.util.UUID
  * 2. [ProfileScreen] (`profile_hero_banner`, `profile_hero_portrait`, [resolveProfileHeroBannerColors])
  * 3. [TextureConsoleSheet] (`texture_console_vram_bar`, [resolveTextureConsoleVramSolidColor])
  * 4. [SharedMediaSheet] (`shared_media_video_overlay`, [resolveSharedMediaVideoOverlayColors])
+ * 5. [CombatStatusSheetContent] (`combat_status_health_bar`, [resolveCombatStatusHealthSolidColor])
  */
 @RunWith(RobolectricTestRunner::class)
 class BrutalistSurfaceWireframeGuardsRobolectricTest {
@@ -277,6 +283,15 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
         assertEquals(lp.warn, resolveTextureConsoleVramSolidColor(0.84f, cs, lp))
         assertEquals(cs.error, resolveTextureConsoleVramSolidColor(0.85f, cs, lp))
         assertEquals(cs.error, resolveTextureConsoleVramSolidColor(1.0f, cs, lp))
+    }
+
+    @Test
+    fun combatStatusHealthSolidColorSelectsExactWarningBand() {
+        val palette = Palettes.ALL.first()
+        val cs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+
+        assertEquals(cs.secondary, resolveCombatStatusHealthSolidColor(isLowHealth = false, colorScheme = cs))
+        assertEquals(cs.error, resolveCombatStatusHealthSolidColor(isLowHealth = true, colorScheme = cs))
     }
 
     @Test
@@ -568,6 +583,127 @@ class BrutalistSurfaceWireframeGuardsRobolectricTest {
             "Non-Brutalist texture_console_vram_fill must preserve Brush.horizontalGradient",
             extractBackgroundBrushes(standardFillMods).isNotEmpty(),
         )
+    }
+
+    @Test
+    fun combatStatusHealthBar_usesSolidFillAnd1dpBorderedTrackInBrutalistAndThemedTrackInStandard() {
+        val palette = Palettes.ALL.first()
+        var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
+        var health by mutableFloatStateOf(72f)
+        lateinit var activeColorScheme: ColorScheme
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activePack,
+            ) {
+                activeColorScheme = MaterialTheme.colorScheme
+                CombatStatusSheetContent(
+                    health = health,
+                    regionCombatSettings = RegionCombatSettings(),
+                    combatLog = emptyList(),
+                    damageAlertSoundOn = true,
+                    healthReductionThreshold = 10,
+                    onToggleDamageAlertSound = {},
+                    onSelectThreshold = {},
+                    onOpenRegionCombatSettings = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Brutalist normal health: 1dp bordered ThemedLinearTrack + opaque solid secondary fill (no Brush)
+        val brutalistTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val brutalistTrackBorders = extractBorderWidthsDp(
+            brutalistTrackNode.layoutInfo.getModifierInfo().map { it.modifier },
+        )
+        assertTrue(
+            "Brutalist combat_status_health_bar track must have a 1.dp border, got $brutalistTrackBorders",
+            brutalistTrackBorders.any { it == 1.dp },
+        )
+        val brutalistNormalSubtreeMods = extractSubtreeModifiers(brutalistTrackNode.layoutInfo)
+        assertTrue(
+            "Brutalist normal combat_status_health_bar must use solid Color, not Brush",
+            extractBackgroundBrushes(brutalistNormalSubtreeMods).isEmpty(),
+        )
+        val brutalistNormalColors = extractBackgroundColors(brutalistNormalSubtreeMods)
+        assertTrue(
+            "Brutalist normal combat_status_health_bar must paint opaque secondary solid color, got $brutalistNormalColors",
+            brutalistNormalColors.any { it == activeColorScheme.secondary && it.alpha == 1f },
+        )
+
+        // Brutalist low health: opaque solid error fill (no Brush)
+        health = 20f
+        composeRule.waitForIdle()
+
+        val brutalistLowTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val brutalistLowSubtreeMods = extractSubtreeModifiers(brutalistLowTrackNode.layoutInfo)
+        assertTrue(
+            "Brutalist low-health combat_status_health_bar must use solid Color, not Brush",
+            extractBackgroundBrushes(brutalistLowSubtreeMods).isEmpty(),
+        )
+        val brutalistLowColors = extractBackgroundColors(brutalistLowSubtreeMods)
+        assertTrue(
+            "Brutalist low-health combat_status_health_bar must paint opaque error solid color, got $brutalistLowColors",
+            brutalistLowColors.any { it == activeColorScheme.error && it.alpha == 1f },
+        )
+
+        // Brutalist zero health: track stays bordered and inner fill box is omitted to prevent sliver artifacts
+        health = 0f
+        composeRule.waitForIdle()
+
+        val brutalistZeroTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            "Brutalist zero-health combat_status_health_bar must omit the inner fill box",
+            1,
+            collectSubtreeLayoutInfos(brutalistZeroTrackNode.layoutInfo).size,
+        )
+
+        // Brutalist non-finite health (NaN and Infinity): clamps to 100 / 100 and paints normal solid fill
+        for (nonFinite in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            health = nonFinite
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("combat_status_health_value").assertTextContains("100 / 100")
+            val nonFiniteTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val nonFiniteSubtreeMods = extractSubtreeModifiers(nonFiniteTrackNode.layoutInfo)
+            assertTrue(
+                "Brutalist non-finite ($nonFinite) combat_status_health_bar must not use Brush",
+                extractBackgroundBrushes(nonFiniteSubtreeMods).isEmpty(),
+            )
+            assertTrue(
+                "Brutalist non-finite ($nonFinite) combat_status_health_bar must paint opaque normal solid color",
+                extractBackgroundColors(nonFiniteSubtreeMods).any { it == activeColorScheme.secondary && it.alpha == 1f },
+            )
+        }
+
+        // Non-Brutalist (M3 Expressive): ThemedLinearTrack renders themed border and expected solid warning band
+        activePack = LayoutPacks.M3_EXPRESSIVE
+        for (sampleHealth in listOf(72f, 20f)) {
+            health = sampleHealth
+            composeRule.waitForIdle()
+
+            val standardTrackNode = composeRule.onNodeWithTag("combat_status_health_bar")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            val standardSubtreeMods = extractSubtreeModifiers(standardTrackNode.layoutInfo)
+            val expectedFill = resolveCombatStatusHealthSolidColor(
+                isLowHealth = sampleHealth < 35f,
+                colorScheme = activeColorScheme,
+            )
+            assertTrue(
+                "M3 Expressive combat_status_health_bar (health=$sampleHealth) must paint expected fill color",
+                extractBackgroundColors(standardSubtreeMods).any { it == expectedFill && it.alpha == 1f },
+            )
+        }
     }
 
     @Test

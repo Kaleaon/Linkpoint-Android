@@ -1011,7 +1011,7 @@ class MacAquaVisualSnapshotTest {
                     .align(Alignment.TopStart)
                     .width(420.dp),
             ) {
-                NearbyChatOverlayStripForTest(
+                NearbyChatOverlayStrip(
                     toasts = activeToasts,
                     translationStates = emptyMap(),
                     privacyShieldActive = false,

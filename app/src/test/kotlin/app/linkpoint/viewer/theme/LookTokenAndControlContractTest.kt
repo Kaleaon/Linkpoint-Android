@@ -39,6 +39,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
+import app.linkpoint.viewer.ui.components.calibrateFrostedControlLook
 import app.linkpoint.viewer.ui.components.chromeElevationFor
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveArtDecoCheckboxColors
@@ -52,18 +53,24 @@ import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedActiveChipBorderColor
+import app.linkpoint.viewer.ui.components.resolveNestedFrostedInsetEnvelope
 import app.linkpoint.viewer.ui.components.resolveParcelAudioBarFrostedSurface
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackHeight
 import app.linkpoint.viewer.ui.components.resolveRoundedSliderTrackStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSegmentedBlockCornerRadius
+import app.linkpoint.viewer.ui.components.resolveSegmentedBlockStrokeWidth
 import app.linkpoint.viewer.ui.components.resolveSheetShaderBottomCornerRadius
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveSkinSliderAlpha
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
+import app.linkpoint.viewer.ui.components.resolveThemedBorderStroke
 import app.linkpoint.viewer.ui.components.resolveThemedCardAccentBarColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
+import app.linkpoint.viewer.ui.components.resolveThemedChipAccentLook
+import app.linkpoint.viewer.ui.components.resolveThemedChipFrostedRimColor
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
@@ -75,6 +82,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolic
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveThemedTabColors
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import app.linkpoint.viewer.ui.components.resolveXmbCheckboxColors
 import app.linkpoint.viewer.ui.components.resolveXmbRadioColors
@@ -144,14 +152,26 @@ class LookTokenAndControlContractTest {
         error("Could not locate app module from ${File(".").absolutePath}")
     }
 
+    private fun resolveRepoRoot(): File = listOf(File("."), File(".."))
+        .firstOrNull { File(it, "tools/ci/ui_token_exemption_manifest.json").isFile }
+        ?: error("Could not locate repository root containing tools/ci/ui_token_exemption_manifest.json from ${File(".").absolutePath}")
+
     private fun resolveUiDirs(): List<File> {
-        val appUiDir = File(resolveAppDir(), "src/main/kotlin/app/linkpoint/viewer/ui")
-        val viewerThemeUiDir = listOf(
-            File("../viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui"),
-        ).firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
-        return listOf(appUiDir, viewerThemeUiDir)
+        val repoRoot = resolveRepoRoot()
+        val manifestFile = File(repoRoot, "tools/ci/ui_token_exemption_manifest.json")
+        val rawJson = manifestFile.inputStream().use { it.readBytes().toString(Charsets.UTF_8) }
+        val roots = Json.parseToJsonElement(rawJson)
+            .jsonObject
+            .getValue("ui_kotlin_source_roots")
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+        return roots.map { relRoot ->
+            val dir = File(repoRoot, relRoot)
+            check(dir.isDirectory) {
+                "Could not locate UI Kotlin source root '$relRoot' declared in tools/ci/ui_token_exemption_manifest.json from ${repoRoot.absolutePath}"
+            }
+            dir
+        }
     }
 
     private fun readAppSource(relPath: String): String {
@@ -890,8 +910,8 @@ class LookTokenAndControlContractTest {
                     resolved.focusRingStyle,
                 )
                 assertEquals(
-                    "$tag focusRingExtraInset must be 2.dp iff BEVEL + TITLEBAR",
-                    if (isRetroOsBevelTitlebar) 2.dp else 0.dp,
+                    "$tag focusRingExtraInset must be 4.dp iff BEVEL + TITLEBAR",
+                    if (isRetroOsBevelTitlebar) 4.dp else 0.dp,
                     resolved.focusRingExtraInset,
                 )
 
@@ -1081,7 +1101,7 @@ class LookTokenAndControlContractTest {
             buildLinkpointExtraColors(palette, LayoutPacks.WIN95),
         )
         assertEquals(FocusRingStyle.DOTTED, win95.focusRingStyle)
-        assertEquals(2.dp, win95.focusRingExtraInset)
+        assertEquals(4.dp, win95.focusRingExtraInset)
 
         for (nonRetroPack in listOf(LayoutPacks.WINAMP, LayoutPacks.SKEUOMORPH)) {
             val resolved = LookResolver.resolve(
@@ -1100,7 +1120,7 @@ class LookTokenAndControlContractTest {
                 buildLinkpointExtraColors(palette, layout),
             )
             val expectedStyle = if (layout.key == LayoutPacks.WIN95.key) FocusRingStyle.DOTTED else FocusRingStyle.SOLID
-            val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 2.dp else 0.dp
+            val expectedInset = if (layout.key == LayoutPacks.WIN95.key) 4.dp else 0.dp
             assertEquals("${layout.key} focusRingStyle", expectedStyle, resolved.focusRingStyle)
             assertEquals("${layout.key} focusRingExtraInset", expectedInset, resolved.focusRingExtraInset)
         }
@@ -1523,7 +1543,11 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/PipBoyConsoleShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/StargateCommandShell.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicWinampShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicWin95Shell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicFrutigerAeroShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicPspXmbShell.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/ClassicMacAquaShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavigationEffects.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
@@ -1713,7 +1737,7 @@ class LookTokenAndControlContractTest {
         )
 
         // Terminal: canonical 1.dp borders, 4.dp track/checkbox/radio corners, 2.dp slider thumb
-        // corners, 4.dp segmented slider block corners, and 9.dp look.gap list spacing.
+        // corners, 2.dp segmented slider block corners, and 9.dp look.gap list spacing.
         assertEquals(1.dp, resolvedTerminal.controlBorderWidth)
         assertEquals(RoundedCornerShape(4.dp), LookResolver.controlTrackShapeFor(terminal))
         assertEquals(RoundedCornerShape(4.dp), resolvedTerminal.controlTrackShape)
@@ -1724,7 +1748,7 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(terminal))
         assertEquals(RoundedCornerShape(2.dp), resolvedTerminal.controlThumbShape)
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedTerminal.sliderTrackStyle)
-        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
         assertEquals(9.dp, LookResolver.densityTokensFor(terminal).listSpacing)
         assertEquals(9.dp, resolvedTerminal.listSpacing)
         assertEquals(
@@ -1747,6 +1771,58 @@ class LookTokenAndControlContractTest {
         assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
         assertEquals(10.dp, LookResolver.densityTokensFor(pipBoy).listSpacing)
         assertEquals(10.dp, resolvedPipBoy.listSpacing)
+    }
+
+    @Test
+    fun terminalAndPipBoySegmentedBlockStrokeScalesWithControlBorderWidth() {
+        val palette = Palettes.ALL.first()
+        val terminal = LayoutPacks.TERMINAL
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        val resolvedTerminal = LookResolver.resolve(
+            terminal,
+            buildLinkpointColorScheme(palette, terminal, highContrast = false),
+            buildLinkpointExtraColors(palette, terminal),
+            highContrast = false,
+        )
+        val resolvedTerminalHighContrast = LookResolver.resolve(
+            terminal,
+            buildLinkpointColorScheme(palette, terminal, highContrast = true),
+            buildLinkpointExtraColors(palette, terminal),
+            highContrast = true,
+        )
+        val resolvedPipBoy = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy, highContrast = false),
+            buildLinkpointExtraColors(palette, pipBoy),
+            highContrast = false,
+        )
+        val resolvedPipBoyHighContrast = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy, highContrast = true),
+            buildLinkpointExtraColors(palette, pipBoy),
+            highContrast = true,
+        )
+
+        assertEquals(1.dp, resolveSegmentedBlockStrokeWidth(resolvedTerminal))
+        assertEquals(resolvedTerminal.controlBorderWidth, resolveSegmentedBlockStrokeWidth(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockStrokeWidth(resolvedTerminalHighContrast))
+        assertEquals(
+            resolvedTerminalHighContrast.controlBorderWidth,
+            resolveSegmentedBlockStrokeWidth(resolvedTerminalHighContrast),
+        )
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminal))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolvedTerminalHighContrast))
+
+        assertEquals(1.5.dp, resolveSegmentedBlockStrokeWidth(resolvedPipBoy))
+        assertEquals(resolvedPipBoy.controlBorderWidth, resolveSegmentedBlockStrokeWidth(resolvedPipBoy))
+        assertEquals(2.dp, resolveSegmentedBlockStrokeWidth(resolvedPipBoyHighContrast))
+        assertEquals(
+            resolvedPipBoyHighContrast.controlBorderWidth,
+            resolveSegmentedBlockStrokeWidth(resolvedPipBoyHighContrast),
+        )
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
+        assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoyHighContrast))
     }
 
     @Test
@@ -2113,7 +2189,9 @@ class LookTokenAndControlContractTest {
             "LinkpointAsyncStateView.kt must contain zero raw Surface calls",
             rawSurfacePattern.containsMatchIn(readAppSource(migratedFiles[1])),
         )
-        val destSrc = readAppSource(migratedFiles[2])
+        val destSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleScreen.kt") +
+            "\n" +
+            readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/GridConsoleSeverityToggleChip.kt")
         // The All counter and the three severity counters share
         // GridConsoleSeverityToggleChip, which applies look.badgeShape
         // once for all four call sites. One findAll distinguishes both
@@ -2376,12 +2454,25 @@ class LookTokenAndControlContractTest {
                 assertMinContrast("$tag DOUBLE_EDITORIAL secondary color", editorial.secondaryColor, cardBgRef, ColorContrast.WCAG_AA_CHROME)
 
                 val subtle = resolveThemedDividerStyle(resolved, style = ThemedDividerStyle.SUBTLE)
+                if (layout.key == LayoutPacks.BRUTALIST.key) {
+                    assertEquals("$tag Brutalist SUBTLE thickness must keep 1.dp floor", 1.dp, subtle.thickness)
+                    assertEquals("$tag Brutalist SUBTLE secondaryThickness must keep 1.dp floor", 1.dp, subtle.secondaryThickness)
+                } else {
+                    val expectedSubtle = (resolved.controlBorderWidth * 0.5f).coerceAtLeast(0.5.dp)
+                    assertEquals("$tag non-Brutalist SUBTLE thickness must follow hairline formula", expectedSubtle, subtle.thickness)
+                }
                 assertTrue("$tag SUBTLE thickness must be >= 0.5.dp", subtle.thickness >= 0.5.dp)
                 assertTrue("$tag SUBTLE thickness must be <= controlBorderWidth", subtle.thickness <= resolved.controlBorderWidth)
                 assertFalse("$tag SUBTLE must not use etched bevel groove", subtle.isEtchedBevel)
                 assertMinContrast("$tag SUBTLE divider color", subtle.color, cardBgRef, ColorContrast.WCAG_AA_CHROME)
             }
         }
+
+        assertEquals(
+            "Brutalist section titles must resolve SectionTitleDividerKind.SINGLE",
+            SectionTitleDividerKind.SINGLE,
+            LookResolver.sectionTitleChromeFor(NavChrome.BRUTALIST).dividerKind,
+        )
     }
 
     @Test
@@ -2657,6 +2748,138 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun themedBorderSpecAndStrokeEnforceControlBorderWidthFloorAcrossCyberpunkStargateAndAllPacks() {
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)) {
+            val stdScheme = buildLinkpointColorScheme(palette, pack, highContrast = false)
+            val stdExtra = buildLinkpointExtraColors(palette, pack)
+            val stdLook = LookResolver.resolve(pack, stdScheme, stdExtra, highContrast = false)
+            assertEquals("${pack.key} standard controlBorderWidth", 1.dp, stdLook.controlBorderWidth)
+
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+            assertEquals("${pack.key} high contrast controlBorderWidth", 2.dp, hcLook.controlBorderWidth)
+
+            // Explicit positive widths below controlBorderWidth clamp up to 2.dp in High Contrast.
+            assertEquals(1.dp, resolveThemedBorderSpec(stdLook, color = stdScheme.primary, width = 1.dp).width)
+            assertEquals(1.5.dp, resolveThemedBorderSpec(stdLook, color = stdScheme.primary, width = 1.5.dp).width)
+            assertEquals(2.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp).width)
+            assertEquals(2.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.5.dp).width)
+
+            // Explicit widths above controlBorderWidth remain verbatim.
+            assertEquals(2.5.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 2.5.dp).width)
+            assertEquals(3.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 3.dp).width)
+
+            // 0.dp and Color.Transparent are never forced to 2.dp.
+            assertEquals(0.dp, resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 0.dp).width)
+            assertEquals(
+                1.dp,
+                resolveThemedBorderSpec(
+                    look = hcLook,
+                    color = Color.Transparent,
+                    width = 1.dp,
+                    enforceContrast = false,
+                ).width,
+            )
+
+            // Micro-previews can opt out via enforceMinWidth = false.
+            assertEquals(
+                0.5.dp,
+                resolveThemedBorderSpec(
+                    look = stdLook,
+                    color = stdScheme.outlineVariant,
+                    width = 0.5.dp,
+                    enforceMinWidth = false,
+                ).width,
+            )
+            assertEquals(
+                0.75.dp,
+                resolveThemedBorderSpec(
+                    look = hcLook,
+                    color = hcScheme.outlineVariant,
+                    width = 0.75.dp,
+                    enforceMinWidth = false,
+                ).width,
+            )
+
+            // BorderStroke overload enforces the same floor for solid and gradient strokes.
+            assertEquals(
+                2.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(1.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                2.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(1.5.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                2.5.dp,
+                resolveThemedBorderStroke(hcLook, BorderStroke(2.5.dp, hcScheme.primary))?.width,
+            )
+            assertEquals(
+                null,
+                resolveThemedBorderStroke(hcLook, BorderStroke(0.dp, hcScheme.primary)),
+            )
+            assertEquals(
+                1.dp,
+                resolveThemedBorderStroke(
+                    look = hcLook,
+                    border = BorderStroke(1.dp, Color.Transparent),
+                    enforceContrast = false,
+                )?.width,
+            )
+            assertEquals(
+                0.5.dp,
+                resolveThemedBorderStroke(
+                    look = hcLook,
+                    border = BorderStroke(0.5.dp, hcScheme.primary),
+                    enforceMinWidth = false,
+                )?.width,
+            )
+            val gradientStroke = BorderStroke(1.dp, Brush.linearGradient(listOf(hcScheme.primary, hcScheme.secondary)))
+            val resolvedGradient = resolveThemedBorderStroke(hcLook, gradientStroke)
+            assertEquals(2.dp, resolvedGradient?.width)
+            assertEquals(gradientStroke.brush, resolvedGradient?.brush)
+        }
+
+        // All 21 packs enforce the High Contrast floor while preserving retro bevel suppression.
+        for (pack in LayoutPacks.ALL) {
+            val hcScheme = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcScheme, hcExtra, highContrast = true)
+            val spec = resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp)
+            val stroke = resolveThemedBorderStroke(hcLook, BorderStroke(1.dp, hcScheme.primary))
+            if (hcLook.usesRetroBevelChrome()) {
+                assertEquals("${pack.key} retro bevel must still suppress spec width to 0.dp", 0.dp, spec.width)
+                assertEquals("${pack.key} retro bevel must still suppress solid BorderStroke", null, stroke)
+                assertEquals(
+                    "${pack.key} retro bevel opt-in must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    resolveThemedBorderSpec(hcLook, color = hcScheme.primary, width = 1.dp, allowOnRetroBevel = true).width,
+                )
+                assertEquals(
+                    "${pack.key} retro bevel BorderStroke opt-in must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    resolveThemedBorderStroke(
+                        hcLook,
+                        BorderStroke(1.dp, hcScheme.primary),
+                        allowOnRetroBevel = true,
+                    )?.width,
+                )
+            } else {
+                assertTrue(
+                    "${pack.key} HC spec width ${spec.width} must be >= ${hcLook.controlBorderWidth}",
+                    spec.width >= hcLook.controlBorderWidth && spec.width >= 2.dp,
+                )
+                assertTrue(
+                    "${pack.key} HC BorderStroke width ${stroke?.width} must be >= ${hcLook.controlBorderWidth}",
+                    stroke != null && stroke.width >= hcLook.controlBorderWidth && stroke.width >= 2.dp,
+                )
+            }
+        }
+    }
+
+    @Test
     fun emphasisBorderWidthEnforcesWireframeControlWidthAndPreservesNonWireframeWidthsAcrossAllPacks() {
         val palette = Palettes.ALL.first()
         for (pack in LayoutPacks.ALL) {
@@ -2715,6 +2938,146 @@ class LookTokenAndControlContractTest {
         assertEquals(2.dp, metroLook.emphasisBorderWidth())
         assertEquals(1.5.dp, metroLook.emphasisBorderWidth(1.5.dp))
         assertEquals(2.5.dp, metroLook.emphasisBorderWidth(2.5.dp))
+    }
+
+    @Test
+    fun uiFilesDoNotPassHardcodedEmphasisDpLiteralsDirectlyToThemedBorderOrBorderStroke() {
+        val syntheticViolations = findHardcodedEmphasisBorderWidthViolations(
+            relPath = "Synthetic.kt",
+            source = """
+                // Modifier.themedBorder(width = 2.dp, color = cs.primary)
+                /* look.borderStroke(cs.primary, 4.dp) */
+                Modifier.themedBorder(width = look.emphasisBorderWidth(2.dp), color = cs.primary)
+                look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(1.5.dp))
+                Modifier.themedBorder(width = 1.dp, color = cs.outlineVariant)
+                Modifier.themedBorder(width = 0.5.dp, color = cs.outlineVariant)
+                Modifier.themedBorder(width = 2.dp, color = cs.primary)
+                look.borderStroke(color = cs.primary, width = maxOf(look.controlBorderWidth, 1.5.dp))
+                look.borderStroke(scrimColors.shutterRingColor, 4.dp)
+            """.trimIndent(),
+        )
+        assertEquals(
+            "Expected synthetic sample to report exactly 3 hardcoded emphasis border width violations",
+            3,
+            syntheticViolations.size,
+        )
+
+        val sep = File.separator
+        val allowedLegacyEmphasisBorderCounts = mapOf(
+            "AppearanceLivePreviewCard.kt" to 1,
+            "AppearancePackSections.kt" to 2,
+            "AssetUploadPreviewCards.kt" to 1,
+            "CanonicalPackShells.kt" to 2,
+            "ContactSetsUi.kt" to 1,
+            "DesktopCameraHudLogic.kt" to 1,
+            "HopItineraryPanel.kt" to 1,
+            "InventoryGridAndRecents.kt" to 2,
+            "LocalTextureSketchpadDialog.kt" to 1,
+            "LoginHeaderAndBanners.kt" to 1,
+            "PeopleRadarListSections.kt" to 1,
+            "RootOrbitalShell.kt" to 1,
+            "SpatialPinSheets.kt" to 1,
+            "StargateCommandShell.kt" to 1,
+            "VoiceParticipantMixerRow.kt" to 1,
+            "WorldViewportLabelsAndReticle.kt" to 2,
+            "components${sep}ChromeSurfaceDecorationPolicy.kt" to 1,
+        )
+
+        val observedCounts = mutableMapOf<String, Int>()
+        val violations = mutableListOf<String>()
+        for (uiDir in resolveUiDirs()) {
+            uiDir.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .forEach { file ->
+                    val rel = file.relativeTo(uiDir).path
+                    val fileViolations = findHardcodedEmphasisBorderWidthViolations(rel, file.readText())
+                    if (fileViolations.isNotEmpty()) {
+                        observedCounts[rel] = (observedCounts[rel] ?: 0) + fileViolations.size
+                    }
+                    val allowedCount = allowedLegacyEmphasisBorderCounts[rel] ?: 0
+                    if (fileViolations.size > allowedCount) {
+                        violations += fileViolations
+                    }
+                }
+        }
+
+        for ((allowedRel, allowedCount) in allowedLegacyEmphasisBorderCounts) {
+            val observed = observedCounts[allowedRel] ?: 0
+            if (observed < allowedCount) {
+                violations += "$allowedRel: stale allowedLegacyEmphasisBorderCounts ceiling " +
+                    "(expected $allowedCount, observed $observed; tighten or remove entry)"
+            }
+        }
+
+        assertTrue(
+            "UI border calls must route emphasis widths (> 1.dp) through look.emphasisBorderWidth(...):\n" +
+                violations.take(25).joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private fun findHardcodedEmphasisBorderWidthViolations(
+        relPath: String,
+        source: String,
+    ): List<String> {
+        val codeOnly = stripCommentsAndStringBodies(source)
+        val borderCallPattern = Regex("""(?<![A-Za-z0-9_])(themedBorder|borderStroke)\s*\(""")
+        val dpLiteralPattern = Regex("""\b(\d+(?:\.\d+)?)\.dp\b""")
+        val violations = mutableListOf<String>()
+        var searchIndex = 0
+        while (searchIndex < codeOnly.length) {
+            val match = borderCallPattern.find(codeOnly, searchIndex) ?: break
+            val callName = match.groupValues[1]
+            val argsStart = match.range.last + 1
+            var parenDepth = 1
+            var i = argsStart
+            while (i < codeOnly.length && parenDepth > 0) {
+                when (codeOnly[i]) {
+                    '(' -> parenDepth++
+                    ')' -> parenDepth--
+                }
+                i++
+            }
+            val argsText = codeOnly.substring(argsStart, (i - 1).coerceAtLeast(argsStart))
+            val withoutEmphasisHelper = stripFunctionCallSubtrees(argsText, "emphasisBorderWidth")
+            val emphasisLiteral = dpLiteralPattern.findAll(withoutEmphasisHelper)
+                .firstOrNull { dpMatch -> (dpMatch.groupValues[1].toDoubleOrNull() ?: 0.0) > 1.0 }
+            if (emphasisLiteral != null) {
+                val lineNumber = 1 + codeOnly.take(match.range.first).count { it == '\n' }
+                violations += "$relPath:$lineNumber: hardcoded emphasis border width " +
+                    "'${emphasisLiteral.value}' passed directly to $callName(...)"
+            }
+            searchIndex = argsStart
+        }
+        return violations
+    }
+
+    private fun stripFunctionCallSubtrees(
+        text: String,
+        functionName: String,
+    ): String {
+        val callPattern = Regex("""(?<![A-Za-z0-9_])$functionName\s*\(""")
+        val out = StringBuilder(text.length)
+        var cursor = 0
+        while (cursor < text.length) {
+            val match = callPattern.find(text, cursor)
+            if (match == null) {
+                out.append(text, cursor, text.length)
+                break
+            }
+            out.append(text, cursor, match.range.first)
+            var depth = 1
+            var i = match.range.last + 1
+            while (i < text.length && depth > 0) {
+                when (text[i]) {
+                    '(' -> depth++
+                    ')' -> depth--
+                }
+                i++
+            }
+            cursor = i
+        }
+        return out.toString()
     }
 
     @Test
@@ -2842,6 +3205,8 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must match FROSTED", frostedLook.panelSurface, softLook.panelSurface)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must match FROSTED", frostedLook.cardElevation, softLook.cardElevation)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp cardBorder floor", softLook.cardBorder)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp panelBorder floor", softLook.panelBorder)
                 assertTrue(
@@ -2886,6 +3251,8 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
                 assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
                 assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
+                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
+                assertEquals("$tag cardElevation must equal FROSTED", frostedLook.cardElevation, softLook.cardElevation)
             }
         }
     }
@@ -2929,8 +3296,11 @@ class LookTokenAndControlContractTest {
                         assertNull("$tag frosted card must route solid caller border into rim instead of Surface", explicitBorderPolicy.surfaceBorder)
                         assertEquals("$tag frosted card must route caller border color to rim", scheme.primary, explicitBorderPolicy.frostedRimBorderColor)
                         assertEquals("$tag frosted card must route caller border width to rim", 2.dp, explicitBorderPolicy.frostedRimBorderWidth)
+                        assertNull("$tag frosted card must leave glossRimBorderColor null", explicitBorderPolicy.glossRimBorderColor)
                     } else {
-                        assertEquals("$tag gloss card must preserve explicit caller border", callerBorder, explicitBorderPolicy.surfaceBorder)
+                        assertNull("$tag gloss card must route solid caller border into rim instead of Surface", explicitBorderPolicy.surfaceBorder)
+                        assertEquals("$tag gloss card must route caller border color to gloss rim", scheme.primary, explicitBorderPolicy.glossRimBorderColor)
+                        assertNull("$tag gloss card with no caller border must leave glossRimBorderColor null", defaultPolicy.glossRimBorderColor)
                     }
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
@@ -3046,14 +3416,17 @@ class LookTokenAndControlContractTest {
                             assertNull("$tag ThemedSurface($role) frosted must route solid caller border into rim", explicitSurfacePolicy.surfaceBorder)
                             assertEquals("$tag ThemedSurface($role) frosted must route caller border color to rim", scheme.primary, explicitSurfacePolicy.frostedRimBorderColor)
                             assertEquals("$tag ThemedSurface($role) frosted must route caller border width to rim", 2.dp, explicitSurfacePolicy.frostedRimBorderWidth)
+                            assertNull("$tag ThemedSurface($role) frosted must leave glossRimBorderColor null", explicitSurfacePolicy.glossRimBorderColor)
                         } else {
-                            assertEquals("$tag ThemedSurface($role) gloss must preserve caller border", callerBorder, explicitSurfacePolicy.surfaceBorder)
+                            assertNull("$tag ThemedSurface($role) gloss must route solid caller border into rim", explicitSurfacePolicy.surfaceBorder)
+                            assertEquals("$tag ThemedSurface($role) gloss must route caller border color to gloss rim", scheme.primary, explicitSurfacePolicy.glossRimBorderColor)
+                            assertNull("$tag ThemedSurface($role) gloss without caller border must leave glossRimBorderColor null", surfacePolicy.glossRimBorderColor)
                         }
                         assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
                     } else {
                         val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
-                        val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
+                        val suppressesSolidSurfaceBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                             (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                             LookResolver.isSharpBevel(look)
@@ -3084,7 +3457,7 @@ class LookTokenAndControlContractTest {
                         shadowElevation = 4.dp,
                     )
                     assertFalse("$tag ThemedSurface($role) glassEnabled=false disables shader", fallbackSurfacePolicy.useShaderBackdrop)
-                    val suppressesSolidFallbackBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
+                    val suppressesSolidFallbackBorder = ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                         ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
                         (role != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) ||
                         LookResolver.isSharpBevel(look)
@@ -3140,8 +3513,11 @@ class LookTokenAndControlContractTest {
                         assertNull("$tag Dropdown frosted must route solid caller border into rim", explicitDropdownPolicy.surfaceBorder)
                         assertEquals("$tag Dropdown frosted must route caller border color to rim", scheme.primary, explicitDropdownPolicy.frostedRimBorderColor)
                         assertEquals("$tag Dropdown frosted must route caller border width to rim", 2.dp, explicitDropdownPolicy.frostedRimBorderWidth)
+                        assertNull("$tag Dropdown frosted must leave glossRimBorderColor null", explicitDropdownPolicy.glossRimBorderColor)
                     } else {
-                        assertEquals("$tag Dropdown gloss must preserve explicit caller border", callerBorder, explicitDropdownPolicy.surfaceBorder)
+                        assertNull("$tag Dropdown gloss must route solid caller border into rim", explicitDropdownPolicy.surfaceBorder)
+                        assertEquals("$tag Dropdown gloss must route caller border color to gloss rim", scheme.primary, explicitDropdownPolicy.glossRimBorderColor)
+                        assertNull("$tag Dropdown gloss without caller border must leave glossRimBorderColor null", dropdownPolicy.glossRimBorderColor)
                     }
                     assertEquals("$tag Dropdown shader with caller border must zero shadow", 0.dp, explicitDropdownPolicy.shadowElevation)
                 } else {
@@ -3888,7 +4264,7 @@ class LookTokenAndControlContractTest {
 
         // Explicit canonical expectations for the sharp packs fixed in LookResolver.radioShapeFor
         assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.METRO))
-        assertEquals(RectangleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
+        assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WINAMP))
         assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(LayoutPacks.PIP_BOY))
         assertEquals(CircleShape, LookResolver.radioShapeFor(LayoutPacks.WIN95))
 
@@ -3907,9 +4283,9 @@ class LookTokenAndControlContractTest {
 
         for (pack in sharpPacks) {
             val radioShape = LookResolver.radioShapeFor(pack)
-            if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+            if (pack.navChrome == NavChrome.WIN95_CLASSIC || pack.navChrome == NavChrome.WINAMP_CLASSIC) {
                 assertEquals(
-                    "WIN95_CLASSIC preserves intentional retro circular radio well",
+                    "${pack.navChrome} preserves intentional retro circular radio well",
                     CircleShape,
                     radioShape,
                 )
@@ -3958,7 +4334,7 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(4.dp), resolved.radioShape)
         assertEquals(9.dp, resolved.densityTokens.listSpacing)
         assertEquals(9.dp, resolved.listSpacing)
-        assertEquals(4.dp, resolveSegmentedBlockCornerRadius(resolved))
+        assertEquals(2.dp, resolveSegmentedBlockCornerRadius(resolved))
         assertTrue("TERMINAL must use wireframe HUD chrome", LookResolver.usesWireframeHudChrome(pack))
         assertEquals(1.dp, resolved.hudChipActiveBorderWidth)
         assertEquals(1.dp, LookResolver.hudChipActiveCueThicknessFor(pack.navChrome))
@@ -4227,7 +4603,43 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag ThemedSurface(CARD) with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutSurfacePolicy.surfaceBorder)
                 assertEquals("$tag ThemedCard with allowRuleBorderRouting=false must preserve explicit border", explicitBorder, explicitOptOutCardPolicy.surfaceBorder)
 
-                for (nonCardRole in listOf(ThemedSurfaceRole.TILE, ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
+                val tileRule = resolveThemedSurfaceRuleStyle(
+                    look = look,
+                    role = ThemedSurfaceRole.TILE,
+                    useDefaultBorder = true,
+                    border = null,
+                    borderColor = null,
+                    colorScheme = scheme,
+                )
+                assertEquals("$tag TILE topRuleWidth", expectedTop, tileRule.topRuleWidth)
+                assertEquals("$tag TILE bottomRuleWidth", expectedBottom, tileRule.bottomRuleWidth)
+                if (pack.look.card == CardStyle.RULE) {
+                    assertEquals("$tag CardStyle.RULE tileSurface must be transparent", Color.Transparent, look.tileSurface)
+                    val highContrastLook = LookResolver.resolve(pack, scheme, extra, highContrast = true)
+                    assertEquals(
+                        "$tag CardStyle.RULE highContrast tileSurface must be opaque surface",
+                        scheme.surface.copy(alpha = 1f),
+                        highContrastLook.tileSurface,
+                    )
+                }
+
+                val (tileStyle, tilePolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.TILE,
+                    borderColor = scheme.error,
+                    useDefaultBorder = true,
+                )
+                if (isRuleCard || pack.look.card == CardStyle.FLAT || (pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
+                    assertNull("$tag ${pack.look.card} TILE must omit 4-sided borderColor stroke", tileStyle.border)
+                    assertNull("$tag ${pack.look.card} TILE must omit 4-sided surfaceBorder", tilePolicy.surfaceBorder)
+                } else {
+                    assertEquals("$tag TILE must preserve 4-sided borderColor stroke", expectedTintedStroke, tileStyle.border)
+                    assertEquals("$tag TILE must preserve 4-sided surfaceBorder", expectedTintedStroke, tilePolicy.surfaceBorder)
+                }
+
+                for (nonCardRole in listOf(ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY)) {
                     val nonCardRule = resolveThemedSurfaceRuleStyle(
                         look = look,
                         role = nonCardRole,
@@ -4247,7 +4659,7 @@ class LookTokenAndControlContractTest {
                         borderColor = scheme.error,
                         useDefaultBorder = true,
                     )
-                    if ((pack.look.card == CardStyle.FLAT && nonCardRole == ThemedSurfaceRole.TILE) || (nonCardRole != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
+                    if ((nonCardRole != ThemedSurfaceRole.VIEWPORT_OVERLAY && pack.look.card == CardStyle.TONAL && !look.highContrast) || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided borderColor stroke", nonCardStyle.border)
                         assertNull("$tag ${pack.look.card} $nonCardRole must omit 4-sided surfaceBorder", nonCardPolicy.surfaceBorder)
                     } else {
@@ -4647,9 +5059,30 @@ class LookTokenAndControlContractTest {
             uniformsByName.getValue("uAccent").getValue("colorRole").jsonPrimitive.content,
         )
         assertEquals(
-            "onSurface",
+            "specularHighlight",
             uniformsByName.getValue("uHighlight").getValue("colorRole").jsonPrimitive.content,
         )
+
+        val repoRoot = resolveRepoRoot()
+        val androidShadersRef = contractsRoot
+            .getValue("metadata")
+            .jsonObject
+            .getValue("references")
+            .jsonObject
+            .getValue("androidShaders")
+            .jsonPrimitive
+            .content
+        assertTrue(
+            "metadata.references.androidShaders '$androidShadersRef' must resolve to an existing repository file",
+            File(repoRoot, androidShadersRef).isFile,
+        )
+        for ((shaderId, shaderElement) in contractsRoot.getValue("shaders").jsonObject) {
+            val sourceFile = shaderElement.jsonObject.getValue("sourceFile").jsonPrimitive.content
+            assertTrue(
+                "shader '$shaderId' sourceFile '$sourceFile' must resolve to an existing repository file",
+                File(repoRoot, sourceFile).isFile,
+            )
+        }
 
         val shaderColors = resolveFrutigerAeroGlossColors(scheme)
         assertEquals(scheme.secondary, shaderColors.accent)
@@ -5262,10 +5695,11 @@ class LookTokenAndControlContractTest {
             DesktopHeaderStyle.GLASS,
             aeroPack.desktopAdaptation.windowChrome.headerStyle,
         )
-        assertEquals(aeroPack.cornerLarge, aeroPack.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(16.dp, aeroPack.desktopAdaptation.windowChrome.panelRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.windowChrome.controlRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.buttonRadius)
         assertEquals(aeroPack.cornerSmall, aeroPack.desktopAdaptation.taskbar.quickChatBorderRadius)
+        assertEquals(10.dp, aeroPack.desktopAdaptation.cameraHud.buttonRadius)
         assertTrue("LayoutPacks.ALL must expose overridden FRUTIGER_AERO", LayoutPacks.ALL.contains(aeroPack))
 
         for (palette in Palettes.ALL) {
@@ -5278,6 +5712,14 @@ class LookTokenAndControlContractTest {
 
             assertTrue("${palette.key} active must resolve glass chrome", activeExpanded.isGlassChrome)
             assertTrue("${palette.key} inactive must resolve glass chrome", inactiveExpanded.isGlassChrome)
+            assertEquals("${palette.key} active shadow must be neutral black", Color(0x38000000), activeExpanded.shadow.color)
+            assertEquals("${palette.key} inactive shadow red must stay neutral black", 0f, inactiveExpanded.shadow.color.red, 0f)
+            assertEquals("${palette.key} inactive shadow green must stay neutral black", 0f, inactiveExpanded.shadow.color.green, 0f)
+            assertEquals("${palette.key} inactive shadow blue must stay neutral black", 0f, inactiveExpanded.shadow.color.blue, 0f)
+            assertTrue(
+                "${palette.key} inactive shadow alpha must scale down cleanly",
+                inactiveExpanded.shadow.color.alpha > 0f && inactiveExpanded.shadow.color.alpha < activeExpanded.shadow.color.alpha,
+            )
             assertTrue(
                 "${palette.key} active titleBarBackground must be translucent (got alpha=${activeExpanded.titleBarBackground.alpha})",
                 activeExpanded.titleBarBackground.alpha < 1f,
@@ -6709,7 +7151,13 @@ class LookTokenAndControlContractTest {
                     }
                 }
 
-                // Selected ThemedChip: derives polarity from primary active container and calibrates foreground >= 4.5:1
+                // Selected ThemedChip: derives polarity from primary active container, calibrates foreground >= 4.5:1,
+                // and routes enabled active frosted rim through frostedChipSurface.rimBorderColor >= look.chromeFloor
+                val stateTokens = ThemedControlStateTokens.resolve(
+                    look = look,
+                    colorScheme = cs,
+                    highContrast = false,
+                )
                 val selectedChipSpec = resolveFrostedControlSurface(
                     baseContainer = look.chipActiveContainer,
                     alpha = 0.88f,
@@ -6724,9 +7172,119 @@ class LookTokenAndControlContractTest {
                     ColorContrast.isLightSurface(look.chipActiveContainer),
                     selectedChipSpec.isLight,
                 )
+                val selectedChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = selectedChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = stateTokens,
+                )
+                assertEquals(
+                    "$tag enabled active frosted chip must use calibrated rimBorderColor",
+                    selectedChipSpec.rimBorderColor,
+                    selectedChipRim,
+                )
+                assertEquals(
+                    "$tag disabled active frosted chip must preserve chipDisabledSelectedBorderColor",
+                    stateTokens.chipDisabledSelectedBorderColor,
+                    resolveThemedChipFrostedRimColor(
+                        frostedChipSurface = selectedChipSpec,
+                        enabled = false,
+                        isActiveVisual = true,
+                        stateTokens = stateTokens,
+                    ),
+                )
                 val selectedChipFg = selectedChipSpec.calibrateForeground(look.chipActiveContent)
                 for (bg in selectedChipSpec.compositeEnvelope) {
                     assertMinContrast("$tag selectedChip fg", selectedChipFg, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertMinContrast("$tag selectedChip rimBorder", selectedChipRim, bg, look.chromeFloor)
+                }
+
+                // Nested active frosted chip border meets look.chromeFloor against the nested inset envelope
+                val nestedActiveBorder = resolveNestedFrostedActiveChipBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = look.isLight,
+                )
+                val nestedActiveEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = look.isLight,
+                    insetColor = look.chipActiveContainer.copy(alpha = 0.88f),
+                )
+                for (bg in nestedActiveEnvelope) {
+                    assertMinContrast("$tag nestedActiveChip border", nestedActiveBorder, bg, look.chromeFloor)
+                }
+
+                // Custom accent active frosted chip via resolveThemedChipAccentLook also meets look.chromeFloor
+                val accentLook = resolveThemedChipAccentLook(
+                    look = look,
+                    colorScheme = cs,
+                    accent = cs.tertiary,
+                )
+                val accentChipSpec = resolveFrostedControlSurface(
+                    baseContainer = accentLook.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = accentLook.chipBorderColor,
+                    look = accentLook,
+                    highlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                val accentChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = accentChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = stateTokens,
+                )
+                for (bg in accentChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag accent selectedChip rimBorder", accentChipRim, bg, accentLook.chromeFloor)
+                }
+
+                // High Contrast mode: active standalone & nested frosted chip rims honor look.chromeFloor (4.5:1)
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, palette.effects, highContrast = true)
+                val hcStateTokens = ThemedControlStateTokens.resolve(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    highContrast = true,
+                )
+                val hcSelectedChipSpec = resolveFrostedControlSurface(
+                    baseContainer = hcLook.chipActiveContainer,
+                    alpha = 0.88f,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    rawBorderColor = hcLook.chipBorderColor,
+                    look = hcLook,
+                    highlight = hcExtra.specularHighlight,
+                    isLight = hcExtra.isLight,
+                )
+                val hcSelectedChipRim = resolveThemedChipFrostedRimColor(
+                    frostedChipSurface = hcSelectedChipSpec,
+                    enabled = true,
+                    isActiveVisual = true,
+                    stateTokens = hcStateTokens,
+                )
+                assertEquals(
+                    "$tag HC enabled active frosted chip must use calibrated rimBorderColor",
+                    hcSelectedChipSpec.rimBorderColor,
+                    hcSelectedChipRim,
+                )
+                for (bg in hcSelectedChipSpec.compositeEnvelope) {
+                    assertMinContrast("$tag HC selectedChip rimBorder", hcSelectedChipRim, bg, hcLook.chromeFloor)
+                }
+                val hcNestedActiveBorder = resolveNestedFrostedActiveChipBorderColor(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    isLight = hcLook.isLight,
+                )
+                val hcNestedActiveEnvelope = resolveNestedFrostedInsetEnvelope(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    isLight = hcLook.isLight,
+                    insetColor = hcLook.chipActiveContainer.copy(alpha = 0.88f),
+                )
+                for (bg in hcNestedActiveEnvelope) {
+                    assertMinContrast("$tag HC nestedActiveChip border", hcNestedActiveBorder, bg, hcLook.chromeFloor)
                 }
 
                 // Inactive ThemedChip: text >= 4.5:1 and rim border >= 3.0:1
@@ -6738,6 +7296,16 @@ class LookTokenAndControlContractTest {
                     look = look,
                     highlight = extra.specularHighlight,
                     isLight = extra.isLight,
+                )
+                assertEquals(
+                    "$tag disabled inactive frosted chip must preserve chipDisabledBorderColor",
+                    stateTokens.chipDisabledBorderColor,
+                    resolveThemedChipFrostedRimColor(
+                        frostedChipSurface = inactiveChipSpec,
+                        enabled = false,
+                        isActiveVisual = false,
+                        stateTokens = stateTokens,
+                    ),
                 )
                 val inactiveChipFg = inactiveChipSpec.calibrateForeground(look.chipInactiveContent)
                 for (bg in inactiveChipSpec.compositeEnvelope) {
@@ -8759,14 +9327,14 @@ class LookTokenAndControlContractTest {
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.buttonShape)
         assertEquals(RoundedCornerShape(8.dp), pspXmbTaskbar.quickChatShape)
 
-        // TERMINAL_BAR joins FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
+        // TERMINAL_BAR and LCARS_ELBOW join FLAT, RULE, and EDITORIAL in omitting the redundant ThemedHorizontalDivider
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.TERMINAL_BAR))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.FLAT))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.RULE))
         assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.EDITORIAL))
+        assertFalse(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.STANDARD))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GLASS))
-        assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.LCARS_ELBOW))
         assertTrue(shouldEmitFloaterHeaderDivider(DesktopHeaderStyle.GEOMETRIC_STEPPED))
     }
 
@@ -8965,9 +9533,41 @@ class LookTokenAndControlContractTest {
                     assertEquals(color, semanticBackdropPolicy.surfaceColor)
                 }
 
-                // Non-CARD roles keep explicit neutral containerColor
+                // TILE normalizes non-semantic neutral fills to Color.Transparent in CardStyle.RULE and preserves them in CardStyle.QUIET
+                val semanticContainerSet = setOf(
+                    scheme.primaryContainer,
+                    scheme.secondaryContainer,
+                    scheme.tertiaryContainer,
+                    scheme.errorContainer,
+                )
+                val expectedTileNeutral = if (look.tileSurface == Color.Transparent && scheme.surfaceContainerLow !in semanticContainerSet) {
+                    Color.Transparent
+                } else {
+                    scheme.surfaceContainerLow
+                }
+                val tileNeutralStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = scheme.surfaceContainerLow,
+                )
+                assertEquals(
+                    "$tag role=TILE neutral containerColor",
+                    expectedTileNeutral,
+                    tileNeutralStyle.containerColor,
+                )
+                val (tilePolicyStyle, tileBackdropPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.TILE,
+                    containerColor = scheme.surfaceContainerLow,
+                )
+                assertEquals(expectedTileNeutral, tilePolicyStyle.containerColor)
+                assertEquals(expectedTileNeutral, tileBackdropPolicy.surfaceColor)
+
+                // Non-CARD/TILE roles keep explicit neutral containerColor
                 val nonCardRoles = listOf(
-                    ThemedSurfaceRole.TILE,
                     ThemedSurfaceRole.BADGE,
                     ThemedSurfaceRole.PANEL,
                     ThemedSurfaceRole.VIEWPORT_OVERLAY,
@@ -9159,5 +9759,291 @@ class LookTokenAndControlContractTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun macAquaStructuralIdentityFlagsStayTrueInHighContrastAndStayIsolatedToMacAqua() {
+        val palette = Palettes.byKey("aqua_pinstripe")
+        for (pack in LayoutPacks.ALL) {
+            val expectedMacAqua = pack.navChrome == NavChrome.MAC_AQUA
+            assertEquals(
+                "LookResolver.usesMacAquaControls(${pack.key})",
+                expectedMacAqua,
+                LookResolver.usesMacAquaControls(pack),
+            )
+            assertEquals(
+                "LookResolver.usesMacAquaFloatingDock(${pack.key})",
+                expectedMacAqua,
+                LookResolver.usesMacAquaFloatingDock(pack),
+            )
+
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, scheme)
+            for (highContrast in listOf(false, true)) {
+                val resolved = LookResolver.resolve(
+                    pack,
+                    scheme,
+                    extra,
+                    palette.effects,
+                    palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                assertEquals(
+                    "ResolvedLook.usesMacAquaControls(${pack.key}, hc=$highContrast)",
+                    expectedMacAqua,
+                    resolved.usesMacAquaControls,
+                )
+                assertEquals(
+                    "ResolvedLook.usesMacAquaFloatingDock(${pack.key}, hc=$highContrast)",
+                    expectedMacAqua,
+                    resolved.usesMacAquaFloatingDock,
+                )
+                if (expectedMacAqua) {
+                    val expectedTreatment = if (highContrast) {
+                        SurfaceTreatment.STANDARD
+                    } else {
+                        SurfaceTreatment.AQUA_PORCELAIN
+                    }
+                    assertEquals(
+                        "MAC_AQUA surfaceTreatment (hc=$highContrast)",
+                        expectedTreatment,
+                        resolved.surfaceTreatment,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveThemedSurfaceStyleHonorsLookTextFloorAcrossAll64PalettesInStandardAndHighContrast() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val packs = listOf(LayoutPacks.DEFAULT, LayoutPacks.FRUTIGER_AERO, LayoutPacks.LIQUID_GLASS, LayoutPacks.METRO)
+        val nonCardRoles = listOf(
+            ThemedSurfaceRole.VIEWPORT_OVERLAY,
+            ThemedSurfaceRole.PANEL,
+            ThemedSurfaceRole.TILE,
+            ThemedSurfaceRole.BADGE,
+        )
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in packs) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val expectedFloor = look.textFloor
+                    val tag = "${palette.key}×${pack.key}(hc=$highContrast)"
+
+                    for (role in nonCardRoles) {
+                        val style = resolveThemedSurfaceStyle(look = look, colorScheme = cs, role = role)
+                        val contrastBg = when {
+                            style.containerColor == Color.Transparent -> cs.surface
+                            style.containerColor.alpha < 1f -> style.containerColor.compositeOver(cs.surface)
+                            else -> style.containerColor
+                        }
+                        val ratio = ColorContrast.contrastRatio(style.contentColor, contrastBg)
+                        if (ratio < expectedFloor - epsilon) {
+                            failures += "$tag role=$role ratio=${"%.2f".format(ratio)}:1 < $expectedFloor:1"
+                        }
+                    }
+
+                    // Custom containerColor CARD (e.g., primaryContainer, surfaceContainerHigh)
+                    for ((label, customContainer) in listOf(
+                        "primaryContainer" to cs.primaryContainer,
+                        "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                    )) {
+                        val style = resolveThemedSurfaceStyle(
+                            look = look,
+                            colorScheme = cs,
+                            role = ThemedSurfaceRole.CARD,
+                            containerColor = customContainer,
+                            allowNeutralCardFillNormalization = false,
+                        )
+                        val contrastBg = if (style.containerColor.alpha < 1f) {
+                            style.containerColor.compositeOver(cs.surface)
+                        } else {
+                            style.containerColor
+                        }
+                        val ratio = ColorContrast.contrastRatio(style.contentColor, contrastBg)
+                        if (ratio < expectedFloor - epsilon) {
+                            failures += "$tag customCard($label) ratio=${"%.2f".format(ratio)}:1 < $expectedFloor:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "resolveThemedSurfaceStyle look.textFloor failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveThemedTabColorsCalibratesSelectedAndCustomUnselectedAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val packs = listOf(LayoutPacks.DEFAULT, LayoutPacks.FRUTIGER_AERO, LayoutPacks.LIQUID_GLASS, LayoutPacks.MAC_AQUA)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in packs) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val rowStyle = resolveThemedTabRowStyle(look = look, colorScheme = cs)
+                    val tabColors = resolveThemedTabColors(
+                        look = look,
+                        colorScheme = cs,
+                        selectedContentColor = cs.onSurface,
+                        unselectedContentColor = cs.onSurfaceVariant,
+                        tabRowContainerColor = rowStyle.containerColor,
+                        selectedContainerColor = cs.primaryContainer,
+                        inAeroGlossHost = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+                        specularHighlight = ColorContrast.specularHighlightFor(cs, extra),
+                        selected = true,
+                        enabled = true,
+                    )
+                    val expectedFloor = look.textFloor
+                    val tag = "${palette.key}×${pack.key}(hc=$highContrast)"
+                    val rowBg = when {
+                        rowStyle.containerColor == Color.Transparent -> cs.surface
+                        rowStyle.containerColor.alpha < 1f -> rowStyle.containerColor.compositeOver(cs.surface)
+                        else -> rowStyle.containerColor
+                    }
+                    val selBg = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) cs.primaryContainer else rowBg
+                    val selRatio = ColorContrast.contrastRatio(tabColors.selectedContentColor, selBg)
+                    val unselRatio = ColorContrast.contrastRatio(tabColors.unselectedContentColor, rowBg)
+                    if (selRatio < expectedFloor - epsilon) {
+                        failures += "$tag selected ratio=${"%.2f".format(selRatio)}:1 < $expectedFloor:1"
+                    }
+                    if (unselRatio < expectedFloor - epsilon) {
+                        failures += "$tag custom unselected ratio=${"%.2f".format(unselRatio)}:1 < $expectedFloor:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "resolveThemedTabColors contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun calibrateFrostedControlLookHonorsLookTextAndChromeFloorsAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val pack = LayoutPacks.LIQUID_GLASS
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val frostedSpec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = cs.surfaceContainerHigh,
+                    isLight = extra.isLight,
+                    colorScheme = cs,
+                    frostedRimBorderColor = cs.outlineVariant,
+                    rawContentColor = look.cardContentColor,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                    minTextContrast = look.textFloor,
+                    minChromeContrast = look.chromeFloor,
+                )
+                val calibrated = calibrateFrostedControlLook(
+                    look = look,
+                    frostedSpec = frostedSpec,
+                    colorScheme = cs,
+                )
+                val tag = "${palette.key}(hc=$highContrast)"
+                val thumbRatio = ColorContrast.contrastRatio(calibrated.controlThumbOn, calibrated.controlTrackOn)
+                if (thumbRatio < look.textFloor - epsilon) {
+                    failures += "$tag controlThumbOn ratio=${"%.2f".format(thumbRatio)}:1 < ${look.textFloor}:1"
+                }
+                for ((idx, bg) in frostedSpec.compositeEnvelope.withIndex()) {
+                    val borderRatio = ColorContrast.contrastRatio(calibrated.controlBorder, bg)
+                    if (borderRatio < look.chromeFloor - epsilon) {
+                        failures += "$tag controlBorder vs envelope[$idx] ratio=${"%.2f".format(borderRatio)}:1 < ${look.chromeFloor}:1"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "calibrateFrostedControlLook contrast failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lookAwareContrastResolversDoNotHardcodeWcagAaLiterals() {
+        val repoRoot = resolveRepoRoot()
+        val guardedBlocks = listOf(
+            "resolveThemedSurfaceStyle" to extractFunctionBody(
+                File(repoRoot, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfaceStyleModels.kt").readText(),
+                "fun resolveThemedSurfaceStyle(",
+            ),
+            "resolveThemedTabColors" to extractFunctionBody(
+                File(repoRoot, "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControlStateModels.kt").readText(),
+                "fun resolveThemedTabColors(",
+            ),
+            "calibrateFrostedControlLook" to extractFunctionBody(
+                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
+                "internal fun calibrateFrostedControlLook(",
+            ),
+            "ThemedTab" to extractFunctionBody(
+                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
+                "fun ThemedTab(",
+            ),
+            "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
+                File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
+                "internal fun resolveDesktopTaskbarControlContentColor(",
+            ),
+        )
+
+        val violations = mutableListOf<String>()
+        for ((name, body) in guardedBlocks) {
+            if ("WCAG_AA_TEXT" in body) {
+                violations += "$name body must not hardcode WCAG_AA_TEXT; use look.textFloor or minRatio parameter"
+            }
+            if ("WCAG_AA_CHROME" in body) {
+                violations += "$name body must not hardcode WCAG_AA_CHROME; use look.chromeFloor or minRatio parameter"
+            }
+        }
+        assertTrue(
+            "Hardcoded WCAG AA contrast literal violations:\n" + violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    private fun extractFunctionBody(source: String, signaturePrefix: String): String {
+        val sigStart = source.indexOf(signaturePrefix)
+        assertTrue("Could not find $signaturePrefix in source", sigStart >= 0)
+        val openBrace = source.indexOf('{', sigStart)
+        assertTrue("Could not find opening brace for $signaturePrefix", openBrace >= 0)
+        var depth = 0
+        var i = openBrace
+        while (i < source.length) {
+            when (source[i]) {
+                '{' -> depth++
+
+                '}' -> {
+                    depth--
+                    if (depth == 0) return source.substring(openBrace, i + 1)
+                }
+            }
+            i++
+        }
+        error("Unbalanced braces for $signaturePrefix")
     }
 }

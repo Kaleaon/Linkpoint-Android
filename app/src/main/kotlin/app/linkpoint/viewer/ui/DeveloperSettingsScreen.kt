@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +35,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderMetadataOverlay
+import app.linkpoint.core.diagnostics.RenderMetadataOverlayGroup
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -47,16 +50,18 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
 /**
@@ -85,7 +90,7 @@ internal fun DeveloperSettingsScreen(
     val buttonShape = SettingsThemeStyle.buttonShape(layout)
 
     val diagnosticHudEnabled by host.developerModeEnabled.collectAsStateWithLifecycle()
-    val keypadModeOverride by host.keypadModeOverrideEnabled.collectAsStateWithLifecycle()
+    val keypadModeOverride by host.keypadModeOverride.collectAsStateWithLifecycle()
     val keypadMode = LocalKeypadMode.current
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
     val showHudsInMouselook by host.showHudsInMouselook.collectAsStateWithLifecycle()
@@ -182,10 +187,16 @@ internal fun DeveloperSettingsScreen(
                         )
                         SettingsAccentBadge(
                             text = stringResource(
-                                when {
-                                    keypadMode.hardwareDetected -> R.string.settings_developer_badge_keypad_hardware_on
-                                    keypadModeOverride -> R.string.settings_developer_badge_keypad_preview_on
-                                    else -> R.string.settings_developer_badge_keypad_preview_off
+                                when (keypadModeOverride) {
+                                    KeypadModeOverride.FORCE_OFF -> R.string.settings_developer_badge_keypad_forced_off
+
+                                    KeypadModeOverride.FORCE_ON -> R.string.settings_developer_badge_keypad_preview_on
+
+                                    KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                        R.string.settings_developer_badge_keypad_hardware_on
+                                    } else {
+                                        R.string.settings_developer_badge_keypad_preview_off
+                                    }
                                 },
                             ),
                             accent = if (keypadMode.isKeypadActive) lp.ok else cs.outline,
@@ -272,28 +283,71 @@ internal fun DeveloperSettingsScreen(
                 ThemedToolPanel(
                     title = stringResource(R.string.shell_dev_keypad_mode_title),
                     subtitle = stringResource(
-                        when {
-                            keypadMode.hardwareDetected -> R.string.shell_dev_keypad_mode_hardware_subtitle
-                            keypadModeOverride -> R.string.shell_dev_keypad_mode_active_subtitle
-                            else -> R.string.shell_dev_keypad_mode_inactive_subtitle
+                        when (keypadModeOverride) {
+                            KeypadModeOverride.FORCE_ON -> R.string.shell_dev_keypad_mode_active_subtitle
+
+                            KeypadModeOverride.FORCE_OFF -> R.string.shell_dev_keypad_mode_forced_off_subtitle
+
+                            KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                R.string.shell_dev_keypad_mode_hardware_subtitle
+                            } else {
+                                R.string.shell_dev_keypad_mode_inactive_subtitle
+                            }
                         },
                     ),
                     accentColor = diagAccent,
                     modifier = Modifier.testTag("dev_settings_keypad_mode_panel"),
                 ) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.shell_dev_keypad_mode_switch_title),
-                        summary = stringResource(
-                            when {
-                                keypadModeOverride -> R.string.shell_dev_keypad_mode_enabled_summary
-                                keypadMode.hardwareDetected -> R.string.shell_dev_keypad_mode_hardware_summary
-                                else -> R.string.shell_dev_keypad_mode_disabled_summary
-                            },
-                        ),
-                        checked = keypadModeOverride,
-                        onCheckedChange = host::setKeypadModeOverrideEnabled,
-                        modifier = Modifier.testTag("dev_settings_keypad_mode_toggle"),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dev_settings_keypad_mode_toggle"),
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shell_dev_keypad_mode_switch_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                        )
+                        Text(
+                            text = stringResource(
+                                when (keypadModeOverride) {
+                                    KeypadModeOverride.FORCE_ON -> R.string.shell_dev_keypad_mode_enabled_summary
+
+                                    KeypadModeOverride.FORCE_OFF -> R.string.shell_dev_keypad_mode_forced_off_summary
+
+                                    KeypadModeOverride.AUTO -> if (keypadMode.hardwareDetected) {
+                                        R.string.shell_dev_keypad_mode_hardware_summary
+                                    } else {
+                                        R.string.shell_dev_keypad_mode_disabled_summary
+                                    }
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                        ) {
+                            for (mode in KeypadModeOverride.entries) {
+                                val labelRes = when (mode) {
+                                    KeypadModeOverride.AUTO -> R.string.shell_dev_keypad_mode_option_auto
+                                    KeypadModeOverride.FORCE_ON -> R.string.shell_dev_keypad_mode_option_force_on
+                                    KeypadModeOverride.FORCE_OFF -> R.string.shell_dev_keypad_mode_option_force_off
+                                }
+                                ThemedChip(
+                                    selected = keypadModeOverride == mode,
+                                    onClick = { host.setKeypadModeOverride(mode) },
+                                    label = { Text(stringResource(labelRes)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("dev_settings_keypad_mode_${mode.storageKey}"),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -393,6 +447,72 @@ internal fun DeveloperSettingsScreen(
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { contentDescription = clearOverlaysCd }
                                 .testTag("dev_settings_clear_overlays_button"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(text = stringResource(R.string.world_clear_overlays_chip))
+                        }
+                    }
+                }
+            }
+
+            item(key = "dev_settings_render_metadata_panel") {
+                ThemedToolPanel(
+                    title = stringResource(R.string.world_render_metadata_section_title),
+                    subtitle = stringResource(R.string.world_render_metadata_section_subtitle),
+                    accentColor = diagAccent,
+                    modifier = Modifier.testTag("dev_settings_render_metadata_panel"),
+                ) {
+                    val groupedOverlays = listOf(
+                        RenderMetadataOverlayGroup.GEOMETRY to R.string.world_render_metadata_group_geometry,
+                        RenderMetadataOverlayGroup.AVATAR_RIGGING to R.string.world_render_metadata_group_avatar_rigging,
+                        RenderMetadataOverlayGroup.LIGHTING_AND_PROBES to R.string.world_render_metadata_group_lighting_probes,
+                        RenderMetadataOverlayGroup.PERFORMANCE_AND_TEXTURES to R.string.world_render_metadata_group_performance_textures,
+                    )
+                    for ((group, groupTitleRes) in groupedOverlays) {
+                        Text(
+                            text = stringResource(groupTitleRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = diagAccent,
+                            modifier = Modifier
+                                .padding(top = density.compactSpacing, bottom = 2.dp)
+                                .testTag("dev_settings_render_metadata_group_${group.name.lowercase()}"),
+                        )
+                        for (overlay in RenderMetadataOverlay.entries) {
+                            if (overlay.group != group) continue
+                            val (titleRes, summaryRes) = renderMetadataStringPair(overlay)
+                            ThemedSwitchRow(
+                                title = stringResource(titleRes),
+                                summary = stringResource(summaryRes),
+                                checked = renderDebugFilter.isRenderMetadataEnabled(overlay),
+                                onCheckedChange = { enabled ->
+                                    host.setRenderMetadataOverlayEnabled(overlay, enabled)
+                                },
+                                modifier = Modifier.testTag(
+                                    "dev_settings_render_metadata_${overlay.name.lowercase()}_toggle",
+                                ),
+                            )
+                        }
+                    }
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.world_render_metadata_range_label),
+                        value = renderDebugFilter.renderMetadataRangeMeters,
+                        onValueChange = host::setRenderMetadataRangeMeters,
+                        valueRange = RenderDebugFilter.MIN_RENDER_METADATA_RANGE_METERS..RenderDebugFilter.MAX_RENDER_METADATA_RANGE_METERS,
+                        unit = SliderValueUnit.METERS,
+                        valueFormatter = { "${it.roundToInt()} m" },
+                        sliderModifier = Modifier.testTag("dev_settings_render_metadata_range_slider"),
+                    )
+                    if (renderDebugFilter.hasActiveRenderMetadataOverlays) {
+                        val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
+                        ThemedButton(
+                            onClick = { host.clearDiagnosticOverlays() },
+                            shape = buttonShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = clearOverlaysCd }
+                                .testTag("dev_settings_render_metadata_clear_button"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) {
                             Text(text = stringResource(R.string.world_clear_overlays_chip))
@@ -612,22 +732,14 @@ internal fun DeveloperSettingsScreen(
 
                     val statusMsg = exportFeedback ?: lastExport
                     if (!statusMsg.isNullOrBlank()) {
-                        val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                        ThemedSurface(
-                            containerColor = statusColors.container,
-                            contentColor = statusColors.content,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus(statusMsg)
-                                .testTag("dev_settings_export_status"),
-                        ) {
-                            Text(
-                                text = statusMsg,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                            )
-                        }
+                        ThemedInlineStatusBanner(
+                            message = statusMsg,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = null,
+                            textStyle = MaterialTheme.typography.labelMedium,
+                            liveRegionAnnouncement = statusMsg,
+                            modifier = Modifier.testTag("dev_settings_export_status"),
+                        )
                     }
                 }
             }
@@ -673,4 +785,36 @@ internal fun DeveloperSettingsScreen(
             onDismiss = { showTextureConsoleSheet = false },
         )
     }
+}
+
+internal fun renderMetadataStringPair(overlay: RenderMetadataOverlay): Pair<Int, Int> = when (overlay) {
+    RenderMetadataOverlay.BOUNDING_BOXES ->
+        R.string.world_render_metadata_bounding_boxes_title to R.string.world_render_metadata_bounding_boxes_summary
+
+    RenderMetadataOverlay.SURFACE_NORMALS ->
+        R.string.world_render_metadata_surface_normals_title to R.string.world_render_metadata_surface_normals_summary
+
+    RenderMetadataOverlay.AVATAR_JOINTS ->
+        R.string.world_render_metadata_avatar_joints_title to R.string.world_render_metadata_avatar_joints_summary
+
+    RenderMetadataOverlay.COLLISION_SKELETON ->
+        R.string.world_render_metadata_collision_skeleton_title to R.string.world_render_metadata_collision_skeleton_summary
+
+    RenderMetadataOverlay.LIGHTS ->
+        R.string.world_render_metadata_lights_title to R.string.world_render_metadata_lights_summary
+
+    RenderMetadataOverlay.REFLECTION_PROBES ->
+        R.string.world_render_metadata_reflection_probes_title to R.string.world_render_metadata_reflection_probes_summary
+
+    RenderMetadataOverlay.RAYCAST ->
+        R.string.world_render_metadata_raycast_title to R.string.world_render_metadata_raycast_summary
+
+    RenderMetadataOverlay.LOD_INFO ->
+        R.string.world_render_metadata_lod_info_title to R.string.world_render_metadata_lod_info_summary
+
+    RenderMetadataOverlay.TRIANGLE_COUNT ->
+        R.string.world_render_metadata_triangle_count_title to R.string.world_render_metadata_triangle_count_summary
+
+    RenderMetadataOverlay.TEXTURE_DENSITY ->
+        R.string.world_render_metadata_texture_density_title to R.string.world_render_metadata_texture_density_summary
 }

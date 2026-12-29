@@ -362,10 +362,37 @@ class ReflectionProbeRenderingTest {
         assertTrue("prim_mirror.mat must include pbr_water_fog.glsl", "pbr_water_fog.glsl" in rawMirrorMat)
         assertTrue("prim_mirror.mat must require tangents", "requires : [ uv0, tangents ]" in rawMirrorMat)
         assertTrue("prim_mirror.mat must use transparent postLightingBlending", "postLightingBlending : transparent" in rawMirrorMat)
-        assertTrue("prim_mirror.mat must sample reflection with textureLod", "textureLod(materialParams_uMirrorMap, perturbedUv, mirrorLod)" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must sample reflection with textureLod", "textureLod(materialParams_uMirrorMap, mirrorRtUv, mirrorLod)" in rawMirrorMat)
         assertTrue("prim_mirror.mat must declare uMirrorMaxLod", "uMirrorMaxLod" in rawMirrorMat)
-        assertTrue("prim_mirror.mat must clamp normal UV perturbation", "clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))" in rawMirrorMat)
-        assertTrue("prim_mirror.mat must clamp perturbed reflection UVs to [0, 1]", "clamp(mirrorUv + normalOffset, vec2(0.0), vec2(1.0))" in rawMirrorMat)
+        assertTrue(
+            "prim_mirror.mat must guard unclamped mirrorBaseUv within [0, 1]",
+            "mirrorBaseUv.x >= 0.0 && mirrorBaseUv.x <= 1.0 && mirrorBaseUv.y >= 0.0 && mirrorBaseUv.y <= 1.0" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must compute world-space normal delta against geometric normal",
+            "vec3 worldNormalDelta = worldNormal - getWorldGeometricNormalVector();" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must project normal delta onto epsilon-normalized uMirrorMatrix XY rows",
+            "mirrorRowX / max(length(mirrorRowX), 1e-4)" in rawMirrorMat &&
+                "mirrorRowY / max(length(mirrorRowY), 1e-4)" in rawMirrorMat &&
+                "clamp(vec2(dot(worldNormalDelta, mirrorAxisX), dot(worldNormalDelta, mirrorAxisY)) * 0.04, vec2(-0.04), vec2(0.04))" in rawMirrorMat,
+        )
+        assertFalse(
+            "prim_mirror.mat must not add raw tangentNormal.xy directly to render-target UVs",
+            "tangentNormal.xy" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must clamp perturbed reflection UVs to [0.002, 0.998] before uvToRenderTargetUV",
+            "clamp(mirrorBaseUv + normalOffset, vec2(0.002), vec2(0.998))" in rawMirrorMat &&
+                "highp vec2 mirrorRtUv = uvToRenderTargetUV(perturbedUv);" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must fade mirror strength and blend smoothly at frustum borders",
+            "float edgeFade = smoothstep(0.0, 0.06, edgeDist);" in rawMirrorMat &&
+                "float mirrorStrength = clamp(materialParams.uMirrorStrength, 0.0, 2.0) * edgeFade;" in rawMirrorMat &&
+                "float mirrorBlend = clamp(materialParams.uMirrorStrength, 0.0, 1.0) * edgeFade;" in rawMirrorMat,
+        )
         assertTrue("prim_mirror.mat must compute Schlick-roughness Fresnel", "pow(1.0 - mirrorNdotV, 5.0)" in rawMirrorMat)
         assertTrue("prim_mirror.mat must preserve dielectric diffuse baseColor", "material.baseColor = vec4(baseRgb, 1.0);" in rawMirrorMat)
         assertFalse("prim_mirror.mat must not hardcode tint * 0.04 baseColor", "tint * 0.04" in rawMirrorMat)
@@ -390,6 +417,20 @@ class ReflectionProbeRenderingTest {
         assertTrue(
             "prim_mirror.mat must keep specPeak in legacy reflectance",
             "material.reflectance = clamp(0.5 * specPeak + 0.5 * env, 0.0, 1.0);" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must normalize legacy specular chromaticity with specPeak guard",
+            "vec3 specChroma = (specPeak > 0.001) ? (specTint / specPeak) : vec3(1.0);" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must wire linearized specChroma into material.specularColorFactor in legacy branch and vec3(1.0) in glTF branch",
+            "material.specularColorFactor = srgbToLinear(clamp(specChroma, 0.0, 1.0));" in rawMirrorMat &&
+                "material.specularColorFactor = vec3(1.0);" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must apply material.specularColorFactor to dielectricF0 before computing mirrorF0",
+            "vec3 mirrorDielectricF0 = min(vec3(dielectricF0) * material.specularColorFactor, vec3(1.0));" in rawMirrorMat &&
+                "vec3 mirrorF0 = mix(mirrorDielectricF0, material.baseColor.rgb, material.metallic);" in rawMirrorMat,
         )
         assertTrue(
             "prim_mirror.mat must restore dielectric diffuse IBL via 2-band SH",
@@ -2116,10 +2157,19 @@ class ReflectionProbeRenderingTest {
         assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxC, boxB)))
         assertFalse(tracker.updateFromActiveProbes(listOf(boxC, boxA, boxB)))
 
-        // Adding or removing non-box (sphere) or mirror probes does not trigger forceSync.
-        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, sphere, boxB, boxC)))
+        // Adding or removing a mirror probe does not trigger forceSync.
         assertFalse(tracker.updateFromActiveProbes(listOf(boxA, mirror, boxB, boxC)))
         assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC)))
+
+        // Adding a non-mirror spherical probe triggers forceSync, while reordering it does not.
+        assertTrue(tracker.updateFromActiveProbes(listOf(boxA, sphere, boxB, boxC)))
+        assertEquals(4, tracker.activeBoxProbeCount)
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, boxB, sphere, boxC)))
+        assertFalse(tracker.updateFromActiveProbes(listOf(boxA, sphere, mirror, boxB, boxC)))
+
+        // Removing the spherical probe triggers forceSync.
+        assertTrue(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC)))
+        assertEquals(3, tracker.activeBoxProbeCount)
 
         // Adding a new non-mirror box probe (boxD) triggers forceSync.
         assertTrue(tracker.updateFromActiveProbes(listOf(boxA, boxB, boxC, boxD)))
@@ -3318,5 +3368,499 @@ class ReflectionProbeRenderingTest {
         assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.DIFFUSE_SH_ONLY, shOnlyDelta)
         assertEquals("SH-only update must not allocate or rebuild BoxProbeUniforms", 1, state.uniformRebuildCount)
         assertEquals(movedSh[2], state.currentDiffuseSh!![2], 1e-6f)
+    }
+
+    @Test
+    fun shouldUseNativeIblForProbeRoutesOnlySettledCameraProbeAndPreservesTransitions() {
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { idx -> if (idx < 3) 0.4f else 0f }
+        val roomASh = FloatArray(DynamicSH.SH_COEFFS) { idx -> if (idx < 3) 0.8f else 0f }
+        val roomBSh = FloatArray(DynamicSH.SH_COEFFS) { idx -> if (idx < 3) 0.25f else 0f }
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val iblState = IndirectLightState<String>()
+
+        // Before IndirectLight is installed, never enable native IBL routing.
+        assertFalse(
+            LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                isCameraProbe = true,
+                iblInstalled = false,
+                boundReflectionsMatchesProbe = true,
+                isReflectionsTransitioning = false,
+                probeHasSh = true,
+                isUsingLocalProbeSh = true,
+            ),
+        )
+
+        // Install outdoor sky IBL.
+        val init = iblState.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        iblState.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        // Enter Room A with a smooth 0.35s cross-fade transition.
+        val enterDecision = iblState.planReflectionsUpdate(
+            reflections = "roomACube",
+            shOverride = roomASh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        if (enterDecision is IndirectLightState.UpdateDecision.Rebuild) {
+            iblState.onLightBuilt(enterDecision.shFingerprint, enterDecision.reflections, enterDecision.intensity)
+        }
+        assertTrue("Entering Room A must mark cubemap transition active", iblState.isReflectionsTransitioning)
+        assertFalse(
+            "Room A must stay on secondary postAdd path while Scene.indirectLight transitions from skyCube",
+            LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                isCameraProbe = true,
+                iblInstalled = true,
+                boundReflectionsMatchesProbe = iblState.boundReflections === "roomACube",
+                isReflectionsTransitioning = iblState.isReflectionsTransitioning,
+                probeHasSh = true,
+                isUsingLocalProbeSh = iblState.isUsingLocalProbeSh,
+            ),
+        )
+
+        // Advance transition to completion (0.35s).
+        repeat(25) {
+            val step = iblState.stepTransition(1f / 60f)
+            if (step is IndirectLightState.UpdateDecision.Rebuild) {
+                iblState.onLightBuilt(step.shFingerprint, step.reflections, step.intensity)
+            }
+        }
+        assertFalse("Transition must settle after 0.35s", iblState.isReflectionsTransitioning)
+        assertTrue(
+            "Settled camera probe Room A must route through native IBL",
+            LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                isCameraProbe = true,
+                iblInstalled = true,
+                boundReflectionsMatchesProbe = iblState.boundReflections === "roomACube",
+                isReflectionsTransitioning = iblState.isReflectionsTransitioning,
+                probeHasSh = true,
+                isUsingLocalProbeSh = iblState.isUsingLocalProbeSh,
+            ),
+        )
+
+        // Adjacent Room B (non-camera probe) must NEVER route through native IBL.
+        assertFalse(
+            "Secondary probe Room B must remain on postLightingColor path",
+            LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                isCameraProbe = false,
+                iblInstalled = true,
+                boundReflectionsMatchesProbe = false,
+                isReflectionsTransitioning = false,
+                probeHasSh = true,
+                isUsingLocalProbeSh = true,
+            ),
+        )
+
+        // SH-only refinement on already-bound Room A cubemap keeps isReflectionsTransitioning == false,
+        // so Room A stays on native IBL with SSAO intact during the SH blend.
+        val refinedRoomASh = roomASh.copyOf().apply { this[0] = 0.9f }
+        val shOnlyDecision = iblState.planReflectionsUpdate(
+            reflections = "roomACube",
+            shOverride = refinedRoomASh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        if (shOnlyDecision is IndirectLightState.UpdateDecision.Rebuild) {
+            iblState.onLightBuilt(shOnlyDecision.shFingerprint, shOnlyDecision.reflections, shOnlyDecision.intensity)
+        }
+        assertTrue("SH-only update is transitioning SH", iblState.isTransitioning)
+        assertFalse("SH-only update must not flag a cubemap swap transition", iblState.isReflectionsTransitioning)
+        assertTrue(
+            "Camera probe stays on native IBL during SH-only refinement",
+            LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                isCameraProbe = true,
+                iblInstalled = true,
+                boundReflectionsMatchesProbe = iblState.boundReflections === "roomACube",
+                isReflectionsTransitioning = iblState.isReflectionsTransitioning,
+                probeHasSh = true,
+                isUsingLocalProbeSh = iblState.isUsingLocalProbeSh,
+            ),
+        )
+
+        // Camera-probe handoff from Room A to Room B:
+        // Room A immediately becomes secondary (useNativeIbl = false), and Room B waits for transition to settle.
+        val handoff = iblState.planReflectionsUpdate(
+            reflections = "roomBCube",
+            shOverride = roomBSh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        if (handoff is IndirectLightState.UpdateDecision.Rebuild) {
+            iblState.onLightBuilt(handoff.shFingerprint, handoff.reflections, handoff.intensity)
+        }
+        assertTrue(iblState.isReflectionsTransitioning)
+        assertFalse(
+            "Former camera probe Room A switches to secondary probe immediately on handoff",
+            LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                isCameraProbe = false,
+                iblInstalled = true,
+                boundReflectionsMatchesProbe = iblState.boundReflections === "roomACube",
+                isReflectionsTransitioning = iblState.isReflectionsTransitioning,
+                probeHasSh = true,
+                isUsingLocalProbeSh = iblState.isUsingLocalProbeSh,
+            ),
+        )
+        assertFalse(
+            "New camera probe Room B waits for cubemap+SH transition to settle before native IBL",
+            LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                isCameraProbe = true,
+                iblInstalled = true,
+                boundReflectionsMatchesProbe = iblState.boundReflections === "roomBCube",
+                isReflectionsTransitioning = iblState.isReflectionsTransitioning,
+                probeHasSh = true,
+                isUsingLocalProbeSh = iblState.isUsingLocalProbeSh,
+            ),
+        )
+        repeat(25) {
+            val step = iblState.stepTransition(1f / 60f)
+            if (step is IndirectLightState.UpdateDecision.Rebuild) {
+                iblState.onLightBuilt(step.shFingerprint, step.reflections, step.intensity)
+            }
+        }
+        assertTrue(
+            "Room B enables native IBL once Scene.indirectLight settles on roomBCube + roomBSh",
+            LocalBoxProbeBindingLogic.shouldUseNativeIblForProbe(
+                isCameraProbe = true,
+                iblInstalled = true,
+                boundReflectionsMatchesProbe = iblState.boundReflections === "roomBCube",
+                isReflectionsTransitioning = iblState.isReflectionsTransitioning,
+                probeHasSh = true,
+                isUsingLocalProbeSh = iblState.isUsingLocalProbeSh,
+            ),
+        )
+    }
+
+    @Test
+    fun useNativeIblFlagEncodesInParamsWTriggersWriteParamsOnlyAndPreservesCubemapRetirementSafety() {
+        val state = LocalBoxProbeBindingState<String>()
+        val caps = LocalBoxProbeBindingLogic.BoxProbeParamCaps(
+            hasWeight = true,
+            hasCenter = true,
+            hasAxisX = true,
+            hasAxisY = true,
+            hasAxisZ = true,
+            hasHalfExtents = true,
+            hasParams = true,
+            hasMap = true,
+        )
+
+        val initialDelta = state.updateFromTransform(
+            texture = "roomACube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 0.8f,
+            weight = LocalBoxProbeBindingLogic.resolveBucketProbeWeight(),
+            useNativeIbl = false,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.FULL, initialDelta)
+
+        var lastParams = FloatArray(4)
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = state.currentTexture,
+            fallbackCubemap = "whiteCubemap",
+            uniforms = state.currentUniforms,
+            caps = caps,
+            delta = initialDelta,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { name, x, y, z, w ->
+                if (name == LocalBoxProbeBindingLogic.PARAM_PARAMS) {
+                    lastParams = floatArrayOf(x, y, z, w)
+                }
+            },
+            setCubemap = { _, _ -> },
+        )
+        assertEquals("Secondary probe must write uLocalProbeParams.w = 0f", 0f, lastParams[3], 0f)
+
+        // Toggling useNativeIbl true must emit a params-only delta (no map or geometry rewrite).
+        val nativeDelta = state.updateFromTransform(
+            texture = "roomACube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 0.8f,
+            weight = LocalBoxProbeBindingLogic.resolveBucketProbeWeight(),
+            useNativeIbl = true,
+        )
+        assertTrue("Toggling useNativeIbl must set writeParams", nativeDelta.writeParams)
+        assertFalse("Toggling useNativeIbl must not rewrite map", nativeDelta.writeMap)
+        assertFalse("Toggling useNativeIbl must not rewrite geometry", nativeDelta.writeGeometry)
+        assertFalse("Toggling useNativeIbl must not rewrite weight", nativeDelta.writeWeight)
+
+        LocalBoxProbeBindingLogic.applyBoxProbeParams(
+            probeTexture = state.currentTexture,
+            fallbackCubemap = "whiteCubemap",
+            uniforms = state.currentUniforms,
+            caps = caps,
+            delta = nativeDelta,
+            setFloat = { _, _ -> },
+            setFloat3 = { _, _, _, _ -> },
+            setFloat4 = { name, x, y, z, w ->
+                if (name == LocalBoxProbeBindingLogic.PARAM_PARAMS) {
+                    lastParams = floatArrayOf(x, y, z, w)
+                }
+            },
+            setCubemap = { _, _ -> },
+        )
+        assertEquals("Camera probe native IBL must write uLocalProbeParams.w = 1f", 1f, lastParams[3], 0f)
+
+        // Steady state with useNativeIbl = true emits NONE.
+        val steadyDelta = state.updateFromTransform(
+            texture = "roomACube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 0.8f,
+            weight = LocalBoxProbeBindingLogic.resolveBucketProbeWeight(),
+            useNativeIbl = true,
+        )
+        assertEquals(LocalBoxProbeBindingLogic.BoxProbeUpdateDelta.NONE, steadyDelta)
+
+        // Cubemap lifetime safety: even when useNativeIbl = true, retiring roomACube is detected
+        // and rebound back to whiteCubemap.
+        assertTrue("State must still track roomACube for retirement safety", state.referencesAny(listOf("roomACube")))
+        val coordinator = LocalBoxProbeBucketCoordinator<String, String>()
+        coordinator.register(probeLocalId = 42L, instance = "miRoomA")
+        val _ = coordinator.updateProbeFromTransform(
+            probeLocalId = 42L,
+            texture = "roomACube",
+            centerX = 10f,
+            centerY = 20f,
+            centerZ = 30f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 5f,
+            halfExtentY = 4f,
+            halfExtentZ = 3f,
+            maxMipLevel = 6f,
+            iblIntensity = 0.8f,
+            weight = LocalBoxProbeBindingLogic.resolveBucketProbeWeight(),
+            useNativeIbl = true,
+            isInstanceAlive = { true },
+            applyToInstance = { _, _, _, _ -> },
+        )
+        val reboundMaps = mutableMapOf<String, String>()
+        val unboundCount = LocalBoxProbeBindingLogic.unbindRetiringProbeInstances(
+            retiringTextures = listOf("roomACube"),
+            bucketCoordinator = coordinator,
+            forEachRetired = {},
+            fallbackCubemap = "whiteCubemap",
+            isInstanceAlive = { true },
+            capsFor = { caps },
+            setFloat = { _, _, _ -> },
+            setCubemap = { mi, _, tex -> reboundMaps[mi] = tex },
+        )
+        assertEquals(1, unboundCount)
+        assertEquals("whiteCubemap", reboundMaps["miRoomA"])
+    }
+
+    @Test
+    fun sphericalProbeEnclosingResolutionIncludesNonMirrorSpheresAndExcludesMirrors() {
+        val sphereProbe = prim(
+            localId = 701L,
+            pos = Vec3(10f, 0f, 3f),
+            scale = Vec3(10f, 6f, 6f), // Ellipsoid half-extents (5, 3, 3)
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.25f, isBox = false),
+        )
+        val mirrorProbe = prim(
+            localId = 702L,
+            pos = Vec3(10f, 0f, 3f),
+            scale = Vec3(2f, 2f, 2f),
+            reflectionProbe = ReflectionProbeParams(ambiance = 0.0f, isBox = false, isMirror = true),
+        )
+        val scene = SceneStore().apply {
+            putForTest(sphereProbe)
+            putForTest(mirrorProbe)
+        }
+        val candidates = listOf(sphereProbe, mirrorProbe)
+
+        // Point inside both sphereProbe and mirrorProbe resolves to sphereProbe (mirror ignored).
+        assertEquals(
+            701L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = 10f,
+                pointY = 0f,
+                pointZ = 3f,
+                candidates = candidates,
+                boxOnly = false,
+            )?.localId ?: 0L,
+        )
+        // Point inside the elongated X-axis of the ellipsoid (dx=4 < 5, dy=0, dz=0) resolves to sphereProbe.
+        assertEquals(
+            701L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = 14f,
+                pointY = 0f,
+                pointZ = 3f,
+                candidates = candidates,
+                boxOnly = false,
+            )?.localId ?: 0L,
+        )
+        // Point in the bounding-box corner (dx=4, dy=2.5, dz=0 -> (4/5)^2 + (2.5/3)^2 > 1) is outside ellipsoid -> 0L.
+        assertEquals(
+            0L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = 14f,
+                pointY = 2.5f,
+                pointZ = 3f,
+                candidates = candidates,
+                boxOnly = false,
+            )?.localId ?: 0L,
+        )
+        // Mirror-only candidate list resolves to 0L.
+        assertEquals(
+            0L,
+            ReflectionProbeEvaluator.findEnclosingProbeAmong(
+                scene = scene,
+                pointX = 10f,
+                pointY = 0f,
+                pointZ = 3f,
+                candidates = listOf(mirrorProbe),
+                boxOnly = false,
+            )?.localId ?: 0L,
+        )
+    }
+
+    @Test
+    fun localBoxProbeBucketsUpdateProbeFromTransformForwardsIsSphereToParamsZ() {
+        val buckets = LocalBoxProbeBucketCoordinator<String, String>()
+        buckets.register(probeLocalId = 801L, instance = "mi_sphere")
+        buckets.register(probeLocalId = 802L, instance = "mi_box")
+
+        val paramsByMi = HashMap<String, FloatArray>()
+        val caps = LocalBoxProbeBindingLogic.BoxProbeParamCaps(
+            hasWeight = true,
+            hasCenter = true,
+            hasAxisX = true,
+            hasAxisY = true,
+            hasAxisZ = true,
+            hasHalfExtents = true,
+            hasParams = true,
+            hasMap = true,
+        )
+        fun applyRecorded(
+            mi: String,
+            tex: String?,
+            uni: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+            delta: LocalBoxProbeBindingLogic.BoxProbeUpdateDelta,
+        ) {
+            LocalBoxProbeBindingLogic.applyBoxProbeParams(
+                probeTexture = tex,
+                fallbackCubemap = "whiteCubemap",
+                uniforms = uni,
+                caps = caps,
+                delta = delta,
+                setFloat = { _, _ -> },
+                setFloat3 = { _, _, _, _ -> },
+                setFloat4 = { name, x, y, z, w ->
+                    if (name == LocalBoxProbeBindingLogic.PARAM_PARAMS) {
+                        paramsByMi[mi] = floatArrayOf(x, y, z, w)
+                    }
+                },
+                setCubemap = { _, _ -> },
+            )
+        }
+
+        val sphereUpdated = buckets.updateProbeFromTransform(
+            probeLocalId = 801L,
+            texture = "sphereCube",
+            centerX = 1f,
+            centerY = 2f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 4f,
+            halfExtentY = 4f,
+            halfExtentZ = 4f,
+            maxMipLevel = 6f,
+            iblIntensity = 1.25f,
+            weight = 1f,
+            isSphere = true,
+            isInstanceAlive = { true },
+            applyToInstance = ::applyRecorded,
+        )
+        val boxUpdated = buckets.updateProbeFromTransform(
+            probeLocalId = 802L,
+            texture = "boxCube",
+            centerX = 10f,
+            centerY = 2f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 4f,
+            halfExtentY = 4f,
+            halfExtentZ = 4f,
+            maxMipLevel = 6f,
+            iblIntensity = 1.25f,
+            weight = 1f,
+            isSphere = false,
+            isInstanceAlive = { true },
+            applyToInstance = ::applyRecorded,
+        )
+
+        assertEquals(1, sphereUpdated)
+        assertEquals(1, boxUpdated)
+        assertEquals("Spherical probe must write 1f to uLocalProbeParams.z", 1f, paramsByMi["mi_sphere"]!![2], 0f)
+        assertEquals("Box probe must write 0f to uLocalProbeParams.z", 0f, paramsByMi["mi_box"]!![2], 0f)
+
+        // Switching probe 801L from sphere to box updates uLocalProbeParams.z to 0f.
+        val toggled = buckets.updateProbeFromTransform(
+            probeLocalId = 801L,
+            texture = "sphereCube",
+            centerX = 1f,
+            centerY = 2f,
+            centerZ = 3f,
+            rotX = 0f,
+            rotY = 0f,
+            rotZ = 0f,
+            rotW = 1f,
+            halfExtentX = 4f,
+            halfExtentY = 4f,
+            halfExtentZ = 4f,
+            maxMipLevel = 6f,
+            iblIntensity = 1.25f,
+            weight = 1f,
+            isSphere = false,
+            isInstanceAlive = { true },
+            applyToInstance = ::applyRecorded,
+        )
+        assertEquals(1, toggled)
+        assertEquals("Toggled probe must update uLocalProbeParams.z to 0f", 0f, paramsByMi["mi_sphere"]!![2], 0f)
     }
 }

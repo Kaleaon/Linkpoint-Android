@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StatePrimitivesDefaults
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -289,6 +291,7 @@ internal fun AreaSearchFilterSheet(
     onApply: (AreaSearchFilterDraft) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
+    canShowNearby: Boolean = true,
     canShowHoverText: Boolean = true,
 ) {
     var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
@@ -364,7 +367,8 @@ internal fun AreaSearchFilterSheet(
                         .testTag("area_filter_objects"),
                 )
                 ThemedChip(
-                    selected = includeAvatars,
+                    selected = includeAvatars && canShowNearby,
+                    enabled = canShowNearby,
                     onClick = onToggleIncludeAvatars,
                     label = { Text(stringResource(R.string.world_area_search_avatars)) },
                     modifier = Modifier
@@ -536,13 +540,14 @@ internal fun AreaSearchFilterSheet(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
+            val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 ThemedTextField(
                     value = draft.minDistanceText,
-                    onValueChange = { draft = draft.copy(minDistanceText = sanitizeDistanceInput(it)) },
+                    onValueChange = { draft = draft.copy(minDistanceText = sanitizeDistanceInput(it, activeLocale)) },
                     label = { Text(stringResource(R.string.world_area_search_filter_min_distance)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -553,7 +558,7 @@ internal fun AreaSearchFilterSheet(
                 )
                 ThemedTextField(
                     value = draft.maxDistanceText,
-                    onValueChange = { draft = draft.copy(maxDistanceText = sanitizeDistanceInput(it)) },
+                    onValueChange = { draft = draft.copy(maxDistanceText = sanitizeDistanceInput(it, activeLocale)) },
                     label = { Text(stringResource(R.string.world_area_search_filter_max_distance)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

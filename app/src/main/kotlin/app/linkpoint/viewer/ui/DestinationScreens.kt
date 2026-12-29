@@ -1,19 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import android.content.ClipData
-import android.content.ContentValues
-import android.content.Context
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,11 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,45 +28,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
-import app.linkpoint.core.net.TelemetryEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SafDocumentWriter
-import app.linkpoint.viewer.diagnostics.BugReportExporter
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
-import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
-import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -86,28 +63,14 @@ import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.shouldUseFourColumnMetricStrip
-import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
-import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
 import java.time.Instant
-import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -583,7 +546,7 @@ fun TransactionsScreen(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val balance by session.balance.collectAsStateWithLifecycle()
-    val notices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
+    val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
@@ -702,15 +665,14 @@ fun TransactionsScreen(
     val overlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding()
     val hasShellOverlayBottom = overlayBottom > 0.dp
     val screenPadding = look.densityTokens.screenPadding
+    val embeddedInFloater = LocalEmbeddedInFloater.current
     ResponsiveScreenContainer(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("transactions_screen"),
+        modifier = modifier.fillMaxSize().testTag("transactions_screen"),
         maxWidth = 760.dp,
-        contentPadding = if (hasShellOverlayBottom) {
-            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-        } else {
-            null
+        contentPadding = when {
+            embeddedInFloater -> PaddingValues(0.dp)
+            hasShellOverlayBottom -> PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
+            else -> null
         },
         contentModifier = Modifier.testTag("transactions_screen_content"),
     ) {
@@ -719,6 +681,7 @@ fun TransactionsScreen(
             subtitle = stringResource(R.string.dest_transactions_subtitle),
             accentColor = cs.primary,
             scrollableBody = false,
+            embeddedInFloater = embeddedInFloater,
             fillHeight = true,
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -729,6 +692,7 @@ fun TransactionsScreen(
                 bottom = 8.dp,
             )
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val controlExtraSpacing = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -739,11 +703,14 @@ fun TransactionsScreen(
                 } else {
                     PaddingValues()
                 },
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 if (!isConnected) {
                     item(key = "reconnecting_banner") {
-                        SimulatorReconnectingBanner(testTag = "transactions_reconnecting_banner")
+                        SimulatorReconnectingBanner(
+                            modifier = Modifier.padding(bottom = controlExtraSpacing),
+                            testTag = "transactions_reconnecting_banner",
+                        )
                     }
                 }
                 item(key = "hero_card") {
@@ -827,6 +794,7 @@ fun TransactionsScreen(
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = controlExtraSpacing)
                             .worldTextInputFocus(host.worldInput)
                             .testTag("transactions_search_input"),
                     )
@@ -835,7 +803,9 @@ fun TransactionsScreen(
                     item(key = "status_banner") {
                         ThemedInlineStatusBanner(
                             message = banner.message,
-                            modifier = Modifier.testTag("transactions_status_banner"),
+                            modifier = Modifier
+                                .padding(bottom = controlExtraSpacing)
+                                .testTag("transactions_status_banner"),
                             tone = if (banner.isError) {
                                 StatusBadgeTone.ERROR
                             } else {
@@ -1075,1232 +1045,6 @@ fun TransactionsScreen(
                     }
                 }
             },
-        )
-    }
-}
-
-@Composable
-private fun LindeXBuyPackageDialog(
-    onSelectPackage: (Int) -> Unit,
-    onSelectCustomAmount: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    val monoFont = look.monoFontFamily
-
-    ThemedDialog(
-        title = stringResource(R.string.transactions_buy_linden_title),
-        subtitle = stringResource(R.string.transactions_buy_linden_subtitle),
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("transactions_buy_linden_sheet"),
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("transactions_buy_linden_cancel"),
-            ) {
-                Text(stringResource(R.string.action_cancel), fontWeight = FontWeight.SemiBold)
-            }
-        },
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            TransactionsLogic.LINDEX_PACKAGE_AMOUNTS.forEach { amount ->
-                ThemedButton(
-                    onClick = { onSelectPackage(amount) },
-                    variant = ThemedButtonVariant.TONAL,
-                    contentPadding = PaddingValues(
-                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                        vertical = LocalLinkpointDensity.current.cardPadding,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .testTag("transactions_buy_package_$amount"),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            Text(
-                                text = LocaleFormatters.formatLinden(amount),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = monoFont,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = cs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(R.string.transactions_buy_linden_package_caption),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                            )
-                        }
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            ThemedButton(
-                onClick = onSelectCustomAmount,
-                variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(
-                    horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                    vertical = LocalLinkpointDensity.current.cardPadding,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 56.dp)
-                    .testTag("transactions_buy_custom_amount"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.transactions_buy_linden_custom_option),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.transactions_buy_linden_custom_caption),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.TilesGrid,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.transactions_buy_linden_handoff_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun TransactionsHeroCard(
-    balance: Int?,
-    isConnected: Boolean,
-    activeWindow: TransactionsTimeWindow,
-    onWindowSelected: (TransactionsTimeWindow) -> Unit,
-    inflowLabel: String,
-    outflowLabel: String,
-    totals: SessionTotals,
-    filteredCount: Int,
-    onRefresh: () -> Unit,
-    onSendLinden: () -> Unit,
-    onBuyLinden: () -> Unit,
-    onExportCsv: () -> Unit,
-    exportEnabled: Boolean,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val compactButtonPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-    val netFlow = totals.inflow - totals.outflow
-    val netColor = when {
-        netFlow > 0 -> lp.ok
-        netFlow < 0 -> cs.error
-        else -> cs.onSurface
-    }
-
-    ThemedCard(
-        contentPadding = LocalLinkpointDensity.current.cardContentPadding,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("transactions_hero_card"),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.commerce_linden_payment_modal_current_balance),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = balance?.let { LocaleFormatters.formatLinden(it) }
-                            ?: LocaleFormatters.isolateLtr(stringResource(R.string.commerce_linden_placeholder)),
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = cs.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("transactions_balance_amount"),
-                    )
-                    if (isConnected && balance != null) {
-                        val currentLocale = Locale.getDefault()
-                        val approxUsd = LocaleFormatters.formatDecimal(
-                            TransactionsLogic.approximateUsd(balance),
-                            decimals = 2,
-                            locale = currentLocale,
-                        )
-                        val benchmarkRate = LocaleFormatters.formatDecimal(
-                            TransactionsLogic.LINDEX_BENCHMARK_LINDEN_PER_USD,
-                            decimals = 1,
-                            locale = currentLocale,
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.transactions_hero_approx_usd_format,
-                                approxUsd,
-                                benchmarkRate,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("transactions_balance_usd_estimate"),
-                        )
-                    }
-                }
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                ThemedButton(
-                    enabled = isConnected,
-                    onClick = onRefresh,
-                    contentPadding = compactButtonPadding,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("transactions_refresh_button"),
-                    variant = ThemedButtonVariant.OUTLINED,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.commerce_linden_payment_modal_refresh),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            // Single-row adaptive actions: at compact widths or large font scales,
-            // keep Send L$ inline and collapse Buy L$ / Export CSV into an overflow
-            // menu so the hero stays one 48.dp row high and keeps the Insights toggle
-            // above the fold on a 360x600 viewport.
-            AdaptiveCardActionBar(
-                actions = listOf(
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_send_linden),
-                        icon = LinkpointIcons.Comms.Send,
-                        onClick = onSendLinden,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        testTag = "transactions_send_linden_button",
-                    ),
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_buy_linden),
-                        icon = LinkpointIcons.Inventory.ShoppingCart,
-                        onClick = onBuyLinden,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        testTag = "transactions_buy_linden_button",
-                    ),
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_export_csv),
-                        icon = LinkpointIcons.Action.Download,
-                        onClick = onExportCsv,
-                        enabled = exportEnabled,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        testTag = "transactions_export_csv_button",
-                    ),
-                ),
-                strategy = AdaptiveCardActionStrategy.OVERFLOW_SECONDARY,
-                horizontalSpacing = 6.dp,
-                overflowButtonTestTag = "transactions_actions_more_button",
-                overflowMenuTestTag = "transactions_actions_more_menu",
-                modifier = Modifier.testTag("transactions_primary_actions"),
-            )
-
-            val windows = listOf(
-                Triple(TransactionsTimeWindow.SESSION, R.string.transactions_window_session, "session"),
-                Triple(TransactionsTimeWindow.TODAY, R.string.transactions_window_today, "today"),
-                Triple(TransactionsTimeWindow.DAYS_7, R.string.transactions_window_7d, "7d"),
-                Triple(TransactionsTimeWindow.DAYS_30, R.string.transactions_window_30d, "30d"),
-                Triple(TransactionsTimeWindow.ALL, R.string.transactions_window_all, "all"),
-            )
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("transactions_time_window_chips"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(windows, key = { it.third }) { (window, labelRes, tagSuffix) ->
-                    ThemedChip(
-                        selected = activeWindow == window,
-                        onClick = { onWindowSelected(window) },
-                        label = {
-                            Text(
-                                text = stringResource(labelRes),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("transactions_window_$tagSuffix"),
-                    )
-                }
-            }
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("transactions_metrics_strip"),
-            ) {
-                val inflowValue = LocaleFormatters.formatSignedLinden(totals.inflow, alwaysShowPositiveSign = true)
-                val outflowValue = LocaleFormatters.formatSignedLinden(-totals.outflow)
-                val netLabel = stringResource(R.string.transactions_net_flow)
-                val netValue = LocaleFormatters.formatSignedLinden(netFlow, alwaysShowPositiveSign = netFlow > 0)
-                val countLabel = stringResource(R.string.transactions_filtered_count)
-                val countValue = LocaleFormatters.formatInteger(filteredCount)
-
-                if (shouldUseFourColumnMetricStrip(maxWidth, currentEffectiveFontScale())) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        TransactionsMetricTile(
-                            label = inflowLabel,
-                            value = inflowValue,
-                            valueColor = lp.ok,
-                            modifier = Modifier.weight(1f).testTag("transactions_session_inflow_card"),
-                        )
-                        TransactionsMetricTile(
-                            label = outflowLabel,
-                            value = outflowValue,
-                            valueColor = cs.onSurface,
-                            modifier = Modifier.weight(1f).testTag("transactions_session_outflow_card"),
-                        )
-                        TransactionsMetricTile(
-                            label = netLabel,
-                            value = netValue,
-                            valueColor = netColor,
-                            modifier = Modifier.weight(1f).testTag("transactions_net_flow_card"),
-                        )
-                        TransactionsMetricTile(
-                            label = countLabel,
-                            value = countValue,
-                            valueColor = cs.onSurface,
-                            modifier = Modifier.weight(1f).testTag("transactions_filtered_count_card"),
-                        )
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            TransactionsMetricTile(
-                                label = inflowLabel,
-                                value = inflowValue,
-                                valueColor = lp.ok,
-                                modifier = Modifier.weight(1f).testTag("transactions_session_inflow_card"),
-                            )
-                            TransactionsMetricTile(
-                                label = outflowLabel,
-                                value = outflowValue,
-                                valueColor = cs.onSurface,
-                                modifier = Modifier.weight(1f).testTag("transactions_session_outflow_card"),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                        ) {
-                            TransactionsMetricTile(
-                                label = netLabel,
-                                value = netValue,
-                                valueColor = netColor,
-                                modifier = Modifier.weight(1f).testTag("transactions_net_flow_card"),
-                            )
-                            TransactionsMetricTile(
-                                label = countLabel,
-                                value = countValue,
-                                valueColor = cs.onSurface,
-                                modifier = Modifier.weight(1f).testTag("transactions_filtered_count_card"),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TransactionsMetricTile(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    ThemedSurface(
-        shape = look.tileShape,
-        containerColor = cs.surfaceContainerLow,
-        modifier = modifier,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-internal enum class GridConsoleSeverity {
-    INFO,
-    WARN,
-    ERROR,
-}
-
-internal data class GridConsoleCounts(
-    val entries: Int,
-    val info: Int,
-    val warnings: Int,
-    val errors: Int,
-)
-
-internal enum class GridConsoleEmptyState {
-    NO_LOGS,
-    ALL_SEVERITIES_OFF,
-    QUERY_NO_MATCH,
-    FILTER_NO_MATCH,
-}
-
-internal object GridConsoleLogic {
-    val ALL_SEVERITIES: Set<GridConsoleSeverity> = GridConsoleSeverity.entries.toSet()
-
-    fun severitiesForSubView(activeSubView: String): Set<GridConsoleSeverity> = if (activeSubView.equals("errors", ignoreCase = true)) {
-        setOf(GridConsoleSeverity.ERROR)
-    } else {
-        ALL_SEVERITIES
-    }
-
-    fun classifySeverity(entry: TelemetryEntry): GridConsoleSeverity {
-        val codeUpper = entry.code.uppercase()
-        val catUpper = entry.category.uppercase()
-        val msgUpper = entry.message.uppercase()
-        return when {
-            codeUpper.contains("ERROR") ||
-                codeUpper.contains("FATAL") ||
-                codeUpper.contains("FAIL") ||
-                codeUpper.contains("EXHAUSTED") ||
-                codeUpper.contains("CRASH") ||
-                catUpper.contains("ERROR") -> GridConsoleSeverity.ERROR
-
-            codeUpper.contains("WARN") ||
-                codeUpper.contains("RETRY") ||
-                codeUpper.contains("TIMEOUT") ||
-                codeUpper.contains("OFFLINE") ||
-                msgUpper.contains("WARN") -> GridConsoleSeverity.WARN
-
-            else -> GridConsoleSeverity.INFO
-        }
-    }
-
-    fun summarize(logs: List<TelemetryEntry>): GridConsoleCounts {
-        var info = 0
-        var warnings = 0
-        var errors = 0
-        for (entry in logs) {
-            when (classifySeverity(entry)) {
-                GridConsoleSeverity.INFO -> info++
-                GridConsoleSeverity.WARN -> warnings++
-                GridConsoleSeverity.ERROR -> errors++
-            }
-        }
-        return GridConsoleCounts(
-            entries = logs.size,
-            info = info,
-            warnings = warnings,
-            errors = errors,
-        )
-    }
-
-    fun filterLogs(
-        logs: List<TelemetryEntry>,
-        activeLevels: Set<GridConsoleSeverity>,
-        query: String,
-    ): List<TelemetryEntry> {
-        if (activeLevels.isEmpty()) return emptyList()
-        val q = query.trim()
-        return logs.filter { log ->
-            if (classifySeverity(log) !in activeLevels) {
-                return@filter false
-            }
-            if (q.isEmpty()) {
-                true
-            } else {
-                log.code.contains(q, ignoreCase = true) ||
-                    log.category.contains(q, ignoreCase = true) ||
-                    log.message.contains(q, ignoreCase = true) ||
-                    (log.details?.entries?.any { (k, v) -> k.contains(q, ignoreCase = true) || v.contains(q, ignoreCase = true) } == true)
-            }
-        }
-    }
-
-    fun filterLogs(
-        logs: List<TelemetryEntry>,
-        activeSubView: String,
-        query: String,
-    ): List<TelemetryEntry> = filterLogs(
-        logs = logs,
-        activeLevels = severitiesForSubView(activeSubView),
-        query = query,
-    )
-
-    fun countBufferedSincePause(
-        liveLogs: List<TelemetryEntry>,
-        pausedSnapshot: List<TelemetryEntry>,
-    ): Int {
-        if (liveLogs.isEmpty()) return 0
-        val pausedHeadId = pausedSnapshot.firstOrNull()?.id ?: return liveLogs.size
-        val headIndex = liveLogs.indexOfFirst { it.id == pausedHeadId }
-        return if (headIndex >= 0) headIndex else liveLogs.size
-    }
-
-    fun resolveEmptyState(
-        totalLogs: Int,
-        activeLevels: Set<GridConsoleSeverity>,
-        query: String,
-    ): GridConsoleEmptyState = when {
-        totalLogs == 0 -> GridConsoleEmptyState.NO_LOGS
-        activeLevels.isEmpty() -> GridConsoleEmptyState.ALL_SEVERITIES_OFF
-        query.isNotBlank() && activeLevels.size == GridConsoleSeverity.entries.size -> GridConsoleEmptyState.QUERY_NO_MATCH
-        else -> GridConsoleEmptyState.FILTER_NO_MATCH
-    }
-
-    @StringRes
-    fun severityLabelRes(severity: GridConsoleSeverity): Int = when (severity) {
-        GridConsoleSeverity.INFO -> R.string.dest_grid_console_severity_info
-        GridConsoleSeverity.WARN -> R.string.dest_grid_console_severity_warn
-        GridConsoleSeverity.ERROR -> R.string.dest_grid_console_severity_error
-    }
-
-    fun formatDisplayTimestamp(
-        timestamp: String,
-        zoneId: ZoneId = ZoneId.systemDefault(),
-        locale: Locale = LocaleFormatters.defaultLocale(),
-    ): String {
-        val trimmed = timestamp.trim()
-        if (trimmed.isEmpty()) return ""
-        val instant = runCatching { Instant.parse(trimmed) }
-            .recoverCatching { OffsetDateTime.parse(trimmed).toInstant() }
-            .getOrNull()
-            ?: return trimmed
-        return LocaleFormatters.isolateLtr(
-            LocaleFormatters.formatLocalizedTime(
-                timestampMs = instant.toEpochMilli(),
-                zoneId = zoneId,
-                locale = locale,
-            ),
-            locale = locale,
-        )
-    }
-
-    fun formatLogsForExport(logs: List<TelemetryEntry>): String = logs.joinToString("\n") { log ->
-        val level = classifySeverity(log).name
-        "[${log.timestamp}] [$level] [${log.code}] ${log.message}${log.details?.let { " $it" } ?: ""}"
-    }
-
-    fun exportLogsToDownloads(
-        context: Context,
-        content: String,
-        fileName: String = "grid-console-${System.currentTimeMillis()}.log",
-    ): String {
-        val resolver = context.contentResolver
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/${BugReportExporter.DOWNLOADS_SUBFOLDER}"
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-            put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val insertedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException(context.getString(R.string.dest_grid_console_export_create_failed, fileName))
-        try {
-            resolver.openOutputStream(insertedUri)?.use { out ->
-                out.write(content.toByteArray(Charsets.UTF_8))
-                out.flush()
-            } ?: throw IOException(context.getString(R.string.dest_grid_console_export_open_failed, fileName))
-            val publishValues = ContentValues().apply {
-                put(MediaStore.Downloads.IS_PENDING, 0)
-            }
-            resolver.update(insertedUri, publishValues, null, null)
-            return "$relativePath/$fileName"
-        } catch (t: Throwable) {
-            val _ = runCatching { resolver.delete(insertedUri, null, null) }
-            throw t
-        }
-    }
-
-    suspend fun runDownloadExport(
-        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        export: () -> String,
-        formatSuccess: (String) -> String,
-        formatFailure: (String) -> String,
-        unknownError: String = "Unknown error",
-        mapError: (Throwable) -> String = { unknownError },
-    ): String {
-        val result = withContext(ioDispatcher) {
-            runCatching { export() }
-        }
-        result.exceptionOrNull()?.let { error ->
-            if (error is CancellationException) throw error
-        }
-        return result.fold(
-            onSuccess = { exportedPath -> formatSuccess(exportedPath) },
-            onFailure = { error -> formatFailure(mapError(error)) },
-        )
-    }
-}
-
-/**
- * Dedicated developer Grid Console screen displaying live telemetry logs from
- * `host.errorRecoveryManager.telemetryLogs` with interactive `ALL`/`INFO`/`WARN`/`ERROR`
- * severity toggles, `PAUSE`/`RESUME` scroll freeze with buffered-entry feedback, live tail
- * auto-scroll, contextual empty-state filter recovery, and `COPY`, `DOWNLOAD`, and `CLEAR` actions.
- */
-@Composable
-fun GridConsoleScreen(
-    host: ViewerHost,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val context = LocalContext.current
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsStateWithLifecycle()
-    val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
-    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GRID_CONSOLE] ?: "all"
-    var activeLevels by remember { mutableStateOf(GridConsoleLogic.severitiesForSubView(activeSubView)) }
-    var filterQuery by remember { mutableStateOf("") }
-    var isPaused by remember { mutableStateOf(false) }
-    var pausedSnapshot by remember { mutableStateOf<List<TelemetryEntry>>(emptyList()) }
-    var actionNotice by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(activeSubView) {
-        activeLevels = GridConsoleLogic.severitiesForSubView(activeSubView)
-    }
-
-    val displayedLogs = if (isPaused) pausedSnapshot else telemetryLogs
-    val counts = remember(displayedLogs) { GridConsoleLogic.summarize(displayedLogs) }
-    val filtered = remember(displayedLogs, activeLevels, filterQuery) {
-        GridConsoleLogic.filterLogs(displayedLogs, activeLevels, filterQuery)
-    }
-    val bufferedWhilePaused = remember(isPaused, telemetryLogs, pausedSnapshot) {
-        if (isPaused) {
-            GridConsoleLogic.countBufferedSincePause(telemetryLogs, pausedSnapshot)
-        } else {
-            0
-        }
-    }
-    val latestDisplayedId = filtered.firstOrNull()?.id
-
-    LaunchedEffect(isPaused, latestDisplayedId) {
-        if (!isPaused && latestDisplayedId != null) {
-            listState.scrollToItem(0)
-        }
-    }
-
-    val allSelected = activeLevels.size == GridConsoleSeverity.entries.size
-    val infoSelected = GridConsoleSeverity.INFO in activeLevels
-    val warnSelected = GridConsoleSeverity.WARN in activeLevels
-    val errorSelected = GridConsoleSeverity.ERROR in activeLevels
-
-    val inactiveChipBg = cs.surfaceContainerHigh
-    val inactiveChipFg = ColorContrast.bestOnColor(
-        container = inactiveChipBg,
-        preferred = cs.onSurfaceVariant,
-        alternate = cs.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val allChipFg = ColorContrast.bestOnColor(
-        container = cs.primary,
-        preferred = cs.onPrimary,
-        alternate = cs.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val infoChipFg = ColorContrast.bestOnColor(
-        container = lp.ok,
-        preferred = cs.onPrimaryContainer,
-        alternate = cs.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val warnChipFg = ColorContrast.bestOnColor(
-        container = lp.warn,
-        preferred = cs.onPrimaryContainer,
-        alternate = cs.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val errorChipFg = ColorContrast.bestOnColor(
-        container = cs.error,
-        preferred = cs.onError,
-        alternate = cs.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-
-    val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-    val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
-    ResponsiveScreenContainer(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("grid_console_screen"),
-        maxWidth = 760.dp,
-        contentPadding = if (hasShellOverlayBottom) {
-            PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
-        } else {
-            null
-        },
-    ) {
-        ThemedToolPanel(
-            title = stringResource(R.string.dest_grid_console_title),
-            subtitle = pluralStringResource(R.plurals.dest_grid_console_subtitle, filtered.size, filtered.size),
-            accentColor = cs.primary,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            val copiedNoticeTemplate = pluralStringResource(R.plurals.dest_grid_console_copied_notice, filtered.size, filtered.size)
-            val clearedNoticeText = stringResource(R.string.dest_grid_console_cleared_notice)
-            val pauseButtonLabel = when {
-                !isPaused -> stringResource(R.string.dest_grid_console_pause)
-
-                bufferedWhilePaused > 0 -> pluralStringResource(
-                    R.plurals.dest_grid_console_resume_buffered,
-                    bufferedWhilePaused,
-                    bufferedWhilePaused,
-                )
-
-                else -> stringResource(R.string.dest_grid_console_resume)
-            }
-            val monoFontFamily = LocalLinkpointLook.current.monoFontFamily
-
-            val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
-                    .testTag("grid_console_log_list"),
-                contentPadding = if (hasShellOverlayBottom) {
-                    PaddingValues(bottom = screenPadding).withShellOverlayBottom()
-                } else {
-                    PaddingValues()
-                },
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                item(key = "grid_console_severity_chips") {
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 6.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        GridConsoleSeverityToggleChip(
-                            label = stringResource(R.string.dest_grid_console_all_count, counts.entries),
-                            selected = allSelected,
-                            activeContainerColor = cs.primary,
-                            activeContentColor = allChipFg,
-                            inactiveContainerColor = inactiveChipBg,
-                            inactiveContentColor = inactiveChipFg,
-                            testTag = "grid_console_entries_counter",
-                            onClick = {
-                                activeLevels = GridConsoleLogic.ALL_SEVERITIES
-                                host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
-                            },
-                        )
-                        GridConsoleSeverityToggleChip(
-                            label = stringResource(R.string.dest_grid_console_info_count, counts.info),
-                            selected = infoSelected,
-                            activeContainerColor = lp.ok,
-                            activeContentColor = infoChipFg,
-                            inactiveContainerColor = inactiveChipBg,
-                            inactiveContentColor = inactiveChipFg,
-                            testTag = "grid_console_info_counter",
-                            onClick = {
-                                activeLevels = if (infoSelected) {
-                                    activeLevels - GridConsoleSeverity.INFO
-                                } else {
-                                    activeLevels + GridConsoleSeverity.INFO
-                                }
-                            },
-                        )
-                        GridConsoleSeverityToggleChip(
-                            label = stringResource(R.string.dest_grid_console_warn_count, counts.warnings),
-                            selected = warnSelected,
-                            activeContainerColor = lp.warn,
-                            activeContentColor = warnChipFg,
-                            inactiveContainerColor = inactiveChipBg,
-                            inactiveContentColor = inactiveChipFg,
-                            testTag = "grid_console_warn_counter",
-                            onClick = {
-                                activeLevels = if (warnSelected) {
-                                    activeLevels - GridConsoleSeverity.WARN
-                                } else {
-                                    activeLevels + GridConsoleSeverity.WARN
-                                }
-                            },
-                        )
-                        GridConsoleSeverityToggleChip(
-                            label = stringResource(R.string.dest_grid_console_errors_count, counts.errors),
-                            selected = errorSelected,
-                            activeContainerColor = cs.error,
-                            activeContentColor = errorChipFg,
-                            inactiveContainerColor = inactiveChipBg,
-                            inactiveContentColor = inactiveChipFg,
-                            testTag = "grid_console_errors_counter",
-                            onClick = {
-                                activeLevels = if (errorSelected) {
-                                    activeLevels - GridConsoleSeverity.ERROR
-                                } else {
-                                    activeLevels + GridConsoleSeverity.ERROR
-                                }
-                            },
-                        )
-                    }
-                }
-
-                item(key = "grid_console_filter_input") {
-                    ThemedTextField(
-                        value = filterQuery,
-                        onValueChange = { filterQuery = it },
-                        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                        label = { Text(stringResource(R.string.dest_grid_console_filter_label)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("grid_console_filter_input"),
-                    )
-                }
-
-                item(key = "grid_console_actions") {
-                    ThemedFlowActionRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 6.dp,
-                    ) {
-                        ThemedButton(
-                            onClick = {
-                                if (isPaused) {
-                                    isPaused = false
-                                    pausedSnapshot = emptyList()
-                                } else {
-                                    pausedSnapshot = telemetryLogs
-                                    isPaused = true
-                                }
-                            },
-                            checked = isPaused,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_console_pause_button"),
-                            variant = if (isPaused) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(
-                                imageVector = if (isPaused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(pauseButtonLabel)
-                        }
-                        ThemedButton(
-                            enabled = filtered.isNotEmpty(),
-                            onClick = {
-                                val text = GridConsoleLogic.formatLogsForExport(filtered)
-                                scope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipData.newPlainText(context.getString(R.string.shell_grid_console_logs_clipboard_label), text).toClipEntry(),
-                                    )
-                                    actionNotice = copiedNoticeTemplate
-                                }
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_console_copy_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.dest_grid_console_copy))
-                        }
-                        ThemedButton(
-                            enabled = filtered.isNotEmpty(),
-                            onClick = {
-                                val text = GridConsoleLogic.formatLogsForExport(filtered)
-                                scope.launch {
-                                    actionNotice = GridConsoleLogic.runDownloadExport(
-                                        export = { GridConsoleLogic.exportLogsToDownloads(context, text) },
-                                        formatSuccess = { exportedPath ->
-                                            context.getString(R.string.dest_grid_console_downloaded_notice, exportedPath)
-                                        },
-                                        formatFailure = { reason ->
-                                            context.getString(R.string.dest_grid_console_download_failed_notice, reason)
-                                        },
-                                        unknownError = context.getString(R.string.dest_grid_console_export_unknown_error),
-                                        mapError = { err ->
-                                            err.toUserFacingError(
-                                                context = context,
-                                                fallbackResId = R.string.dest_grid_console_export_unknown_error,
-                                                logTag = "GridConsole",
-                                            )
-                                        },
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_console_download_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.dest_grid_console_download))
-                        }
-                        val clearEnabled = telemetryLogs.isNotEmpty() || displayedLogs.isNotEmpty()
-                        ThemedButton(
-                            enabled = clearEnabled,
-                            onClick = {
-                                host.errorRecoveryManager.clearTelemetry()
-                                isPaused = false
-                                pausedSnapshot = emptyList()
-                                actionNotice = clearedNoticeText
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_console_clear_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                            colors = themedContainerOutlinedButtonColors(contentColor = cs.error),
-                            border = themedContainerOutlinedButtonBorder(
-                                borderColor = cs.error,
-                                enabled = clearEnabled,
-                            ),
-                        ) {
-                            Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.dest_grid_console_clear))
-                        }
-                    }
-                }
-
-                actionNotice?.let { notice ->
-                    item(key = "grid_console_action_notice") {
-                        Text(
-                            text = notice,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("grid_console_action_notice"),
-                        )
-                    }
-                }
-
-                if (filtered.isEmpty()) {
-                    item(key = "grid_console_empty_card") {
-                        val emptyState = GridConsoleLogic.resolveEmptyState(
-                            totalLogs = displayedLogs.size,
-                            activeLevels = activeLevels,
-                            query = filterQuery,
-                        )
-                        val emptyMessage = when (emptyState) {
-                            GridConsoleEmptyState.NO_LOGS -> {
-                                val isErrorsSubView = activeSubView.equals("errors", ignoreCase = true)
-                                stringResource(
-                                    if (isErrorsSubView) {
-                                        R.string.dest_grid_console_errors_empty
-                                    } else {
-                                        R.string.dest_grid_console_empty
-                                    },
-                                )
-                            }
-
-                            GridConsoleEmptyState.ALL_SEVERITIES_OFF -> stringResource(
-                                R.string.dest_grid_console_empty_all_severities_off,
-                            )
-
-                            GridConsoleEmptyState.QUERY_NO_MATCH -> stringResource(
-                                R.string.dest_grid_console_empty_query_no_match,
-                                filterQuery.trim(),
-                            )
-
-                            GridConsoleEmptyState.FILTER_NO_MATCH -> stringResource(
-                                R.string.dest_grid_console_empty_filter_no_match,
-                            )
-                        }
-                        val isNoLogs = emptyState == GridConsoleEmptyState.NO_LOGS
-                        LinkpointStateBlock(
-                            kind = StateBlockKind.EMPTY,
-                            title = stringResource(
-                                if (isNoLogs) {
-                                    R.string.dest_grid_console_empty_title
-                                } else {
-                                    R.string.dest_grid_console_no_match_title
-                                },
-                            ),
-                            message = emptyMessage,
-                            icon = if (isNoLogs) {
-                                LinkpointIcons.System.DebugConsole
-                            } else {
-                                LinkpointIcons.Status.NoResults
-                            },
-                            actionLabel = if (!isNoLogs) {
-                                stringResource(R.string.dest_grid_console_clear_filter)
-                            } else {
-                                null
-                            },
-                            onAction = if (!isNoLogs) {
-                                {
-                                    activeLevels = GridConsoleLogic.ALL_SEVERITIES
-                                    filterQuery = ""
-                                    host.subViews.select(ScreenSubViewRegistry.SCREEN_GRID_CONSOLE, "all")
-                                }
-                            } else {
-                                null
-                            },
-                            scrollable = false,
-                            primaryActionTestTag = "grid_console_clear_filter_button",
-                            messageTestTag = "grid_console_empty",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                } else {
-                    items(filtered, key = { it.id }) { log ->
-                        val severity = GridConsoleLogic.classifySeverity(log)
-                        val rowColor = when (severity) {
-                            GridConsoleSeverity.ERROR -> cs.error
-                            GridConsoleSeverity.WARN -> lp.warn
-                            GridConsoleSeverity.INFO -> lp.ok
-                        }
-                        val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
-                        val severityLabel = stringResource(GridConsoleLogic.severityLabelRes(severity))
-                        val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp, locale = activeLocale)
-                        val messageBody = "${log.message}${log.details?.let { " $it" } ?: ""}"
-                        val monoLabelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFontFamily)
-                        val rowDensity = LocalLinkpointDensity.current
-                        val stackMessageBelow = currentEffectiveFontScale() >= 1.5f
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("grid_console_log_row_${log.id}")
-                                .background(cs.background),
-                        ) {
-                            BoxWithConstraints(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = rowDensity.listSpacing, vertical = 6.dp),
-                            ) {
-                                val useStackedLayout = shouldUseStackedDestinationCard(
-                                    containerWidth = maxWidth,
-                                    stackMessageBelow = stackMessageBelow,
-                                )
-                                if (useStackedLayout) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(rowDensity.microSpacing),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            if (formattedTime.isNotEmpty()) {
-                                                // Weight-capped so a long timestamp
-                                                // ellipsizes instead of starving the
-                                                // severity badge below its 52dp min.
-                                                Text(
-                                                    text = "[$formattedTime]",
-                                                    style = monoLabelStyle,
-                                                    color = cs.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    softWrap = false,
-                                                    modifier = Modifier.weight(1f, fill = false),
-                                                )
-                                            }
-                                            Text(
-                                                text = severityLabel,
-                                                style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
-                                                color = rowColor,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                softWrap = false,
-                                                modifier = Modifier.widthIn(min = 52.dp),
-                                            )
-                                            Text(
-                                                text = log.code,
-                                                style = monoLabelStyle,
-                                                color = cs.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        Text(
-                                            text = messageBody,
-                                            style = monoLabelStyle,
-                                            color = cs.onSurface,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    }
-                                } else {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
-                                        verticalAlignment = Alignment.Top,
-                                    ) {
-                                        if (formattedTime.isNotEmpty()) {
-                                            Text(
-                                                text = "[$formattedTime]",
-                                                style = monoLabelStyle,
-                                                color = cs.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                softWrap = false,
-                                            )
-                                        }
-                                        Text(
-                                            text = severityLabel,
-                                            style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
-                                            color = rowColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            softWrap = false,
-                                            modifier = Modifier.widthIn(min = 52.dp),
-                                        )
-                                        Text(
-                                            text = log.code,
-                                            style = monoLabelStyle,
-                                            color = cs.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            softWrap = false,
-                                        )
-                                        Text(
-                                            text = messageBody,
-                                            style = monoLabelStyle,
-                                            color = cs.onSurface,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
-                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GridConsoleSeverityToggleChip(
-    label: String,
-    selected: Boolean,
-    activeContainerColor: Color,
-    activeContentColor: Color,
-    inactiveContainerColor: Color,
-    inactiveContentColor: Color,
-    testTag: String,
-    onClick: () -> Unit,
-) {
-    val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
-    ThemedButton(
-        onClick = onClick,
-        checked = selected,
-        shape = look.badgeShape,
-        variant = if (selected) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (selected) activeContainerColor else inactiveContainerColor,
-            contentColor = if (selected) activeContentColor else inactiveContentColor,
-        ),
-        border = LocalLinkpointLook.current.borderStroke(color = if (selected) activeContainerColor else cs.outlineVariant),
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag(testTag),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

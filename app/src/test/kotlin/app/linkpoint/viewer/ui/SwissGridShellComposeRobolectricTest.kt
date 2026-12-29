@@ -647,6 +647,131 @@ class SwissGridShellComposeRobolectricTest {
         composeRule.onNodeWithTag("nav_tab_${NavDestination.MORE.testTagKey}").assertIsSelected()
     }
 
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscapeHighContrastPreservesRailTabHeightBudgetAnd3dpIndicator() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var lastSelected = NavDestination.WORLD
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = LayoutPacks.SWISS,
+                highContrastOverride = true,
+            ) {
+                var selected by remember { mutableStateOf(NavDestination.WORLD) }
+                val state = ShellChromeState(
+                    title = "Test Region",
+                    subtitle = "128, 128, 25",
+                    balance = "L$ 0",
+                    isWide = false,
+                    isCompactHeight = true,
+                    viewportWidthDp = 640.dp,
+                    snack = SnackbarHostState(),
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { dest ->
+                        selected = dest
+                        lastSelected = dest
+                    },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("swiss"),
+                )
+                Box(Modifier.size(width = 640.dp, height = 360.dp)) {
+                    SwissGridShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_swiss_root").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_swiss_rail").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_swiss_wordmark").assertIsDisplayed()
+
+        val indicatorBounds = composeRule
+            .onNodeWithTag("nav_tab_indicator_${NavDestination.WORLD.testTagKey}", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "High Contrast Swiss rail active indicator width must remain 3.dp",
+            3f,
+            indicatorBounds.width.value,
+            0.5f,
+        )
+
+        val chatTabTag = "nav_tab_${NavDestination.CHAT.testTagKey}"
+        val _ = composeRule.onNodeWithTag(chatTabTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, lastSelected)
+        val _ = composeRule.onNodeWithTag(chatTabTag).assertIsSelected()
+    }
+
+    @Test
+    fun compactPhoneHighContrastPreservesBottomBarTouchTargetsAndSelection() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var lastSelected = NavDestination.WORLD
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = LayoutPacks.SWISS,
+                highContrastOverride = true,
+            ) {
+                var selected by remember { mutableStateOf(NavDestination.WORLD) }
+                val state = ShellChromeState(
+                    title = "Test Region",
+                    subtitle = "128, 128, 25",
+                    balance = "L$ 0",
+                    isWide = false,
+                    snack = SnackbarHostState(),
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { dest ->
+                        selected = dest
+                        lastSelected = dest
+                    },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("swiss"),
+                )
+                Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                    SwissGridShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("shell_swiss_root").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("shell_swiss_bar").assertIsDisplayed()
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val bounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "High Contrast compact tab ${dest.testTagKey} width (${bounds.width}) must be >= 48.dp",
+                bounds.width >= 47.dp,
+            )
+            assertTrue(
+                "High Contrast compact tab ${dest.testTagKey} height (${bounds.height}) must be >= 52.dp",
+                bounds.height >= 51.dp,
+            )
+        }
+
+        val chatTabTag = "nav_tab_${NavDestination.CHAT.testTagKey}"
+        val _ = composeRule.onNodeWithTag(chatTabTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, lastSelected)
+        val _ = composeRule.onNodeWithTag(chatTabTag).assertIsSelected()
+    }
+
     private fun assertChatBadgeAboveLabel(
         badgeBounds: DpRect,
         labelBounds: DpRect,

@@ -14,15 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,12 +41,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.chat.TranslationExclusionPolicy
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.audio.DocumentAudioDocument
+import app.linkpoint.viewer.audio.DocumentAudioReaderController
+import app.linkpoint.viewer.audio.DocumentAudioSourceKind
+import app.linkpoint.viewer.audio.DocumentTextChunker
 import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -68,6 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -117,7 +125,7 @@ internal object NotecardReaderLogic {
     fun iconForAssetType(assetType: Int): ImageVector = when (assetType) {
         0 -> LinkpointIcons.Inventory.Texture
         1 -> LinkpointIcons.Media.MusicNote
-        2 -> Icons.Filled.ContactPage
+        2 -> LinkpointIcons.Avatar.ContactCard
         3 -> LinkpointIcons.World.LocationPlace
         5, 13 -> LinkpointIcons.Avatar.Outfit
         6, 49 -> LinkpointIcons.Inventory.Object
@@ -176,6 +184,7 @@ internal fun NotecardReaderBottomSheet(
     onPreviewSound: ((NotecardEmbeddedItem) -> Unit)? = null,
     onOpenNotecard: ((NotecardEmbeddedItem) -> Unit)? = null,
     translationController: ChatTranslationController? = null,
+    documentAudioReader: DocumentAudioReaderController? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -323,6 +332,40 @@ internal fun NotecardReaderBottomSheet(
     ) {
         val isSideSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
             !LocalCompactChromeUnifiedScroll.current
+        val rawBody = body.orEmpty()
+        val attachmentFallbackLabel = stringResource(R.string.notecard_asset_type_item)
+        val displayBody = remember(rawBody, embeddedItems, attachmentFallbackLabel) {
+            NotecardParser.formatBodyForDisplay(rawBody, embeddedItems, attachmentFallbackLabel)
+        }
+        val contentKey = "notecard:$notecardKey"
+        val translationStates = translationController?.contentStates?.collectAsStateWithLifecycle()?.value
+        val translationState = translationStates?.get(contentKey)
+        val effectiveBody = remember(displayBody, translationState) {
+            when (translationState) {
+                is MessageTranslationState.Translated -> if (translationState.showingOriginal) {
+                    displayBody
+                } else {
+                    translationState.translatedText
+                }
+
+                else -> displayBody
+            }
+        }
+        val paragraphs = remember(effectiveBody) {
+            DocumentTextChunker.splitParagraphs(effectiveBody)
+        }
+        val readerState = documentAudioReader?.state?.collectAsStateWithLifecycle()?.value
+        val documentId = contentKey
+        val audioDocument = remember(documentId, title, displayBody, contentKey) {
+            DocumentAudioDocument(
+                id = documentId,
+                title = title,
+                sourceKind = DocumentAudioSourceKind.NOTECARD,
+                rawText = displayBody,
+                contentKey = contentKey,
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -334,6 +377,19 @@ internal fun NotecardReaderBottomSheet(
                 .testTag("notecard_reader_content_column"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            if (!loading && error == null && documentAudioReader != null && readerState != null && paragraphs.isNotEmpty()) {
+                DocumentAudioReaderControlBar(
+                    documentId = documentId,
+                    state = readerState,
+                    totalParagraphs = paragraphs.size,
+                    onPlayPause = { documentAudioReader.togglePlayPause(audioDocument) },
+                    onPreviousParagraph = { documentAudioReader.previousParagraph() },
+                    onNextParagraph = { documentAudioReader.nextParagraph() },
+                    onStop = { documentAudioReader.stop() },
+                    onCycleSpeed = { val _ = documentAudioReader.cyclePlaybackRate() },
+                )
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -345,7 +401,7 @@ internal fun NotecardReaderBottomSheet(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
+                                .compactChromeAdaptiveVerticalScroll(),
                         ) {
                             LinkpointLoadingState(
                                 modifier = Modifier
@@ -361,7 +417,7 @@ internal fun NotecardReaderBottomSheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
+                                .compactChromeAdaptiveVerticalScroll()
                                 .semantics { liveRegion = LiveRegionMode.Polite },
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
@@ -374,22 +430,92 @@ internal fun NotecardReaderBottomSheet(
                     }
 
                     else -> {
-                        val rawBody = body.orEmpty()
-                        val attachmentFallbackLabel = stringResource(R.string.notecard_asset_type_item)
-                        val displayBody = remember(rawBody, embeddedItems, attachmentFallbackLabel) {
-                            NotecardParser.formatBodyForDisplay(rawBody, embeddedItems, attachmentFallbackLabel)
-                        }
                         val embeddedSlurls = remember(rawBody) { ToolsNotecardParser.extractSlurls(rawBody) }
+                        val bodyScrollState = rememberScrollState()
+                        val paragraphOffsets = remember(notecardKey, paragraphs) { mutableStateMapOf<Int, Int>() }
+                        val isThisDocActive = readerState?.isDocumentActive(documentId) == true
+                        val activeParagraphIndex = if (isThisDocActive) readerState.currentParagraphIndex else -1
+
+                        LaunchedEffect(isThisDocActive, activeParagraphIndex, readerState?.isPlaying) {
+                            if (isThisDocActive && readerState.isPlaying && activeParagraphIndex >= 0) {
+                                val targetY = paragraphOffsets[activeParagraphIndex]
+                                if (targetY != null) {
+                                    bodyScrollState.animateScrollTo(targetY.coerceAtLeast(0))
+                                }
+                            }
+                        }
 
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
+                                .compactChromeAdaptiveVerticalScroll(state = bodyScrollState),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            if (displayBody.isNotEmpty() && translationController != null) {
+                            if (documentAudioReader != null && paragraphs.isNotEmpty()) {
+                                val canTranslate = remember(displayBody) {
+                                    !TranslationExclusionPolicy.shouldExclude(displayBody, excludeSlashCommands = false)
+                                }
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    SelectionContainer {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .semantics(mergeDescendants = true) {}
+                                                .testTag("notecard_reader_body_text"),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                        ) {
+                                            paragraphs.forEachIndexed { index, paragraphText ->
+                                                DocumentAudioParagraphBlock(
+                                                    index = index,
+                                                    text = paragraphText,
+                                                    isActiveParagraph = index == activeParagraphIndex,
+                                                    isPastParagraph = activeParagraphIndex in 0 until paragraphs.size && index < activeParagraphIndex,
+                                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                                    modifier = Modifier.onGloballyPositioned { coords ->
+                                                        paragraphOffsets[index] = coords.positionInParent().y.toInt()
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (translationController != null && canTranslate) {
+                                        if (translationState == null) {
+                                            ThemedButton(
+                                                onClick = { translationController.translateContent(contentKey, displayBody) },
+                                                variant = ThemedButtonVariant.TEXT,
+                                                contentPadding = LocalLinkpointDensity.current.microContentPadding,
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("reader_translate_button_$contentKey"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = LinkpointIcons.System.Locale,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                )
+                                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                                Text(
+                                                    text = stringResource(R.string.social_chat_translate_action),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                )
+                                            }
+                                        } else {
+                                            InlineTranslationFooter(
+                                                tagPrefix = "reader_translation",
+                                                tagKey = contentKey,
+                                                state = translationState,
+                                                onToggleOriginal = { translationController.toggleContentOriginal(contentKey) },
+                                                onRetry = { translationController.translateContent(contentKey, displayBody) },
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (displayBody.isNotEmpty() && translationController != null) {
                                 TranslatableTextBlock(
-                                    contentKey = "notecard:$notecardKey",
+                                    contentKey = contentKey,
                                     rawText = displayBody,
                                     controller = translationController,
                                     textStyle = MaterialTheme.typography.bodyMedium,

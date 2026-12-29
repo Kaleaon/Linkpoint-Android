@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
@@ -39,14 +40,16 @@ data class StudioPlanCompatibilitySummary(
 /**
  * Compute a deterministic preflight compatibility summary identifying `.pfs` prim properties
  * that Second Life or OpenSimulator wire messages cannot apply directly without LSL scripts
- * (hover text, particle systems, texture animations), dedicated uploads (sculpts, staged task
- * inventory), or region capabilities that the target simulator does not advertise.
+ * (hover text, particle systems, texture animations), dedicated uploads (mesh, local, bundled,
+ * or unresolved sculpt assets; staged task inventory), or region capabilities that the target
+ * simulator does not advertise.
  */
 fun evaluateProjectCompatibility(
     project: PrimforgeProject,
     hasModifyMaterialParamsCapability: Boolean = true,
     hasRenderMaterialsCapability: Boolean = true,
     hasObjectMediaCapability: Boolean = true,
+    promotedTextureIds: Set<UUID> = emptySet(),
 ): StudioPlanCompatibilitySummary {
     val hoverTextPrims = ArrayList<String>()
     val particlePrims = ArrayList<String>()
@@ -68,7 +71,8 @@ fun evaluateProjectCompatibility(
         if (prim.textureAnim != null) {
             val _ = textureAnimPrims.add(label)
         }
-        if (prim.sculpt != null) {
+        val sculpt = prim.sculpt
+        if (sculpt != null && !isWireSyncableStudioSculpt(sculpt, project, promotedTextureIds)) {
             val _ = sculptPrims.add(label)
         }
         if (prim.taskInventory.isNotEmpty()) {
@@ -230,6 +234,7 @@ fun evaluateStudioProjectPreflight(
     hasRenderMaterialsCapability: Boolean = true,
     hasObjectMediaCapability: Boolean = true,
     rlvaAllowsEdit: Boolean,
+    promotedTextureIds: Set<UUID> = emptySet(),
 ): StudioPlanPreflightResult {
     val blockers = ArrayList<StudioPlanPreflightBlocker>()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -238,6 +243,7 @@ fun evaluateStudioProjectPreflight(
         hasModifyMaterialParamsCapability = if (isConnected) hasModifyMaterialParamsCapability else true,
         hasRenderMaterialsCapability = if (isConnected) hasRenderMaterialsCapability else true,
         hasObjectMediaCapability = if (isConnected) hasObjectMediaCapability else true,
+        promotedTextureIds = promotedTextureIds,
     )
     val requiredPrims = requiredNewPrims.coerceAtLeast(0)
     val advisoryLandImpact = OfflineLandImpactEstimator.estimatePrimforgeProject(project)
@@ -358,9 +364,24 @@ fun evaluateStudioPlanPreflight(
     rlvaAllowsEdit = rlvaAllowsEdit,
 )
 
+private fun isWireSyncableStudioSculpt(
+    sculpt: SculptInfo,
+    project: PrimforgeProject,
+    promotedTextureIds: Set<UUID>,
+): Boolean {
+    if (sculpt.kind != SculptKind.SCULPT) return false
+    val assetId = sculpt.assetId
+    if (!assetId.isNonNil()) return false
+    if (assetId in promotedTextureIds) return true
+    if (LocalTextureRegistry.isLocalTextureId(assetId)) return false
+    if (LocalMeshRegistry.isLocalMeshId(assetId)) return false
+    if (assetId in project.assets) return false
+    return true
+}
+
 private fun UUID?.isNonNil(): Boolean = this != null && (mostSignificantBits != 0L || leastSignificantBits != 0L)
 
-private fun canCreateObjectsOnParcel(
+internal fun canCreateObjectsOnParcel(
     parcel: ParcelInfo,
     selfId: UUID?,
     activeGroupId: UUID?,

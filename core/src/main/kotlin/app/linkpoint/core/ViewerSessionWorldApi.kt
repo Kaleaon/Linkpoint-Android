@@ -414,6 +414,14 @@ interface ViewerSessionWorldApi {
         ownerRoleId: UUID = Messages.NULL_UUID,
         targetIsOwner: Boolean = false,
     ): Boolean
+    fun updateMembersRoles(
+        groupId: UUID,
+        memberIds: List<UUID>,
+        addRoleIds: Set<UUID>,
+        removeRoleIds: Set<UUID>,
+        ownerRoleId: UUID = Messages.NULL_UUID,
+        protectedOwnerIds: Set<UUID> = emptySet(),
+    ): app.linkpoint.core.group.GroupAdminController.BatchRoleUpdateResult
 
     /** Request personal owned parcels (`PlacesQuery`, Low 29 with `DFQ_AGENT_OWNED = 0x08`) and refresh `MoneyBalanceRequest`. */
     fun requestMyLand(): UUID

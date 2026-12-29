@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +44,7 @@ import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
@@ -50,7 +52,10 @@ import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -70,6 +75,8 @@ object TerminalVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     testMethodNames = listOf(
         "compactLandscape640dpTerminalShellRail",
         "compactLandscape640dpTerminalShellRailHighContrast",
+        "compactPhone360dpTerminalListRows",
+        "compactPhone360dpTerminalListRowsHighContrast",
         "compactPhone360dpTerminalShellDark",
         "compactPhone360dpTerminalShellDarkHighContrast",
         "compactPhone360dpTerminalShellFontScale150",
@@ -721,6 +728,105 @@ class TerminalVisualSnapshotTest {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Composable
+    private fun TerminalListRowsSampleContent(highContrast: Boolean) {
+        val headerLabel = if (highContrast) {
+            "[ TERMINAL LIST ROWS // HIGH CONTRAST ]"
+        } else {
+            "[ TERMINAL LIST ROWS ]"
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = headerLabel,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            ThemedCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                SafeListItem(
+                    headlineContent = { Text("Alice Linden") },
+                    supportingContent = { Text("Online · Ahern (128, 128)") },
+                    trailingContent = {
+                        Text(
+                            text = "12m",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    },
+                )
+            }
+            ThemedCard(
+                onClick = {},
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                SafeListItem(
+                    headlineContent = { Text("Builders Group") },
+                    supportingContent = { Text("3 unread · Ready for sandbox test") },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                )
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SafeListItem(
+                    headlineContent = { Text("Clothing") },
+                    supportingContent = { Text("14 items") },
+                    onClick = {},
+                    playInteractionSound = false,
+                )
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                SafeListItem(
+                    headlineContent = { Text("HUD Attachment") },
+                    supportingContent = { Text("Worn · Inventory") },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
+                )
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                SafeListItem(
+                    headlineContent = { Text("Read-only Library Item") },
+                    supportingContent = { Text("Disabled row state") },
+                    enabled = false,
+                )
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpTerminalListRows() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TerminalDeterministicFixture(
+                palette = darkPalette,
+                highContrast = false,
+            ) {
+                TerminalListRowsSampleContent(highContrast = false)
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpTerminalListRowsHighContrast() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            TerminalDeterministicFixture(
+                palette = darkPalette,
+                highContrast = true,
+            ) {
+                TerminalListRowsSampleContent(highContrast = true)
             }
         }
         captureRootSnapshot()

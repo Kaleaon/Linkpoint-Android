@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -117,6 +120,7 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -127,6 +131,7 @@ import org.robolectric.annotation.Config
 import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import kotlin.math.sqrt
 
 /**
  * Behavioral Robolectric Compose tests for persistent 3D World HUD overlays, verifying rendered
@@ -1262,6 +1267,119 @@ class WorldHudOverlaysComposeRobolectricTest {
         )) {
             val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
             assertTrue("$tag right (${bounds.right}) must stay within 320.dp", bounds.right <= 320.dp)
+        }
+    }
+
+    @Test
+    fun hudAdjustModeBannerUsesMediumShapeAndKeepsControlsUnclippedUnderM3Expressive() {
+        var fontScale by mutableFloatStateOf(1.0f)
+        var expectedMediumShape: Shape? = null
+        var pillButtonShape: Shape? = null
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                ) {
+                    expectedMediumShape = MaterialTheme.shapes.medium
+                    pillButtonShape = LocalLinkpointLook.current.buttonShape
+                    Column(modifier = Modifier.width(320.dp)) {
+                        HudAdjustModeBanner(
+                            activeHudLabel = "Long HUD Attachment Name",
+                            hudScalePercent = 125,
+                            onReset = {},
+                            onDone = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val mediumShape = requireNotNull(expectedMediumShape) as RoundedCornerShape
+        val buttonShape = requireNotNull(pillButtonShape)
+        assertEquals(RoundedCornerShape(16.dp), mediumShape)
+        assertNotEquals(buttonShape, mediumShape)
+
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnUiThread { fontScale = scale }
+            composeRule.waitForIdle()
+
+            val bannerNode = composeRule.onNodeWithTag("world_hud_adjust_bar").fetchSemanticsNode()
+            val appliedShapes = collectNodeShapes(bannerNode.layoutInfo)
+            assertTrue(
+                "world_hud_adjust_bar at ${scale}x font scale must apply MaterialTheme.shapes.medium ($mediumShape), found $appliedShapes",
+                appliedShapes.contains(mediumShape),
+            )
+            assertFalse(
+                "world_hud_adjust_bar at ${scale}x font scale must not apply capsule buttonShape ($buttonShape), found $appliedShapes",
+                appliedShapes.contains(buttonShape),
+            )
+
+            val bannerBounds = composeRule.onNodeWithTag("world_hud_adjust_bar").getUnclippedBoundsInRoot()
+            val cornerRadiusDp = 16.dp
+            for (tag in listOf(
+                "world_hud_scale_badge",
+                "world_hud_adjust_reset",
+                "world_hud_adjust_done",
+            )) {
+                val childBounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$tag left (${childBounds.left}) must be >= banner left (${bannerBounds.left}) at ${scale}x",
+                    childBounds.left >= bannerBounds.left,
+                )
+                assertTrue(
+                    "$tag right (${childBounds.right}) must be <= banner right (${bannerBounds.right}) at ${scale}x",
+                    childBounds.right <= bannerBounds.right,
+                )
+                assertTrue(
+                    "$tag top (${childBounds.top}) must be >= banner top (${bannerBounds.top}) at ${scale}x",
+                    childBounds.top >= bannerBounds.top,
+                )
+                assertTrue(
+                    "$tag bottom (${childBounds.bottom}) must be <= banner bottom (${bannerBounds.bottom}) at ${scale}x",
+                    childBounds.bottom <= bannerBounds.bottom,
+                )
+
+                val topVerticalInset = (childBounds.top - bannerBounds.top).value.coerceAtLeast(0f)
+                val bottomVerticalInset = (bannerBounds.bottom - childBounds.bottom).value.coerceAtLeast(0f)
+                val minVerticalInset = minOf(topVerticalInset, bottomVerticalInset)
+                val radius = cornerRadiusDp.value
+                val requiredHorizontalInset = if (minVerticalInset < radius) {
+                    (radius - sqrt((minVerticalInset * (2f * radius - minVerticalInset)).toDouble())).toFloat()
+                } else {
+                    0f
+                }
+                val leftInset = (childBounds.left - bannerBounds.left).value
+                val rightInset = (bannerBounds.right - childBounds.right).value
+                assertTrue(
+                    "$tag left inset (${leftInset}dp) must clear 16dp corner inset (${requiredHorizontalInset}dp) at ${scale}x",
+                    leftInset >= requiredHorizontalInset,
+                )
+                assertTrue(
+                    "$tag right inset (${rightInset}dp) must clear 16dp corner inset (${requiredHorizontalInset}dp) at ${scale}x",
+                    rightInset >= requiredHorizontalInset,
+                )
+            }
+        }
+    }
+
+    private fun collectNodeShapes(layoutInfo: LayoutInfo): List<Shape> = buildList {
+        layoutInfo.getModifierInfo().forEach { info ->
+            val mod = info.modifier
+            var clazz: Class<*>? = mod.javaClass
+            while (clazz != null && clazz != Any::class.java) {
+                clazz.declaredFields
+                    .filter { field -> field.name == "shape" && Shape::class.java.isAssignableFrom(field.type) }
+                    .forEach { field ->
+                        field.isAccessible = true
+                        (field.get(mod) as? Shape)?.let(::add)
+                    }
+                clazz = clazz.superclass
+            }
         }
     }
 

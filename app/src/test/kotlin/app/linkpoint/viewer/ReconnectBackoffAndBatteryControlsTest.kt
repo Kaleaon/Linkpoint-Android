@@ -211,6 +211,9 @@ class ReconnectBackoffAndBatteryControlsTest {
         val settingsSrc = File(
             rootDir,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
+        ).readText() + File(
+            rootDir,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/ConnectionSettingsPanel.kt",
         ).readText()
         assertTrue(settingsSrc.contains("host.keepWifiOn"))
         assertTrue(settingsSrc.contains("host.setKeepWifiOn"))

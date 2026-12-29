@@ -56,12 +56,17 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -280,18 +285,18 @@ internal fun NotificationCardActiveActions(card: NotificationCardContext) {
             ) {
                 SimulatorReconnectingBanner(testTag = "notif_reconnecting_banner_${item.id}")
             } else if (!experienceActionError.isNullOrBlank() && item.kind == NotificationKind.EXPERIENCE_PERMISSION) {
-                ThemedInlineStatusText(
-                    text = experienceActionError.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = experienceActionError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("notif_experience_error_${item.id}"),
                 )
             } else if (!reconnectingNotice.isNullOrBlank() && item.kind != NotificationKind.SCRIPT_DIALOG) {
-                ThemedInlineStatusText(
-                    text = reconnectingNotice.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = reconnectingNotice.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.bodySmall,
                     liveRegionMode = LiveRegionMode.Assertive,
                     modifier = Modifier.testTag("notif_reconnecting_notice_${item.id}"),
                 )
@@ -897,6 +902,78 @@ internal fun NotificationCardBodyContent(
                     else -> cs.onSurface
                 },
             )
+        }
+    }
+}
+
+@Composable
+internal fun NotificationDrawerHeaderActions(
+    onOpenFullScreen: (() -> Unit)?,
+    onOpenNotificationSettings: (() -> Unit)?,
+) {
+    onOpenFullScreen?.let { openFullScreen ->
+        ThemedIconButton(
+            onClick = openFullScreen,
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("notification_drawer_open_full_screen"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Layout.OpenInFull,
+                contentDescription = stringResource(R.string.shell_notification_drawer_open_full_screen_cd),
+            )
+        }
+    }
+    if (onOpenFullScreen != null && onOpenNotificationSettings != null) {
+        var overflowExpanded by remember { mutableStateOf(false) }
+        Box {
+            ThemedIconButton(
+                onClick = { overflowExpanded = true },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("notification_drawer_more_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.MoreVertical,
+                    contentDescription = stringResource(R.string.tab_more),
+                )
+            }
+            ThemedDropdownMenu(
+                expanded = overflowExpanded,
+                onDismissRequest = { overflowExpanded = false },
+                modifier = Modifier.testTag("notification_drawer_more_menu"),
+            ) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings_notification_drawer_settings_cd)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.Settings,
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        overflowExpanded = false
+                        onOpenNotificationSettings()
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("notification_drawer_settings"),
+                )
+            }
+        }
+    } else {
+        onOpenNotificationSettings?.let { openSettings ->
+            ThemedIconButton(
+                onClick = openSettings,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("notification_drawer_settings"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Nav.Settings,
+                    contentDescription = stringResource(R.string.settings_notification_drawer_settings_cd),
+                )
+            }
         }
     }
 }

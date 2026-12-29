@@ -7,11 +7,18 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.MediaDomainEvaluation
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MediaPlayback
+import app.linkpoint.core.model.MediaState
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelMedia
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.customMusicUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,12 +38,14 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.net.InetAddress
+import java.util.UUID
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -425,6 +434,283 @@ class CastSessionCoordinatorTest {
             assertEquals(custom, cast.routeState.value.activeMediaUrl)
             assertTrue(backend.playerHandle.loadedItems.size > initialLoads)
             assertTrue(cast.routeState.value.isRemotePlaying)
+        } finally {
+            player.release()
+            scope.cancel()
+            cast.release()
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> sessionMutableFlow(session: ViewerSession, fieldName: String): MutableStateFlow<T> {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName).apply { isAccessible = true }
+        return field.get(session) as MutableStateFlow<T>
+    }
+
+    @Test
+    fun parcelAudioCastRedactsParcelTitleAndSubtitleWhenHideLocationEnabledInitially() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val prefs = Prefs(context).apply { customMusicUrl = "" }
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val hideLocation = MutableStateFlow(true)
+        val settings = MutableStateFlow(
+            AudioSettings(
+                masterMuted = false,
+                musicOn = true,
+                musicVolume = 0.8f,
+                mediaOn = true,
+                mediaVolume = 0.8f,
+            ),
+        )
+        val backend = FakeCastSessionBackend()
+        val cast = CastSessionCoordinator(
+            context = context,
+            urlValidator = validatorAllowingPublic(),
+            playServicesChecker = PlayServicesAvailabilityChecker { true },
+            backendFactory = { backend },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+        cast.initializeIfAvailable()
+        backend.emitSnapshot(CastBackendSnapshot(isCastAvailable = true, isConnected = true, deviceName = "Receiver"))
+
+        val musicUrl = "https://stream.example.com/parcel-music.mp3"
+        val mediaUrl = "https://stream.example.com/parcel-media.mp3"
+        val parcel = ParcelInfo(
+            localId = 7,
+            name = "Secret Jazz Club",
+            description = "",
+            areaSqm = 512,
+            ownerId = UUID.randomUUID(),
+            maxPrims = 117,
+            totalPrims = 10,
+            musicUrl = musicUrl,
+            mediaUrl = mediaUrl,
+        )
+        sessionMutableFlow<ConnectionState>(session, "_state").value = ConnectionState.CONNECTED
+        sessionMutableFlow<ParcelInfo?>(session, "_parcel").value = parcel
+        sessionMutableFlow<RegionInfo?>(session, "_region").value = RegionInfo(
+            name = "Hidden Isle",
+            access = 0,
+            handle = 1L,
+        )
+
+        val player = ParcelAudioPlayer(
+            context = context,
+            session = session,
+            prefs = prefs,
+            scope = scope,
+            settings = settings,
+            hideLocation = hideLocation,
+            castCoordinator = cast,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+        try {
+            runCurrent()
+            val fallbackTitle = player.resolveFallbackTitle()
+            assertEquals(musicUrl, cast.routeState.value.activeMediaUrl)
+            assertEquals(CastMediaSource.PARCEL_MUSIC, cast.routeState.value.activeSource)
+            assertEquals(fallbackTitle, cast.routeState.value.activeMediaTitle)
+            assertNull(cast.routeState.value.activeMediaSubtitle)
+            val musicItem = backend.playerHandle.loadedItems.last()
+            assertEquals(fallbackTitle, musicItem.mediaMetadata.title?.toString())
+            assertEquals(fallbackTitle, musicItem.mediaMetadata.displayTitle?.toString())
+            assertNull(musicItem.mediaMetadata.subtitle)
+
+            // Switch to PARCEL_MEDIA_AUDIO with a blank media description; title must still redact parcelName.
+            sessionMutableFlow<ParcelMedia?>(session, "_parcelMedia").value = ParcelMedia(
+                url = mediaUrl,
+                mediaId = null,
+                autoScale = false,
+                type = "audio/mpeg",
+                description = "   ",
+                width = 0,
+                height = 0,
+                loop = false,
+            )
+            sessionMutableFlow<MediaPlayback>(session, "_mediaPlayback").value = MediaPlayback(state = MediaState.PLAYING)
+            settings.value = settings.value.copy(musicOn = false, mediaOn = true)
+            runCurrent()
+
+            assertEquals(mediaUrl, cast.routeState.value.activeMediaUrl)
+            assertEquals(CastMediaSource.PARCEL_MEDIA_AUDIO, cast.routeState.value.activeSource)
+            assertEquals(fallbackTitle, cast.routeState.value.activeMediaTitle)
+            assertNull(cast.routeState.value.activeMediaSubtitle)
+            val mediaItem = backend.playerHandle.loadedItems.last()
+            assertEquals(fallbackTitle, mediaItem.mediaMetadata.title?.toString())
+            assertEquals(fallbackTitle, mediaItem.mediaMetadata.displayTitle?.toString())
+            assertNull(mediaItem.mediaMetadata.subtitle)
+        } finally {
+            player.release()
+            scope.cancel()
+            cast.release()
+        }
+    }
+
+    @Test
+    fun parcelAudioCastRedispatchesWhenHideLocationTogglesMidStream() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val prefs = Prefs(context).apply { customMusicUrl = "" }
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val hideLocation = MutableStateFlow(false)
+        val backend = FakeCastSessionBackend()
+        val cast = CastSessionCoordinator(
+            context = context,
+            urlValidator = validatorAllowingPublic(),
+            playServicesChecker = PlayServicesAvailabilityChecker { true },
+            backendFactory = { backend },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+        cast.initializeIfAvailable()
+        backend.emitSnapshot(CastBackendSnapshot(isCastAvailable = true, isConnected = true, deviceName = "Receiver"))
+
+        val musicUrl = "https://stream.example.com/toggle.mp3"
+        sessionMutableFlow<ConnectionState>(session, "_state").value = ConnectionState.CONNECTED
+        sessionMutableFlow<ParcelInfo?>(session, "_parcel").value = ParcelInfo(
+            localId = 8,
+            name = "Secret Jazz Club",
+            description = "",
+            areaSqm = 512,
+            ownerId = UUID.randomUUID(),
+            maxPrims = 117,
+            totalPrims = 10,
+            musicUrl = musicUrl,
+            mediaUrl = "",
+        )
+        sessionMutableFlow<RegionInfo?>(session, "_region").value = RegionInfo(
+            name = "Hidden Isle",
+            access = 0,
+            handle = 2L,
+        )
+
+        val player = ParcelAudioPlayer(
+            context = context,
+            session = session,
+            prefs = prefs,
+            scope = scope,
+            settings = MutableStateFlow(AudioSettings(masterMuted = false, musicOn = true, musicVolume = 0.8f)),
+            hideLocation = hideLocation,
+            castCoordinator = cast,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+        try {
+            runCurrent()
+            val fallbackTitle = player.resolveFallbackTitle()
+            assertEquals(1, backend.playerHandle.loadedItems.size)
+            assertEquals("Secret Jazz Club", cast.routeState.value.activeMediaTitle)
+            assertEquals("Secret Jazz Club · Hidden Isle", cast.routeState.value.activeMediaSubtitle)
+
+            // Enabling Privacy Shield / RLVa @showloc=n mid-stream re-dispatches with redacted metadata.
+            hideLocation.value = true
+            runCurrent()
+            assertEquals(2, backend.playerHandle.loadedItems.size)
+            assertEquals(fallbackTitle, cast.routeState.value.activeMediaTitle)
+            assertNull(cast.routeState.value.activeMediaSubtitle)
+            val redactedItem = backend.playerHandle.loadedItems.last()
+            assertEquals(fallbackTitle, redactedItem.mediaMetadata.title?.toString())
+            assertNull(redactedItem.mediaMetadata.subtitle)
+
+            // Disabling hideLocation mid-stream restores parcel and region metadata on the receiver.
+            hideLocation.value = false
+            runCurrent()
+            assertEquals(3, backend.playerHandle.loadedItems.size)
+            assertEquals("Secret Jazz Club", cast.routeState.value.activeMediaTitle)
+            assertEquals("Secret Jazz Club · Hidden Isle", cast.routeState.value.activeMediaSubtitle)
+        } finally {
+            player.release()
+            scope.cancel()
+            cast.release()
+        }
+    }
+
+    @Test
+    fun parcelAudioCastStopsRemoteAndClearsMetadataWhenHideLocationEnabledWhilePaused() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val prefs = Prefs(context).apply { customMusicUrl = "" }
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val hideLocation = MutableStateFlow(false)
+        val backend = FakeCastSessionBackend()
+        val cast = CastSessionCoordinator(
+            context = context,
+            urlValidator = validatorAllowingPublic(),
+            playServicesChecker = PlayServicesAvailabilityChecker { true },
+            backendFactory = { backend },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+        cast.initializeIfAvailable()
+        backend.emitSnapshot(CastBackendSnapshot(isCastAvailable = true, isConnected = true, deviceName = "Receiver"))
+
+        val musicUrl = "https://stream.example.com/paused.mp3"
+        sessionMutableFlow<ConnectionState>(session, "_state").value = ConnectionState.CONNECTED
+        sessionMutableFlow<ParcelInfo?>(session, "_parcel").value = ParcelInfo(
+            localId = 9,
+            name = "Secret Jazz Club",
+            description = "",
+            areaSqm = 512,
+            ownerId = UUID.randomUUID(),
+            maxPrims = 117,
+            totalPrims = 10,
+            musicUrl = musicUrl,
+            mediaUrl = "",
+        )
+        sessionMutableFlow<RegionInfo?>(session, "_region").value = RegionInfo(
+            name = "Hidden Isle",
+            access = 0,
+            handle = 3L,
+        )
+
+        val player = ParcelAudioPlayer(
+            context = context,
+            session = session,
+            prefs = prefs,
+            scope = scope,
+            settings = MutableStateFlow(AudioSettings(masterMuted = false, musicOn = true, musicVolume = 0.8f)),
+            hideLocation = hideLocation,
+            castCoordinator = cast,
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
+        )
+        try {
+            runCurrent()
+            assertEquals(1, backend.playerHandle.loadedItems.size)
+            assertEquals("Secret Jazz Club", cast.routeState.value.activeMediaTitle)
+            assertTrue(cast.routeState.value.isRemotePlaying)
+
+            player.pauseFromMediaControls()
+            runCurrent()
+            assertFalse(cast.routeState.value.isRemotePlaying)
+            assertEquals("Secret Jazz Club", cast.routeState.value.activeMediaTitle)
+            val stopsBeforePrivacyToggle = backend.playerHandle.stopCalls
+
+            // Enabling hideLocation while paused clears leaked receiver metadata without resuming playback.
+            hideLocation.value = true
+            runCurrent()
+            assertTrue(backend.playerHandle.stopCalls > stopsBeforePrivacyToggle)
+            assertEquals(1, backend.playerHandle.loadedItems.size)
+            assertFalse(cast.routeState.value.isRemotePlaying)
+            assertEquals(CastMediaSource.NONE, cast.routeState.value.activeSource)
+            assertNull(cast.routeState.value.activeMediaUrl)
+            assertNull(cast.routeState.value.activeMediaTitle)
+            assertNull(cast.routeState.value.activeMediaSubtitle)
+
+            // Resuming playback re-dispatches with redacted metadata.
+            player.playFromMediaControls()
+            runCurrent()
+            val fallbackTitle = player.resolveFallbackTitle()
+            assertEquals(2, backend.playerHandle.loadedItems.size)
+            assertTrue(cast.routeState.value.isRemotePlaying)
+            assertEquals(fallbackTitle, cast.routeState.value.activeMediaTitle)
+            assertNull(cast.routeState.value.activeMediaSubtitle)
         } finally {
             player.release()
             scope.cancel()

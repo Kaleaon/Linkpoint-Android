@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,7 +49,6 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -181,6 +181,7 @@ internal fun BuildStudioEditLinkedBar(
                         .testTag("build_edit_linked_summary"),
                 ) {
                     ThemedSurface(
+                        onClick = onToggleOutlinerExpanded,
                         containerColor = cs.surfaceContainerHigh,
                         shape = MaterialTheme.shapes.large,
                         useDefaultBorder = true,
@@ -189,8 +190,10 @@ internal fun BuildStudioEditLinkedBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .audioClickable(role = Role.Button, onClick = onToggleOutlinerExpanded)
-                            .semantics { contentDescription = toggleCd }
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = toggleCd
+                            }
                             .testTag("build_edit_linked_badge"),
                     ) {
                         Row(
@@ -215,7 +218,6 @@ internal fun BuildStudioEditLinkedBar(
                                 text = "·",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurfaceVariant,
-                                maxLines = 1,
                             )
                             Text(
                                 text = partBadgeText,

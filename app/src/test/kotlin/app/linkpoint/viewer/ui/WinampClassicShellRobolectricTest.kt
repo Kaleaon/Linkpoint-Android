@@ -13,11 +13,13 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -522,5 +524,116 @@ class WinampClassicShellRobolectricTest {
         } finally {
             RuntimeEnvironment.setFontScale(1.0f)
         }
+    }
+
+    private fun winampTabBevel(destination: NavDestination): Bevel3DFrameElement {
+        composeRule.waitForIdle()
+        val bevels = composeRule.onNodeWithTag("nav_tab_${destination.testTagKey}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+            .getModifierInfo()
+            .mapNotNull { it.modifier as? Bevel3DFrameElement }
+        assertEquals(
+            "Winamp tab ${destination.testTagKey} must apply exactly one Bevel3DFrameElement",
+            1,
+            bevels.size,
+        )
+        return bevels.single()
+    }
+
+    private fun assertWinampTransportTabPressBevelBehavior(
+        isWide: Boolean,
+        layoutLabel: String,
+    ) {
+        val winampLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.WINAMP_CLASSIC }
+        val winampPalette = Palettes.ALL.first { it.key == "winamp_classic" }
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var applySelection by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = winampPalette, layout = winampLayout) {
+                WinampClassicShell(
+                    state = makeWinampState(
+                        isWide = isWide,
+                        selected = selected,
+                        onSelect = { dest ->
+                            if (applySelection) {
+                                selected = dest
+                            }
+                        },
+                    ),
+                ) {
+                    Text("$layoutLabel body")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val inactiveTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+
+        // Active tab is sunken at rest; inactive tab is raised 1.25dp single bevel at rest.
+        val activeAtRest = winampTabBevel(NavDestination.WORLD)
+        assertTrue("$layoutLabel: active tab must be sunken at rest", activeAtRest.sunken)
+        assertEquals(1.25.dp, activeAtRest.strokeWidth)
+        assertFalse(activeAtRest.doubleBevel)
+
+        val inactiveAtRest = winampTabBevel(NavDestination.CHAT)
+        assertFalse("$layoutLabel: inactive tab must be raised at rest", inactiveAtRest.sunken)
+        assertEquals(1.25.dp, inactiveAtRest.strokeWidth)
+        assertFalse(inactiveAtRest.doubleBevel)
+
+        // Touch down inverts inactive tab to sunken 1.25dp single bevel; touch cancel restores raised.
+        val _ = inactiveTab.performTouchInput { down(center) }
+        val pressedForCancel = winampTabBevel(NavDestination.CHAT)
+        assertTrue("$layoutLabel: inactive tab must invert to sunken while touched", pressedForCancel.sunken)
+        assertEquals(1.25.dp, pressedForCancel.strokeWidth)
+        assertFalse(pressedForCancel.doubleBevel)
+
+        val _ = inactiveTab.performTouchInput { cancel() }
+        val afterCancel = winampTabBevel(NavDestination.CHAT)
+        assertFalse("$layoutLabel: inactive tab must return to raised on touch cancel", afterCancel.sunken)
+        assertEquals(1.25.dp, afterCancel.strokeWidth)
+        assertFalse(afterCancel.doubleBevel)
+
+        // Touch down -> up while still inactive returns to raised on release.
+        val _ = inactiveTab.performTouchInput { down(center) }
+        val pressedForRelease = winampTabBevel(NavDestination.CHAT)
+        assertTrue("$layoutLabel: inactive tab must sink during press before release", pressedForRelease.sunken)
+
+        val _ = inactiveTab.performTouchInput { up() }
+        val afterRelease = winampTabBevel(NavDestination.CHAT)
+        assertFalse("$layoutLabel: inactive tab must return to raised on release", afterRelease.sunken)
+        assertEquals(1.25.dp, afterRelease.strokeWidth)
+        assertFalse(afterRelease.doubleBevel)
+
+        // When selection updates on click, newly active tab stays sunken and previous tab returns to raised.
+        applySelection = true
+        val _ = inactiveTab.performClick()
+        val nowActive = winampTabBevel(NavDestination.CHAT)
+        assertTrue("$layoutLabel: newly selected tab must render sunken", nowActive.sunken)
+        assertEquals(1.25.dp, nowActive.strokeWidth)
+        assertFalse(nowActive.doubleBevel)
+
+        val previouslyActive = winampTabBevel(NavDestination.WORLD)
+        assertFalse("$layoutLabel: previously active tab must return to raised", previouslyActive.sunken)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideWinampTransportTab_invertsBevelOnPressAndRestoresOnCancelOrRelease() {
+        assertWinampTransportTabPressBevelBehavior(
+            isWide = true,
+            layoutLabel = "wide playlist rail",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactWinampTransportTab_invertsBevelOnPressAndRestoresOnCancelOrRelease() {
+        assertWinampTransportTabPressBevelBehavior(
+            isWide = false,
+            layoutLabel = "compact bottom dock",
+        )
     }
 }

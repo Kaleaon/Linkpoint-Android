@@ -1,12 +1,25 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
@@ -46,10 +59,10 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
      * A duplicate or missing ID fails even if the total count happens to match.
      */
     fun assertRegistryContract() {
-        val fixture = requireNotNull(javaClass.classLoader?.getResourceAsStream("canonical-screen-catalog.json"))
+        val fixture = requireNotNull(javaClass.classLoader?.getResourceAsStream("android-screen-catalog-bindings.json"))
             .use { Json.parseToJsonElement(it.readBytes().decodeToString()).jsonObject }
-        val expectedCanonical = fixture.getValue("screens").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
-        val expectedExtended = fixture.getValue("androidUnmodeledScreens").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+        val expectedCanonical = fixture.getValue("canonicalScreens").jsonArray.map { it.jsonObject.getValue("registryId").jsonPrimitive.content }
+        val expectedExtended = fixture.getValue("androidUnmodeledScreens").jsonArray.map { it.jsonObject.getValue("registryId").jsonPrimitive.content }
         val canonicalIds = CatalogScreenRegistry.ENTRIES.map { it.id }
         val extendedIds = CatalogScreenRegistry.EXTENDED_ENTRIES.map { it.id }
         assertEquals("Canonical fixture IDs must be unique", expectedCanonical.size, expectedCanonical.toSet().size)
@@ -96,6 +109,9 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_1_5X = "tablet_portrait_800dp_font_scale_1.5x"
     const val BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_2_0X = "tablet_portrait_800dp_font_scale_2.0x"
     const val BUCKET_TABLET_PORTRAIT_800DP_RTL = "tablet_portrait_800dp_rtl"
+    const val BUCKET_COMPACT_PHONE_360DP_IME_OPEN = "compact_phone_360dp_ime_open"
+    const val BUCKET_LANDSCAPE_640X360DP = "landscape_640x360dp"
+    const val BUCKET_FOLDABLE_TABLETOP_600DP_LIGHT = "foldable_tabletop_600dp_light"
 
     /**
      * Verified light palette from [Palettes.ALL] used for the 23-screen light-theme catalog sweep.
@@ -154,10 +170,13 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_1_5X,
         BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_2_0X,
         BUCKET_TABLET_PORTRAIT_800DP_RTL,
+        BUCKET_COMPACT_PHONE_360DP_IME_OPEN,
+        BUCKET_LANDSCAPE_640X360DP,
+        BUCKET_FOLDABLE_TABLETOP_600DP_LIGHT,
     )
 
     /**
-     * All 25 buckets captured for every registered screen in [CatalogScreenRegistry.ALL_ENTRIES].
+     * All 28 buckets captured for every registered screen in [CatalogScreenRegistry.ALL_ENTRIES].
      */
     val ALL_BUCKETS: List<String> = ALL_FULL_CATALOG_BUCKETS + ACCESSIBILITY_AND_DENSITY_BUCKETS
 
@@ -185,6 +204,9 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_1_5X -> "tablet_portrait_800dp_font_scale_1.5x"
         BUCKET_TABLET_PORTRAIT_800DP_FONT_SCALE_2_0X -> "tablet_portrait_800dp_font_scale_2.0x"
         BUCKET_TABLET_PORTRAIT_800DP_RTL -> "tablet_portrait_800dp_rtl"
+        BUCKET_COMPACT_PHONE_360DP_IME_OPEN -> "compact_phone_360dp_shell_chrome_ime_open"
+        BUCKET_LANDSCAPE_640X360DP -> "landscape_phone_640x360dp"
+        BUCKET_FOLDABLE_TABLETOP_600DP_LIGHT -> "foldable_tabletop_600dp_light"
         else -> "catalog_snapshot_$bucket"
     }
 
@@ -286,42 +308,85 @@ class CatalogFormFactorVisualSnapshotTest {
         val effectiveConfig = config.copy(name = invariantConfigName)
 
         var activeEntry by mutableStateOf(entries.first())
+        var hostView: View? = null
         entries.first().setup(app)
 
         composeRule.setContent {
-            key(activeEntry.id) {
-                CatalogScreenRegistry.MatrixScreenHost(
-                    host = app.host,
-                    entry = activeEntry,
-                    config = effectiveConfig,
-                )
+            hostView = LocalView.current
+            Box(modifier = Modifier.fillMaxSize()) {
+                key(activeEntry.id) {
+                    CatalogScreenRegistry.MatrixScreenHost(
+                        host = app.host,
+                        entry = activeEntry,
+                        config = effectiveConfig,
+                    )
+                }
+                if (effectiveConfig.imeBottomDp > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(effectiveConfig.imeBottomDp.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f))
+                            .testTag("ime_keyboard_scrim"),
+                    )
+                }
             }
         }
 
         val allViolations = mutableListOf<LayoutInvariantViolation>()
         val snapshotFailures = mutableListOf<String>()
-        for ((index, entry) in entries.withIndex()) {
-            if (index > 0) {
-                composeRule.runOnUiThread {
-                    entry.setup(app)
-                    activeEntry = entry
+        try {
+            for ((index, entry) in entries.withIndex()) {
+                if (index > 0) {
+                    composeRule.runOnUiThread {
+                        entry.setup(app)
+                        activeEntry = entry
+                    }
+                }
+                advanceDeterministicFrames()
+                if (effectiveConfig.hasDispatchedWindowInsets) {
+                    hostView?.let { view ->
+                        val dispatchedInsets = CatalogScreenRegistry.buildWindowInsetsCompat(
+                            density = view.resources.displayMetrics.density,
+                            statusBarTopDp = effectiveConfig.statusBarTopDp,
+                            navigationBarBottomDp = effectiveConfig.navigationBarBottomDp,
+                            displayCutoutTopDp = effectiveConfig.displayCutoutTopDp,
+                            displayCutoutStartDp = effectiveConfig.displayCutoutStartDp,
+                            displayCutoutEndDp = effectiveConfig.displayCutoutEndDp,
+                            imeBottomDp = effectiveConfig.imeBottomDp,
+                            layoutDirection = effectiveConfig.layoutDirection,
+                        )
+                        composeRule.runOnUiThread {
+                            val _ = ViewCompat.dispatchApplyWindowInsets(view, dispatchedInsets)
+                        }
+                        advanceDeterministicFrames(frameCount = 2)
+                    }
+                }
+                if (entry.id == "cache") {
+                    kotlinx.coroutines.runBlocking {
+                        app.host.lastCacheOverviewRefreshJob?.join()
+                    }
+                    app.host.setCacheOverviewForTest(deterministicZeroCacheOverview)
+                    advanceDeterministicFrames(frameCount = 2)
+                }
+                allViolations += VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
+                    composeRule = composeRule,
+                    entry = entry,
+                    config = effectiveConfig,
+                    filePath = snapshotOutputPath(screenId = entry.id, bucket = bucket),
+                    collectFailures = snapshotFailures,
+                )
+            }
+        } finally {
+            if (effectiveConfig.hasDispatchedWindowInsets) {
+                hostView?.let { view ->
+                    val cleared = CatalogScreenRegistry.clearedWindowInsetsCompat()
+                    composeRule.runOnUiThread {
+                        val _ = ViewCompat.dispatchApplyWindowInsets(view, cleared)
+                    }
                 }
             }
-            advanceDeterministicFrames()
-            if (entry.id == "cache") {
-                kotlinx.coroutines.runBlocking {
-                    app.host.lastCacheOverviewRefreshJob?.join()
-                }
-                app.host.setCacheOverviewForTest(deterministicZeroCacheOverview)
-                advanceDeterministicFrames(frameCount = 2)
-            }
-            allViolations += VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
-                composeRule = composeRule,
-                entry = entry,
-                config = effectiveConfig,
-                filePath = snapshotOutputPath(screenId = entry.id, bucket = bucket),
-                collectFailures = snapshotFailures,
-            )
         }
 
         val evaluation = LayoutInvariantBaseline.evaluate(
@@ -812,6 +877,62 @@ class CatalogFormFactorVisualSnapshotTest {
                 layoutDirection = LayoutDirection.Rtl,
             ),
             bucket = CatalogVisualSnapshotSpec.BUCKET_TABLET_PORTRAIT_800DP_RTL,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpImeOpenSnapshots() {
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP_IME_OPEN,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = false,
+                useShellChrome = true,
+                imeBottomDp = 280f,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_360DP_IME_OPEN,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun landscape640x360dpSnapshots() {
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_LANDSCAPE_640X360DP,
+                viewportWidthDp = 640f,
+                viewportHeightDp = 360f,
+                postureKind = DevicePostureKind.FLAT,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_LANDSCAPE_640X360DP,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun foldableTabletop600dpLightSnapshots() {
+        captureCatalogEntries(
+            entries = allCatalogEntries(),
+            config = FormFactorMatrixConfig(
+                name = CatalogVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_600DP_LIGHT,
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                palette = CatalogVisualSnapshotSpec.LIGHT_CATALOG_PALETTE,
+            ),
+            bucket = CatalogVisualSnapshotSpec.BUCKET_FOLDABLE_TABLETOP_600DP_LIGHT,
         )
     }
 }

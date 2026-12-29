@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,6 +45,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -319,11 +319,18 @@ internal fun GroupRosterPanel(
                         .fillMaxWidth()
                         .weight(1f, fill = false),
                 ) {
-                    val stackRowActions = shouldStackCompactRosterActions(containerWidth = maxWidth, canModerate = canModerate)
+                    val stackRowActions = shouldStackCompactRosterActions(
+                        containerWidth = maxWidth,
+                        canModerate = canModerate,
+                        effectiveFontScale = currentEffectiveFontScale(),
+                    )
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp)
+                            .adaptiveViewportMaxHeight(
+                                viewportFraction = 0.55f,
+                                fallbackMaxHeight = 360.dp,
+                            )
                             .testTag("group_roster_list"),
                     ) {
                         items(filteredParticipants, key = { it.id }) { p ->
@@ -358,7 +365,12 @@ internal fun GroupRosterPanel(
                             }
                             val subtitleText = statusParts.ifEmpty { listOf(statusActive) }.joinToString(" · ")
                             val participantActions: @Composable () -> Unit = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                ThemedFlowActionRow(
+                                    horizontalSpacing = 0.dp,
+                                    verticalSpacing = LocalLinkpointDensity.current.microSpacing,
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                    fillMaxWidth = false,
+                                ) {
                                     if (p.isSelf) {
                                         ThemedIconButton(
                                             onClick = { onOpenProfile(p.id, p.name) },
@@ -397,7 +409,7 @@ internal fun GroupRosterPanel(
                                                 enabled = !isPending,
                                                 colors = if (effectiveTextMuted) {
                                                     IconButtonDefaults.iconButtonColors(
-                                                        containerColor = warnColor.copy(alpha = 0.16f),
+                                                        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(warnColor, alpha = 0.16f),
                                                         contentColor = warnColor,
                                                     )
                                                 } else {
@@ -441,7 +453,7 @@ internal fun GroupRosterPanel(
                                                 enabled = !isPending,
                                                 colors = if (effectiveVoiceMuted) {
                                                     IconButtonDefaults.iconButtonColors(
-                                                        containerColor = warnColor.copy(alpha = 0.16f),
+                                                        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(warnColor, alpha = 0.16f),
                                                         contentColor = warnColor,
                                                     )
                                                 } else {

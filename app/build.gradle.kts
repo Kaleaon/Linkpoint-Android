@@ -59,7 +59,6 @@ plugins {
     // (first publish run on the new toolchain, Dec 1, 2026). The Compose
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
     alias(libs.plugins.firebase.crashlytics)
     alias(libs.plugins.firebase.appdistribution)
@@ -110,6 +109,8 @@ val hasCoreTestFixtures =
     !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestFixtures =
     !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
+val hasViewerUiStateTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-ui-state/src/testFixtures").asFile.isDirectory
 val hasAppTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasAppBenchmarkTestSources =
@@ -286,6 +287,31 @@ if (skipNativeBuild) {
                 throw org.gradle.api.GradleException(
                     "linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): " +
                         "$blockedTaskPath. Omit -Plinkpoint.skipNativeBuild=true so native .so libraries are compiled and packaged.",
+                )
+            }
+        }
+    }
+}
+
+val skipFilamentMaterials =
+    providers
+        .gradleProperty("linkpoint.skipFilamentMaterials")
+        .map { it.equals("true", ignoreCase = true) }
+        .orElse(false)
+        .get()
+
+if (skipFilamentMaterials) {
+    val blockedSkipFilamentMaterialsTaskPattern =
+        Regex(
+            """^(?:assemble|bundle(?!.*ClassesTo(?:Compile|Runtime)Jar$)|package(?!(?:.*Resources$|.*UnitTestForUnitTest$))|connected|build$)|Atd.*AndroidTest""",
+        )
+    tasks.configureEach {
+        if (blockedSkipFilamentMaterialsTaskPattern.containsMatchIn(name)) {
+            val blockedTaskPath = path
+            doFirst {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.skipFilamentMaterials=true cannot be used with packaging, bundle, APK, or device-test task(s): " +
+                        "$blockedTaskPath. Omit -Plinkpoint.skipFilamentMaterials=true so Filament .filamat materials are compiled and staged.",
                 )
             }
         }
@@ -630,6 +656,8 @@ android {
                 shard = configuredAppTestShard,
                 timingManifestFile = appTestShardTimingManifestFile,
                 timingManifestContent = appTestShardTimingManifestContent,
+                roborazziOnly = appRoborazziOnly,
+                excludeRoborazzi = appExcludeRoborazzi,
             )
             test.maxHeapSize = appTestMaxHeapSize
             test.timeout.set(Duration.ofMinutes(appUnitTestTimeoutMinutes))
@@ -746,7 +774,7 @@ androidComponents {
             StageAppFunctionsSchemaAssetsTask::outputAssetsDir,
         )
     }
-    if (compileFilamentMaterials != null) {
+    if (compileFilamentMaterials != null && !skipFilamentMaterials) {
         onVariants { variant ->
             val stageTaskName =
                 "stage${variant.name.replaceFirstChar { it.uppercaseChar() }}FilamentMaterialsAssets"
@@ -910,6 +938,9 @@ dependencies {
         if (hasWorldTestFixtures) {
             testImplementation(testFixtures(project(":world")))
         }
+        if (hasViewerUiStateTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-ui-state")))
+        }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)
         testImplementation(libs.roborazzi)
@@ -921,6 +952,9 @@ dependencies {
         testImplementation(libs.filament.android)
         testImplementation(libs.androidx.appsearch)
         testImplementation(libs.androidx.biometric)
+        testImplementation(libs.androidx.work.runtime) {
+            isTransitive = false
+        }
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))
@@ -979,6 +1013,8 @@ val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-toke
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
 val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
 val screenCatalogSnapshot = layout.projectDirectory.file("src/test/resources/screen-catalog.json")
+val navigationTaxonomySnapshot =
+    layout.projectDirectory.file("src/test/resources/navigation/navigation-taxonomy.v1.json")
 val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
@@ -986,6 +1022,10 @@ val generatedLayoutPacksKt =
 val generatedPalettesKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalPalettes.kt",
+    )
+val generatedPaletteShardsDir =
+    isolated.rootProject.projectDirectory.dir(
+        "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/palettes",
     )
 val generatedIconsKt =
     isolated.rootProject.projectDirectory.file(
@@ -1007,6 +1047,7 @@ val generateDesignTokens =
             iconRegistryFile.set(iconRegistrySnapshot)
             layoutPacksOutputFile.set(generatedLayoutPacksKt)
             palettesOutputFile.set(generatedPalettesKt)
+            paletteShardsOutputDir.set(generatedPaletteShardsDir)
             iconsOutputFile.set(generatedIconsKt)
             wearTokensOutputFile.set(generatedWearTokensKt)
         }
@@ -1026,8 +1067,10 @@ val verifyDesignTokensParity =
             skinContractsFile.set(skinContractsSnapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             screenCatalogFile.set(screenCatalogSnapshot)
+            navigationTaxonomyFile.set(navigationTaxonomySnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             palettesFile.set(generatedPalettesKt)
+            paletteShardsDir.set(generatedPaletteShardsDir)
             iconsFile.set(generatedIconsKt)
             wearTokensFile.set(generatedWearTokensKt)
             upstreamDesignRepoDir.set(
@@ -1061,6 +1104,7 @@ if (!isImportBuild) {
         skinContractsFile.set(skinContractsSnapshot)
         iconRegistryFile.set(iconRegistrySnapshot)
         screenCatalogFile.set(screenCatalogSnapshot)
+        navigationTaxonomyFile.set(navigationTaxonomySnapshot)
         resultFile.set(layout.buildDirectory.file("reports/skin-contracts-verifier-test.txt"))
     }
 }

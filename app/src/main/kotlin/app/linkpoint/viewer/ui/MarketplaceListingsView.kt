@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -44,8 +42,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +62,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -73,9 +70,11 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -416,7 +415,7 @@ private fun MarketplaceSearchAndFilterHeader(
             label = { Text(stringResource(stockSortLabelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Filled.SwapVert,
+                    imageVector = LinkpointIcons.Action.SwapVertical,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -436,30 +435,15 @@ private fun MarketplaceErrorBanner(
     enabled: Boolean,
     onRetry: () -> Unit,
 ) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.ERROR),
-        borderColor = MaterialTheme.colorScheme.error,
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = StatusBadgeTone.ERROR,
+        icon = null,
+        liveRegionMode = LiveRegionMode.Polite,
         modifier = Modifier
-            .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("marketplace_error_banner"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
+        trailingAction = {
             ThemedButton(
                 onClick = onRetry,
                 enabled = enabled,
@@ -470,8 +454,8 @@ private fun MarketplaceErrorBanner(
             ) {
                 Text(stringResource(R.string.action_retry))
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -525,7 +509,10 @@ private fun MarketplaceListingsBody(
 
         else -> {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                contentPadding = PaddingValues(
+                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                ).withShellOverlayBottom(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.sectionCardStackSpacing),
                 modifier = Modifier
                     .fillMaxSize()
@@ -551,11 +538,18 @@ private fun MarketplaceListingsBody(
 private fun MarketplaceNotMerchantCard(
     onRegister: () -> Unit,
 ) {
+    val density = LocalLinkpointDensity.current
     ThemedCard(
-        contentPadding = LocalLinkpointDensity.current.screenContentPadding,
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = density.screenPadding,
+            ),
+            vertical = density.screenPadding,
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(LocalLinkpointDensity.current.sectionSpacing)
+            .padding(density.sectionSpacing)
             .testTag("marketplace_not_merchant_card"),
     ) {
         Column(

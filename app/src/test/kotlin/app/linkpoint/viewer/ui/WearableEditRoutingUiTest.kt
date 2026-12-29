@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -154,6 +157,12 @@ class WearableEditRoutingUiTest {
     )
 
     @Suppress("UNCHECKED_CAST")
+    private fun setStateFlow(session: ViewerSession, fieldName: String, value: Any?) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName).apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<Any?>).value = value
+    }
+
+    @Suppress("UNCHECKED_CAST")
     private fun setSessionWornWearables(session: ViewerSession, wearables: Map<WearableType, List<WornWearable>>) {
         val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore").apply { isAccessible = true }
         val store = storeField.get(session)
@@ -256,60 +265,86 @@ class WearableEditRoutingUiTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         host.reduceMotionEnabled.value = true
+        host.pendingWearableEdit.value = null
         val inv = sampleInventory()
-        setSessionWornWearables(
-            host.session,
-            mapOf(
-                WearableType.TATTOO to listOf(
-                    WornWearable(WearableType.TATTOO, tattooLayer2Item.id, tattooLayer2Item.assetId!!, tattooLayer2Item.name),
+        try {
+            setStateFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            setStateFlow(host.session, "_isOutfitMutationBusy", false)
+            setSessionWornWearables(
+                host.session,
+                mapOf(
+                    WearableType.TATTOO to listOf(
+                        WornWearable(WearableType.TATTOO, tattooLayer2Item.id, tattooLayer2Item.assetId!!, tattooLayer2Item.name),
+                    ),
                 ),
-            ),
-        )
+            )
 
-        var dismissed = false
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                InventoryActionBottomSheet(
-                    target = InventoryTarget.Item(tattooLayer2Item),
-                    inv = inv,
-                    host = host,
-                    onDismiss = { dismissed = true },
-                    onPrimaryLandmarkTeleport = {},
-                    onPrimaryReadNotecard = {},
-                    onPreviewTexture = {},
-                    onEditNotecard = {},
-                    onNewNotecard = {},
-                    onWearFolderOutfit = { _, _ -> },
-                    onOpenAttachmentPicker = {},
-                    onOutfitNotice = {},
-                    onOutfitError = {},
-                    onUnpackBox = {},
-                    onRezItem = {},
-                    onAddAnimationToAo = {},
-                    onCreateSubfolder = {},
-                    onRename = {},
-                    onMove = {},
-                    onCopy = {},
-                    onShare = {},
-                    onProperties = {},
-                    onCreateLink = {},
-                    onRestoreFromTrash = {},
-                    onMoveToTrash = {},
-                    onDeletePermanentlyRequest = {},
-                    onEmptyTrashRequest = {},
-                )
+            var dismissed = false
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Item(tattooLayer2Item),
+                        inv = inv,
+                        host = host,
+                        onDismiss = { dismissed = true },
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = {},
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                    )
+                }
             }
+            composeRule.waitForIdle()
+
+            // Disabled while disconnected.
+            val _ = composeRule.onNodeWithTag("inventory_sheet_edit_wearable")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+
+            // Disabled while an outfit mutation is in progress.
+            setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setStateFlow(host.session, "_isOutfitMutationBusy", true)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_edit_wearable")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+
+            // Enabled when connected and idle.
+            setStateFlow(host.session, "_isOutfitMutationBusy", false)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_edit_wearable")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            assertTrue(dismissed)
+            assertEquals(WearableType.TATTOO, host.pendingWearableEdit.value?.wearableType)
+            assertEquals(tattooLayer2Item.id, host.pendingWearableEdit.value?.itemId)
+        } finally {
+            setStateFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+            setStateFlow(host.session, "_isOutfitMutationBusy", false)
+            setSessionWornWearables(host.session, emptyMap())
         }
-        composeRule.waitForIdle()
-
-        val _ = composeRule.onNodeWithTag("inventory_sheet_edit_wearable")
-            .assertIsDisplayed()
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
-
-        assertTrue(dismissed)
-        assertEquals(WearableType.TATTOO, host.pendingWearableEdit.value?.wearableType)
-        assertEquals(tattooLayer2Item.id, host.pendingWearableEdit.value?.itemId)
     }
 
     @Test

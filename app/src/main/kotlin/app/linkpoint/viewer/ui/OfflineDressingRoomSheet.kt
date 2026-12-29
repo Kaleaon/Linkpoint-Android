@@ -2,7 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -51,8 +50,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,7 +58,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,6 +71,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -107,6 +104,7 @@ import app.linkpoint.viewer.world.DressingRoomViewportRenderer
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.OfflineDressingRoomAssetLoader
 import app.linkpoint.viewer.world.OfflineDressingRoomRenderer
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.evaluateDressingRoomPreFlight
 import kotlinx.coroutines.CancellationException
@@ -342,10 +340,9 @@ internal fun OfflineDressingRoomSheet(
     }
 
     val effectiveAudit = liveAudit ?: loadState.initialAudit
-    val density = LocalDensity.current
-    val containerSize = LocalWindowInfo.current.containerSize
-    val windowWidthDp = with(density) { containerSize.width.toDp() }
-    val windowHeightDp = with(density) { containerSize.height.toDp() }
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val windowWidthDp = windowLayoutClass.widthDp.dp
+    val windowHeightDp = windowLayoutClass.heightDp.dp
     val isTabletOrDesktop = resolveTabletModalBounds(
         windowWidthDp = windowWidthDp,
         windowHeightDp = windowHeightDp,
@@ -432,6 +429,16 @@ internal fun OfflineDressingRoomSheet(
                             onToggle2DFallback = { force2DFallback = !force2DFallback },
                         )
 
+                        if (activeRenderer != null) {
+                            DressingRoomCameraControls(
+                                onCameraTransform = { transform ->
+                                    val next = transform(cameraState)
+                                    cameraState = next
+                                    activeRenderer.updateCamera(next)
+                                },
+                            )
+                        }
+
                         if (activeSnapshot != null) {
                             DressingRoomPoseSelector(
                                 selected = posePreset,
@@ -477,7 +484,10 @@ internal fun OfflineDressingRoomSheet(
                             onSavePortrait = {
                                 val r = activeRenderer ?: return@DressingRoomActionBar
                                 capturingThumbnail = true
-                                r.capturePortraitBitmap { captured ->
+                                val thumbnailCapturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(
+                                    maxOf(OutfitLookbookStore.MAX_THUMB_WIDTH, OutfitLookbookStore.MAX_THUMB_HEIGHT),
+                                )
+                                r.capturePortraitBitmap(capturePolicy = thumbnailCapturePolicy) { captured ->
                                     if (captured == null) {
                                         capturingThumbnail = false
                                         statusNotice = DressingRoomStatusNotice(
@@ -683,32 +693,32 @@ private fun DressingRoomViewport(
                                 } else {
                                     when (event.key) {
                                         Key.DirectionLeft -> {
-                                            onCameraTransform { it.orbit(-24f, 0f) }
+                                            onCameraTransform { it.orbit(-DRESSING_ROOM_ORBIT_STEP_PX, 0f) }
                                             true
                                         }
 
                                         Key.DirectionRight -> {
-                                            onCameraTransform { it.orbit(24f, 0f) }
+                                            onCameraTransform { it.orbit(DRESSING_ROOM_ORBIT_STEP_PX, 0f) }
                                             true
                                         }
 
                                         Key.DirectionUp -> {
-                                            onCameraTransform { it.orbit(0f, -24f) }
+                                            onCameraTransform { it.orbit(0f, -DRESSING_ROOM_ORBIT_STEP_PX) }
                                             true
                                         }
 
                                         Key.DirectionDown -> {
-                                            onCameraTransform { it.orbit(0f, 24f) }
+                                            onCameraTransform { it.orbit(0f, DRESSING_ROOM_ORBIT_STEP_PX) }
                                             true
                                         }
 
                                         Key.Plus, Key.Equals -> {
-                                            onCameraTransform { it.zoom(1.1f) }
+                                            onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_IN_FACTOR) }
                                             true
                                         }
 
                                         Key.Minus -> {
-                                            onCameraTransform { it.zoom(0.9f) }
+                                            onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_OUT_FACTOR) }
                                             true
                                         }
 
@@ -729,8 +739,10 @@ private fun DressingRoomViewport(
                         .testTag("offline_dressing_room_3d_surface"),
                 ) {
                     key(renderer) {
+                        // Use TextureView so the 3D viewport honors rounded Compose clips and vertical scroll
+                        // without SurfaceView corner bleed or header punch-through (see DialogCameraPreview).
                         AndroidView(
-                            factory = { ctx -> SurfaceView(ctx) },
+                            factory = { ctx -> TextureView(ctx) },
                             update = { view -> renderer.attach(view) },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -782,8 +794,16 @@ private fun DressingRoomViewport(
                     }
                 }
                 if (canToggle3d) {
+                    val is3dActive = !showing2DFallback
                     val toggleLabel = stringResource(
-                        if (showing2DFallback) {
+                        if (is3dActive) {
+                            R.string.offline_dressing_room_show_2d
+                        } else {
+                            R.string.offline_dressing_room_show_3d
+                        },
+                    )
+                    val activeModeLabel = stringResource(
+                        if (is3dActive) {
                             R.string.offline_dressing_room_show_3d
                         } else {
                             R.string.offline_dressing_room_show_2d
@@ -791,16 +811,100 @@ private fun DressingRoomViewport(
                     )
                     ThemedChip(
                         label = toggleLabel,
-                        selected = !showing2DFallback,
+                        checked = is3dActive,
                         role = Role.Switch,
+                        stateDescription = activeModeLabel,
                         onClick = onToggle2DFallback,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .semantics { stateDescription = toggleLabel }
                             .testTag("offline_dressing_room_toggle_mode"),
                     )
                 }
             }
+        }
+    }
+}
+
+private const val DRESSING_ROOM_ORBIT_STEP_PX: Float = 24f
+private const val DRESSING_ROOM_ZOOM_IN_FACTOR: Float = 1.1f
+private const val DRESSING_ROOM_ZOOM_OUT_FACTOR: Float = 0.9f
+
+@Composable
+private fun DressingRoomCameraControls(
+    onCameraTransform: ((DressingRoomCameraState) -> DressingRoomCameraState) -> Unit,
+) {
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("offline_dressing_room_camera_controls"),
+        horizontalSpacing = densityTokens.listSpacing,
+    ) {
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.orbit(-DRESSING_ROOM_ORBIT_STEP_PX, 0f) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_orbit_left"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronLeft,
+                contentDescription = stringResource(R.string.offline_dressing_room_orbit_left_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.orbit(DRESSING_ROOM_ORBIT_STEP_PX, 0f) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_orbit_right"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronRight,
+                contentDescription = stringResource(R.string.offline_dressing_room_orbit_right_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.orbit(0f, -DRESSING_ROOM_ORBIT_STEP_PX) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_orbit_up"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronUp,
+                contentDescription = stringResource(R.string.offline_dressing_room_orbit_up_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.orbit(0f, DRESSING_ROOM_ORBIT_STEP_PX) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_orbit_down"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Nav.ChevronDown,
+                contentDescription = stringResource(R.string.offline_dressing_room_orbit_down_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_IN_FACTOR) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_zoom_in"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Add,
+                contentDescription = stringResource(R.string.offline_dressing_room_zoom_in_cd),
+            )
+        }
+        ThemedIconButton(
+            onClick = { onCameraTransform { it.zoom(DRESSING_ROOM_ZOOM_OUT_FACTOR) } },
+            modifier = Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("offline_dressing_room_zoom_out"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Decrease,
+                contentDescription = stringResource(R.string.offline_dressing_room_zoom_out_cd),
+            )
         }
     }
 }

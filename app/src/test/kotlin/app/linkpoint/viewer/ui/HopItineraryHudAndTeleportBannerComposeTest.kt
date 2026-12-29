@@ -6,20 +6,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.TeleportAutoRetryState
@@ -416,5 +423,85 @@ class HopItineraryHudAndTeleportBannerComposeTest {
         assertEquals(listOf("stop-1", "stop-2"), restoredStops.map { it.id })
         assertEquals(HopStopStatus.VISITED, restoredStops.first().status)
         val _ = composeRule.onNodeWithTag("hop_stop_row_stop-1").assertIsDisplayed()
+    }
+
+    @Test
+    fun hopItineraryHudPillScalesTextStylesAndCollapseIconAt075x100xAnd140x() {
+        var currentScale by mutableFloatStateOf(0.75f)
+        val itinerary = HopItinerary(
+            id = "tour-scale",
+            name = "Scale Tour",
+            stops = listOf(
+                HopItineraryStop(id = "s1", title = "Stop One", regionName = "Alpha", status = HopStopStatus.VISITED),
+                HopItineraryStop(id = "s2", title = "Stop Two", regionName = "Beta", status = HopStopStatus.PENDING),
+                HopItineraryStop(id = "s3", title = "Stop Three", regionName = "Gamma", status = HopStopStatus.DEFERRED),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                HopItineraryHudPill(
+                    itinerary = itinerary,
+                    paused = true,
+                    collapsed = false,
+                    onToggleCollapsed = {},
+                    onNextStop = {},
+                    onSkipStop = {},
+                    onTogglePause = {},
+                    onExit = {},
+                    scale = currentScale,
+                    reducedMotionOverride = true,
+                )
+            }
+        }
+
+        fun readFontSize(tag: String): Float {
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            return results.first().layoutInput.style.fontSize.value
+        }
+
+        val textTags = listOf(
+            "hop_hud_progress_count",
+            "hop_hud_paused_badge",
+            "hop_hud_current_stop",
+            "hop_hud_deferred_summary",
+            "hop_hud_next_stop",
+            "hop_hud_skip",
+            "hop_hud_pause",
+            "hop_hud_exit",
+        )
+
+        composeRule.waitForIdle()
+        val sizes075 = textTags.associateWith { readFontSize(it) }
+        val icon075 = composeRule.onNodeWithTag("hop_hud_collapse_icon", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val toggle075 = composeRule.onNodeWithTag("hop_hud_collapse_toggle").getUnclippedBoundsInRoot()
+        assertTrue("0.75x collapse toggle must preserve 48dp floor", toggle075.height >= 48.dp)
+
+        currentScale = 1.0f
+        composeRule.waitForIdle()
+        val sizes100 = textTags.associateWith { readFontSize(it) }
+        val icon100 = composeRule.onNodeWithTag("hop_hud_collapse_icon", useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+        currentScale = 1.40f
+        composeRule.waitForIdle()
+        val sizes140 = textTags.associateWith { readFontSize(it) }
+        val icon140 = composeRule.onNodeWithTag("hop_hud_collapse_icon", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val toggle140 = composeRule.onNodeWithTag("hop_hud_collapse_toggle").getUnclippedBoundsInRoot()
+
+        assertTrue("1.40x collapse toggle (${toggle140.height}) must scale above 66dp", toggle140.height >= 66.dp)
+        assertTrue("Collapse icon width must scale from 0.75x (${icon075.width}) to 1.0x (${icon100.width})", icon075.width < icon100.width)
+        assertTrue("Collapse icon width must scale from 1.0x (${icon100.width}) to 1.40x (${icon140.width})", icon100.width < icon140.width)
+        for (tag in textTags) {
+            assertTrue(
+                "$tag fontSize must scale from 0.75x (${sizes075[tag]}) to 1.0x (${sizes100[tag]})",
+                sizes075.getValue(tag) < sizes100.getValue(tag),
+            )
+            assertTrue(
+                "$tag fontSize must scale from 1.0x (${sizes100[tag]}) to 1.40x (${sizes140[tag]})",
+                sizes100.getValue(tag) < sizes140.getValue(tag),
+            )
+        }
     }
 }

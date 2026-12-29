@@ -10,6 +10,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +23,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.scrollToIndex
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,9 +44,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
-import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
-import app.linkpoint.viewer.ui.components.PanelChromeHeader
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -52,8 +54,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
-import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -396,27 +396,31 @@ fun AppearanceBottomSheet(
 
     ThemedBottomSheet(
         onDismissRequest = requestDismiss,
+        title = sheetTitleRaw,
+        subtitle = "${activeLayout.name} · $subtitlePaletteName",
+        onClose = requestDismiss,
+        closeTestTag = "appearance_sheet_close",
+        closeContentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
+        playHeaderCloseSound = false,
+        leadingHeaderContent = {
+            LinkpointCrystal(
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("appearance_sheet_crystal"),
+                animated = true,
+                contentDescription = null,
+            )
+        },
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
-        delegateHeaderFocus = true,
     ) {
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
-        val headerFocusRequester = LocalPanelHeaderFocusRequester.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
         val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
-        val chromeStyle = panelChromeStyle(
-            pack = activeLayout,
-            accentColor = MaterialTheme.colorScheme.primary,
-            colorScheme = MaterialTheme.colorScheme,
-            typography = MaterialTheme.typography,
-            extra = LocalLinkpoint.current,
-            resolvedLook = LocalLinkpointLook.current,
-            glassEnabled = LocalGlassEffectsEnabled.current,
-        )
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
@@ -427,36 +431,6 @@ fun AppearanceBottomSheet(
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
                 val sheetGap = activeLayout.look.gap.coerceIn(8.dp, 16.dp)
-                PanelChromeHeader(
-                    title = sheetTitleRaw,
-                    style = chromeStyle,
-                    accentColor = MaterialTheme.colorScheme.primary,
-                    titleModifier = if (headerFocusRequester != null) {
-                        Modifier.linkpointFocusableHeader(headerFocusRequester)
-                    } else {
-                        Modifier
-                    },
-                    hasFocusableHeaderPadding = headerFocusRequester != null,
-                    subtitle = "${activeLayout.name} · $subtitlePaletteName",
-                    onClose = {
-                        if (!latestIsDirty) {
-                            emitModalCloseAudio?.invoke()
-                        }
-                        requestDismiss()
-                    },
-                    closeTestTag = "appearance_sheet_close",
-                    closeContentDescription = stringResource(R.string.theme_studio_close_sheet_cd),
-                    playCloseSound = false,
-                    leadingHeaderContent = {
-                        LinkpointCrystal(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .testTag("appearance_sheet_crystal"),
-                            animated = true,
-                            contentDescription = null,
-                        )
-                    },
-                )
                 val isCompactStudioViewport = rememberIsCompactViewport()
                 val windowClass = currentLinkpointWindowClass()
                 val compactTabLayout = shouldUseCompactThemeStudioTabs(
@@ -585,16 +559,19 @@ fun AppearanceBottomSheet(
                     }
 
                     ThemeStudioTab.PALETTES -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .testTag("appearance_palettes_list"),
-                            contentPadding = PaddingValues(sheetPad),
-                            verticalArrangement = Arrangement.spacedBy(sheetGap),
-                        ) {
-                            item(key = "palettes_live_preview") {
-                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                        AppearanceStudioTwoPaneTab(
+                            twoColumn = adaptiveSpec.twoColumn,
+                            sheetPad = sheetPad,
+                            sheetGap = sheetGap,
+                            twoColumnRowTag = "appearance_palettes_two_column_row",
+                            previewPaneTag = "appearance_palettes_preview_pane",
+                            listTag = "appearance_palettes_list",
+                            modifier = Modifier.weight(1f),
+                            previewContent = { paneModifier ->
+                                Column(
+                                    modifier = paneModifier,
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
@@ -615,30 +592,36 @@ fun AppearanceBottomSheet(
                                         },
                                     )
                                 }
-                            }
-                            item(key = "section_colour_packs") {
-                                AppearanceColourPackSection(
-                                    currentPaletteKey = paletteKey,
-                                    selectedFamily = family,
-                                    onSelectFamily = { family = it },
-                                    onSelectPalette = { nextKey ->
-                                        applyPaletteSelection(nextPaletteKey = nextKey)
-                                    },
-                                )
-                            }
-                        }
+                            },
+                            packsContent = { paneModifier ->
+                                Box(modifier = paneModifier) {
+                                    AppearanceColourPackSection(
+                                        currentPaletteKey = paletteKey,
+                                        selectedFamily = family,
+                                        onSelectFamily = { family = it },
+                                        onSelectPalette = { nextKey ->
+                                            applyPaletteSelection(nextPaletteKey = nextKey)
+                                        },
+                                    )
+                                }
+                            },
+                        )
                     }
 
                     ThemeStudioTab.LAYOUTS -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentPadding = PaddingValues(sheetPad),
-                            verticalArrangement = Arrangement.spacedBy(sheetGap),
-                        ) {
-                            item(key = "layouts_live_preview") {
-                                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                        AppearanceStudioTwoPaneTab(
+                            twoColumn = adaptiveSpec.twoColumn,
+                            sheetPad = sheetPad,
+                            sheetGap = sheetGap,
+                            twoColumnRowTag = "appearance_layouts_two_column_row",
+                            previewPaneTag = "appearance_layouts_preview_pane",
+                            listTag = "appearance_layouts_list",
+                            modifier = Modifier.weight(1f),
+                            previewContent = { paneModifier ->
+                                Column(
+                                    modifier = paneModifier,
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
@@ -660,20 +643,22 @@ fun AppearanceBottomSheet(
                                         performHaptic = performHaptic,
                                     )
                                 }
-                            }
-                            item(key = "section_layout_packs") {
-                                AppearanceLayoutPackSection(
-                                    currentLayoutKey = layoutKey,
-                                    crtEffectsEnabled = crtEffectsEnabled,
-                                    glassEffectsEnabled = glassEffectsEnabled,
-                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                    onSelectLayout = host::setLayout,
-                                    onToggleCrtEffects = host::setCrtEffectsEnabled,
-                                    onToggleGlassEffects = host::setGlassEffectsEnabled,
-                                )
-                            }
-                        }
+                            },
+                            packsContent = { paneModifier ->
+                                Box(modifier = paneModifier) {
+                                    AppearanceLayoutPackSection(
+                                        currentLayoutKey = layoutKey,
+                                        crtEffectsEnabled = crtEffectsEnabled,
+                                        glassEffectsEnabled = glassEffectsEnabled,
+                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                        glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                        onSelectLayout = host::setLayout,
+                                        onToggleCrtEffects = host::setCrtEffectsEnabled,
+                                        onToggleGlassEffects = host::setGlassEffectsEnabled,
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -833,6 +818,92 @@ fun AppearanceBottomSheet(
                 editingTokenPreEditLiveTheme = null
             },
         )
+    }
+}
+
+@Composable
+private fun AppearanceStudioTwoPaneTab(
+    twoColumn: Boolean,
+    sheetPad: Dp,
+    sheetGap: Dp,
+    twoColumnRowTag: String,
+    previewPaneTag: String,
+    listTag: String,
+    modifier: Modifier = Modifier,
+    previewContent: @Composable (Modifier) -> Unit,
+    packsContent: @Composable (Modifier) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val previewScrollState = rememberScrollState()
+    val packsScrollState = rememberScrollState()
+    val singleColumnScrollState = rememberScrollState()
+    MovableTwoPaneLayout(
+        primaryContent = previewContent,
+        secondaryContent = packsContent,
+        layoutKey = twoColumn,
+    ) { movablePreview, movablePacks ->
+        if (twoColumn) {
+            Row(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = sheetPad)
+                    .testTag(twoColumnRowTag),
+                horizontalArrangement = Arrangement.spacedBy(sheetGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                movablePreview(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(previewScrollState)
+                        .padding(vertical = sheetPad)
+                        .testTag(previewPaneTag),
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(packsScrollState)
+                        .semantics {
+                            scrollToIndex { index ->
+                                if (index == 0) {
+                                    scope.launch { packsScrollState.scrollTo(0) }
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        }
+                        .padding(vertical = sheetPad)
+                        .testTag(listTag),
+                    verticalArrangement = Arrangement.spacedBy(sheetGap),
+                ) {
+                    movablePacks(Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            Column(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .verticalScroll(singleColumnScrollState)
+                    .semantics {
+                        scrollToIndex { index ->
+                            if (index == 0) {
+                                scope.launch { singleColumnScrollState.scrollTo(0) }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
+                    .padding(sheetPad)
+                    .testTag(listTag),
+                verticalArrangement = Arrangement.spacedBy(sheetGap),
+            ) {
+                movablePreview(Modifier.fillMaxWidth())
+                movablePacks(Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 

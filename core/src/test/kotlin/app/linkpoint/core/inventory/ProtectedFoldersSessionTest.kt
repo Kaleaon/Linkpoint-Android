@@ -7,12 +7,15 @@ import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryGuardException
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.updateInventoryState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +92,87 @@ class ProtectedFoldersSessionTest {
         assertFalse(state.canToggleUserProtection(lostAndFoundId))
         assertFalse(state.canToggleUserProtection(currentOutfitId))
         assertFalse(state.canToggleUserProtection(trashedCustomId))
+    }
+
+    @Test
+    fun inventoryState_ancestorProtectionHelpersHandleNestingCyclesAndEmptySet() {
+        val nestedChildId = UUID.fromString("00000000-0000-4000-8000-0000000000f1")
+        val grandChildId = UUID.fromString("00000000-0000-4000-8000-0000000000f2")
+        val cycleAId = UUID.fromString("00000000-0000-4000-8000-0000000000f3")
+        val cycleBId = UUID.fromString("00000000-0000-4000-8000-0000000000f4")
+
+        val folders = sampleFolders() + listOf(
+            InventoryFolder(nestedChildId, protectedChildId, "Skins", -1, 1),
+            InventoryFolder(grandChildId, nestedChildId, "Summer Skins", -1, 1),
+            InventoryFolder(cycleAId, cycleBId, "Cycle A", -1, 1),
+            InventoryFolder(cycleBId, cycleAId, "Cycle B", -1, 1),
+        )
+        val nestedItem = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000101"),
+            parentId = grandChildId,
+            name = "EvoX Skin",
+            assetType = 13,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val directItem = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000102"),
+            parentId = protectedChildId,
+            name = "Mesh Body",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val siblingItem = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000000103"),
+            parentId = siblingCustomId,
+            name = "Temp Box",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+
+        val emptyProtectedState = InventoryState(
+            rootId = rootId,
+            folders = folders.associateBy { it.id },
+            userProtectedFolderIds = emptySet(),
+        )
+        assertNull(emptyProtectedState.firstProtectedAncestor(grandChildId))
+        assertFalse(emptyProtectedState.isInUserProtectedSubtree(grandChildId))
+        assertFalse(emptyProtectedState.isItemInUserProtectedSubtree(nestedItem))
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders.associateBy { it.id },
+            userProtectedFolderIds = setOf(protectedChildId, bodyPartsId),
+        )
+
+        assertNull(state.firstProtectedAncestor(protectedChildId))
+        assertEquals(protectedChildId, state.firstProtectedAncestor(nestedChildId)?.id)
+        assertEquals(protectedChildId, state.firstProtectedAncestor(grandChildId)?.id)
+        assertNull(state.firstProtectedAncestor(parentCustomId))
+        assertNull(state.firstProtectedAncestor(siblingCustomId))
+        assertNull(state.firstProtectedAncestor(cycleAId))
+
+        assertTrue(state.isInUserProtectedSubtree(protectedChildId))
+        assertTrue(state.isInUserProtectedSubtree(nestedChildId))
+        assertTrue(state.isInUserProtectedSubtree(grandChildId))
+        assertFalse(state.isInUserProtectedSubtree(parentCustomId))
+        assertFalse(state.isInUserProtectedSubtree(siblingCustomId))
+        assertFalse(state.isInUserProtectedSubtree(bodyPartsId))
+        assertFalse(state.isInUserProtectedSubtree(cycleAId))
+
+        assertTrue(state.isItemInUserProtectedSubtree(directItem))
+        assertTrue(state.isItemInUserProtectedSubtree(nestedItem))
+        assertFalse(state.isItemInUserProtectedSubtree(siblingItem))
+
+        val cyclicProtectedState = state.copy(userProtectedFolderIds = setOf(cycleBId))
+        assertEquals(cycleBId, cyclicProtectedState.firstProtectedAncestor(cycleAId)?.id)
+        assertNull(cyclicProtectedState.firstProtectedAncestor(cycleBId))
+        assertTrue(cyclicProtectedState.isInUserProtectedSubtree(cycleAId))
     }
 
     @Test
@@ -234,6 +318,100 @@ class ProtectedFoldersSessionTest {
                 val createdId = session.createInventoryFolderAsync(protectedChildId, "Subfolder")
                 assertEquals(createdSubfolderId, createdId)
                 assertTrue(createdId in session.inventory.value.folders)
+
+                // Nested subfolder inside protected folder: rename, move, trash, remove, purge, and bulk trash must fail
+                notices.clear()
+                val nestedRenameErr = runCatching { session.renameInventoryFolderAsync(createdSubfolderId, "Renamed Sub") }.exceptionOrNull()
+                assertTrue(nestedRenameErr is InventoryGuardException)
+                assertTrue(
+                    notices.any {
+                        (it as? ViewerNotice.Error)?.typedReason ==
+                            SessionNoticeReason.FolderInsideProtectedAncestor("Subfolder", "Mesh Bodies (No-Copy)")
+                    },
+                )
+
+                val nestedMoveErr = runCatching { session.moveInventoryFolderAsync(createdSubfolderId, siblingCustomId) }.exceptionOrNull()
+                assertTrue(nestedMoveErr is InventoryGuardException)
+
+                val nestedTrashErr = runCatching { session.trashInventoryFolderAsync(createdSubfolderId) }.exceptionOrNull()
+                assertTrue(nestedTrashErr is InventoryGuardException)
+
+                val nestedDeleteErr = runCatching { session.removeInventoryFolderAsync(createdSubfolderId) }.exceptionOrNull()
+                assertTrue(nestedDeleteErr is InventoryGuardException)
+
+                val nestedPurgeErr = runCatching { session.purgeInventoryFolderAsync(createdSubfolderId) }.exceptionOrNull()
+                assertTrue(nestedPurgeErr is InventoryGuardException)
+
+                val bulkNestedFolder = session.trashInventoryTargetsBulkAsync(
+                    folderIds = listOf(createdSubfolderId),
+                    itemIds = emptyList(),
+                )
+                assertEquals(0, bulkNestedFolder.succeeded)
+                assertEquals(1, bulkNestedFolder.failed)
+
+                // Items inside a protected folder subtree: trash, delete, bulk trash, and moves leaving the protected ancestor must fail,
+                // while moves staying within the same protected ancestor succeed.
+                val protectedItemId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+                val unprotectedItemId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+                val protectedItem = InventoryItem(
+                    id = protectedItemId,
+                    parentId = createdSubfolderId,
+                    name = "Rare Body Alpha",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                )
+                val unprotectedItem = InventoryItem(
+                    id = unprotectedItemId,
+                    parentId = siblingCustomId,
+                    name = "Temp Box",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                )
+                session.updateInventoryState { st, index ->
+                    index[protectedItemId] = createdSubfolderId
+                    index[unprotectedItemId] = siblingCustomId
+                    st.copy(
+                        items = st.items + mapOf(
+                            createdSubfolderId to listOf(protectedItem),
+                            siblingCustomId to listOf(unprotectedItem),
+                        ),
+                    )
+                }
+
+                notices.clear()
+                val itemTrashErr = runCatching { session.trashInventoryItemAsync(protectedItemId) }.exceptionOrNull()
+                assertTrue(itemTrashErr is InventoryGuardException)
+                assertTrue(
+                    notices.any {
+                        (it as? ViewerNotice.Error)?.typedReason ==
+                            SessionNoticeReason.ItemInsideProtectedFolder("Rare Body Alpha", "Mesh Bodies (No-Copy)")
+                    },
+                )
+
+                val itemDeleteErr = runCatching { session.removeInventoryItemAsync(protectedItemId) }.exceptionOrNull()
+                assertTrue(itemDeleteErr is InventoryGuardException)
+
+                val itemMoveOutErr = runCatching { session.moveInventoryItemAsync(protectedItemId, siblingCustomId) }.exceptionOrNull()
+                assertTrue(itemMoveOutErr is InventoryGuardException)
+
+                val bulkProtectedItem = session.trashInventoryTargetsBulkAsync(
+                    folderIds = emptyList(),
+                    itemIds = listOf(protectedItemId),
+                )
+                assertEquals(0, bulkProtectedItem.succeeded)
+                assertEquals(1, bulkProtectedItem.failed)
+
+                // Moving item within the same protected ancestor (from Subfolder up to Mesh Bodies) succeeds
+                session.moveInventoryItemAsync(protectedItemId, protectedChildId)
+                assertEquals(protectedChildId, session.inventory.value.findItem(protectedItemId)?.parentId)
+
+                // Unprotected item can still be trashed normally
+                session.trashInventoryItemAsync(unprotectedItemId)
+                assertEquals(trashId, session.inventory.value.findItem(unprotectedItemId)?.parentId)
 
                 // Logging out clears user-protected folder state so it never leaks across accounts
                 session.logout()

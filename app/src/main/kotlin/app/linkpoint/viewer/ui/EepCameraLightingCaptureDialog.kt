@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,12 +45,14 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -61,6 +62,8 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+
+private const val EEP_CAMERA_VIEWFINDER_COMPACT_HEIGHT_FRACTION = 0.50f
 
 internal interface EepCameraCaptureHandle {
     fun captureLighting(
@@ -281,8 +284,12 @@ internal fun EepCameraLightingCaptureDialog(
             )
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(4f / 3f)
+                    .align(Alignment.CenterHorizontally)
+                    .viewportBoundedAspectRatio(
+                        ratio = 4f / 3f,
+                        compactHeightFraction = EEP_CAMERA_VIEWFINDER_COMPACT_HEIGHT_FRACTION,
+                        minHeight = 140.dp,
+                    )
                     .clip(MaterialTheme.shapes.medium)
                     .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                     .testTag("eep_camera_match_viewfinder"),
@@ -384,6 +391,15 @@ internal fun PhototoolsEepActionsSection(
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.EEP_LIGHTING_MATCH,
+        onGranted = {
+            if (!envLockedByRlva) {
+                matchError = null
+                showCameraMatcher = true
+            }
+        },
+        onDenied = {
+            matchError = ctx.getString(R.string.world_eep_match_camera_permission_denied)
+        },
     )
 
     fun applyMatchedLighting(matched: EepDraftState) {
@@ -500,17 +516,7 @@ internal fun PhototoolsEepActionsSection(
                 if (!hasCameraHardware(ctx)) {
                     matchError = ctx.getString(R.string.upload_camera_unavailable)
                 } else {
-                    cameraPermissionRequester.request(
-                        onGranted = {
-                            if (!envLockedByRlva) {
-                                matchError = null
-                                showCameraMatcher = true
-                            }
-                        },
-                        onDenied = {
-                            matchError = ctx.getString(R.string.world_eep_match_camera_permission_denied)
-                        },
-                    )
+                    cameraPermissionRequester.request()
                 }
             },
             modifier = Modifier
@@ -519,19 +525,19 @@ internal fun PhototoolsEepActionsSection(
         )
     }
     matchError?.let { err ->
-        ThemedInlineStatusText(
-            text = err,
-            color = cs.error,
-            style = MaterialTheme.typography.bodySmall,
+        ThemedInlineStatusBanner(
+            message = err,
+            tone = StatusBadgeTone.ERROR,
+            textStyle = MaterialTheme.typography.bodySmall,
             liveRegionMode = LiveRegionMode.Assertive,
             modifier = Modifier.testTag("phototools_match_error"),
         )
     }
     matchStatus?.let { status ->
-        ThemedInlineStatusText(
-            text = status,
-            color = cs.primary,
-            style = MaterialTheme.typography.bodySmall,
+        ThemedInlineStatusBanner(
+            message = status,
+            tone = StatusBadgeTone.PRIMARY,
+            textStyle = MaterialTheme.typography.bodySmall,
             liveRegionMode = LiveRegionMode.Polite,
             modifier = Modifier.testTag("phototools_match_status"),
         )

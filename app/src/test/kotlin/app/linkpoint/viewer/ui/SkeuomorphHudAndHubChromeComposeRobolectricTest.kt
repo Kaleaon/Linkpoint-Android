@@ -50,8 +50,10 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.PreviewCardChrome
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveCardShadowElevation
 import app.linkpoint.viewer.theme.supportsGlassEffects
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
@@ -463,7 +465,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    NearbyChatOverlayStripForTest(
+                    NearbyChatOverlayStrip(
                         toasts = activeToasts,
                         translationStates = emptyMap(),
                         privacyShieldActive = false,
@@ -772,7 +774,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
         composeRule.setContent {
             val palette = if (useLight) lightPalette() else darkPalette()
             LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
-                LiveDesignPreviewCardForTest(
+                LiveDesignPreviewCard(
                     activeLayout = LayoutPacks.SKEUOMORPH,
                     activePalette = palette,
                     crtEffectsEnabled = false,
@@ -1173,7 +1175,8 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             assertEquals("Disabled DesktopTaskbarToggleButton must not fire clicks (light=$light)", 0, disabledToggleClicks)
         }
 
-        // Win95 and Winamp preserve Bevel3DFrameElement polarity and attach zero RoundedTactileBevelElements.
+        // Win95 and Winamp sink enabled Bevel3DFrameElement controls on press, attach zero
+        // RoundedTactileBevelElements, and keep disabled toggles raised.
         for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
             composeRule.runOnUiThread {
                 pack = retroPack
@@ -1181,6 +1184,7 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
                 triggerExpanded = false
                 pillFocused = false
                 toggleActive = false
+                disabledToggleClicks = 0
             }
             composeRule.waitForIdle()
 
@@ -1196,17 +1200,492 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
 
                 val _ = node.performTouchInput { down(center) }
                 composeRule.waitForIdle()
-                val pressedSharp = subtreeModifiersForTag(tag)
+                val pressedMods = subtreeModifiersForTag(tag)
+                assertTrue(
+                    "${retroPack.key} pressed $tag must attach zero RoundedTactileBevelElements",
+                    pressedMods.none { it is RoundedTactileBevelElement },
+                )
+                val pressedSharp = pressedMods
                     .filterIsInstance<Bevel3DFrameElement>()
                     .single()
-                assertFalse(
-                    "${retroPack.key} $tag Bevel3DFrameElement must keep unchanged polarity on pointer down",
+                assertTrue(
+                    "${retroPack.key} $tag Bevel3DFrameElement must sink on pointer down (sunken=true)",
                     pressedSharp.sunken,
                 )
 
                 val _ = node.performTouchInput { up() }
                 composeRule.waitForIdle()
             }
+            assertTrue("${retroPack.key} releasing DesktopMenuBarTrigger toggles expanded", triggerExpanded)
+            assertTrue("${retroPack.key} releasing DesktopTaskbarWindowPill toggles focused", pillFocused)
+            assertTrue("${retroPack.key} releasing DesktopTaskbarToggleButton toggles active", toggleActive)
+
+            val disabledToggleNode = composeRule.onNodeWithTag("press_desktop_toggle_disabled")
+            val disabledIdleMods = subtreeModifiersForTag("press_desktop_toggle_disabled")
+            assertTrue(
+                "${retroPack.key} disabled DesktopTaskbarToggleButton must attach zero RoundedTactileBevelElements",
+                disabledIdleMods.none { it is RoundedTactileBevelElement },
+            )
+            val disabledIdleSharp = disabledIdleMods.filterIsInstance<Bevel3DFrameElement>().single()
+            assertFalse("${retroPack.key} disabled DesktopTaskbarToggleButton must start raised", disabledIdleSharp.sunken)
+
+            val _ = disabledToggleNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val disabledPressedSharp = subtreeModifiersForTag("press_desktop_toggle_disabled")
+                .filterIsInstance<Bevel3DFrameElement>()
+                .single()
+            assertFalse(
+                "${retroPack.key} disabled DesktopTaskbarToggleButton must stay raised on pointer down",
+                disabledPressedSharp.sunken,
+            )
+
+            val _ = disabledToggleNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("${retroPack.key} disabled DesktopTaskbarToggleButton must not fire clicks", 0, disabledToggleClicks)
+        }
+    }
+
+    @Test
+    fun resolveCardShadowElevationZeroesSkeuomorphInHighContrastWhilePreservingOtherPacks() {
+        assertEquals(2.dp, resolveCardShadowElevation(LayoutPacks.SKEUOMORPH, highContrast = false))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.SKEUOMORPH, highContrast = true))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.WIN95, highContrast = false))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.WIN95, highContrast = true))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.WINAMP, highContrast = false))
+        assertEquals(0.dp, resolveCardShadowElevation(LayoutPacks.WINAMP, highContrast = true))
+
+        // Non-Skeuomorph CardStyle.BOX packs keep unchanged elevation and usesWireframeHudChrome behavior.
+        assertEquals(
+            resolveCardShadowElevation(LayoutPacks.BRUTALIST, highContrast = false),
+            resolveCardShadowElevation(LayoutPacks.BRUTALIST, highContrast = true),
+        )
+        assertEquals(
+            resolveCardShadowElevation(LayoutPacks.TERMINAL, highContrast = false),
+            resolveCardShadowElevation(LayoutPacks.TERMINAL, highContrast = true),
+        )
+
+        for (palette in listOf(lightPalette(), darkPalette())) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
+            val standardLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, cs, extra, highContrast = false)
+            val highContrastLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, cs, extra, highContrast = true)
+
+            assertEquals("Standard Skeuomorph cardShadowElevation must stay 2.dp", 2.dp, standardLook.cardShadowElevation)
+            assertEquals("Standard Skeuomorph cardElevation must stay 2.dp", 2.dp, standardLook.cardElevation)
+            assertEquals("Standard Skeuomorph cardTonalElevation must stay 2.dp", 2.dp, standardLook.cardTonalElevation)
+
+            assertEquals("HC Skeuomorph cardShadowElevation must collapse to 0.dp", 0.dp, highContrastLook.cardShadowElevation)
+            assertEquals("HC Skeuomorph cardElevation must collapse to 0.dp", 0.dp, highContrastLook.cardElevation)
+            assertEquals("HC Skeuomorph cardTonalElevation must collapse to 0.dp", 0.dp, highContrastLook.cardTonalElevation)
+            assertEquals(
+                "HC Skeuomorph must keep SurfaceTreatment.BEVEL",
+                SurfaceTreatment.BEVEL,
+                highContrastLook.surfaceTreatment,
+            )
+        }
+    }
+
+    @Test
+    fun skeuomorphHighContrastRendersHudChipsNearbyChatAndWorldChatBarAtZeroShadowElevation() {
+        val app = testApp()
+        var useLight by mutableStateOf(true)
+        val toastEntry = ChatEntry(
+            id = 99L,
+            timestampMs = 1_700_000_000_000L,
+            kind = ChatKind.LOCAL,
+            fromId = null,
+            fromName = "Resident",
+            text = "High contrast nearby chat toast",
+        )
+        val activeToasts = listOf(NearbyChatToastItem(entry = toastEntry, expiresAtMs = 1_700_000_010_000L))
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH, highContrastOverride = true) {
+                val look = LocalLinkpointLook.current
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = "Active",
+                        active = true,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = {},
+                        modifier = Modifier.testTag("hc_hud_chip_active"),
+                    )
+                    ThemedHudChip(
+                        label = "Inactive",
+                        active = false,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = {},
+                        modifier = Modifier.testTag("hc_hud_chip_inactive"),
+                    )
+                    NearbyChatOverlayStrip(
+                        toasts = activeToasts,
+                        translationStates = emptyMap(),
+                        privacyShieldActive = false,
+                        shape = look.feedShape,
+                        onTapToast = {},
+                    )
+                    WorldChatBar(
+                        host = app.host,
+                        focusRequester = remember { FocusRequester() },
+                        onOpenFullChat = {},
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            val activeChipMods = modifierInfoForTag("hc_hud_chip_active")
+            val inactiveChipMods = modifierInfoForTag("hc_hud_chip_inactive")
+            val toastMods = modifierInfoForTag("world_chat_toast_item_99")
+            val chatBarMods = modifierInfoForTag("world_chat_bar")
+
+            assertEquals(
+                "Active ThemedHudChip must have zero drop shadows in Skeuomorph HC (light=$light)",
+                0,
+                activeChipMods.count { it.isNonZeroShadowModifier() },
+            )
+            assertEquals(
+                "Inactive ThemedHudChip must have zero drop shadows in Skeuomorph HC (light=$light)",
+                0,
+                inactiveChipMods.count { it.isNonZeroShadowModifier() },
+            )
+            assertEquals(
+                "NearbyChatOverlayStrip toast pill must have zero drop shadows in Skeuomorph HC (light=$light)",
+                0,
+                toastMods.count { it.isNonZeroShadowModifier() },
+            )
+            assertEquals(
+                "WorldChatBar must have zero drop shadows in Skeuomorph HC (light=$light)",
+                0,
+                chatBarMods.count { it.isNonZeroShadowModifier() },
+            )
+        }
+    }
+
+    @Test
+    fun skeuomorphNearbyChatToastDepressesBevelOnPressAndRestoresOnRelease() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
+        var toastTaps by mutableIntStateOf(0)
+        val firstToast = NearbyChatToastItem(
+            entry = ChatEntry(
+                id = 101L,
+                timestampMs = 1_700_000_000_000L,
+                kind = ChatKind.LOCAL,
+                fromId = null,
+                fromName = "Alice",
+                text = "First tactile toast",
+            ),
+            expiresAtMs = 1_700_000_010_000L,
+        )
+        val secondToast = NearbyChatToastItem(
+            entry = ChatEntry(
+                id = 102L,
+                timestampMs = 1_700_000_001_000L,
+                kind = ChatKind.LOCAL,
+                fromId = null,
+                fromName = "Bob",
+                text = "Second tactile toast",
+            ),
+            expiresAtMs = 1_700_000_011_000L,
+        )
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
+                val look = LocalLinkpointLook.current
+                NearbyChatOverlayStrip(
+                    toasts = listOf(firstToast, secondToast),
+                    translationStates = emptyMap(),
+                    privacyShieldActive = false,
+                    shape = look.feedShape,
+                    onTapToast = { toastTaps += 1 },
+                )
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            val firstNode = composeRule.onNodeWithTag("world_chat_toast_item_101")
+            val _ = firstNode.assertExists().assertIsDisplayed()
+
+            val idleFirstBevel = modifierInfoForTag("world_chat_toast_item_101")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            val idleSecondBevel = modifierInfoForTag("world_chat_toast_item_102")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Idle first toast bevel must be raised (light=$light)", idleFirstBevel.raised)
+            assertFalse("Toast bevel must not draw duplicate rim (light=$light)", idleFirstBevel.drawRim)
+            assertTrue("Idle second toast bevel must be raised (light=$light)", idleSecondBevel.raised)
+
+            val _ = firstNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+
+            val pressedFirstBevel = modifierInfoForTag("world_chat_toast_item_101")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            val siblingBevelWhileFirstPressed = modifierInfoForTag("world_chat_toast_item_102")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse(
+                "Pressed Skeuomorph chat toast must depress bevel (raised = false) (light=$light)",
+                pressedFirstBevel.raised,
+            )
+            assertTrue(
+                "Sibling chat toast must stay raised while another toast is pressed (light=$light)",
+                siblingBevelWhileFirstPressed.raised,
+            )
+
+            val tapsBeforeRelease = toastTaps
+            val _ = firstNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+
+            val releasedFirstBevel = modifierInfoForTag("world_chat_toast_item_101")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue(
+                "Released Skeuomorph chat toast must restore raised bevel (light=$light)",
+                releasedFirstBevel.raised,
+            )
+            assertEquals(
+                "Releasing touch on chat toast must fire onTapToast callback (light=$light)",
+                tapsBeforeRelease + 1,
+                toastTaps,
+            )
+        }
+
+        // Non-Skeuomorph packs attach zero RoundedTactileBevelElements to chat toasts.
+        for (nonSkeuoPack in listOf(LayoutPacks.DEFAULT, LayoutPacks.WIN95)) {
+            composeRule.runOnUiThread {
+                pack = nonSkeuoPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+            val nonSkeuoBevels = modifierInfoForTag("world_chat_toast_item_101")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+            assertTrue(
+                "${nonSkeuoPack.key} chat toast must not install RoundedTactileBevelElement",
+                nonSkeuoBevels.isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    fun skeuomorphLongPressHudChipDepressesOnPressAndDisabledDoesNotAcrossLightAndDark() {
+        var useLight by mutableStateOf(true)
+        var clicks by mutableIntStateOf(0)
+        var longClicks by mutableIntStateOf(0)
+        var disabledClicks by mutableIntStateOf(0)
+        var disabledLongClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedHudChip(
+                        label = "Cam",
+                        onClick = { clicks += 1 },
+                        onLongClick = { longClicks += 1 },
+                        onLongClickLabel = "Camera presets",
+                        modifier = Modifier.testTag("long_press_hud_chip_enabled"),
+                    )
+                    ThemedHudChip(
+                        label = "Locked Cam",
+                        enabled = false,
+                        onClick = { disabledClicks += 1 },
+                        onLongClick = { disabledLongClicks += 1 },
+                        onLongClickLabel = "Camera presets",
+                        modifier = Modifier.testTag("long_press_hud_chip_disabled"),
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                useLight = light
+                clicks = 0
+                longClicks = 0
+                disabledClicks = 0
+                disabledLongClicks = 0
+            }
+            composeRule.waitForIdle()
+
+            val enabledNode = composeRule.onNodeWithTag("long_press_hud_chip_enabled")
+            val _ = enabledNode.assertExists().assertIsDisplayed()
+            val idleBevel = modifierInfoForTag("long_press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Idle enabled long-press HUD chip must start raised (light=$light)", idleBevel.raised)
+            assertTrue("Idle enabled long-press HUD chip must forward enabled=true (light=$light)", idleBevel.enabled)
+
+            val _ = enabledNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressedBevel = modifierInfoForTag("long_press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse(
+                "Pressed enabled long-press HUD chip must depress bevel (raised = false) (light=$light)",
+                pressedBevel.raised,
+            )
+
+            val _ = enabledNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            val releasedBevel = modifierInfoForTag("long_press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue(
+                "Released enabled long-press HUD chip must restore raised bevel (light=$light)",
+                releasedBevel.raised,
+            )
+            assertEquals("Releasing long-press HUD chip must fire onClick (light=$light)", 1, clicks)
+            assertEquals("Quick tap must not fire onLongClick (light=$light)", 0, longClicks)
+
+            val disabledNode = composeRule.onNodeWithTag("long_press_hud_chip_disabled")
+            val _ = disabledNode.assertExists().assertIsDisplayed()
+            val disabledIdleBevel = modifierInfoForTag("long_press_hud_chip_disabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Disabled long-press HUD chip must start raised (light=$light)", disabledIdleBevel.raised)
+            assertFalse("Disabled long-press HUD chip must forward enabled=false (light=$light)", disabledIdleBevel.enabled)
+
+            val _ = disabledNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val disabledPressedBevel = modifierInfoForTag("long_press_hud_chip_disabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue(
+                "Disabled long-press HUD chip must remain raised on pointer down (light=$light)",
+                disabledPressedBevel.raised,
+            )
+
+            val _ = disabledNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("Disabled long-press HUD chip must not fire onClick (light=$light)", 0, disabledClicks)
+            assertEquals("Disabled long-press HUD chip must not fire onLongClick (light=$light)", 0, disabledLongClicks)
+        }
+    }
+
+    @Test
+    fun recessedSkeuomorphHudChipSuppressesShadowAndBevelWhileNonRecessedAndRetroRemainUnchanged() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedHudChip(
+                        label = "Recessed Cam",
+                        recessed = true,
+                        onClick = {},
+                        onLongClick = {},
+                        onLongClickLabel = "Camera presets",
+                        modifier = Modifier.testTag("hud_chip_recessed_long_press"),
+                    )
+                    ThemedHudChip(
+                        label = "Recessed Active",
+                        selected = true,
+                        recessed = true,
+                        onClick = {},
+                        modifier = Modifier.testTag("hud_chip_recessed_active"),
+                    )
+                    ThemedHudChip(
+                        label = "Raised Cam",
+                        recessed = false,
+                        onClick = {},
+                        onLongClick = {},
+                        onLongClickLabel = "Camera presets",
+                        modifier = Modifier.testTag("hud_chip_non_recessed"),
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            for (recessedTag in listOf("hud_chip_recessed_long_press", "hud_chip_recessed_active")) {
+                val _ = composeRule.onNodeWithTag(recessedTag).assertExists().assertIsDisplayed()
+                val modInfo = modifierInfoForTag(recessedTag)
+                assertEquals(
+                    "Recessed Skeuomorph ThemedHudChip ($recessedTag) must emit zero drop shadows (light=$light)",
+                    0,
+                    modInfo.count { it.isNonZeroShadowModifier() },
+                )
+                val subtreeMods = subtreeModifiersForTag(recessedTag)
+                assertTrue(
+                    "Recessed Skeuomorph ThemedHudChip ($recessedTag) must emit no RoundedTactileBevelElement (light=$light)",
+                    subtreeMods.filterIsInstance<RoundedTactileBevelElement>().isEmpty(),
+                )
+                assertTrue(
+                    "Recessed Skeuomorph ThemedHudChip ($recessedTag) must retain its explicit recessed overlay border (light=$light)",
+                    subtreeMods.any { it::class.java.simpleName.contains("Border", ignoreCase = true) },
+                )
+            }
+
+            val nonRecessedModInfo = modifierInfoForTag("hud_chip_non_recessed")
+            assertEquals(
+                "Non-recessed Skeuomorph ThemedHudChip must retain its single drop shadow (light=$light)",
+                1,
+                nonRecessedModInfo.count { it.isNonZeroShadowModifier() },
+            )
+            val nonRecessedBevel = nonRecessedModInfo
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue(
+                "Non-recessed Skeuomorph ThemedHudChip must remain raised (light=$light)",
+                nonRecessedBevel.raised,
+            )
+        }
+
+        // Sharp Win95 and Winamp Classic chips keep their retro Bevel3DFrameElement unchanged.
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                pack = retroPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+            val retroSubtree = subtreeModifiersForTag("hud_chip_recessed_long_press")
+            assertTrue(
+                "${retroPack.key} ThemedHudChip must retain Bevel3DFrameElement",
+                retroSubtree.filterIsInstance<Bevel3DFrameElement>().isNotEmpty(),
+            )
+            assertTrue(
+                "${retroPack.key} ThemedHudChip must not install RoundedTactileBevelElement",
+                retroSubtree.filterIsInstance<RoundedTactileBevelElement>().isEmpty(),
+            )
         }
     }
 }

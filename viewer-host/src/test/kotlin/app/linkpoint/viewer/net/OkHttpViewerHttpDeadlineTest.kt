@@ -3,6 +3,7 @@ package app.linkpoint.viewer.net
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.EndpointPolicy
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionPool

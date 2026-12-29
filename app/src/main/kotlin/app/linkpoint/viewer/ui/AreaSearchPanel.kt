@@ -10,13 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,8 +65,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -93,6 +89,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -174,7 +172,10 @@ data class AreaSearchActionCallbacks(
 internal fun parseOptionalSalePrice(input: String): Int? = input.trim().toIntOrNull()?.takeIf { it >= 0 }
 
 /** Parses an optional non-negative finite distance in meters; blank, negative, or invalid text returns `null`. */
-internal fun parseOptionalDistanceMeters(input: String): Float? = input.trim().toFloatOrNull()?.takeIf { it.isFinite() && it >= 0f }
+internal fun parseOptionalDistanceMeters(
+    input: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): Float? = LocaleFormatters.parseDecimalFloat(input, locale)?.takeIf { it >= 0f }
 
 internal data class AreaSearchClickActionOption(
     val value: Int?,
@@ -200,14 +201,18 @@ internal val AREA_SEARCH_CLICK_ACTION_OPTIONS = listOf(
     AreaSearchClickActionOption(ClickAction.IGNORE, R.string.world_build_studio_click_action_ignore, "area_filter_click_action_ignore"),
 )
 
-internal fun sanitizeDistanceInput(input: String): String {
-    var seenDot = false
+internal fun sanitizeDistanceInput(
+    input: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
+    val localeDecimalSeparator = DecimalFormatSymbols.getInstance(locale).decimalSeparator
+    var seenSeparator = false
     return buildString(input.length) {
         for (ch in input) {
             if (ch.isDigit()) {
                 append(ch)
-            } else if (ch == '.' && !seenDot) {
-                seenDot = true
+            } else if ((ch == '.' || ch == ',' || ch == localeDecimalSeparator) && !seenSeparator) {
+                seenSeparator = true
                 append(ch)
             }
         }
@@ -445,8 +450,8 @@ internal fun <T> rememberDebouncedValue(
     return debounced
 }
 
-/** Fraction of the sheet width the embedded build studio uses. */
-internal fun areaSearchBuildStudioWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+/** Sheet archetype used when hosting [BuildStudioSheet] from [AreaSearchPanel]. */
+internal val AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE = AdaptiveSheetArchetype.CONTENT_READER
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -461,6 +466,7 @@ fun AreaSearchPanel(
     onClose: (() -> Unit)? = null,
     onEditObjects: ((List<Long>) -> Unit)? = null,
     actionCallbacks: AreaSearchActionCallbacks? = null,
+    embeddedInFloater: Boolean = LocalEmbeddedInFloater.current,
 ) {
     val session = host.session
     val resolvedActions = remember(host, actionCallbacks) {
@@ -484,6 +490,8 @@ fun AreaSearchPanel(
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
+    val commerceRlva = rememberWorldCommerceRlvaUiState(session, rlvaEnabled, rlvaRestrictions)
     val canShowNames = remember(privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
         !privacyShield.isActive && (!rlvaEnabled || session.rlva.canShowNames())
     }
@@ -647,10 +655,12 @@ fun AreaSearchPanel(
     val customMinDistanceMeters = parseOptionalDistanceMeters(filterDraft.minDistanceText)
     val customMaxDistanceMeters = parseOptionalDistanceMeters(filterDraft.maxDistanceText)
 
+    val effectiveIncludeAvatars = includeAvatars && canShowNearby
+
     val activeQuery = remember(
         debouncedQueryText,
         includeObjects,
-        includeAvatars,
+        effectiveIncludeAvatars,
         onlyScripted,
         onlyHoverText,
         onlyLights,
@@ -665,7 +675,7 @@ fun AreaSearchPanel(
         AreaSearchQuery(
             text = debouncedQueryText,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
             onlyScripted = onlyScripted,
             onlyWithHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
@@ -817,8 +827,9 @@ fun AreaSearchPanel(
         subtitle = panelSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
+        embeddedInFloater = embeddedInFloater,
         fillHeight = true,
-        widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+        widthPolicy = PanelContentWidthPolicy.READING,
         modifier = modifier.testTag("area_search_panel"),
     ) {
         if (showInlineInspect) {
@@ -1016,7 +1027,7 @@ fun AreaSearchPanel(
                             onClick = { showFilterSheet = true },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.FilterList,
+                                    imageVector = LinkpointIcons.Action.FilterList,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -1058,7 +1069,7 @@ fun AreaSearchPanel(
                             },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Filled.Checklist,
+                                    imageVector = LinkpointIcons.Action.Checklist,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -1310,15 +1321,18 @@ fun AreaSearchPanel(
                             },
                             onBuy = if (isSelectableObject && item.isForSale) {
                                 {
-                                    pendingBulkAction = PendingAreaSearchBulkAction(
-                                        action = AreaSearchBulkAction.BUY,
-                                        targets = listOf(item),
-                                    )
+                                    if (commerceRlva.canBuy) {
+                                        pendingBulkAction = PendingAreaSearchBulkAction(
+                                            action = AreaSearchBulkAction.BUY,
+                                            targets = listOf(item),
+                                        )
+                                    }
                                 }
                             } else {
                                 null
                             },
-                            buyEnabled = isConnected,
+                            buyEnabled = isConnected && commerceRlva.canBuy,
+                            buyDisabledState = commerceRlva.buyBlockedMessage,
                             onPinWishlist = if (isSelectableObject && item.isForSale) {
                                 {
                                     val _ = host.pinVendorToWishlist(
@@ -1401,22 +1415,26 @@ fun AreaSearchPanel(
                             },
                             onPay = if (canPay) {
                                 {
-                                    val fid = item.fullId ?: return@AreaSearchResultRow
-                                    val target = if (item.isAvatar) {
-                                        PaymentTarget.Resident(fid, displayName)
-                                    } else {
-                                        PaymentTarget.InWorldObject(
-                                            id = fid,
-                                            name = displayName,
-                                            localId = item.localId,
-                                            ownerId = sceneOwnerId,
-                                        )
+                                    if (commerceRlva.canPay) {
+                                        val fid = item.fullId ?: return@AreaSearchResultRow
+                                        val target = if (item.isAvatar) {
+                                            PaymentTarget.Resident(fid, displayName)
+                                        } else {
+                                            PaymentTarget.InWorldObject(
+                                                id = fid,
+                                                name = displayName,
+                                                localId = item.localId,
+                                                ownerId = sceneOwnerId,
+                                            )
+                                        }
+                                        host.openPaymentModal(target)
                                     }
-                                    host.openPaymentModal(target)
                                 }
                             } else {
                                 null
                             },
+                            payEnabled = commerceRlva.canPay,
+                            payDisabledState = commerceRlva.payBlockedMessage,
                         )
                     }
                 }
@@ -1426,6 +1444,8 @@ fun AreaSearchPanel(
                 AreaSearchBulkActionBar(
                     selectedItems = selectedItems,
                     isConnected = isConnected,
+                    buyEnabled = isConnected && commerceRlva.canBuy,
+                    buyDisabledState = commerceRlva.buyBlockedMessage,
                     onReturn = {
                         pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.RETURN, selectedItems)
                     },
@@ -1436,6 +1456,7 @@ fun AreaSearchPanel(
                         pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.TAKE, selectedItems)
                     },
                     onBuy = {
+                        if (!commerceRlva.canBuy) return@AreaSearchBulkActionBar
                         val single = selectedItems.singleOrNull()?.takeIf { it.isForSale } ?: return@AreaSearchBulkActionBar
                         pendingBulkAction = PendingAreaSearchBulkAction(AreaSearchBulkAction.BUY, listOf(single))
                     },
@@ -1463,14 +1484,15 @@ fun AreaSearchPanel(
             host = host,
             initialDraft = filterDraft,
             includeObjects = includeObjects,
-            includeAvatars = includeAvatars,
+            includeAvatars = effectiveIncludeAvatars,
             onlyHoverText = canShowWorldHoverText && onlyHoverText,
             onlyLights = onlyLights,
             freezeOrder = freezeOrder,
             selectedRange = selectedRange,
+            canShowNearby = canShowNearby,
             canShowHoverText = canShowWorldHoverText,
             onToggleIncludeObjects = { includeObjects = !includeObjects },
-            onToggleIncludeAvatars = { includeAvatars = !includeAvatars },
+            onToggleIncludeAvatars = { if (canShowNearby) includeAvatars = !includeAvatars },
             onToggleOnlyHoverText = { onlyHoverText = !onlyHoverText },
             onToggleOnlyLights = { onlyLights = !onlyLights },
             onToggleFreezeOrder = { freezeOrder = !freezeOrder },
@@ -1580,6 +1602,10 @@ fun AreaSearchPanel(
                     }
 
                     AreaSearchBulkAction.BUY -> {
+                        if (commerceRlva.buyBlockedByRlva) {
+                            bulkActionStatus = commerceRlva.buyBlockedMessage
+                            return@AreaSearchBulkConfirmDialog
+                        }
                         val item = targets.first()
                         val _ = scope.launch {
                             if (!resolvedActions.isConnected()) {
@@ -1657,13 +1683,13 @@ fun AreaSearchPanel(
         val primaryObj = ids.firstOrNull()?.let { session.scene.get(it) }
         ThemedBottomSheet(
             onDismissRequest = { editStudioLocalIds = null },
-            paneTitleText = stringResource(R.string.world_area_search_build_studio_title),
-            delegateHeaderFocus = true,
+            title = stringResource(R.string.world_area_search_build_studio_title),
+            onClose = { editStudioLocalIds = null },
+            scrollableBody = false,
             compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
-            archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+            archetype = AREA_SEARCH_BUILD_STUDIO_SHEET_ARCHETYPE,
         ) {
-            val adaptiveSpec = LocalAdaptiveSheetSpec.current
             BuildStudioSheet(
                 host = host,
                 selectedObject = primaryObj,
@@ -1679,9 +1705,10 @@ fun AreaSearchPanel(
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
                 onClose = { editStudioLocalIds = null },
                 embeddedInSheet = true,
+                includePanelChrome = false,
                 modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),
+                    .fillMaxWidth()
+                    .testTag("area_search_build_studio_content"),
             )
         }
     }

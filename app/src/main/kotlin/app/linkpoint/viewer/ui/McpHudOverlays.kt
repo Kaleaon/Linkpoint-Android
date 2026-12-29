@@ -11,9 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Dangerous
-import androidx.compose.material.icons.filled.MoreTime
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpPendingApproval
@@ -243,8 +244,10 @@ fun McpHudKillSwitchChip(
     onKillSwitch: () -> Unit,
     onOpenCenter: () -> Unit,
     modifier: Modifier = Modifier,
+    minSize: Dp = 48.dp,
 ) {
     val cs = MaterialTheme.colorScheme
+    val effectiveMinSize = minSize.coerceAtLeast(48.dp)
     val labels = rememberMcpHudAnnouncementLabels()
     var killSwitchAlert by remember { mutableStateOf("") }
     var pendingStatus by remember { mutableStateOf("") }
@@ -295,7 +298,7 @@ fun McpHudKillSwitchChip(
         }
         ThemedHudChip(
             label = label,
-            icon = Icons.Filled.Dangerous,
+            icon = LinkpointIcons.Status.Dangerous,
             active = !killSwitchEngaged,
             stateDescription = if (killSwitchEngaged) {
                 stringResource(R.string.shell_mcp_state_halted)
@@ -305,8 +308,8 @@ fun McpHudKillSwitchChip(
             accent = cs.error,
             onClick = if (killSwitchEngaged) onOpenCenter else onKillSwitch,
             modifier = Modifier
-                .widthIn(min = 48.dp)
-                .defaultMinSize(minHeight = 48.dp)
+                .widthIn(min = effectiveMinSize)
+                .defaultMinSize(minHeight = effectiveMinSize)
                 .semantics { contentDescription = contentDesc }
                 .testTag("world_mcp_kill_switch_chip"),
         )
@@ -344,10 +347,12 @@ fun McpApprovalOverlayCard(
     var expiryWarning by remember(pending.id) { mutableStateOf("") }
     var extensionStatus by remember(pending.id) { mutableStateOf("") }
 
+    var panelHasFocus by remember { mutableStateOf(false) }
     NonModalPanelFocusEffect(
         panelFocusRequester = headerFocusRequester,
         restoreFocusRequester = restoreFocusRequester,
         focusKey = pending.id,
+        panelHasFocus = { panelHasFocus },
     )
 
     LaunchedEffect(pending.id, pending.expiresAtMs, labels) {
@@ -375,6 +380,7 @@ fun McpApprovalOverlayCard(
 
     ThemedHudSurface(
         modifier = modifier
+            .onFocusChanged { panelHasFocus = it.hasFocus }
             .widthIn(max = 460.dp)
             .fillMaxWidth()
             .semantics { paneTitle = cardTitle }
@@ -384,7 +390,9 @@ fun McpApprovalOverlayCard(
         showTopStrip = true,
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
@@ -507,7 +515,7 @@ fun McpApprovalOverlayCard(
                     AdaptiveCardButtonAction(
                         label = stringResource(R.string.settings_mcp_hud_extend),
                         onClick = { onExtend(pending.id) },
-                        icon = Icons.Filled.MoreTime,
+                        icon = LinkpointIcons.System.ExtendTime,
                         enabled = pending.canExtend,
                         variant = ThemedButtonVariant.OUTLINED,
                         testTag = "mcp_extend_button",

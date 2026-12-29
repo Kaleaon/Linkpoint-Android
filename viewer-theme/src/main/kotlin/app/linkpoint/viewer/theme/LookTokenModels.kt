@@ -599,6 +599,8 @@ data class LcarsChromeTokens(
     val compactSpineWidth: Dp = 76.dp,
     val sweepAccentBlockWidth: Dp = 44.dp,
     val sweepEndCapWidth: Dp = 24.dp,
+    val compactSweepAccentBlockWidth: Dp = 20.dp,
+    val compactSweepEndCapWidth: Dp = 14.dp,
     val sectionCapWidth: Dp = 18.dp,
     val sectionCapHeight: Dp = 8.dp,
     val settingsCapWidth: Dp = 22.dp,
@@ -806,7 +808,8 @@ data class ResolvedFloaterChrome(
 /**
  * Pure, JVM-testable resolved desktop menu bar tokens consuming all 6 fields of
  * [DesktopMenuBarTokens] (`height`, `fontSize`, `letterSpacingEm`, `textTransform`,
- * `dropdownRadius`, `dropdownShadow`).
+ * `dropdownRadius`, `dropdownShadow`) and [DesktopSweepTokens] (`elbowWidth`,
+ * `titleCapRadius`, `accentBand`, `showElbowBar`).
  */
 @Immutable
 data class ResolvedDesktopMenuBarChrome(
@@ -819,11 +822,17 @@ data class ResolvedDesktopMenuBarChrome(
     val dropdownShape: Shape,
     val dropdownShadow: DesktopShadowSpec,
     val dropdownShadowElevation: Dp,
+    val elbowWidth: Dp = 0.dp,
+    val titleCapRadius: Dp = 0.dp,
+    val titleCapShape: Shape = RectangleShape,
+    val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
+    val showElbowBar: Boolean = false,
 )
 
 /**
  * Pure, JVM-testable resolved desktop taskbar tokens consuming all 4 fields of
- * [DesktopTaskbarTokens] (`height`, `buttonRadius`, `dockAlignment`, `quickChatBorderRadius`).
+ * [DesktopTaskbarTokens] (`height`, `buttonRadius`, `dockAlignment`, `quickChatBorderRadius`)
+ * and [DesktopSweepTokens] (`elbowWidth`, `titleCapRadius`, `accentBand`, `showElbowBar`).
  */
 @Immutable
 data class ResolvedDesktopTaskbarChrome(
@@ -833,11 +842,17 @@ data class ResolvedDesktopTaskbarChrome(
     val dockAlignment: DesktopDockAlignment,
     val quickChatBorderRadius: Dp,
     val quickChatShape: Shape,
+    val elbowWidth: Dp = 0.dp,
+    val titleCapRadius: Dp = 0.dp,
+    val titleCapShape: Shape = RectangleShape,
+    val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
+    val showElbowBar: Boolean = false,
 )
 
 /**
  * Pure, JVM-testable resolved desktop camera HUD tokens consuming all 3 fields of
- * [DesktopAdaptationCameraHudTokens] (`panelRadius`, `buttonRadius`, `shadow`).
+ * [DesktopAdaptationCameraHudTokens] (`panelRadius`, `buttonRadius`, `shadow`) and
+ * [DesktopSweepTokens] (`elbowWidth`, `titleCapRadius`, `accentBand`, `showElbowBar`).
  */
 @Immutable
 data class ResolvedDesktopCameraHudChrome(
@@ -847,6 +862,11 @@ data class ResolvedDesktopCameraHudChrome(
     val buttonShape: Shape,
     val shadow: DesktopShadowSpec,
     val shadowElevation: Dp,
+    val elbowWidth: Dp = 0.dp,
+    val titleCapRadius: Dp = 0.dp,
+    val titleCapShape: Shape = RectangleShape,
+    val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
+    val showElbowBar: Boolean = false,
 )
 
 /**
@@ -892,6 +912,7 @@ data class ResolvedLook(
     val panelSurface: Color,
     val viewportOverlaySurface: Color,
     val cardContentColor: Color,
+    val rawBorderColor: Color,
     val cardBorder: BorderStroke?,
     val panelBorder: BorderStroke?,
     val viewportOverlayBorder: BorderStroke?,
@@ -908,6 +929,8 @@ data class ResolvedLook(
     val flatOverlayChrome: Boolean = false,
     val surfaceTreatment: SurfaceTreatment,
     val chromeProfile: ChromeProfile,
+    val usesMacAquaControls: Boolean = false,
+    val usesMacAquaFloatingDock: Boolean = false,
     // Header tokens
     val headerBackground: Color,
     val headerForeground: Color,
@@ -1029,8 +1052,35 @@ data class ResolvedLook(
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
+    val glossCardSurface: Color = cardContrastSurface,
     val frostedCardEnvelope: List<Color> = emptyList(),
+    // Mac Aqua horizontal pinstripe contrast-verified foreground tokens
+    val macAquaPinstripeForeground: Color = Color.Unspecified,
+    val macAquaPinstripeSecondaryForeground: Color = Color.Unspecified,
 ) {
+    /**
+     * Treatment-aware card backdrop surfaces for contrast calibration of translucent tinted
+     * surfaces (badges, filter chips, and feedback icon boxes) rendered inside themed cards.
+     *
+     * Always includes [cardContrastSurface], adds [glossCardSurface] when
+     * [surfaceTreatment] is [SurfaceTreatment.GLOSS], and appends [frostedCardEnvelope] when
+     * [surfaceTreatment] is [SurfaceTreatment.FROSTED].
+     */
+    val cardContrastBackdrops: List<Color>
+        get() = buildList {
+            add(cardContrastSurface)
+            when (surfaceTreatment) {
+                SurfaceTreatment.GLOSS -> add(glossCardSurface)
+
+                SurfaceTreatment.FROSTED -> addAll(frostedCardEnvelope)
+
+                SurfaceTreatment.STANDARD,
+                SurfaceTreatment.BEVEL,
+                SurfaceTreatment.AQUA_PORCELAIN,
+                -> Unit
+            }
+        }.distinct()
+
     /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.
      */

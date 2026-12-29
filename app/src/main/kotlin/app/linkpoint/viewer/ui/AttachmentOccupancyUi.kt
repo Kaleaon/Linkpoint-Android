@@ -3,21 +3,25 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -26,12 +30,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,12 +51,18 @@ import app.linkpoint.core.model.AttachmentSlotOccupancy
 import app.linkpoint.core.model.OccupiedAttachmentEntry
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -57,7 +72,9 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
@@ -102,9 +119,8 @@ internal fun AttachmentBudgetMeter(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = if (isFull || isWarning) accentColor else cs.outlineVariant,
+        borderColor = if (isFull || isWarning) accentColor else null,
         modifier = modifier
             .fillMaxWidth()
             .testTag("outfits_attachment_budget_meter"),
@@ -130,6 +146,7 @@ internal fun AttachmentBudgetMeter(
                 fontWeight = FontWeight.SemiBold,
                 color = accentColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("outfits_attachment_budget_count"),
             )
             Box(
@@ -155,6 +172,7 @@ internal fun AttachmentBudgetMeter(
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 color = if (isFull) cs.error else cs.onSurfaceVariant,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("outfits_attachment_budget_status"),
             )
         }
@@ -225,6 +243,127 @@ internal fun AttachmentSlotsOccupancySection(
     }
 }
 
+@Immutable
+internal data class HudAnchorCellStyle(
+    val containerColor: Color,
+    val borderColor: Color?,
+    val titleColor: Color,
+    val countColor: Color,
+    val accentBarColor: Color?,
+)
+
+internal fun resolveHudAnchorCellStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isOccupied: Boolean,
+    isStacked: Boolean,
+    isSelected: Boolean,
+): HudAnchorCellStyle {
+    val effectiveSelected = isSelected && isOccupied
+    val containerColor = when {
+        effectiveSelected && isStacked -> colorScheme.tertiaryContainer
+        effectiveSelected -> colorScheme.primaryContainer
+        isStacked -> colorScheme.subtleContainerTint(ContainerTone.TERTIARY, highContrast = look.highContrast)
+        isOccupied -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast)
+        else -> colorScheme.surfaceContainerLow
+    }
+    val borderColor = when {
+        effectiveSelected -> colorScheme.primary
+        isStacked -> colorScheme.tertiary
+        isOccupied -> colorScheme.primary
+        else -> null
+    }
+    val contrastBg = if (containerColor.alpha < 1f) {
+        ColorContrast.compositeOver(containerColor, colorScheme.surface)
+    } else {
+        containerColor
+    }
+    val titleColor = when {
+        effectiveSelected && isStacked -> ColorContrast.bestOnColor(
+            container = contrastBg,
+            preferred = colorScheme.onTertiaryContainer,
+            alternate = colorScheme.onSurface,
+            minRatio = look.textFloor,
+        )
+
+        effectiveSelected -> ColorContrast.bestOnColor(
+            container = contrastBg,
+            preferred = colorScheme.onPrimaryContainer,
+            alternate = colorScheme.onSurface,
+            minRatio = look.textFloor,
+        )
+
+        isStacked -> ColorContrast.ensureMinContrast(
+            fg = colorScheme.tertiary,
+            bg = contrastBg,
+            minRatio = look.textFloor,
+        )
+
+        isOccupied -> ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = contrastBg,
+            minRatio = look.textFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
+            fg = colorScheme.onSurfaceVariant,
+            bg = contrastBg,
+            minRatio = look.textFloor,
+        )
+    }
+    val countColor = when {
+        effectiveSelected && isStacked -> ColorContrast.bestOnColor(
+            container = contrastBg,
+            preferred = colorScheme.onTertiaryContainer,
+            alternate = colorScheme.onSurface,
+            minRatio = look.textFloor,
+        )
+
+        effectiveSelected -> ColorContrast.bestOnColor(
+            container = contrastBg,
+            preferred = colorScheme.onPrimaryContainer,
+            alternate = colorScheme.onSurface,
+            minRatio = look.textFloor,
+        )
+
+        isStacked -> ColorContrast.ensureMinContrast(
+            fg = colorScheme.tertiary,
+            bg = contrastBg,
+            minRatio = look.textFloor,
+        )
+
+        isOccupied -> ColorContrast.ensureMinContrast(
+            fg = colorScheme.onSurface,
+            bg = contrastBg,
+            minRatio = look.textFloor,
+        )
+
+        else -> ColorContrast.ensureMinContrast(
+            fg = colorScheme.outline,
+            bg = contrastBg,
+            minRatio = look.textFloor,
+        )
+    }
+    val accentBarColor = if (look.look.card == CardStyle.FLAT && effectiveSelected) {
+        val rawAccent = if (isStacked) colorScheme.tertiary else colorScheme.primary
+        ColorContrast.ensureMinContrastAgainstBoth(
+            fg = rawAccent,
+            bg1 = colorScheme.background,
+            bg2 = contrastBg,
+            minRatio = if (look.highContrast) look.chromeFloor else ColorContrast.WCAG_AA_CHROME,
+        )
+    } else {
+        null
+    }
+    return HudAnchorCellStyle(
+        containerColor = containerColor,
+        borderColor = borderColor,
+        titleColor = titleColor,
+        countColor = countColor,
+        accentBarColor = accentBarColor,
+    )
+}
+
 @Composable
 private fun HudAnchorsGridCard(
     snapshot: AttachmentOccupancySnapshot,
@@ -236,7 +375,10 @@ private fun HudAnchorsGridCard(
     onInspectItem: ((OccupiedAttachmentEntry) -> Unit)?,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val isLargeFont = currentEffectiveFontScale() >= 1.3f
+    val cellPadding = if (isLargeFont) densityTokens.microSpacing else densityTokens.compactSpacing
     val hudGridRows = remember {
         listOf(
             listOf(AttachmentPoint.HUD_TOP_LEFT, AttachmentPoint.HUD_TOP, AttachmentPoint.HUD_TOP_RIGHT),
@@ -244,12 +386,25 @@ private fun HudAnchorsGridCard(
             listOf(AttachmentPoint.HUD_BOTTOM_LEFT, AttachmentPoint.HUD_BOTTOM, AttachmentPoint.HUD_BOTTOM_RIGHT),
         )
     }
+    val hudAnchorPoints = remember {
+        listOf(
+            AttachmentPoint.HUD_TOP_LEFT,
+            AttachmentPoint.HUD_TOP,
+            AttachmentPoint.HUD_TOP_RIGHT,
+            AttachmentPoint.HUD_CENTER,
+            AttachmentPoint.HUD_CENTER_2,
+            AttachmentPoint.HUD_BOTTOM_LEFT,
+            AttachmentPoint.HUD_BOTTOM,
+            AttachmentPoint.HUD_BOTTOM_RIGHT,
+        )
+    }
+    val scaledMinCellWidth = adaptiveGridMinCellSize(92.dp)
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
+        borderColor = null,
+        useDefaultBorder = false,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("hud_anchor_grid"),
@@ -260,21 +415,17 @@ private fun HudAnchorsGridCard(
                 .padding(densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-                ) {
+            AdaptiveContentActionRow(
+                horizontalSpacing = densityTokens.compactSpacing,
+                verticalSpacing = densityTokens.microSpacing,
+                content = {
                     Icon(
                         imageVector = LinkpointIcons.Layout.Layers,
                         contentDescription = null,
                         tint = cs.secondary,
                         modifier = Modifier.size(18.dp),
                     )
+                    Spacer(modifier = Modifier.width(densityTokens.compactSpacing))
                     Text(
                         text = stringResource(
                             R.string.outfits_hud_anchors_title,
@@ -284,110 +435,134 @@ private fun HudAnchorsGridCard(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                }
-                Text(
-                    text = stringResource(R.string.outfits_hud_anchors_screen_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
+                },
+                actions = {
+                    Text(
+                        text = stringResource(R.string.outfits_hud_anchors_screen_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
 
-            Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
-                hudGridRows.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    ) {
-                        row.forEach { pointId ->
-                            if (pointId == null) {
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.TILE,
-                                    shape = MaterialTheme.shapes.small,
-                                    containerColor = cs.surfaceContainerLowest,
-                                    borderColor = cs.outlineVariant,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 56.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Nav.TilesGrid,
-                                            contentDescription = null,
-                                            tint = cs.outlineVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
-                            } else {
-                                val slot = snapshot.slotsByPointId[pointId]
-                                val count = slot?.count ?: 0
-                                val isStacked = count > 1
-                                val isOccupied = count > 0
-                                val isSelected = selectedHudPointId == pointId
-                                val cellBg = when {
-                                    isStacked -> cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
-                                    isOccupied -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                                    else -> cs.surfaceContainerLow
-                                }
-                                val cellBorder = when {
-                                    isSelected -> cs.primary
-                                    isStacked -> cs.tertiary
-                                    isOccupied -> cs.primary
-                                    else -> cs.outlineVariant
-                                }
-                                val titleColor = when {
-                                    isStacked -> cs.tertiary
-                                    isOccupied -> cs.primary
-                                    else -> cs.onSurfaceVariant
-                                }
-                                val shortLabel = hudAnchorShortLabel(pointId)
-                                val countText = when {
-                                    isStacked -> stringResource(R.string.outfits_hud_anchor_stacked, count)
-                                    isOccupied -> stringResource(R.string.outfits_hud_anchor_count, count)
-                                    else -> stringResource(R.string.outfits_hud_anchor_free)
-                                }
-                                ThemedSurface(
-                                    role = ThemedSurfaceRole.TILE,
-                                    shape = MaterialTheme.shapes.small,
-                                    containerColor = cellBg,
-                                    borderColor = cellBorder,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 56.dp)
-                                        .audioClickable(
-                                            enabled = isOccupied,
-                                            role = Role.Button,
-                                            onClickLabel = shortLabel,
-                                        ) { onSelectHudPoint(pointId) }
-                                        .testTag("hud_anchor_cell_$pointId"),
-                                ) {
-                                    Column(
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val cellStep = (scaledMinCellWidth + densityTokens.listSpacing).coerceAtLeast(1.dp)
+                val columns = ((maxWidth + densityTokens.listSpacing) / cellStep).toInt().coerceIn(1, 3)
+                val displayRows: List<List<Int?>> = if (columns >= 3) {
+                    hudGridRows
+                } else {
+                    hudAnchorPoints.chunked(columns)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
+                    displayRows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                        ) {
+                            row.forEach { pointId ->
+                                if (pointId == null) {
+                                    ThemedSurface(
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = cs.surfaceContainerLowest,
+                                        borderColor = null,
+                                        useDefaultBorder = false,
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(densityTokens.compactSpacing),
-                                        verticalArrangement = Arrangement.SpaceBetween,
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 56.dp),
                                     ) {
-                                        Text(
-                                            text = shortLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = titleColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = countText,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                            fontWeight = if (isOccupied) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = when {
-                                                isStacked -> cs.tertiary
-                                                isOccupied -> cs.onSurface
-                                                else -> cs.outline
-                                            },
-                                            maxLines = 1,
-                                        )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Nav.TilesGrid,
+                                                contentDescription = null,
+                                                tint = cs.outlineVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    val slot = snapshot.slotsByPointId[pointId]
+                                    val count = slot?.count ?: 0
+                                    val isStacked = count > 1
+                                    val isOccupied = count > 0
+                                    val isSelected = isOccupied && selectedHudPointId == pointId
+                                    val cellStyle = resolveHudAnchorCellStyle(
+                                        look = look,
+                                        colorScheme = cs,
+                                        isOccupied = isOccupied,
+                                        isStacked = isStacked,
+                                        isSelected = isSelected,
+                                    )
+                                    val shortLabel = hudAnchorShortLabel(pointId)
+                                    val countText = when {
+                                        isStacked -> stringResource(R.string.outfits_hud_anchor_stacked, count)
+                                        isOccupied -> stringResource(R.string.outfits_hud_anchor_count, count)
+                                        else -> stringResource(R.string.outfits_hud_anchor_free)
+                                    }
+                                    ThemedSurface(
+                                        onClick = { onSelectHudPoint(pointId) },
+                                        enabled = isOccupied,
+                                        role = ThemedSurfaceRole.TILE,
+                                        containerColor = cellStyle.containerColor,
+                                        borderColor = cellStyle.borderColor,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 56.dp)
+                                            .semantics {
+                                                selected = isSelected
+                                                role = Role.Button
+                                                onClick(label = shortLabel, action = null)
+                                            }
+                                            .testTag("hud_anchor_cell_$pointId"),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 56.dp),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(cellPadding),
+                                                verticalArrangement = Arrangement.SpaceBetween,
+                                            ) {
+                                                Text(
+                                                    text = shortLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cellStyle.titleColor,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = countText,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                    fontWeight = if (isOccupied) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = cellStyle.countColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            if (cellStyle.accentBarColor != null) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomCenter)
+                                                        .fillMaxWidth()
+                                                        .height(3.dp)
+                                                        .background(cellStyle.accentBarColor)
+                                                        .testTag("hud_anchor_selected_indicator_$pointId"),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
+                            }
+                            repeat(columns - row.size) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -438,9 +613,8 @@ private fun BodyRegionOccupancyCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
+        borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("slot_region_card_${region.name.lowercase()}"),
@@ -544,9 +718,8 @@ private fun UnknownPointOccupancyCard(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
+        borderColor = null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("slot_region_card_other"),
@@ -744,12 +917,20 @@ internal fun AttachmentConflictResolverSheet(
         onDismissRequest = onDismiss,
         title = title,
         subtitle = subtitle,
+        scrollableBody = false,
         modifier = Modifier.testTag("attachment_conflict_resolver_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (!isCapMode) {
+                        Modifier.compactChromeAdaptiveVerticalScroll(columnScope = this)
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
@@ -758,7 +939,6 @@ internal fun AttachmentConflictResolverSheet(
                 // Slot conflict mode: amber-tinted list of displaced items + 3 stacked 48dp actions
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    shape = MaterialTheme.shapes.small,
                     containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                     borderColor = cs.tertiary,
                     modifier = Modifier
@@ -916,7 +1096,7 @@ internal fun AttachmentConflictResolverSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp)
+                        .adaptiveSheetListHeight(columnScope = this, phoneMaxHeight = 260.dp)
                         .testTag("conflict_cap_detach_list"),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                 ) {

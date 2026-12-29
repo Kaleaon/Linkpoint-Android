@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -229,8 +229,7 @@ internal fun Modifier.viewportBoundedAspectRatio(
     )
     return if (bounds.isBounded) {
         this
-            .widthIn(max = bounds.maxWidth)
-            .fillMaxWidth(widthFraction)
+            .cappedFractionalWidth(fraction = widthFraction, maxWidth = bounds.maxWidth)
             .heightIn(max = bounds.maxHeight)
             .aspectRatio(ratio)
     } else {
@@ -313,6 +312,37 @@ internal class CompactChromeAdaptiveGridSection<T>(
     val emptyContent: (@Composable () -> Unit)? = null,
 )
 
+internal const val ADAPTIVE_GRID_FONT_SCALE_MIN: Float = 1.0f
+internal const val ADAPTIVE_GRID_FONT_SCALE_MAX: Float = 2.0f
+
+/**
+ * Pure font-scale sizing helper for adaptive grids. Scales [baseMinSize] proportionally by
+ * [effectiveFontScale] clamped to `1.0f..2.0f` so grids preserve their 1.0x column count on
+ * standard text sizes and smoothly reduce column count as accessibility font scale grows.
+ */
+internal fun resolveAdaptiveGridMinCellSize(
+    baseMinSize: Dp,
+    effectiveFontScale: Float,
+): Dp {
+    if (!baseMinSize.isSpecified || baseMinSize <= 0.dp) return baseMinSize
+    val safeScale = if (effectiveFontScale.isFinite()) {
+        effectiveFontScale.coerceIn(ADAPTIVE_GRID_FONT_SCALE_MIN, ADAPTIVE_GRID_FONT_SCALE_MAX)
+    } else {
+        ADAPTIVE_GRID_FONT_SCALE_MIN
+    }
+    return (baseMinSize.value * safeScale).dp
+}
+
+/**
+ * Composable helper scaling [baseMinSize] using [currentLinkpointWindowClass]'s
+ * `effectiveFontScale` so adaptive grids collapse to fewer columns as text grows.
+ */
+@Composable
+internal fun adaptiveGridMinCellSize(baseMinSize: Dp): Dp = resolveAdaptiveGridMinCellSize(
+    baseMinSize = baseMinSize,
+    effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
+)
+
 /**
  * Shared compact-aware adaptive grid container.
  *
@@ -331,9 +361,10 @@ internal fun <T> CompactChromeAdaptiveGrid(
     verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
     itemContent: @Composable (T) -> Unit,
 ) {
+    val scaledMinCellSize = adaptiveGridMinCellSize(minCellSize)
     if (LocalCompactChromeUnifiedScroll.current) {
         BoxWithConstraints(modifier = modifier) {
-            val step = (minCellSize + horizontalSpacing).coerceAtLeast(1.dp)
+            val step = (scaledMinCellSize + horizontalSpacing).coerceAtLeast(1.dp)
             val columns = if (maxWidth.isSpecified && maxWidth != Dp.Infinity) {
                 ((maxWidth + horizontalSpacing) / step).toInt().coerceAtLeast(1)
             } else {
@@ -380,7 +411,7 @@ internal fun <T> CompactChromeAdaptiveGrid(
         }
     } else {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = minCellSize),
+            columns = GridCells.Adaptive(minSize = scaledMinCellSize),
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
@@ -414,6 +445,41 @@ internal fun <T> CompactChromeAdaptiveGrid(
                 }
             }
         }
+    }
+}
+
+/**
+ * Shared compact-aware vertical scroll modifier for scrollable `Column` / `Box` bodies inside
+ * adaptive [ThemedBottomSheet], [ThemedToolPanel], or [ThemedDialog] hosts.
+ *
+ * When enclosing chrome is pinned (`LocalCompactChromeUnifiedScroll.current == false`), optionally
+ * applies `weight(1f, fill = fill)` within [columnScope] and attaches [verticalScroll] with
+ * [state] when [enabled] is `true`. When unified vertical scrolling is active
+ * (`LocalCompactChromeUnifiedScroll.current == true`), omits both `weight` and `verticalScroll`
+ * so the enclosing host owns the single vertical scroll pass and child bodies never throw
+ * `IllegalStateException` from infinite max-height constraints.
+ */
+@Composable
+internal fun Modifier.compactChromeAdaptiveVerticalScroll(
+    columnScope: ColumnScope? = null,
+    state: ScrollState = rememberScrollState(),
+    enabled: Boolean = true,
+    fill: Boolean = false,
+): Modifier {
+    if (LocalCompactChromeUnifiedScroll.current) {
+        return this
+    }
+    val weighted = if (columnScope != null) {
+        with(columnScope) {
+            this@compactChromeAdaptiveVerticalScroll.weight(1f, fill = fill)
+        }
+    } else {
+        this
+    }
+    return if (enabled) {
+        weighted.verticalScroll(state)
+    } else {
+        weighted
     }
 }
 

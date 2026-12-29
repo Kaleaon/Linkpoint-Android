@@ -129,8 +129,14 @@ fun MasterAudioMuteButton(
                     minHeight = minSize,
                 )
                 .minimumInteractiveComponentSize()
+                .linkpointFocusRingIndicator(interactionSource, shape = shape)
                 .clip(shape)
                 .background(colors.containerColor, shape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = true,
+                    shape = shape,
+                )
                 .then(
                     when {
                         isRetroBevel -> Modifier.retroBevelChrome(
@@ -743,6 +749,8 @@ fun ThemedDropdownSelector(
             shape = resolvedShape,
             color = containerColor,
             border = resolveThemedDropdownSelectorBorder(look = look, expanded = expanded),
+            allowRuleBorderRouting = false,
+            allowNeutralCardFillNormalization = false,
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)

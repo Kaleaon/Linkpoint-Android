@@ -82,6 +82,8 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> primLitRefractThin
+
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
 
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
@@ -120,6 +122,7 @@ internal fun Materials.warmOptionalVariantImpl(
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
+        RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> primLitRefractThin
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> avatarSkinSss
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> avatarSkinSssMask
         else -> null
@@ -287,6 +290,7 @@ internal fun Materials.retireFromCache(
             CacheKind.LIT_MASKED -> key is LitMaterialKey && litMaskedInstances.removeIfSame(key, mi)
             CacheKind.LIT_BLEND -> key is LitMaterialKey && litBlendInstances.removeIfSame(key, mi)
             CacheKind.LIT_REFRACT -> key is LitMaterialKey && litRefractInstances.removeIfSame(key, mi)
+            CacheKind.LIT_REFRACT_THIN -> key is LitMaterialKey && litRefractThinInstances.removeIfSame(key, mi)
             CacheKind.AVATAR_SKIN_SSS -> key is LitMaterialKey && avatarSkinSssInstances.removeIfSame(key, mi)
             CacheKind.AVATAR_SKIN_SSS_MASK -> key is LitMaterialKey && avatarSkinSssMaskInstances.removeIfSame(key, mi)
             CacheKind.MIRROR, CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> false
@@ -325,6 +329,12 @@ internal fun Materials.retireFromCache(
                 unbindLocalBoxProbeOnRetiredInstance(mi)
             }
 
+            CacheKind.LIT_REFRACT_THIN -> {
+                retiredLitRefractThinInstances.add(mi)
+                unbindShadowOnRetiredInstance(mi)
+                unbindLocalBoxProbeOnRetiredInstance(mi)
+            }
+
             CacheKind.AVATAR_SKIN_SSS -> {
                 retiredAvatarSkinSssInstances.add(mi)
                 unbindShadowOnRetiredInstance(mi)
@@ -352,6 +362,7 @@ internal fun Materials.retireIsolatedImpl(isolationKey: Long): Int {
     retired += litMaskedInstances.evictWhere { it.isolationKey == isolationKey }
     retired += litBlendInstances.evictWhere { it.isolationKey == isolationKey }
     retired += litRefractInstances.evictWhere { it.isolationKey == isolationKey }
+    retired += litRefractThinInstances.evictWhere { it.isolationKey == isolationKey }
     retired += avatarSkinSssInstances.evictWhere { it.isolationKey == isolationKey }
     retired += avatarSkinSssMaskInstances.evictWhere { it.isolationKey == isolationKey }
     retired += mirrorInstances.evictWhere { it.isolationKey == isolationKey }
@@ -466,6 +477,7 @@ internal fun Materials.resizeCachesImpl(
     litMaskedInstances.resize(clamped.maxLitMasked)
     litBlendInstances.resize(clamped.maxLitBlend)
     litRefractInstances.resize(clamped.maxLitRefract)
+    litRefractThinInstances.resize(clamped.maxLitRefract)
     avatarSkinSssInstances.resize(clamped.maxAvatarSkinSss)
     avatarSkinSssMaskInstances.resize(clamped.maxAvatarSkinSssMask)
     mirrorInstances.resize(clamped.maxMirror)
@@ -478,6 +490,7 @@ internal fun Materials.trimCachesImpl(aggressive: Boolean) {
         litMaskedInstances.evictAll()
         litBlendInstances.evictAll()
         litRefractInstances.evictAll()
+        litRefractThinInstances.evictAll()
         avatarSkinSssInstances.evictAll()
         avatarSkinSssMaskInstances.evictAll()
         mirrorInstances.evictAll()
@@ -487,6 +500,7 @@ internal fun Materials.trimCachesImpl(aggressive: Boolean) {
         litMaskedInstances.evictOldestTo(litMaskedInstances.maxEntries / 2)
         litBlendInstances.evictOldestTo(litBlendInstances.maxEntries / 2)
         litRefractInstances.evictOldestTo(litRefractInstances.maxEntries / 2)
+        litRefractThinInstances.evictOldestTo(litRefractThinInstances.maxEntries / 2)
         avatarSkinSssInstances.evictOldestTo(avatarSkinSssInstances.maxEntries / 2)
         avatarSkinSssMaskInstances.evictOldestTo(avatarSkinSssMaskInstances.maxEntries / 2)
         mirrorInstances.evictOldestTo(mirrorInstances.maxEntries / 2)
@@ -507,6 +521,7 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 retiredLitMaskedInstances.remove(mi)
                 retiredLitBlendInstances.remove(mi)
                 retiredLitRefractInstances.remove(mi)
+                retiredLitRefractThinInstances.remove(mi)
                 retiredAvatarSkinSssInstances.remove(mi)
                 retiredAvatarSkinSssMaskInstances.remove(mi)
                 retiredUnlitInstances.remove(mi)
@@ -550,6 +565,7 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
                 litMaskedInstances.size +
                 litBlendInstances.size +
                 litRefractInstances.size +
+                litRefractThinInstances.size +
                 avatarSkinSssInstances.size +
                 avatarSkinSssMaskInstances.size +
                 mirrorInstances.size +
@@ -563,6 +579,7 @@ internal fun Materials.reclaimUnusedRetiredImpl(activeNativeObjects: Set<Long>):
         allKnownInstances.addAll(litMaskedInstances.values)
         allKnownInstances.addAll(litBlendInstances.values)
         allKnownInstances.addAll(litRefractInstances.values)
+        allKnownInstances.addAll(litRefractThinInstances.values)
         allKnownInstances.addAll(avatarSkinSssInstances.values)
         allKnownInstances.addAll(avatarSkinSssMaskInstances.values)
         allKnownInstances.addAll(mirrorInstances.values)
@@ -813,6 +830,7 @@ internal inline fun Materials.forEachActiveLitPrimInstance(action: (MaterialInst
         litMasked = litMaskedInstances.values,
         litBlend = litBlendInstances.values,
         litRefract = litRefractInstances.values,
+        litRefractThin = litRefractThinInstances.values,
         avatarSkinSss = avatarSkinSssInstances.values,
         avatarSkinSssMask = avatarSkinSssMaskInstances.values,
         staticBatchLit = staticBatchLitInstances,
@@ -827,6 +845,7 @@ internal inline fun Materials.forEachActiveLitAndMaskedInstance(action: (Materia
         litMasked = litMaskedInstances.values,
         litBlend = litBlendInstances.values,
         litRefract = litRefractInstances.values,
+        litRefractThin = litRefractThinInstances.values,
         avatarSkinSss = avatarSkinSssInstances.values,
         avatarSkinSssMask = avatarSkinSssMaskInstances.values,
         staticBatchLit = staticBatchLitInstances,
@@ -841,6 +860,7 @@ internal fun Materials.activeLitAndMaskedIterable(): Iterable<MaterialInstance> 
     yieldAll(litMaskedInstances.values)
     yieldAll(litBlendInstances.values)
     yieldAll(litRefractInstances.values)
+    yieldAll(litRefractThinInstances.values)
     yieldAll(avatarSkinSssInstances.values)
     yieldAll(avatarSkinSssMaskInstances.values)
     for (mi in staticBatchLitInstances) {
@@ -1466,6 +1486,8 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
     maxMipLevel: Float,
     iblIntensity: Float,
     weight: Float,
+    isSphere: Boolean = false,
+    useNativeIbl: Boolean = false,
     diffuseSh12: FloatArray? = null,
 ) {
     if (probeLocalId == 0L) return
@@ -1496,6 +1518,8 @@ internal fun Materials.bindLocalBoxProbeBucketFromTransformImpl(
         maxMipLevel = maxMipLevel,
         iblIntensity = iblIntensity,
         weight = weight,
+        isSphere = isSphere,
+        useNativeIbl = useNativeIbl,
         diffuseSh12 = diffuseSh12,
         isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
         applyToInstance = { mi, tex, uni, delta ->
@@ -1520,6 +1544,7 @@ internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
             yieldAll(litMaskedInstances.values)
             yieldAll(litBlendInstances.values)
             yieldAll(litRefractInstances.values)
+            yieldAll(litRefractThinInstances.values)
             yieldAll(avatarSkinSssInstances.values)
             yieldAll(avatarSkinSssMaskInstances.values)
             yieldAll(staticBatchLitInstances)
@@ -1529,6 +1554,7 @@ internal fun Materials.unbindLocalBoxProbeToWhiteCubemapImpl() {
             yieldAll(retiredLitMaskedInstances)
             yieldAll(retiredLitBlendInstances)
             yieldAll(retiredLitRefractInstances)
+            yieldAll(retiredLitRefractThinInstances)
             yieldAll(retiredAvatarSkinSssInstances)
             yieldAll(retiredAvatarSkinSssMaskInstances)
         }.asIterable(),
@@ -1826,6 +1852,7 @@ internal fun Materials.destroyImpl() {
     allInstances.addAll(litMaskedInstances.values)
     allInstances.addAll(litBlendInstances.values)
     allInstances.addAll(litRefractInstances.values)
+    allInstances.addAll(litRefractThinInstances.values)
     allInstances.addAll(avatarSkinSssInstances.values)
     allInstances.addAll(avatarSkinSssMaskInstances.values)
     allInstances.addAll(mirrorInstances.values)
@@ -1840,6 +1867,7 @@ internal fun Materials.destroyImpl() {
     litMaskedInstances.clear()
     litBlendInstances.clear()
     litRefractInstances.clear()
+    litRefractThinInstances.clear()
     avatarSkinSssInstances.clear()
     avatarSkinSssMaskInstances.clear()
     mirrorInstances.clear()
@@ -1848,6 +1876,7 @@ internal fun Materials.destroyImpl() {
     retiredLitMaskedInstances.clear()
     retiredLitBlendInstances.clear()
     retiredLitRefractInstances.clear()
+    retiredLitRefractThinInstances.clear()
     retiredAvatarSkinSssInstances.clear()
     retiredAvatarSkinSssMaskInstances.clear()
     retiredUnlitInstances.clear()
@@ -1887,6 +1916,7 @@ internal fun Materials.destroyImpl() {
     probeGgxPrefilter?.let { optionalAndRetired.add(it) }
     avatarSilhouette?.let { optionalAndRetired.add(it) }
     primLitRefract?.let { optionalAndRetired.add(it) }
+    primLitRefractThin?.let { optionalAndRetired.add(it) }
     avatarSkinSss?.let { optionalAndRetired.add(it) }
     avatarSkinSssMask?.let { optionalAndRetired.add(it) }
     depthOnlyMaterial?.let { optionalAndRetired.add(it) }
@@ -1923,6 +1953,7 @@ internal fun Materials.destroyImpl() {
     probeGgxPrefilter = null
     avatarSilhouette = null
     primLitRefract = null
+    primLitRefractThin = null
     avatarSkinSss = null
     avatarSkinSssMask = null
     depthOnlyMaterial = null

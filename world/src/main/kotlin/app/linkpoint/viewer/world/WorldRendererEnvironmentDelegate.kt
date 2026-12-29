@@ -92,6 +92,7 @@ internal class WorldRendererEnvironmentDelegate(
             }
             if (depthTexture == null) {
                 environmentRenderer.bindGodRaysSceneDepthMap(null)
+                visionSphereOverlay.bindSceneDepthMap(null)
             }
         }
     }
@@ -419,6 +420,15 @@ internal class WorldRendererEnvironmentDelegate(
             )
             if (planarMirrorPass.setShadowingEnabled(mirrorShadows)) {
                 planarMirrorTargetValid = false
+            }
+            val waterPlanarReflectionShadows = FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = enabled,
+                deviceTier = deviceTier,
+                batterySaver = effectiveBatterySaver,
+                powerPolicy = effectiveSecondaryShadowPolicy,
+            )
+            if (waterPlanarReflectionPass.setShadowingEnabled(waterPlanarReflectionShadows)) {
+                waterPlanarReflectionTargetValid = false
             }
             val l = FloatArray(3)
             val u = FloatArray(3)
@@ -873,53 +883,52 @@ internal class WorldRendererEnvironmentDelegate(
     }
 
     /**
-     * Synchronize the client-only studio portrait light: one Filament point
-     * light placed in camera space (key/fill/front/overhead), resolved by
-     * [StudioLight] with the thermal intensity cap. The entity is local
-     * render state only — never sent to the grid — and is destroyed as soon
-     * as the light is disabled or resolves to nothing.
+     * Synchronize the client-only 3-point studio portrait lighting rig: up to three
+     * non-shadow-casting Filament point lights (Key, Fill, Rim) positioned in spherical
+     * coordinates around the subject focus, resolved by [StudioLight] with RGB gel
+     * mixing and thermal intensity capping. Entities are local render state only — never
+     * sent to the grid — and inactive slots are destroyed cleanly.
      */
     fun syncStudioLight(state: StudioLightState, pose: CameraPose) {
         with(host) {
-            val resolved = StudioLight.resolve(
+            val resolved = StudioLight.resolveAll(
                 state = state,
                 eye = pose.eye,
-                forward = pose.center - pose.eye,
+                target = pose.center,
                 up = pose.up,
                 thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             )
-            _studioLightThermalCapActive.value = resolved?.thermallyCapped == true
-            if (resolved == null) {
-                studioLightEntity?.let { entity ->
+            _studioLightThermalCapActive.value = syncStudioLightPool(
+                pool = studioLightEntities,
+                resolvedLights = resolved,
+                createLight = { light ->
+                    val entity = EntityManager.get().create()
+                    LightManager.Builder(LightManager.Type.POINT)
+                        .position(light.position.x, light.position.y, light.position.z)
+                        .color(light.colorR, light.colorG, light.colorB)
+                        .intensityCandela(light.intensityCandela)
+                        .falloff(light.falloffMeters)
+                        .castShadows(false)
+                        .build(engine, entity)
+                    scene.addEntity(entity)
+                    entity
+                },
+                updateLight = { entity, light ->
+                    val instance = lm.getInstance(entity)
+                    if (instance != 0) {
+                        lm.setPosition(instance, light.position.x, light.position.y, light.position.z)
+                        lm.setColor(instance, light.colorR, light.colorG, light.colorB)
+                        lm.setIntensityCandela(instance, light.intensityCandela)
+                        lm.setFalloff(instance, light.falloffMeters)
+                    }
+                },
+                destroyLight = { entity ->
                     scene.remove(entity)
                     lm.destroy(entity)
                     engine.destroyEntity(entity)
                     EntityManager.get().destroy(entity)
-                }
-                studioLightEntity = null
-                return
-            }
-            var entity = studioLightEntity
-            if (entity == null) {
-                entity = EntityManager.get().create()
-                LightManager.Builder(LightManager.Type.POINT)
-                    .position(resolved.position.x, resolved.position.y, resolved.position.z)
-                    .color(resolved.colorR, resolved.colorG, resolved.colorB)
-                    .intensityCandela(resolved.intensityCandela)
-                    .falloff(resolved.falloffMeters)
-                    .castShadows(false)
-                    .build(engine, entity)
-                scene.addEntity(entity)
-                studioLightEntity = entity
-                return
-            }
-            val instance = lm.getInstance(entity)
-            if (instance != 0) {
-                lm.setPosition(instance, resolved.position.x, resolved.position.y, resolved.position.z)
-                lm.setColor(instance, resolved.colorR, resolved.colorG, resolved.colorB)
-                lm.setIntensityCandela(instance, resolved.intensityCandela)
-                lm.setFalloff(instance, resolved.falloffMeters)
-            }
+                },
+            )
         }
     }
 
@@ -1012,13 +1021,9 @@ internal class WorldRendererEnvironmentDelegate(
             val referenceLook = comparison.referenceLook
             val referenceGrade = referenceLook?.let { CinematicLook.resolveForSky(it, latestEnvSample.sky) }
             val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx && !cubemapCaptureActive) {
-                val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
-                    pose = lastCameraPose,
-                    fallbackMeters = grade.dofFocusDistanceMeters,
-                )
-                CinematicLook.resolveLiveDofFocusDistanceMeters(
+                resolveLiveDofFocusDistanceForFrame(
                     grade = grade,
-                    cameraTargetDistanceMeters = cameraTargetDistance,
+                    nowNanos = System.nanoTime(),
                 )
             } else {
                 grade.dofFocusDistanceMeters
@@ -1060,12 +1065,13 @@ internal class WorldRendererEnvironmentDelegate(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 postProcessingActive = postProcessingSupported,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
                 deviceTier = deviceTier,
                 gpuOverloaded = powerPolicy.gpuOverloaded,
+                presetLevel = currentGraphicsPreset().level,
                 fxaaSupported = postProcessingSupported,
                 postProcessingSupported = postProcessingSupported,
                 cubemapCaptureActive = cubemapCaptureActive,
@@ -1301,9 +1307,8 @@ internal class WorldRendererEnvironmentDelegate(
     private fun syncAnisotropy() {
         with(host) {
             val powerPolicy = currentPowerLoadPolicy()
-            val preset = currentGraphicsPreset()
             val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
-                preset = preset,
+                requestedAnisotropyLevel = anisotropyLevel,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalTier = appliedThermalTier,
                 thermalThrottling = powerPolicy.thermalThrottling,
@@ -1359,20 +1364,21 @@ internal class WorldRendererEnvironmentDelegate(
             )
             val viewQuality = FilamentRenderPolicy.resolveViewQuality(
                 presetLevel = effectiveTier,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 deviceTier = deviceTier,
                 powerPolicy = powerPolicy,
                 dynamicResolutionActive = appliedDynamicResolutionEnabled,
                 fsrUpscalingActive = appliedDynamicResolutionFsrActive,
                 motionVectorsSupported = motionVectorsSupported,
                 directionalContactShadowsActive = directionalContactShadowsActive,
+                softShadowPcssRequested = softShadowPcssEnabled,
             )
             val cubemapCaptureActive = cubemapPoseOverride != null
             val profile = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
-                dynamicSkyIbl = dynamicSkyIbl,
+                dynamicSkyIbl = effectiveDynamicSkyIbl,
                 postProcessingActive = postProcessingSupported,
                 batterySaverEnabled = powerPolicy.batterySaverEnabled,
                 thermalThrottling = powerPolicy.thermalThrottling || powerPolicy.conserveMode,
@@ -1389,6 +1395,8 @@ internal class WorldRendererEnvironmentDelegate(
                 directionalContactShadowsActive = directionalContactShadowsActive,
                 conserveMode = powerPolicy.conserveMode,
                 cubemapCaptureActive = cubemapCaptureActive,
+                terrainTriplanarRequested = terrainTriplanarEnabled,
+                volumetricCloudsRequested = volumetricCloudsEnabled,
             )
             val viewBufferDitheringBaseline = FilamentRenderPolicy.resolveViewBufferAndDithering(
                 deviceTier = deviceTier,

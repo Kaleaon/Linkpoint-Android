@@ -4042,6 +4042,87 @@ class AvatarSitHandshakeTest {
         }
     }
 
+    @Test
+    fun interactLockBlocksManualSitAndCancelsPendingWalkToSit() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Interact Sit Gate", "pw", deviceId = "interact-sit-gate"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                val _ = session.agentPosition.awaitState(what = "agent position initialized") { it != null }
+                val distantId = UUID(0x1234, 2L)
+                val _ = session.scene.awaitObject(2L)
+
+                session.setRlvaEnabled(true)
+                val collarId = UUID.randomUUID()
+
+                // 1. @interact=n blocks queryRlvaSitReach and manual sitOn() without sending AgentRequestSit or AgentSit.
+                grid.sendOwnerSay(collarId, "Collar", "@interact=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "@interact=n active") {
+                    !session.rlva.canInteract() && !session.rlva.canSit()
+                }
+                val reach = session.queryRlvaSitReach(distantId)
+                assertFalse("queryRlvaSitReach must reject under @interact=n", reach.allowed)
+                assertTrue("queryRlvaSitReach must mark blockedBySitRestriction under @interact=n", reach.blockedBySitRestriction)
+                assertFalse("Manual sitOn must be blocked under @interact=n", session.sitOn(distantId))
+                val blockedNotice = notices.awaitStateValue(what = "manual sitOn emits RlvaSittingRestricted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }
+                }
+                assertEquals(SessionNoticeReason.RlvaSittingRestricted, blockedNotice.typedReason)
+                assertEquals(0, grid.sitRequestsReceived.size)
+                assertEquals(0, grid.agentSitCount.get())
+
+                // 2. Lift @interact=y, start a non-forced walk-to-sit AutoPilot, then apply @interact=n to cancel it.
+                grid.sendOwnerSay(collarId, "Collar", "@interact=y")
+                val _ = session.rlvaRestrictions.awaitState(what = "@interact=n cleared") {
+                    session.rlva.canInteract() && session.rlva.canSit()
+                }
+                grid.sitResponseProvider = { _, _ -> null }
+                assertTrue(session.sitOn(distantId))
+                assertTrue(session.hasPendingSitRequestForTest())
+                session.onAvatarSitResponseForTest(
+                    Incoming.AvatarSitResponse(
+                        targetId = distantId,
+                        autoPilot = true,
+                        sitPosition = Vec3.ZERO,
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    ),
+                )
+                assertTrue("Walk-to-sit must start AutoPilot", session.autoPilot.value is AutoPilotState.WalkingTo)
+
+                grid.sendOwnerSay(collarId, "Collar", "@interact=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "@interact=n re-applied") {
+                    !session.rlva.canInteract() && !session.rlva.canSit()
+                }
+                val cancelNotices = notices.awaitStateValue(what = "pending sit cancellation emits RlvaSittingRestricted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().filter {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }.takeIf { it.size >= 2 }
+                }
+                assertEquals(2, cancelNotices.size)
+                assertEquals(AutoPilotState.Idle, session.autoPilot.value)
+                assertFalse(session.hasPendingSitRequestForTest())
+                assertEquals(0, grid.agentSitCount.get())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     /**
      * Moves both the own-avatar `SceneStore` entry (localId 40) and `ViewerSession._agentPosition`.
      * Updating only `_agentPosition` races with `agentUpdateLoop()` -> `followOwnAvatar()`, which

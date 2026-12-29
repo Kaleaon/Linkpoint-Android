@@ -75,6 +75,10 @@
         // KHR_materials_anisotropy (scalar + optional linear RG direction / B strength map)
         { type : float,  name : uAnisotropy },
         { type : float3, name : uAnisotropyDirection },
+        // KHR_materials_iridescence scalar parameters (zero-sampler analytic thin-film Fresnel shift).
+        { type : float,  name : uIridescenceFactor, default : 0.0 },
+        { type : float,  name : uIridescenceIor, default : 1.3 },
+        { type : float,  name : uIridescenceThickness, default : 400.0 },
 //!ifdef PBR_LIT_EXT_FEATURE_LEVEL_2
 //!define PBR_LIT_EXT_HAS_ANISOTROPY_MAP
 //!endif
@@ -91,7 +95,9 @@
         { type : sampler2d, name : uAnisotropyMap },
 //!endif
 //!ifdef PBR_LIT_EXT_LOCAL_PROBE
-        // Oriented box reflection probe parallax (replaces uAnisotropyMap to stay within 9 FL1 samplers):
+        // Oriented local reflection probe parallax (box or sphere/ellipsoid; replaces uAnisotropyMap to stay within 9 FL1 samplers):
+        // uLocalProbeParams = (maxMipLevel, iblIntensity, isSphere, 0), where
+        // isSphere > 0.5 selects spherical/ellipsoidal radial falloff and ray-ellipsoid parallax.
         { type : float,  name : uLocalProbeWeight },
         { type : float3, name : uLocalProbeCenter },
         { type : float3, name : uLocalProbeAxisX },
@@ -99,7 +105,7 @@
         { type : float3, name : uLocalProbeAxisZ },
         { type : float3, name : uLocalProbeHalfExtents },
         { type : float4, name : uLocalProbeParams },
-        // Sampler 9/9: local box-probe cubemap (stays within Filament FL1 9-sampler cap)
+        // Sampler 9/9: local reflection probe cubemap (stays within Filament FL1 9-sampler cap)
         { type : samplerCubemap, name : uLocalProbeMap },
         // 2-band diffuse spherical harmonics irradiance (L00, L1-1, L10, L11)
         { type : float3, name : uIblDiffuseSh0 },

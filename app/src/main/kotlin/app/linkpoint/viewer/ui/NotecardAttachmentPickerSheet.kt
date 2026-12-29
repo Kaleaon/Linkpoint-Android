@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.ConnectionState
@@ -120,6 +121,7 @@ internal fun NotecardAttachmentPickerSheet(
         onClose = onDismiss,
         closeTestTag = "notecard_attach_picker_close",
         closeContentDescription = closeCd,
+        compactBodyHeaderReserve = 180.dp,
         scrollableBody = false,
         modifier = modifier.testTag("notecard_attach_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,

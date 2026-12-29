@@ -54,19 +54,21 @@ import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -207,6 +209,15 @@ internal fun LocalTexturePickerSheet(
             localCameraPermissionRequested = true
             dependencies.markCameraPermissionRequested()
         },
+        onGranted = {
+            statusNotice = null
+            statusError = null
+            showCameraDialog = true
+        },
+        onDenied = {
+            statusNotice = null
+            statusError = ctx.getString(R.string.upload_camera_permission_denied)
+        },
     )
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -256,6 +267,7 @@ internal fun LocalTexturePickerSheet(
             }
         },
         canDismiss = !isImporting,
+        compactBodyHeaderReserve = 160.dp,
         scrollableBody = false,
         dismissButton = {
             ThemedButton(
@@ -273,13 +285,18 @@ internal fun LocalTexturePickerSheet(
         confirmButton = {},
     ) {
         val density = LocalLinkpointLook.current.densityTokens
+        val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false),
+            modifier = if (hostUnifiedScroll) {
+                Modifier.fillMaxWidth()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+            },
         ) {
             val availableMaxHeight = maxHeight
-            val useUnifiedScroll = constraints.hasBoundedHeight && availableMaxHeight < COMPACT_HEIGHT_MIN_DP.dp
+            val useUnifiedScroll = !hostUnifiedScroll && constraints.hasBoundedHeight && availableMaxHeight < COMPACT_HEIGHT_MIN_DP.dp
             val containerModifier = if (useUnifiedScroll) {
                 Modifier
                     .fillMaxWidth()
@@ -329,17 +346,7 @@ internal fun LocalTexturePickerSheet(
                             if (!hasCameraHardware(ctx)) {
                                 statusError = ctx.getString(R.string.upload_camera_unavailable)
                             } else {
-                                cameraPermissionRequester.request(
-                                    onGranted = {
-                                        statusNotice = null
-                                        statusError = null
-                                        showCameraDialog = true
-                                    },
-                                    onDenied = {
-                                        statusNotice = null
-                                        statusError = ctx.getString(R.string.upload_camera_permission_denied)
-                                    },
-                                )
+                                cameraPermissionRequester.request()
                             }
                         },
                         variant = ThemedButtonVariant.OUTLINED,
@@ -403,45 +410,16 @@ internal fun LocalTexturePickerSheet(
                 }
 
                 pendingRemoval?.let { removedEntry ->
-                    val bannerContainer = cs.inverseSurface
-                    val bannerText = ColorContrast.ensureMinContrast(
-                        cs.inverseOnSurface,
-                        bannerContainer,
-                        ColorContrast.WCAG_AA_TEXT,
-                    )
-                    val bannerAction = ColorContrast.ensureMinContrast(
-                        cs.inversePrimary,
-                        bannerContainer,
-                        ColorContrast.WCAG_AA_TEXT,
-                    )
-                    ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
-                        containerColor = bannerContainer,
-                        contentColor = bannerText,
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("local_texture_undo_banner"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.world_build_studio_local_texture_removed_pending,
-                                    removedEntry.displayName,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = bannerText,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
+                    ThemedInlineStatusBanner(
+                        message = stringResource(
+                            R.string.world_build_studio_local_texture_removed_pending,
+                            removedEntry.displayName,
+                        ),
+                        tone = StatusBadgeTone.NEUTRAL,
+                        icon = null,
+                        liveRegionMode = null,
+                        modifier = Modifier.testTag("local_texture_undo_banner"),
+                        trailingAction = {
                             ThemedButton(
                                 onClick = { undoPendingRemoval() },
                                 variant = ThemedButtonVariant.TEXT,
@@ -449,13 +427,10 @@ internal fun LocalTexturePickerSheet(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("local_texture_undo_btn"),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.world_build_studio_local_texture_undo),
-                                    color = bannerAction,
-                                )
+                                Text(text = stringResource(R.string.world_build_studio_local_texture_undo))
                             }
-                        }
-                    }
+                        },
+                    )
                 }
 
                 if (visibleEntries.isEmpty()) {
@@ -468,7 +443,7 @@ internal fun LocalTexturePickerSheet(
                             .linkpointPoliteStatus()
                             .testTag("local_texture_picker_empty"),
                     )
-                } else if (useUnifiedScroll) {
+                } else if (useUnifiedScroll || hostUnifiedScroll) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(density.listSpacing),

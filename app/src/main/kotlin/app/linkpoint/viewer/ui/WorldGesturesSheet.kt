@@ -58,7 +58,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import java.util.Locale
@@ -274,6 +273,7 @@ internal fun WorldGesturesSheetContent(
         accentColor = MaterialTheme.colorScheme.secondary,
         onClose = onClose,
         closeTestTag = "world_gestures_close",
+        compactBodyHeaderReserve = 200.dp,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_gestures_sheet"),
     ) {
@@ -306,26 +306,12 @@ internal fun WorldGesturesSheetContent(
             )
         }
         if (!gesturesEnabled) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("world_gestures_disabled_banner"),
-            ) {
-                Text(
-                    text = stringResource(R.string.world_gestures_disabled_banner),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier
-                        .linkpointPoliteStatus(mergeDescendants = true)
-                        .padding(
-                            horizontal = LocalLinkpointDensity.current.screenPadding,
-                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
-                        ),
-                )
-            }
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.world_gestures_disabled_banner),
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = null,
+                modifier = Modifier.testTag("world_gestures_disabled_banner"),
+            )
         }
 
         // Mode toggle (Soundboard vs List) + Quick Soundboard strip toggle.

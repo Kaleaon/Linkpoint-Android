@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.inventory.LinkBulkOperationResult
 import app.linkpoint.core.inventory.LinkBulkProgress
+import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -147,7 +148,6 @@ internal class ViewerSessionInventoryDelegate(
     override fun unpinLandmarkFromFavorites(itemId: UUID) = with(session) { unpinLandmarkFromFavoritesImpl(itemId) }
     override fun defaultFolderForAssetType(assetType: Int): UUID = with(session) { defaultFolderForAssetTypeImpl(assetType) }
     override suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int): UUID = with(session) { createInventoryFolderAsyncImpl(parentId, name, folderType) }
-    override fun createInventoryFolder(parentId: UUID, name: String): UUID = with(session) { createInventoryFolderImpl(parentId, name) }
     override suspend fun renameInventoryFolderAsync(folderId: UUID, newName: String) = with(session) { renameInventoryFolderAsyncImpl(folderId, newName) }
     override suspend fun updateInventoryFolderThumbnailAsync(
         folderId: UUID,
@@ -188,6 +188,10 @@ internal class ViewerSessionInventoryDelegate(
         replacementTarget: InventoryItem,
         onProgress: (LinkBulkProgress) -> Unit,
     ): LinkBulkOperationResult = with(session) { replaceInventoryLinksAsyncImpl(links, replacementTarget, onProgress) }
+    override suspend fun replaceInventoryLinkBatchesAsync(
+        batches: List<LinkReplacementBatch>,
+        onProgress: (LinkBulkProgress) -> Unit,
+    ): LinkBulkOperationResult = with(session) { replaceInventoryLinkBatchesAsyncImpl(batches, onProgress) }
     override suspend fun deleteInventoryLinksAsync(
         links: List<InventoryItem>,
         onProgress: (LinkBulkProgress) -> Unit,
@@ -281,6 +285,9 @@ internal class ViewerSessionInventoryDelegate(
     ): InventoryItem = with(session) { createNotecardAsyncImpl(folderId, name, bodyText, description, embeddedItemsBlock, embeddedItems) }
     override fun teleportToLandmark(assetId: UUID, name: String) = with(session) { teleportToLandmarkImpl(assetId, name) }
     override fun canEditObjectByRlva(localId: Long?, objectId: UUID?, rlvaEnabled: Boolean): Boolean = with(session) { worldInteractionRlvaGate.canEditObject(localId = localId, objectId = objectId, rlvaEnabled = rlvaEnabled).isAllowed }
+    override fun rlvaLandPurchaseBlockReason(rlvaEnabled: Boolean): SessionNoticeReason? = with(session) {
+        (worldInteractionRlvaGate.canBuyLandOrPass(rlvaEnabled) as? WorldInteractionRlvaGate.Decision.Blocked)?.typedReason
+    }
     override fun queryRlvaSitReach(
         targetId: UUID?,
         rlvaEnabled: Boolean,
@@ -461,4 +468,22 @@ internal class ViewerSessionInventoryDelegate(
         position: Vec3,
         rlvaEnabled: Boolean,
     ): RlvaTouchReach = with(session) { queryRlvaTouchReachImpl(localId, position, rlvaEnabled) }
+
+    override fun queryRlvaClickAction(
+        clickAction: Int,
+        localId: Long,
+        objectId: UUID?,
+        position: Vec3,
+        isFirstClickMedia: Boolean,
+        rlvaEnabled: Boolean,
+    ): RlvaClickActionDecision = with(session) {
+        worldInteractionRlvaGate.queryClickAction(
+            clickAction = clickAction,
+            localId = localId,
+            objectId = objectId,
+            position = position,
+            isFirstClickMedia = isFirstClickMedia,
+            rlvaEnabled = rlvaEnabled,
+        )
+    }
 }

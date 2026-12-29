@@ -801,6 +801,98 @@ class WornAttachmentActionSheetRobolectricTest {
     }
 
     @Test
+    fun inventoryActionBottomSheetDisablesDetachWithRlvaLockReasonForLinkedWornAttachment() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        val hairFullId = UUID.fromString("30000000-0000-4000-8000-000000000813")
+
+        try {
+            val inv = buildInventory()
+            setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setStateFlow(host.session, "_isOutfitMutationBusy", false)
+            setStateFlow(host.session, "_inventory", inv)
+            setWornAttachmentIds(host.session, setOf(hairItemId))
+
+            host.session.scene.clear()
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 5503L,
+                    fullId = hairFullId,
+                    parentId = 1L,
+                    attachmentPoint = 2, // Skull
+                    attachItemId = hairItemId,
+                ),
+            )
+
+            host.rlvaEnabled.value = true
+            host.session.setRlvaEnabled(true)
+            val _ = host.session.rlva.processCommand(hairFullId, "Valerie Mesh Hair", "@detach=n")
+            setStateFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Item(hairCofLink),
+                        inv = inv,
+                        host = host,
+                        onDismiss = {},
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = {},
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            val expectedLockReason = app.getString(R.string.core_notice_rlva_detach_locked_restricted)
+            val _ = composeRule.onNodeWithTag("inventory_sheet_detach_item")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assertTextContains(expectedLockReason)
+
+            // Releasing the RLVa lock re-enables Detach and restores its normal subtitle.
+            host.session.clearRlvaRestrictions()
+            setStateFlow(host.session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_sheet_detach_item")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertTextContains(app.getString(R.string.social_info_detach_desc))
+        } finally {
+            host.session.clearRlvaRestrictions()
+            host.session.setRlvaEnabled(false)
+            host.rlvaEnabled.value = false
+            setStateFlow(host.session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            setWornAttachmentIds(host.session, emptySet())
+            host.session.scene.clear()
+        }
+    }
+
+    @Test
     fun attachmentPointPickerDialogDisablesRestrictedPointsForActiveMode() {
         var selectedEncoded: Int? = null
         val addLockReason = "Attaching to Chest is blocked by RLVa restrictions."

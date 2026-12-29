@@ -325,7 +325,7 @@ interface ViewerSessionSocialApi {
     fun payObject(targetId: UUID, amount: Int, isResident: Boolean = false, description: String = "")
     fun updateAgentLanguage(language: String, isPublic: Boolean)
     suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating>
-    fun activateGroup(groupId: UUID?)
+    fun activateGroup(groupId: UUID?): Boolean
     fun requestGroupProfile(groupId: UUID)
     suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile?
     suspend fun joinGroup(groupId: UUID): Boolean
@@ -347,6 +347,11 @@ interface ViewerSessionSocialApi {
     fun requestGroupRoles(groupId: UUID)
     fun inviteGroupMember(groupId: UUID, inviteeId: UUID, roleId: UUID = Messages.NULL_UUID)
     suspend fun ejectGroupMember(groupId: UUID, ejecteeId: UUID): Boolean
+    suspend fun ejectGroupMembers(
+        groupId: UUID,
+        ejecteeIds: List<UUID>,
+        protectedOwnerIds: Set<UUID> = emptySet(),
+    ): BatchEjectResult
 
     /** Returns `true` when the current region advertises the `GroupBanList` capability. */
     fun hasGroupBanListCap(): Boolean

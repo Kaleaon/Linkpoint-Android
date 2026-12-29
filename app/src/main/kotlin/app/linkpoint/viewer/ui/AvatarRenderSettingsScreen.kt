@@ -91,15 +91,69 @@ internal fun AvatarRenderSettingsScreen(
     val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val safetyCeilingActive = deviceTier == app.linkpoint.core.DeviceTier.CONSTRAINED ||
-        displayTelemetry.powerState.isThermalProtectionActive ||
-        app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
-            batterySaverEnabled = batterySaver,
-            telemetry = displayTelemetry,
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
+    val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
+    val latestWorldStats by host.latestWorldStats.collectAsStateWithLifecycle()
+    val effectiveBatterySaver = app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
+        batterySaverEnabled = batterySaver,
+        telemetry = displayTelemetry,
+    )
+    val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
+    val activeGovernorTier = remember(latestWorldStats) {
+        resolveActiveGovernorBudgetTier(latestWorldStats)
+    }
+    val controlCap = remember(
+        renderBackendStatus,
+        deviceTier,
+        effectiveBatterySaver,
+        thermalProtectionActive,
+        activeGovernorTier,
+    ) {
+        resolveGraphicsControlCapabilities(
+            status = renderBackendStatus,
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalProtectionActive = thermalProtectionActive,
+            governorBudgetTier = activeGovernorTier,
         )
+    }
+    val activeGovernorBudget = remember(
+        controlCap.governorBudgetTier,
+        deviceTier,
+        governorDegradationPriority,
+    ) {
+        app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = controlCap.governorBudgetTier ?: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier.FULL,
+            deviceTier = deviceTier,
+            degradationPriority = governorDegradationPriority,
+        )
+    }
+    val activeCrowdBudget = remember(
+        controlCap.tierPolicy,
+        activeGovernorBudget,
+        maxNonImpostorAvatars,
+    ) {
+        app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = controlCap.tierPolicy,
+            budget = activeGovernorBudget,
+            userMaxNonImpostorAvatars = maxNonImpostorAvatars,
+        )
+    }
+    val effectiveMaxNonImpostors = activeCrowdBudget.maxNonImpostorAvatars
+    val maxNonImpostorsCapped = effectiveMaxNonImpostors in 1 until app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
+        (maxNonImpostorAvatars <= 0 || effectiveMaxNonImpostors < maxNonImpostorAvatars)
+    val maxNonImpostorsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxNonImpostorsCapped)?.localizedLabel()
+    val safetyCeilingActive = deviceTier == app.linkpoint.core.DeviceTier.CONSTRAINED ||
+        thermalProtectionActive ||
+        effectiveBatterySaver ||
+        maxNonImpostorsCapped
     val overrideRecords by host.avatarOverrideRecords.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
@@ -265,13 +319,14 @@ internal fun AvatarRenderSettingsScreen(
                     } else {
                         PaddingValues(vertical = cardPadding)
                     },
-                    verticalArrangement = Arrangement.spacedBy(lookSectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.sectionCardStackSpacing),
                 ) {
                     item(key = "avatar_render_header") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = sectionSpacing),
+                                .padding(horizontal = sectionSpacing)
+                                .padding(bottom = lookSectionSpacing),
                             verticalArrangement = Arrangement.spacedBy(lookSectionSpacing),
                         ) {
                             Row(
@@ -290,41 +345,55 @@ internal fun AvatarRenderSettingsScreen(
                                 }
                             }
 
-                            MaxNonImpostorAvatarsSliderCard(
-                                maxNonImpostorAvatars = maxNonImpostorAvatars,
-                                onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
-                                safetyCeilingActive = safetyCeilingActive,
-                                sliderTestTag = "avatar_render_max_non_impostor_avatars_slider",
-                            )
-
-                            ThemedCard(
-                                containerColor = cs.surfaceContainer,
+                            Column(
                                 modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.sectionCardStackSpacing),
                             ) {
-                                ThemedSwitchRow(
-                                    title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
-                                    summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
-                                    checked = renderFriendsOnly,
-                                    onCheckedChange = host::setRenderFriendsOnly,
-                                    modifier = Modifier
-                                        .padding(
-                                            horizontal = LocalLinkpointDensity.current.screenPadding,
-                                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                                        )
-                                        .testTag("avatar_render_show_friends_only_toggle"),
+                                MaxNonImpostorAvatarsSliderCard(
+                                    maxNonImpostorAvatars = maxNonImpostorAvatars,
+                                    onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
+                                    safetyCeilingActive = safetyCeilingActive,
+                                    sliderTestTag = "avatar_render_max_non_impostor_avatars_slider",
+                                    effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
+                                    governorBadgeLabel = maxNonImpostorsBadgeLabel,
+                                    badgeTestTag = "avatar_render_max_non_impostor_avatars_governor_badge",
                                 )
-                            }
 
-                            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                                ThemedSwitchRow(
-                                    title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
-                                    summary = friendsSummary,
-                                    checked = alwaysShowFriends,
-                                    onCheckedChange = host::setAlwaysShowFriends,
-                                    modifier = Modifier
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
-                                        .testTag("avatar_render_always_show_friends_toggle"),
+                                AvatarQualityBudgetControls(
+                                    avatarLodFactor = avatarLodFactor,
+                                    onAvatarLodFactorChange = host::setAvatarLodFactor,
+                                    avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+                                    onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
+                                    avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+                                    onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
+                                    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+                                    onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
+                                    safetyCeilingActive = safetyCeilingActive,
+                                    testTagPrefix = "avatar_render",
                                 )
+
+                                ThemedCard(
+                                    containerColor = cs.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                                        summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                                        checked = renderFriendsOnly,
+                                        onCheckedChange = host::setRenderFriendsOnly,
+                                        modifier = Modifier.testTag("avatar_render_show_friends_only_toggle"),
+                                    )
+                                }
+
+                                ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.avatar_render_settings_always_show_friends_title),
+                                        summary = friendsSummary,
+                                        checked = alwaysShowFriends,
+                                        onCheckedChange = host::setAlwaysShowFriends,
+                                        modifier = Modifier.testTag("avatar_render_always_show_friends_toggle"),
+                                    )
+                                }
                             }
 
                             ThemedTextField(
@@ -553,9 +622,7 @@ private fun AvatarRenderOverrideCard(
             .testTag("avatar_render_row_$avatarId"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.sectionSpacing),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
             // guardrail-allow-literal-spacing: tight micro-gap between title and metadata

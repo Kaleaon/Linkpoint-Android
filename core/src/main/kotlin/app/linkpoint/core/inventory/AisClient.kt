@@ -23,6 +23,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -35,6 +36,8 @@ open class AisHttpException(
     cause: Throwable? = null,
     val headers: Map<String, String> = emptyMap(),
     val retryAfterMs: Long? = null,
+    val responseBody: String? = null,
+    val afterTransientFault: Boolean = false,
 ) : Exception(message, cause) {
     /** Case-insensitive header lookup. */
     fun header(name: String): String? = headers[name]
@@ -303,6 +306,7 @@ class HttpAisTransport(
                 message = "AIS HTTP $method request failed with status code ${response.status}",
                 headers = response.headers,
                 retryAfterMs = AisClient.parseRetryAfterMs(response.headers, System.currentTimeMillis()),
+                responseBody = response.text.takeIf { it.isNotBlank() },
             )
         }
         return AisHttpResponse(response.status, response.text, response.headers)
@@ -344,11 +348,13 @@ class AisClient(
         body: String? = null,
         headers: Map<String, String> = emptyMap(),
         treatRetry404AsSuccess: Boolean = false,
+        retryOnTransientFault: Boolean = false,
     ): AisHttpResponse {
         val startMs = clockMs()
         val budgetDeadlineMs = startMs + maxTotalRetryDurationMs
         var attempt = 0
         var sawTimeout = false
+        var sawAmbiguousFault = false
         var waitedThrottleUntilMs = 0L
 
         while (true) {
@@ -363,16 +369,48 @@ class AisClient(
                 )
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: IOException) {
+                sawAmbiguousFault = true
+                if (!retryOnTransientFault) {
+                    throw e
+                }
+                val now = clockMs()
+                val rawDelayMs = computeBackoffMs(
+                    headers = emptyMap(),
+                    attempt = attempt + 1,
+                    nowMs = now,
+                    retryAfterMsHint = null,
+                )
+                if (attempt >= maxRetryAttempts) {
+                    throw e
+                }
+                val elapsed = (now - startMs).coerceAtLeast(0L)
+                val remainingBudget = maxTotalRetryDurationMs - elapsed
+                if (remainingBudget <= 0L) {
+                    throw e
+                }
+                val sleepMs = minOf(rawDelayMs, remainingBudget)
+                currentCoroutineContext().ensureActive()
+                if (sleepMs > 0L) {
+                    delayFn(sleepMs)
+                }
+                attempt++
             } catch (e: AisHttpException) {
                 if (treatRetry404AsSuccess && sawTimeout && e.statusCode == 404) {
                     return AisHttpResponse(statusCode = 204, body = "")
                 }
-                val isRetryable = e.statusCode == 429 || e.statusCode == 408
+                val isRetryable =
+                    e.statusCode == 429 ||
+                        e.statusCode == 408 ||
+                        (retryOnTransientFault && e.statusCode in TRANSIENT_SERVER_ERROR_CODES)
                 if (!isRetryable) {
-                    throw e
+                    throw withRetryContext(e, parsedRetryAfterMs = null, afterTransientFault = sawAmbiguousFault)
                 }
                 if (e.statusCode == 408) {
                     sawTimeout = true
+                    sawAmbiguousFault = true
+                } else if (e.statusCode in TRANSIENT_SERVER_ERROR_CODES) {
+                    sawAmbiguousFault = true
                 }
                 val now = clockMs()
                 val parsedRetryAfter = parseRetryAfterMs(e.headers, now) ?: e.retryAfterMs
@@ -390,12 +428,12 @@ class AisClient(
                     }
                 }
                 if (attempt >= maxRetryAttempts) {
-                    throw withParsedRetryAfter(e, parsedRetryAfter)
+                    throw withRetryContext(e, parsedRetryAfterMs = parsedRetryAfter, afterTransientFault = sawAmbiguousFault)
                 }
                 val elapsed = (now - startMs).coerceAtLeast(0L)
                 val remainingBudget = maxTotalRetryDurationMs - elapsed
                 if (remainingBudget <= 0L) {
-                    throw withParsedRetryAfter(e, parsedRetryAfter)
+                    throw withRetryContext(e, parsedRetryAfterMs = parsedRetryAfter, afterTransientFault = sawAmbiguousFault)
                 }
                 val sleepMs = minOf(rawDelayMs, remainingBudget)
                 currentCoroutineContext().ensureActive()
@@ -448,11 +486,17 @@ class AisClient(
         return (exp + jitter).coerceAtMost(maxRetryDelayMs)
     }
 
-    private fun withParsedRetryAfter(
+    private fun withRetryContext(
         error: AisHttpException,
         parsedRetryAfterMs: Long?,
+        afterTransientFault: Boolean,
     ): AisHttpException {
-        if (parsedRetryAfterMs == null || error.retryAfterMs == parsedRetryAfterMs) {
+        if (error is AisCapabilityUnavailableException) {
+            return error
+        }
+        val effectiveRetryAfter = parsedRetryAfterMs ?: error.retryAfterMs
+        val effectiveAfterTransientFault = error.afterTransientFault || afterTransientFault
+        if (effectiveRetryAfter == error.retryAfterMs && effectiveAfterTransientFault == error.afterTransientFault) {
             return error
         }
         return AisHttpException(
@@ -460,7 +504,9 @@ class AisClient(
             message = error.message ?: "AIS HTTP request failed with status code ${error.statusCode}",
             cause = error.cause,
             headers = error.headers,
-            retryAfterMs = parsedRetryAfterMs,
+            retryAfterMs = effectiveRetryAfter,
+            responseBody = error.responseBody,
+            afterTransientFault = effectiveAfterTransientFault,
         )
     }
 
@@ -502,6 +548,7 @@ class AisClient(
             url = "$baseUrl/category/$parentId?tid=$tid",
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+            retryOnTransientFault = true,
         )
         notifyFolderVersions(response.body, parentId)
         val createdId = extractIdFromResponse(response.body, "")
@@ -743,6 +790,7 @@ class AisClient(
             url = "$baseUrl/category/$folderId?tid=$tid",
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+            retryOnTransientFault = true,
         )
         notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
@@ -832,6 +880,7 @@ class AisClient(
             url = "$baseUrl/category/$folderId?tid=$tid",
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+            retryOnTransientFault = true,
         )
         val ids = extractLinkIdsFromResponse(response.body, folderId, chunk)
         val versions = extractCategoryVersions(response.body, defaultFolderId = folderId)
@@ -1308,6 +1357,7 @@ class AisClient(
         const val DEFAULT_BASE_BACKOFF_MS = 250L
         const val DEFAULT_MAX_RETRY_DELAY_MS = 10_000L
         const val DEFAULT_MAX_TOTAL_RETRY_DURATION_MS = 20_000L
+        private val TRANSIENT_SERVER_ERROR_CODES = setOf(500, 502, 503, 504)
         private val EMBEDDED_GROUP_KEYS = listOf("categories", "links", "items")
         private val ROOT_ID_KEYS = listOf("category_id", "item_id", "folder_id", "id")
 

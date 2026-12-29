@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -806,5 +809,99 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
         val _ = list.performScrollToNode(hasTestTag("transactions_top_recipients_card"))
         val _ = composeRule.onNodeWithTag("transactions_top_recipients_card").assertIsDisplayed()
         composeRule.onNodeWithTag("transactions_top_payers_card").assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun transactionsInsightsSectionRendersStatusBadgeAndFlattenedSubsectionsInTerminalStandardMode() {
+        assertTerminalTransactionsInsightsSection(highContrast = false)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun transactionsInsightsSectionRendersStatusBadgeAndFlattenedSubsectionsInTerminalHighContrastMode() {
+        assertTerminalTransactionsInsightsSection(highContrast = true)
+    }
+
+    private fun assertTerminalTransactionsInsightsSection(highContrast: Boolean) {
+        val expanded = mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    TransactionsInsightsSection(
+                        expanded = expanded.value,
+                        onToggleExpanded = { expanded.value = !expanded.value },
+                        todayInflow = 1200,
+                        sevenDayInflow = 4500,
+                        thirtyDayInflow = 9800,
+                        todayOutflow = 1_250_500,
+                        sevenDayOutflow = 1_251_500,
+                        thirtyDayOutflow = 1_253_200,
+                        dailyCapLinden = 500,
+                        topPayers = listOf(TopPayerTotal(name = "Alice Vance", totalInflow = 1200, count = 2)),
+                        topRecipients = listOf(TopRecipientTotal(name = "Bob Sterling", totalOutflow = 400, count = 1)),
+                        hasNotices = true,
+                        compactCardPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        onOpenGuardrails = {},
+                        onRequestClearHistory = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("transactions_insights_card").assertIsDisplayed()
+        val toggleBounds = composeRule.onNodeWithTag("transactions_insights_toggle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val badgeBounds = composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected over-budget status badge to measure positive width (highContrast=$highContrast, bounds=$badgeBounds)",
+            badgeBounds.right - badgeBounds.left > 0.dp,
+        )
+        assertTrue(
+            "Expected over-budget status badge to leave room for the 20dp expand icon on 360dp viewport " +
+                "(highContrast=$highContrast, badgeRight=${badgeBounds.right}, toggleRight=${toggleBounds.right})",
+            toggleBounds.right - badgeBounds.right >= 20.dp,
+        )
+        composeRule.onNodeWithTag("transactions_daily_budget_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("transactions_top_payers_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("transactions_top_recipients_card").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("transactions_insights_toggle").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("transactions_budget_alert_pill", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("transactions_today_net_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_7d_net_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("transactions_30d_net_card").assertIsDisplayed()
+
+        val budgetBounds = composeRule.onNodeWithTag("transactions_daily_budget_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val payersBounds = composeRule.onNodeWithTag("transactions_top_payers_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val recipientsBounds = composeRule.onNodeWithTag("transactions_top_recipients_card")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected subtle Terminal divider and spacing between daily budget and top payers " +
+                "(highContrast=$highContrast, gap=${payersBounds.top - budgetBounds.bottom})",
+            payersBounds.top - budgetBounds.bottom > 0.dp,
+        )
+        assertTrue(
+            "Expected subtle Terminal divider and spacing between top payers and top recipients " +
+                "(highContrast=$highContrast, gap=${recipientsBounds.top - payersBounds.bottom})",
+            recipientsBounds.top - payersBounds.bottom > 0.dp,
+        )
     }
 }

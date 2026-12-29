@@ -813,14 +813,15 @@ class GridWebViewStorageRobolectricTest {
     fun webViewCallSitesBindPerGridProfileBeforeLoadUrl() {
         val uiRootRelPath = "app/src/main/kotlin/app/linkpoint/viewer/ui"
         val sharedMediaSrc = readRepoFile("$uiRootRelPath/SharedMediaSheet.kt")
+        val sharedMediaCanvasesSrc = readRepoFile("$uiRootRelPath/SharedMediaPlaybackCanvases.kt")
         val splashSrc = readRepoFile("$uiRootRelPath/GridSplashPanel.kt")
         val placesSrc = readRepoFile("$uiRootRelPath/DestinationsGuidePane.kt")
 
-        val smAttachIdx = sharedMediaSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
-        val smLoadIdx = sharedMediaSrc.indexOf("loadUrl(url, headers)", startIndex = smAttachIdx.coerceAtLeast(0))
+        val smAttachIdx = sharedMediaCanvasesSrc.indexOf("webViewStorage?.attachWebView(this, gridCacheKey)")
+        val smLoadIdx = sharedMediaCanvasesSrc.indexOf("loadUrl(url, headers)", startIndex = smAttachIdx.coerceAtLeast(0))
         assertTrue("SharedMediaWebViewCanvas must call attachWebView", smAttachIdx > 0)
         assertTrue("SharedMediaWebViewCanvas must call attachWebView before loadUrl", smLoadIdx > smAttachIdx)
-        assertTrue(sharedMediaSrc.contains("webViewStorage?.detachWebView(wv, gridCacheKey)"))
+        assertTrue(sharedMediaCanvasesSrc.contains("webViewStorage?.detachWebView(wv, gridCacheKey)"))
         assertTrue(sharedMediaSrc.contains("gridCacheKey = activeGridCacheKey"))
         assertTrue(sharedMediaSrc.contains("webViewStorage = host.webViewStorage"))
 
@@ -837,7 +838,7 @@ class GridWebViewStorageRobolectricTest {
         val expectedWebViewCallSiteFiles = setOf(
             "GridSplashPanel.kt",
             "DestinationsGuidePane.kt",
-            "SharedMediaSheet.kt",
+            "SharedMediaPlaybackCanvases.kt",
         )
         val uiDir = locateRepoDir(uiRootRelPath)
         val webViewCallRegex = Regex("""\b(?:WebView|SlurlWebView|createWebView)\s*\(""")

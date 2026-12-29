@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -72,6 +73,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.chromeSurfaceUsesShaderBackdrop
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
@@ -95,6 +98,26 @@ internal fun resolveNonWorldSplitToggleFrameStyle(navChrome: NavChrome): Chamfer
 )
 
 internal fun resolveNonWorldSplitToggleShape(navChrome: NavChrome): Shape = resolveNonWorldSplitToggleFrameStyle(navChrome).shape
+
+internal fun resolvePspXmbFrostedSplitChrome(
+    pack: LayoutPack,
+    glassEnabled: Boolean,
+    highContrast: Boolean,
+): Boolean = pack.navChrome == NavChrome.PSP_XMB &&
+    chromeSurfaceUsesShaderBackdrop(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = highContrast,
+    )
+
+internal fun resolveNonWorldSplitHingeSpacerColor(
+    navChrome: NavChrome,
+    highContrast: Boolean,
+): Color = if (navChrome == NavChrome.PSP_XMB && !highContrast) {
+    Color.Transparent
+} else {
+    Color.Unspecified
+}
 
 /**
  * Resolves live primary/secondary pane weights for [NonWorldSplitHost] by delegating to the
@@ -138,6 +161,7 @@ enum class PersistentSidePaneMode {
 internal val NON_WORLD_DETAIL_DESTINATIONS: Set<NavDestination> = setOf(
     NavDestination.CHAT,
     NavDestination.INVENTORY,
+    NavDestination.RADAR,
     NavDestination.OUTFITS,
     NavDestination.OBJECTS,
     NavDestination.PARCEL,
@@ -429,7 +453,11 @@ internal fun NonWorldSplitHost(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
     val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
-    val usePspXmbFrostedChrome = pack.navChrome == NavChrome.PSP_XMB && glassEnabled
+    val usePspXmbFrostedChrome = resolvePspXmbFrostedSplitChrome(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = look.highContrast,
+    )
     val stargateColors = if (isStargate) {
         stargateTacticalColors(
             colorScheme = cs,
@@ -760,7 +788,10 @@ internal fun NonWorldSplitHost(
         horizontalHingeDividerColor = horizontalHingeDividerColor,
         verticalHingeDividerColor = verticalBorderColor,
         verticalDividerColor = verticalBorderColor,
-        hingeSpacerColor = if (usePspXmbFrostedChrome) Color.Transparent else Color.Unspecified,
+        hingeSpacerColor = resolveNonWorldSplitHingeSpacerColor(
+            navChrome = pack.navChrome,
+            highContrast = look.highContrast,
+        ),
         hingeSpacerModifier = hingeSpacerModifier,
         tabletopHingeCenterContent = tabletopHingeCenter,
         trailingHorizontalRail =
@@ -867,6 +898,21 @@ internal fun SidePaneCollapseButton(
     }
 }
 
+internal fun resolveNonWorldDetailSelectionKey(
+    destination: NavDestination,
+    selectionState: NonWorldSplitSelectionState,
+): Any? = when (destination) {
+    NavDestination.CHAT -> selectionState.selectedChatThread
+    NavDestination.INVENTORY -> selectionState.selectedInventoryItemId
+    NavDestination.RADAR -> selectionState.selectedRadarAvatarId
+    NavDestination.OUTFITS -> selectionState.selectedOutfitFolderId
+    NavDestination.OBJECTS -> selectionState.selectedObjectLocalId
+    NavDestination.PARCEL -> selectionState.selectedParcelKey
+    NavDestination.TRANSACTIONS -> selectionState.selectedTransactionId
+    NavDestination.MUTE_LIST -> selectionState.selectedMuteEntry
+    else -> null
+}
+
 /**
  * Contextual trailing detail pane for detail-capable destinations in the 56/44 split layout.
  */
@@ -894,21 +940,13 @@ internal fun NonWorldDetailSidePane(
         scope = coordinatorScope,
     )
     val region by host.session.region.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val balance by host.session.balance.collectAsStateWithLifecycle()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val mutes by host.session.muteList.collectAsStateWithLifecycle()
 
-    val activeSelectionKey: Any? = when (destination) {
-        NavDestination.CHAT -> selectionState.selectedChatThread
-        NavDestination.INVENTORY -> selectionState.selectedInventoryItemId
-        NavDestination.OUTFITS -> selectionState.selectedOutfitFolderId
-        NavDestination.OBJECTS -> selectionState.selectedObjectLocalId
-        NavDestination.PARCEL -> selectionState.selectedParcelTabKey
-        NavDestination.TRANSACTIONS -> selectionState.selectedTransactionId
-        NavDestination.MUTE_LIST -> selectionState.selectedMuteEntry
-        else -> null
-    }
+    val activeSelectionKey: Any? = resolveNonWorldDetailSelectionKey(destination, selectionState)
 
     LaunchedEffect(destination) {
         actionCoordinator.onDestinationChanged()
@@ -917,11 +955,15 @@ internal fun NonWorldDetailSidePane(
         actionCoordinator.onSelectionChanged(activeSelectionKey)
     }
 
-    val nearbySummary = pluralStringResource(
-        R.plurals.shell_non_world_nearby_count,
-        nearby.size,
-        LocaleFormatters.formatInteger(nearby.size),
-    )
+    val nearbySummary = if (canShowNearby) {
+        pluralStringResource(
+            R.plurals.shell_non_world_nearby_count,
+            nearby.size,
+            LocaleFormatters.formatInteger(nearby.size),
+        )
+    } else {
+        stringResource(R.string.social_rlva_flag_nearby_hidden)
+    }
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
@@ -1006,6 +1048,8 @@ internal fun NonWorldDetailSidePane(
             .testTag("non_world_detail_pane"),
     ) {
         CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+            val currentDestination = rememberUpdatedState(destination)
+            val currentSelectionState = rememberUpdatedState(selectionState)
             val currentPaneMode = rememberUpdatedState(paneMode)
             val currentOnCyclePaneMode = rememberUpdatedState(onCyclePaneMode)
             val currentOnSelectPaneMode = rememberUpdatedState(onSelectPaneMode)
@@ -1013,19 +1057,25 @@ internal fun NonWorldDetailSidePane(
             val currentCollapseIcon = rememberUpdatedState(collapseIcon)
             val movablePersistentRadarMapPane = remember(host) {
                 movableContentOf<Boolean> { useCompactChrome ->
+                    val activeDest = currentDestination.value
+                    val showOwnCollapse = useCompactChrome ||
+                        activeDest == NavDestination.RADAR ||
+                        activeDest == NavDestination.MAP
                     PersistentRadarMapPane(
                         host = host,
                         paneMode = currentPaneMode.value,
                         onCyclePaneMode = currentOnCyclePaneMode.value,
                         onSelectPaneMode = currentOnSelectPaneMode.value,
+                        destination = activeDest,
+                        selectionState = currentSelectionState.value,
                         compactChrome = useCompactChrome,
-                        onCollapseSidePane = if (useCompactChrome) currentOnCollapseSidePane.value else null,
+                        onCollapseSidePane = if (showOwnCollapse) currentOnCollapseSidePane.value else null,
                         collapseIcon = currentCollapseIcon.value,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
-            if (compactChrome && (destination == NavDestination.RADAR || destination == NavDestination.MAP)) {
+            if (destination == NavDestination.RADAR || destination == NavDestination.MAP) {
                 val detailTag = if (destination == NavDestination.RADAR) {
                     "detail_inspector_radar"
                 } else {
@@ -1036,7 +1086,7 @@ internal fun NonWorldDetailSidePane(
                         .fillMaxSize()
                         .testTag(detailTag),
                 ) {
-                    movablePersistentRadarMapPane(true)
+                    movablePersistentRadarMapPane(compactChrome)
                 }
             } else {
                 ThemedToolPanel(
@@ -1072,7 +1122,7 @@ internal fun NonWorldDetailSidePane(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .verticalScroll(rememberScrollState()),
+                                            .compactChromeAdaptiveVerticalScroll(),
                                     ) {
                                         SkeletonDetail(modifier = Modifier.fillMaxWidth())
                                     }
@@ -1175,7 +1225,8 @@ internal fun PersistentRadarMapPane(
     collapseIcon: ImageVector = LinkpointIcons.Nav.ChevronRight,
 ) {
     val cs = MaterialTheme.colorScheme
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
+    val canShowNearby by host.canShowNearby.collectAsStateWithLifecycle()
     val agentPos by host.session.agentPosition.collectAsStateWithLifecycle()
     val refX = agentPos?.x ?: 128f
     val refY = agentPos?.y ?: 128f
@@ -1205,16 +1256,24 @@ internal fun PersistentRadarMapPane(
         PersistentSidePaneMode.RADAR -> radarLabel.uppercase(locale)
         PersistentSidePaneMode.MAP -> mapLabel.uppercase(locale)
     }
-    val censusLabel = pluralStringResource(
-        R.plurals.radar_avatar_census,
-        nearby.size,
-        nearby.size,
-        inChatCount,
-    )
+    val censusLabel = if (canShowNearby) {
+        pluralStringResource(
+            R.plurals.radar_avatar_census,
+            nearby.size,
+            nearby.size,
+            inChatCount,
+        )
+    } else {
+        stringResource(R.string.social_rlva_flag_nearby_hidden)
+    }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val usePspXmbFrostedHeader = pack.navChrome == NavChrome.PSP_XMB && glassEnabled
+    val usePspXmbFrostedHeader = resolvePspXmbFrostedSplitChrome(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = look.highContrast,
+    )
     val bothChipLabel = "$radarLabel · $mapLabel"
     val paneBackground = if (pack.navChrome == NavChrome.PSP_XMB) {
         Color.Transparent
@@ -1276,10 +1335,15 @@ internal fun PersistentRadarMapPane(
             }
         }
         val modeChipsRow: @Composable (Modifier) -> Unit = { chipsModifier ->
+            val density = LocalLinkpointDensity.current
             FlowRow(
                 modifier = chipsModifier,
-                horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (compactChrome) density.compactSpacing else density.listSpacing,
+                ),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (compactChrome) density.microSpacing else density.compactSpacing,
+                ),
             ) {
                 if (PersistentSidePaneMode.BOTH in allowedModes) {
                     ThemedChip(
@@ -1329,17 +1393,20 @@ internal fun PersistentRadarMapPane(
                 refractionStrength = 0.95f,
             ) {
                 if (wideHeader) {
+                    val density = LocalLinkpointDensity.current
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(headerSurfaceModifier)
                             .padding(
-                                horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
-                                vertical = if (compactChrome) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
+                                horizontal = if (compactChrome) density.textButtonHorizontalPadding else density.listSpacing,
+                                vertical = if (compactChrome) density.microSpacing else density.compactSpacing,
                             )
                             .testTag("persistent_radar_map_header"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            if (compactChrome) density.compactSpacing else density.listSpacing,
+                        ),
                     ) {
                         headerTitleBlock(Modifier.weight(1f))
                         if (allowedModes.size > 1) {
@@ -1350,21 +1417,26 @@ internal fun PersistentRadarMapPane(
                         }
                     }
                 } else {
+                    val density = LocalLinkpointDensity.current
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(headerSurfaceModifier)
                             .padding(
-                                horizontal = if (compactChrome) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing,
-                                vertical = if (compactChrome) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
+                                horizontal = if (compactChrome) density.textButtonHorizontalPadding else density.listSpacing,
+                                vertical = if (compactChrome) density.microSpacing else density.compactSpacing,
                             )
                             .testTag("persistent_radar_map_header"),
-                        verticalArrangement = Arrangement.spacedBy(if (compactChrome) 2.dp else 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (compactChrome) density.microSpacing else density.compactSpacing,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (compactChrome) 4.dp else 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (compactChrome) density.compactSpacing else density.listSpacing,
+                            ),
                         ) {
                             headerTitleBlock(Modifier.weight(1f))
                             if (onCollapseSidePane != null) {

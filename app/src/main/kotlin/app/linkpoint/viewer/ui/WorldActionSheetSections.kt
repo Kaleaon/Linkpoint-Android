@@ -64,8 +64,7 @@ import java.util.UUID
 internal const val MAX_PRIMARY_ACTIONS = 6
 
 /**
- * Resolves the border for [WorldActionSharedMediaBanner] and [WorldActionAccordionSection]
- * clickable tiles from [look].
+ * Resolves the border for [WorldActionSharedMediaBanner] clickable tiles from [look].
  * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
  * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
  * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
@@ -160,9 +159,15 @@ internal fun WorldActionAccordionSection(
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
-    is UnpackProgressState.Done -> progress.summary
+
+    is UnpackProgressState.Done -> progress.wearWarning?.let { warning ->
+        UiText.StringResource(R.string.unpack_done_with_wear_warning, progress.summary, warning)
+    } ?: progress.summary
+
     is UnpackProgressState.Unconfirmed -> progress.reason
+
     is UnpackProgressState.Error -> progress.reason
+
     UnpackProgressState.Idle -> null
 }
 

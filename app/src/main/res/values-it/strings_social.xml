@@ -314,10 +314,92 @@
     <string name="enum_recent_time_window_last_30d">30 g</string>
     <string name="enum_recent_time_window_last_7d">7 g</string>
     <string name="enum_recent_time_window_since_login">Dall\'accesso</string>
+    <plurals name="group_bans_bulk_unban_action">
+        <item quantity="one">Rimuovi ban per %1$d residente</item>
+        <item quantity="many">Rimuovi ban per %1$d residenti</item>
+        <item quantity="other">Rimuovi ban per %1$d residenti</item>
+    </plurals>
+    <plurals name="group_bulk_ban_confirm_body">
+        <item quantity="one">Bandire %1$d membro selezionato da %2$s? Verrà rimosso e non potrà rientrare.</item>
+        <item quantity="many">Bandire %1$d membri selezionati da %2$s? Verranno rimossi e non potranno rientrare.</item>
+        <item quantity="other">Bandire %1$d membri selezionati da %2$s? Verranno rimossi e non potranno rientrare.</item>
+    </plurals>
+    <plurals name="group_bulk_ban_confirm_title">
+        <item quantity="one">Bandire %1$d membro?</item>
+        <item quantity="many">Bandire %1$d membri?</item>
+        <item quantity="other">Bandire %1$d membri?</item>
+    </plurals>
+    <plurals name="group_bulk_eject_confirm_body">
+        <item quantity="one">Rimuovere %1$d membro selezionato da %2$s?</item>
+        <item quantity="many">Rimuovere %1$d membri selezionati da %2$s?</item>
+        <item quantity="other">Rimuovere %1$d membri selezionati da %2$s?</item>
+    </plurals>
+    <plurals name="group_bulk_eject_confirm_title">
+        <item quantity="one">Espellere %1$d membro?</item>
+        <item quantity="many">Espellere %1$d membri?</item>
+        <item quantity="other">Espellere %1$d membri?</item>
+    </plurals>
+    <plurals name="group_bulk_eject_partial_failure">
+        <item quantity="one">Impossibile espellere %1$d membro (%2$d riusciti).</item>
+        <item quantity="many">Impossibile espellere %1$d membri (%2$d riusciti).</item>
+        <item quantity="other">Impossibile espellere %1$d membri (%2$d riusciti).</item>
+    </plurals>
+    <plurals name="group_bulk_protected_skipped_warning">
+        <item quantity="one">%1$d membro protetto (proprietario o te stesso) è stato escluso.</item>
+        <item quantity="many">%1$d membri protetti (proprietari o te stesso) sono stati esclusi.</item>
+        <item quantity="other">%1$d membri protetti (proprietari o te stesso) sono stati esclusi.</item>
+    </plurals>
+    <string name="group_bulk_roles_mode_add">Aggiungi ruoli</string>
+    <string name="group_bulk_roles_mode_remove">Rimuovi ruoli</string>
+    <plurals name="group_bulk_roles_partial_failure">
+        <item quantity="one">Impossibile aggiornare %1$d membro (%2$d riusciti).</item>
+        <item quantity="many">Impossibile aggiornare %1$d membri (%2$d riusciti).</item>
+        <item quantity="other">Impossibile aggiornare %1$d membri (%2$d riusciti).</item>
+    </plurals>
+    <string name="group_bulk_roles_select_required">Seleziona almeno un ruolo da aggiornare.</string>
+    <plurals name="group_bulk_roles_title">
+        <item quantity="one">Aggiorna ruoli per %1$d membro</item>
+        <item quantity="many">Aggiorna ruoli per %1$d membri</item>
+        <item quantity="other">Aggiorna ruoli per %1$d membri</item>
+    </plurals>
+    <string name="group_member_protected_label">Protetto</string>
+    <string name="group_members_bulk_action_ban">Bandisci</string>
+    <string name="group_members_bulk_action_eject">Espelli</string>
+    <string name="group_members_bulk_action_roles">Ruoli</string>
+    <string name="group_members_bulk_clear_selection">Cancella</string>
+    <string name="group_members_bulk_select">Seleziona</string>
+    <string name="group_members_bulk_select_all">Seleziona tutti (%1$d)</string>
+    <string name="group_members_filter_all">Tutti</string>
+    <string name="group_members_filter_over_30d">&gt;30 g</string>
+    <string name="group_members_filter_over_90d">&gt;90 g</string>
+    <string name="group_members_filter_unknown">Sconosciuto</string>
+    <plurals name="group_members_selected_count">
+        <item quantity="one">%1$d selezionato</item>
+        <item quantity="many">%1$d selezionati</item>
+        <item quantity="other">%1$d selezionati</item>
+    </plurals>
+    <string name="group_members_sort_cd">Ordina membri</string>
+    <string name="group_members_sort_default">Ordine: Predefinito</string>
+    <string name="group_members_sort_name">Ordine: Nome</string>
+    <string name="group_members_sort_oldest">Accesso più vecchio</string>
+    <string name="group_members_sort_recent">Accesso recente</string>
     <string name="group_notice_attachment_generic">Allegato</string>
+    <string name="group_notice_attachment_requires_copy_transfer">Gli allegati richiedono i permessi Copia e Trasferisci.</string>
+    <string name="group_notice_clear_draft">Cancella bozza</string>
+    <string name="group_notice_close_save_draft">Salva bozza</string>
+    <string name="group_notice_delivery_now">Invia ora</string>
+    <string name="group_notice_delivery_schedule">Pianifica</string>
     <string name="group_notice_hide">Nascondi</string>
     <string name="group_notice_loading">Caricamento avviso…</string>
     <string name="group_notice_no_subject">(Senza oggetto)</string>
+    <string name="group_notice_save_template">Salva modello</string>
+    <string name="group_notice_schedule_action">Pianifica avviso</string>
+    <string name="group_notice_schedule_must_be_future">Scegli una data e un\'ora future.</string>
+    <string name="group_notice_schedule_offline_hint">Invia automaticamente se connesso; mostra un promemoria locale offline.</string>
+    <string name="group_notice_template_delete">Elimina modello</string>
+    <string name="group_notice_template_saved">Modello salvato per questo gruppo.</string>
+    <string name="group_notice_templates_empty">Nessun modello salvato.</string>
+    <string name="group_notice_templates_label">Modelli</string>
     <string name="group_notices_digest_banner_action">Apri avvisi</string>
     <string name="group_notices_digest_banner_empty">Sfoglia gli avvisi archiviati e i regali di gruppo di tutti i gruppi a cui partecipi.</string>
     <plurals name="group_notices_digest_banner_summary">
@@ -348,6 +430,27 @@
     <string name="group_notices_sort_date_desc">Più recenti prima</string>
     <string name="group_notices_sort_sender_asc">Mittente (A–Z)</string>
     <string name="group_notices_sort_subject_asc">Oggetto (A–Z)</string>
+    <string name="group_scheduled_notice_reminder_body">%1$s — apri Linkpoint quando sei connesso per inviare.</string>
+    <string name="group_scheduled_notice_reminder_title">Avviso pianificato in scadenza: %1$s</string>
+    <string name="group_scheduled_notice_send_now">Invia ora</string>
+    <string name="group_scheduled_notice_sent_snackbar">Avviso di gruppo pianificato inviato.</string>
+    <string name="group_scheduled_notice_status_due_offline">Scaduto offline · Tocca Invia ora quando connesso</string>
+    <string name="group_scheduled_notice_status_failed">Invio non riuscito</string>
+    <string name="group_scheduled_notice_status_failed_detail">Errore: %1$s</string>
+    <string name="group_scheduled_notice_status_pending">Pianificato · %1$s</string>
+    <string name="group_scheduled_notice_status_sent">Inviato</string>
+    <plurals name="group_scheduled_notices_due_offline_strip">
+        <item quantity="one">%1$d avviso pianificato scaduto (offline)</item>
+        <item quantity="many">%1$d avvisi pianificati scaduti (offline)</item>
+        <item quantity="other">%1$d avvisi pianificati scaduti (offline)</item>
+    </plurals>
+    <string name="group_scheduled_notices_manage">Gestisci</string>
+    <string name="group_scheduled_notices_section_title">Avvisi pianificati</string>
+    <plurals name="group_scheduled_notices_strip_summary">
+        <item quantity="one">%1$d avviso pianificato · Prossimo %2$s</item>
+        <item quantity="many">%1$d avvisi pianificati · Prossimo %2$s</item>
+        <item quantity="other">%1$d avvisi pianificati · Prossimo %2$s</item>
+    </plurals>
     <string name="inventory_action_new_notecard">Nuova nota</string>
     <string name="inventory_action_sheet_close_cd">Chiudi %1$s</string>
     <string name="inventory_action_upload_local_asset">Carica risorsa locale</string>
@@ -887,6 +990,7 @@
     <string name="social_chat_group_roster_block_personally">Blocca personalmente</string>
     <string name="social_chat_group_roster_block_personally_cd">Blocca personalmente %1$s</string>
     <string name="social_chat_group_roster_dismiss_error_cd">Chiudi errore</string>
+    <string name="social_chat_group_roster_dismiss_status_cd">Chiudi stato</string>
     <string name="social_chat_group_roster_empty">Nessun partecipante attivo in questa sessione di gruppo.</string>
     <string name="social_chat_group_roster_empty_moderators">Nessun moderatore in questa sessione di gruppo.</string>
     <string name="social_chat_group_roster_empty_muted">Nessun partecipante silenziato in questa sessione di gruppo.</string>
@@ -1103,6 +1207,8 @@
     <string name="social_group_tab_overview">Panoramica</string>
     <string name="social_group_tab_roles">Ruoli</string>
     <string name="social_groups_grid_sent_no_groups">La griglia non ha (ancora) inviato i tuoi gruppi.</string>
+    <string name="social_identity_private_note_cleared_notice">Nota privata cancellata</string>
+    <string name="social_identity_unlinked_alt_notice">%1$s scollegato dal gruppo di alt</string>
     <string name="social_info_activate_gesture">Attiva gesto</string>
     <string name="social_info_active_group_title_none">Nessun titolo di gruppo attivo</string>
     <string name="social_info_active_group_title_tag">Tag titolo gruppo attivo</string>
@@ -1843,14 +1949,20 @@
     <string name="social_rlva_desc_sendgesture">Blocca gesti</string>
     <string name="social_rlva_desc_sendim">Blocca IM in uscita</string>
     <string name="social_rlva_desc_setenv">Blocca ambiente</string>
+    <string name="social_rlva_desc_setgroup">Blocca gruppo attivo</string>
     <string name="social_rlva_desc_setsphere">Sfera visiva attiva</string>
     <string name="social_rlva_desc_share">Blocca condivisione</string>
+    <string name="social_rlva_desc_showhovertext">Nascondi testo fluttuante</string>
+    <string name="social_rlva_desc_showhovertextall">Nascondi tutto il testo fluttuante</string>
+    <string name="social_rlva_desc_showhovertexthud">Nascondi testo fluttuante HUD</string>
+    <string name="social_rlva_desc_showhovertextworld">Nascondi testo fluttuante del mondo</string>
     <string name="social_rlva_desc_showhud">Nascondi HUD</string>
     <string name="social_rlva_desc_showinv">Blocca inventario</string>
     <string name="social_rlva_desc_showloc">Nascondi posizione</string>
     <string name="social_rlva_desc_showminimap">Nascondi minimappa</string>
     <string name="social_rlva_desc_shownames">Nascondi nomi</string>
     <string name="social_rlva_desc_shownametags">Nascondi targhette nome avatar</string>
+    <string name="social_rlva_desc_shownearby">Nascondi avatar vicini</string>
     <string name="social_rlva_desc_showworldmap">Nascondi mappa del mondo</string>
     <string name="social_rlva_desc_sit">Impedisci di sedersi</string>
     <string name="social_rlva_desc_sitground">Impedisci seduta a terra</string>
@@ -1872,12 +1984,16 @@
     <string name="social_rlva_flag_env_locked">Ambiente bloccato</string>
     <string name="social_rlva_flag_fly_locked">Volo bloccato</string>
     <string name="social_rlva_flag_ground_sit_locked">Seduta a terra bloccata</string>
+    <string name="social_rlva_flag_hovertext_hidden">Testo fluttuante nascosto</string>
+    <string name="social_rlva_flag_hud_hovertext_hidden">Testo fluttuante HUD nascosto</string>
     <string name="social_rlva_flag_hud_touch_locked">Tocco HUD bloccato</string>
     <string name="social_rlva_flag_huds_hidden">HUD nascosti</string>
     <string name="social_rlva_flag_inventory_locked">Inventario bloccato</string>
     <string name="social_rlva_flag_location_hidden">Posizione nascosta</string>
     <string name="social_rlva_flag_minimap_hidden">Minimappa nascosta</string>
     <string name="social_rlva_flag_names_hidden">Nomi nascosti</string>
+    <string name="social_rlva_flag_nearby_hidden">Vicini nascosti</string>
+    <string name="social_rlva_flag_setgroup_locked">Gruppo bloccato</string>
     <string name="social_rlva_flag_sit_locked">Seduta bloccata</string>
     <string name="social_rlva_flag_sprint_locked">Scatto bloccato</string>
     <string name="social_rlva_flag_tp_lures_blocked">Esche TP bloccate</string>
@@ -1885,13 +2001,16 @@
     <string name="social_rlva_flag_viewnote_locked">Note bloccate</string>
     <string name="social_rlva_flag_viewscript_locked">Script bloccati</string>
     <string name="social_rlva_flag_vision_sphere">Sfera visiva</string>
+    <string name="social_rlva_flag_world_hovertext_hidden">Testo fluttuante del mondo nascosto</string>
     <string name="social_rlva_flag_world_map_locked">Mappa del mondo bloccata</string>
+    <string name="social_rlva_group_locked_notice">Il gruppo attivo e il titolo sono bloccati da RLVa</string>
     <string name="social_rlva_guard_cam_max">Telecamera ≤ %1$s</string>
     <string name="social_rlva_guard_cam_min">Telecamera ≥ %1$s</string>
     <string name="social_rlva_guard_sit_max">Seduta ≤ %1$s</string>
     <string name="social_rlva_guard_touch_max">Tocco ≤ %1$s</string>
     <string name="social_rlva_hub_title">Hub sicurezza RLVa</string>
     <string name="social_rlva_last_blocked_preview">Ultimo bloccato: %1$s da %2$s</string>
+    <string name="social_rlva_leave_active_group_locked">Abbandonare il gruppo attivo è bloccato da RLVa</string>
     <string name="social_rlva_log_clear">Cancella registro</string>
     <string name="social_rlva_log_empty">Nessun comando RLVa registrato in questa sessione.</string>
     <string name="social_rlva_log_owner_trusted">Proprietario fidato</string>
@@ -2133,4 +2252,5 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_queue_counter">1 DI %1$d</string>
     <string name="system_dialog_script_owner">Proprietario: %1$s</string>
+    <string name="system_dialog_tp_request_rlva_blocked">Bloccato dalla restrizione RLVa @tprequest attiva.</string>
 </resources>

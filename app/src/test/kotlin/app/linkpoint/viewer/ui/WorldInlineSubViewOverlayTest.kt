@@ -5,21 +5,28 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -584,7 +591,7 @@ class WorldInlineSubViewOverlayTest {
             measuredMacroStripHeightDp = Dp.Unspecified,
             macroStripScale = 1.35f,
         )
-        assertEquals((HUD_MACRO_STRIP_HEIGHT.value * 1.35f).dp, scaledHeight)
+        assertEquals(HUD_MACRO_STRIP_HEIGHT.value * 1.35f, scaledHeight.value, 0.01f)
         val scaledBottom = resolveWorldInlineSubViewBottomPadding(
             baseBottomCenterPadding = 96.dp,
             isSeated = false,
@@ -819,5 +826,208 @@ class WorldInlineSubViewOverlayTest {
                 isTabletopConstrained = false,
             ),
         )
+    }
+
+    @Test
+    fun fontScaleLargeTypeAndHudScaleExpandInlineClearanceThresholdsAndFallbackHeights() {
+        // Baseline 1.0x fontScale and 1.0x hudScale preserves 112dp / 176dp / 120dp thresholds.
+        assertEquals(WORLD_INLINE_CAM_HEIGHT, resolveWorldInlineCamRequiredHeightDp())
+        assertEquals(WORLD_INLINE_GFX_HEIGHT, resolveWorldInlineGfxFullRequiredHeightDp())
+        assertEquals(120.dp, resolveWorldInlineSafeBottomReserveDp())
+        assertEquals(WorldInlineGfxStripMode.FULL, resolveWorldInlineGfxStripMode(176.dp))
+        assertTrue(hasWorldInlineOverlayVerticalClearance(112.dp))
+
+        // At 1.3x, 1.5x, and 2.0x fontScale, FULL GFX clearance expands above 176dp and downgrades cleanly.
+        val full13 = resolveWorldInlineGfxFullRequiredHeightDp(fontScale = 1.3f)
+        val full15 = resolveWorldInlineGfxFullRequiredHeightDp(fontScale = 1.5f)
+        val full20 = resolveWorldInlineGfxFullRequiredHeightDp(fontScale = 2.0f)
+        assertTrue("1.3x full threshold ($full13) must exceed 176dp", full13 > WORLD_INLINE_GFX_HEIGHT)
+        assertTrue("1.5x full threshold ($full15) must exceed 1.3x ($full13)", full15 > full13)
+        assertTrue("2.0x full threshold ($full20) must exceed 1.5x ($full15)", full20 > full15)
+
+        val cam13 = resolveWorldInlineCamRequiredHeightDp(fontScale = 1.3f)
+        val cam15 = resolveWorldInlineCamRequiredHeightDp(fontScale = 1.5f)
+        val cam20 = resolveWorldInlineCamRequiredHeightDp(fontScale = 2.0f)
+        assertTrue("1.3x CAM threshold ($cam13) must exceed 112dp", cam13 > WORLD_INLINE_CAM_HEIGHT)
+        assertTrue("1.5x CAM threshold ($cam15) must exceed 1.3x ($cam13)", cam15 > cam13)
+        assertTrue("2.0x CAM threshold ($cam20) must exceed 1.5x ($cam15)", cam20 > cam15)
+
+        // Old fixed thresholds (176dp and 112dp) must downgrade at 1.3x, 1.5x, and 2.0x fontScale.
+        for (fontScale in listOf(1.3f, 1.5f, 2.0f)) {
+            assertEquals(
+                WorldInlineGfxStripMode.COMPACT_ROW,
+                resolveWorldInlineGfxStripMode(availableVerticalClearanceDp = 176.dp, fontScale = fontScale),
+            )
+            assertFalse(
+                hasWorldInlineOverlayVerticalClearance(availableVerticalClearanceDp = 112.dp, fontScale = fontScale),
+            )
+            assertEquals(
+                WorldInlineGfxStripMode.HIDDEN,
+                resolveWorldInlineGfxStripMode(availableVerticalClearanceDp = 112.dp, fontScale = fontScale),
+            )
+        }
+
+        // largeTypeEnabled raises required clearance even at 1.0x system fontScale.
+        assertTrue(
+            resolveWorldInlineGfxFullRequiredHeightDp(fontScale = 1.0f, largeTypeEnabled = true) > WORLD_INLINE_GFX_HEIGHT,
+        )
+        assertTrue(
+            resolveWorldInlineSafeBottomReserveDp(fontScale = 1.0f, largeTypeEnabled = true) > 120.dp,
+        )
+
+        // Scaling actionClusterScale to 1.40x expands clearance thresholds, safe bottom reserve, fallback height, and bounds.
+        val scaledCam = resolveWorldInlineCamRequiredHeightDp(hudScale = 1.40f)
+        val scaledFull = resolveWorldInlineGfxFullRequiredHeightDp(hudScale = 1.40f)
+        assertTrue("1.40x CAM threshold ($scaledCam) must exceed 112dp", scaledCam > WORLD_INLINE_CAM_HEIGHT)
+        assertTrue("1.40x FULL threshold ($scaledFull) must exceed 176dp", scaledFull > WORLD_INLINE_GFX_HEIGHT)
+        assertEquals(
+            scaledFull,
+            resolveWorldInlineFallbackHeightDp(
+                worldSubView = "gfx",
+                gfxStripMode = WorldInlineGfxStripMode.FULL,
+                hudScale = 1.40f,
+            ),
+        )
+        assertEquals(
+            full20,
+            resolveWorldInlineFallbackHeightDp(
+                worldSubView = "gfx",
+                gfxStripMode = WorldInlineGfxStripMode.FULL,
+                fontScale = 2.0f,
+            ),
+        )
+        assertTrue(resolveWorldInlineSafeBottomReserveDp(hudScale = 1.40f) > 120.dp)
+
+        val scaledBounds = computeWorldInlineSubViewBounds(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            bottomPaddingDp = 80.dp,
+            worldSubView = "gfx",
+            gfxStripMode = WorldInlineGfxStripMode.FULL,
+            hudScale = 1.40f,
+            fontScale = 1.5f,
+        )
+        assertTrue("Scaled obstacle width must exceed base 336dp", scaledBounds.width > WORLD_INLINE_STRIP_MAX_WIDTH.value)
+        assertTrue("Scaled obstacle height must exceed base 176dp", scaledBounds.height > WORLD_INLINE_GFX_HEIGHT.value)
+    }
+
+    @Test
+    fun inlineOverlayScalesTouchTargetsAndGfxTileTypographyAcrossHudScales() {
+        var currentScale by mutableFloatStateOf(0.75f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldInlineSubViewOverlay(
+                    worldSubView = "gfx",
+                    camMode = CameraMode.ORBIT,
+                    drawDistanceMeters = 128f,
+                    qualityPreset = GraphicsPreset.MID,
+                    frameRateCap = FrameRateCap.FPS_60,
+                    shadowDetail = 1,
+                    batterySaverEnabled = false,
+                    onSelectSubView = {},
+                    onSnapFront = {},
+                    onSelectOrbit = {},
+                    onSelectMouselook = {},
+                    onCycleDrawDistance = {},
+                    onCycleQuality = {},
+                    onCycleFrameRateCap = {},
+                    onCycleShadowDetail = {},
+                    onToggleBatterySaver = {},
+                    hudScale = currentScale,
+                )
+            }
+        }
+
+        fun readTileTextSizes(tag: String): List<Float> {
+            val root = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            fun collect(node: SemanticsNode) {
+                val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                for (child in node.children) {
+                    collect(child)
+                }
+            }
+            collect(root)
+            return results.map { it.layoutInput.style.fontSize.value }
+        }
+
+        composeRule.waitForIdle()
+        val camChip075 = composeRule.onNodeWithTag("world_inline_subview_cam").getUnclippedBoundsInRoot()
+        val drawTile075 = composeRule.onNodeWithTag("world_inline_gfx_draw").getUnclippedBoundsInRoot()
+        val sizes075 = readTileTextSizes("world_inline_gfx_draw")
+        assertTrue("0.75x CAM chip must preserve 48dp floor", camChip075.height >= 48.dp)
+        assertTrue("0.75x GFX tile must preserve 48dp floor", drawTile075.height >= 48.dp)
+        assertTrue("GFX tile must expose both label and value text layouts", sizes075.size >= 2)
+
+        currentScale = 1.0f
+        composeRule.waitForIdle()
+        val sizes100 = readTileTextSizes("world_inline_gfx_draw")
+
+        currentScale = 1.40f
+        composeRule.waitForIdle()
+        val camChip140 = composeRule.onNodeWithTag("world_inline_subview_cam").getUnclippedBoundsInRoot()
+        val drawTile140 = composeRule.onNodeWithTag("world_inline_gfx_draw").getUnclippedBoundsInRoot()
+        val sizes140 = readTileTextSizes("world_inline_gfx_draw")
+
+        assertTrue("1.40x CAM chip height (${camChip140.height}) must scale above 66dp", camChip140.height >= 66.dp)
+        assertTrue("1.40x GFX tile height (${drawTile140.height}) must scale above 66dp", drawTile140.height >= 66.dp)
+        assertTrue("Label fontSize must grow from 0.75x (${sizes075[0]}) to 1.0x (${sizes100[0]})", sizes075[0] < sizes100[0])
+        assertTrue("Label fontSize must grow from 1.0x (${sizes100[0]}) to 1.40x (${sizes140[0]})", sizes100[0] < sizes140[0])
+        assertTrue("Value fontSize must grow from 0.75x (${sizes075[1]}) to 1.0x (${sizes100[1]})", sizes075[1] < sizes100[1])
+        assertTrue("Value fontSize must grow from 1.0x (${sizes100[1]}) to 1.40x (${sizes140[1]})", sizes100[1] < sizes140[1])
+    }
+
+    @Test
+    fun inlineQualityCycleUsesWorldOnlyScopeAndPreservesCustomAvatarOverrides() {
+        val host = createTestHost("inline_quality_world_only_scope_test")
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.LOW)
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(275_000)
+            host.setMaxNonImpostorAvatars(11)
+            host.setAvatarPhysicsDetail(0.85f)
+
+            // Canonical host snapshot flow reflects avatar overrides and previously omitted world flags immediately.
+            assertEquals(11, host.graphicsQualitySnapshot.value.maxNonImpostorAvatars)
+            assertEquals(false, host.graphicsQualitySnapshot.value.gpuSkinningEnabled)
+            assertEquals(275_000, host.graphicsQualitySnapshot.value.maxAvatarComplexity)
+            assertEquals(0.85f, host.graphicsQualitySnapshot.value.avatarPhysicsDetail, 0.001f)
+            assertEquals(GraphicsPreset.LOW.pbrMaterialsEnabled, host.graphicsQualitySnapshot.value.pbrMaterialsEnabled)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.DEFAULT) {
+                    WorldInlineSubViewOverlayHost(
+                        host = host,
+                        worldSubView = "gfx",
+                        camMode = CameraMode.ORBIT,
+                        onSnapFront = {},
+                        onSelectOrbit = {},
+                        onSelectMouselook = {},
+                    )
+                }
+            }
+
+            val qualityTile = composeRule.onNodeWithTag("world_inline_gfx_quality")
+            val _ = qualityTile.assertTextContains("Low", substring = true)
+
+            val _ = qualityTile.performClick()
+            composeRule.waitForIdle()
+
+            // World fields advanced from LOW to LOW_MID...
+            assertEquals(GraphicsPreset.LOW_MID.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+            assertEquals(GraphicsPreset.LOW_MID.maxDrawnObjects, host.maxDrawnObjects.value)
+            assertEquals(GraphicsPreset.LOW_MID.pbrMaterialsEnabled, host.pbrMaterialsEnabled.value)
+            val _ = qualityTile.assertTextContains("Low-Mid", substring = true)
+
+            // ...while all 4 custom avatar overrides remained intact.
+            assertFalse(host.gpuSkinningEnabled.value)
+            assertEquals(275_000, host.maxAvatarComplexity.value)
+            assertEquals(11, host.maxNonImpostorAvatars.value)
+            assertEquals(0.85f, host.avatarPhysicsDetail.value, 0.001f)
+            assertEquals(11, host.graphicsQualitySnapshot.value.maxNonImpostorAvatars)
+        } finally {
+            host.close()
+        }
     }
 }

@@ -47,6 +47,7 @@ class ScriptDebugSessionTest {
         data class CapturedChat(val text: String, val chatType: Int, val channel: Int)
 
         val capturedChats = CopyOnWriteArrayList<CapturedChat>()
+        val chatSignal = TestSignal()
 
         @Volatile private var running = true
 
@@ -87,6 +88,7 @@ class ScriptDebugSessionTest {
                         val chatType = r.u8()
                         val channel = r.s32()
                         capturedChats += CapturedChat(text = text, chatType = chatType, channel = channel)
+                        chatSignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -506,11 +508,10 @@ class ScriptDebugSessionTest {
                 // Blank input rejected
                 assertFalse(session.sendScriptConsoleCommand(channel = 42, text = "   ", chatType = ChatType.NORMAL))
 
-                withTimeout(5_000L) {
-                    while (sim.capturedChats.size < 2) {
-                        kotlinx.coroutines.delay(15L)
-                    }
-                }
+                sim.chatSignal.awaitCondition(
+                    timeoutMs = 5_000L,
+                    what = "2 captured script console chats",
+                ) { sim.capturedChats.size >= 2 }
                 assertEquals(MiniDebugSim.CapturedChat("reset", ChatType.NORMAL, 42), sim.capturedChats[0])
                 assertEquals(MiniDebugSim.CapturedChat("ping", ChatType.SHOUT, -420), sim.capturedChats[1])
 
@@ -532,11 +533,10 @@ class ScriptDebugSessionTest {
                     message = "@sendchat=n",
                     chatType = ChatType.OWNER,
                 )
-                withTimeout(5_000L) {
-                    while (session.rlva.canSendChat(0)) {
-                        kotlinx.coroutines.delay(15L)
-                    }
-                }
+                val _ = session.rlvaRestrictions.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "RLVa @sendchat=n restriction",
+                ) { !session.rlva.canSendChat(0) }
                 assertFalse(session.sendScriptConsoleCommand(channel = 0, text = "blocked hello", chatType = ChatType.NORMAL))
                 assertEquals(2, session.scriptDebugState.value.entriesFor(null, ScriptDebugMessageKind.OUTBOUND_COMMAND).size)
             } finally {

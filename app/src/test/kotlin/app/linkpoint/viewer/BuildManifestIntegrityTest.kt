@@ -1638,11 +1638,12 @@ class BuildManifestIntegrityTest {
     @Test
     fun worldAndMediaAudioOmitUnusedSerializationPlugin() {
         val root = repoRoot()
-        val serializablePattern = Regex("""@Serializable\b""")
+        val serializableAnnotation = "@" + "Serializable"
+        val serializablePattern = Regex("""${Regex.escape(serializableAnnotation)}\b""")
         val serializationPluginPattern = Regex("""libs\.plugins\.kotlin\.serialization\b""")
         val serializationJsonDepPattern = Regex("""libs\.kotlinx\.serialization\.json\b""")
 
-        for (module in listOf("world", "media-audio")) {
+        for (module in listOf("world", "media-audio", "viewer-ui-state", "app")) {
             val srcDir = File(root, "$module/src")
             assertTrue("$module/src directory must exist", srcDir.isDirectory)
             val kotlinFiles = srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()
@@ -1654,7 +1655,7 @@ class BuildManifestIntegrityTest {
             if (!hasSerializableAnnotation) {
                 val buildScript = stripGradleComments(Files.readString(File(root, "$module/build.gradle.kts").toPath()))
                 assertTrue(
-                    "$module/build.gradle.kts must omit libs.plugins.kotlin.serialization while $module/src has no @Serializable annotations",
+                    "$module/build.gradle.kts must omit libs.plugins.kotlin.serialization while $module/src has no $serializableAnnotation annotations",
                     serializationPluginPattern.find(buildScript) == null,
                 )
                 assertTrue(
@@ -1663,5 +1664,54 @@ class BuildManifestIntegrityTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun emulatorSmokeApkWorkflowVerifiesAllFirstPartyNativeLibraries() {
+        val root = repoRoot()
+        Assume.assumeTrue(
+            "Full repository checkout required for .github/workflows/emulator-smoke-apk.yml verification",
+            !isExplicitSlimExport(root),
+        )
+
+        val cmakeFile = File(root, "app/src/main/cpp/CMakeLists.txt")
+        assertTrue("app/src/main/cpp/CMakeLists.txt must exist", cmakeFile.isFile)
+        val cmakeSource = Files.readString(cmakeFile.toPath())
+        val expectedSharedLibs =
+            Regex("""add_library\(\s*([A-Za-z0-9_]+)\s+SHARED\b""")
+                .findAll(cmakeSource)
+                .map { "lib${it.groupValues[1]}.so" }
+                .toSet()
+
+        assertTrue(
+            "CMakeLists.txt must define liblinkpoint_occlusion.so among first-party shared libraries",
+            "liblinkpoint_occlusion.so" in expectedSharedLibs,
+        )
+        assertTrue(
+            "CMakeLists.txt must define all 6 expected first-party shared libraries (found $expectedSharedLibs)",
+            expectedSharedLibs.size == 6,
+        )
+
+        val workflowFile = File(root, ".github/workflows/emulator-smoke-apk.yml")
+        assertTrue(".github/workflows/emulator-smoke-apk.yml must exist", workflowFile.isFile)
+        val workflowSource = Files.readString(workflowFile.toPath())
+        val requiredBlockMatch =
+            Regex("""required\s*=\s*\{([^}]*)\}""", RegexOption.DOT_MATCHES_ALL)
+                .find(workflowSource)
+        assertTrue(
+            ".github/workflows/emulator-smoke-apk.yml must define a required x86_64 JNI library set",
+            requiredBlockMatch != null,
+        )
+        val checkedLibs =
+            Regex("""['"]([A-Za-z0-9_.-]+\.so)['"]""")
+                .findAll(requiredBlockMatch!!.groupValues[1])
+                .map { it.groupValues[1] }
+                .toSet()
+
+        val missing = (expectedSharedLibs - checkedLibs).sorted()
+        assertTrue(
+            ".github/workflows/emulator-smoke-apk.yml must verify all first-party CMake shared libraries, missing: $missing",
+            missing.isEmpty(),
+        )
     }
 }

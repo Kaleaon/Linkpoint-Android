@@ -5,13 +5,19 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Collections
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryLinkManagerTest {
 
@@ -495,6 +501,7 @@ class InventoryLinkManagerTest {
 
         val coordinator = InventoryLinkManagerCoordinator(
             repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+            maxFolderConcurrency = 1,
         )
 
         var capturedResult: LinkBulkOperationResult? = null
@@ -652,6 +659,7 @@ class InventoryLinkManagerTest {
         val progressEvents = mutableListOf<LinkBulkProgress>()
         val coordinator = InventoryLinkManagerCoordinator(
             repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+            maxFolderConcurrency = 1,
         )
 
         val result = coordinator.replaceLinks(
@@ -1556,5 +1564,625 @@ class InventoryLinkManagerTest {
         // Timing is reported above for visibility; the wall-clock speedup
         // assertion itself belongs in benchmarkTest (NoWallClockPollingGuardrailTest),
         // while this unit test keeps the checksum correctness assertions.
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun replaceLinksRunsIndependentFoldersInBoundedParallelWithVirtualLatencySpeedup() = runTest {
+        val folderCount = 8
+        val folders = LinkedHashMap<UUID, InventoryFolder>(baseFolders())
+        val items = LinkedHashMap<UUID, List<InventoryItem>>()
+        val folderIds = ArrayList<UUID>(folderCount)
+        val links = ArrayList<InventoryItem>(folderCount)
+        for (i in 0 until folderCount) {
+            val fid = UUID(0x0000000000040000L, i.toLong() + 1L)
+            folderIds += fid
+            folders[fid] = InventoryFolder(fid, myOutfitsId, "Outfit $i", 47, 1)
+            val link = makeLink(
+                id = UUID(0x0000000000050000L, i.toLong() + 1L),
+                parentId = fid,
+                targetId = sourceBody.id,
+                name = "Body Link $i",
+            )
+            links += link
+            items[fid] = listOf(link)
+        }
+        items[clothingId] = listOf(sourceBody, replacementBody)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+
+        class LatencyTrackingAis : FakeAis() {
+            val inFlightFolders = AtomicInteger(0)
+            val maxObservedInFlight = AtomicInteger(0)
+            val orderedEvents: MutableList<String> = Collections.synchronizedList(ArrayList())
+
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                val active = inFlightFolders.incrementAndGet()
+                maxObservedInFlight.accumulateAndGet(active, ::maxOf)
+                delay(100L)
+                orderedEvents += "create:$folderId"
+                val ids = links.map { UUID.randomUUID().toString() }
+                return AisMutationResult(value = ids, categoryVersions = mapOf(folderId to 3), usedAis = true)
+            }
+
+            override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
+                try {
+                    delay(100L)
+                    orderedEvents += "delete:$itemId"
+                    return AisMutationResult(value = true, categoryVersions = emptyMap(), usedAis = true)
+                } finally {
+                    inFlightFolders.decrementAndGet()
+                }
+            }
+        }
+
+        // Baseline: serial (maxFolderConcurrency = 1)
+        val serialAis = LatencyTrackingAis()
+        val serialCoordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(serialAis, UdpInventoryDataSource()),
+            maxFolderConcurrency = 1,
+        )
+        val serialStart = currentTime
+        val serialResult = serialCoordinator.replaceLinks(
+            state = state,
+            links = links,
+            replacementTarget = replacementBody,
+        )
+        val serialElapsed = currentTime - serialStart
+
+        // Parallel (maxFolderConcurrency = 4)
+        val parallelAis = LatencyTrackingAis()
+        val parallelCoordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(parallelAis, UdpInventoryDataSource()),
+            maxFolderConcurrency = 4,
+        )
+        val parallelStart = currentTime
+        val parallelResult = parallelCoordinator.replaceLinks(
+            state = state,
+            links = links,
+            replacementTarget = replacementBody,
+        )
+        val parallelElapsed = currentTime - parallelStart
+
+        assertEquals(folderCount, serialResult.succeededCount)
+        assertEquals(folderCount, parallelResult.succeededCount)
+        assertEquals(0, parallelResult.failedCount)
+        assertFalse(parallelResult.cancelled)
+        // Deterministic folder order preserved in affectedFolderIds.
+        assertEquals(folderIds, parallelResult.affectedFolderIds.toList())
+        // Bounded concurrency cap enforced and actually overlapped.
+        assertEquals(1, serialAis.maxObservedInFlight.get())
+        assertEquals(4, parallelAis.maxObservedInFlight.get())
+        // 8 folders * 200ms serial = 1600ms; 2 waves * 200ms parallel = 400ms (4x speedup).
+        assertEquals(1600L, serialElapsed)
+        assertEquals(400L, parallelElapsed)
+        // Per-folder create-before-delete ordering preserved for every folder.
+        for (i in 0 until folderCount) {
+            val createIdx = parallelAis.orderedEvents.indexOf("create:${folderIds[i]}")
+            val deleteIdx = parallelAis.orderedEvents.indexOf("delete:${links[i].id}")
+            assertTrue("Expected create before delete for folder $i", createIdx in 0 until deleteIdx)
+        }
+    }
+
+    @Test
+    fun parallelCancellationStopsQueuedFoldersAndPreservesAlreadyMutatedFolders() = runTest {
+        val folderCount = 6
+        val folders = LinkedHashMap<UUID, InventoryFolder>(baseFolders())
+        val items = LinkedHashMap<UUID, List<InventoryItem>>()
+        val folderIds = ArrayList<UUID>(folderCount)
+        val links = ArrayList<InventoryItem>(folderCount)
+        for (i in 0 until folderCount) {
+            val fid = UUID(0x0000000000060000L, i.toLong() + 1L)
+            folderIds += fid
+            folders[fid] = InventoryFolder(fid, myOutfitsId, "Cancel Outfit $i", 47, 1)
+            val link = makeLink(
+                id = UUID(0x0000000000070000L, i.toLong() + 1L),
+                parentId = fid,
+                targetId = sourceBody.id,
+                name = "Cancel Link $i",
+            )
+            links += link
+            items[fid] = listOf(link)
+        }
+        items[clothingId] = listOf(sourceBody, replacementBody)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+
+        val startedFolders: MutableList<String> = Collections.synchronizedList(ArrayList())
+        val wave2Started = AtomicInteger(0)
+        val wave2Entered = CompletableDeferred<Unit>()
+        val blockWave2Delete = CompletableDeferred<Unit>()
+
+        val fakeAis = object : FakeAis() {
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                startedFolders += folderId
+                val ids = links.map { UUID.randomUUID().toString() }
+                return AisMutationResult(value = ids, categoryVersions = emptyMap(), usedAis = true)
+            }
+
+            override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
+                // Folders 0 and 1 complete immediately; folders 2 and 3 suspend in delete after create succeeded.
+                if (itemId == links[2].id.toString() || itemId == links[3].id.toString()) {
+                    if (wave2Started.incrementAndGet() == 2) {
+                        val _ = wave2Entered.complete(Unit)
+                    }
+                    blockWave2Delete.await()
+                }
+                return AisMutationResult(value = true, categoryVersions = emptyMap(), usedAis = true)
+            }
+        }
+
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+            maxFolderConcurrency = 2,
+        )
+
+        var result: LinkBulkOperationResult? = null
+        val job = launch {
+            result = coordinator.replaceLinks(
+                state = state,
+                links = links,
+                replacementTarget = replacementBody,
+            )
+        }
+        wave2Entered.await()
+        job.cancel()
+        val _ = blockWave2Delete.complete(Unit)
+        job.join()
+
+        val captured = requireNotNull(result)
+        assertTrue(captured.cancelled)
+        assertEquals(2, captured.succeededCount)
+        // Folders 0 and 1 finished both create and delete; folders 2 and 3 created links before cancellation.
+        assertEquals(listOf(folderIds[0], folderIds[1], folderIds[2], folderIds[3]), captured.affectedFolderIds.toList())
+        // Queued folders 4 and 5 must never have started.
+        assertFalse(startedFolders.contains(folderIds[4].toString()))
+        assertFalse(startedFolders.contains(folderIds[5].toString()))
+    }
+
+    @Test
+    fun parallelFolderCreateFailureDoesNotAbortSiblingFoldersAndPreservesErrorOrder() = runTest {
+        val folderIds = List(4) { i -> UUID(0x0000000000080000L, i.toLong() + 1L) }
+        val folders = LinkedHashMap<UUID, InventoryFolder>(baseFolders())
+        val items = LinkedHashMap<UUID, List<InventoryItem>>()
+        val links = ArrayList<InventoryItem>()
+        for (i in folderIds.indices) {
+            folders[folderIds[i]] = InventoryFolder(folderIds[i], myOutfitsId, "Parallel Folder $i", 47, 1)
+            val link = makeLink(
+                id = UUID(0x0000000000090000L, i.toLong() + 1L),
+                parentId = folderIds[i],
+                targetId = sourceBody.id,
+                name = "Link $i",
+            )
+            links += link
+            items[folderIds[i]] = listOf(link)
+        }
+        items[clothingId] = listOf(sourceBody, replacementBody)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = items,
+            loaded = folders.keys,
+        )
+
+        val fakeAis = object : FakeAis() {
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                if (folderId == folderIds[1].toString()) {
+                    delay(50L)
+                    throw IllegalStateException("Folder 1 create failed")
+                }
+                if (folderId == folderIds[2].toString()) {
+                    delay(10L)
+                    throw PartialBatchCreateLinksException(
+                        partialResult = AisMutationResult(
+                            value = listOf(UUID.randomUUID().toString()),
+                            categoryVersions = mapOf(folderId to 4),
+                            usedAis = true,
+                        ),
+                        firstError = IllegalStateException("Folder 2 partial create"),
+                    )
+                }
+                delay(30L)
+                return super.createLinksWithVersions(folderId, links)
+            }
+        }
+
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+            maxFolderConcurrency = 4,
+        )
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = links,
+            replacementTarget = replacementBody,
+        )
+
+        assertFalse(result.cancelled)
+        // Folders 0, 2 (partial created 1 link), and 3 all succeeded; folder 1 failed.
+        assertEquals(3, result.succeededCount)
+        assertEquals(1, result.failedCount)
+        assertEquals(listOf(folderIds[0], folderIds[2], folderIds[3]), result.affectedFolderIds.toList())
+        // Errors are merged in deterministic folder order [folder 1, folder 2] even though folder 2 threw earlier.
+        assertEquals(
+            listOf(LinkBulkFailureKind.CREATE_FAILED, LinkBulkFailureKind.PARTIAL_CREATE),
+            result.errors.map { it.kind },
+        )
+        assertEquals(listOf(folderIds[1], folderIds[2]), result.errors.map { it.folderId })
+    }
+
+    @Test
+    fun replaceLinkBatchesCoalescesSharedFoldersDeduplicatesLinksAndValidatesAllTargets() = runTest {
+        val targetA = replacementBody
+        val targetB = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000012"),
+            parentId = clothingId,
+            name = "Maitreya LaraX Hands v5.4",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "Updated hands",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000012"),
+            flags = 4,
+        )
+        val libraryItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000099"),
+            parentId = libOutfitsId,
+            name = "Library Shirt",
+            assetType = InventoryLinkScanner.ASSET_CLOTHING,
+            invType = InventoryLinkScanner.INV_TYPE_WEARABLE,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000099"),
+            ownerId = libOwnerId,
+        )
+
+        val summerLinkA = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000501"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Summer Body Link",
+        )
+        val summerLinkB = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000502"),
+            parentId = outfitSummerId,
+            targetId = UUID.fromString("10000000-0000-4000-8000-000000000055"),
+            name = "Summer Hands Link",
+        )
+        val clubLinkA = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000503"),
+            parentId = outfitClubId,
+            targetId = sourceBody.id,
+            name = "Club Body Link",
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = baseFolders(),
+            items = mapOf(
+                clothingId to listOf(sourceBody, targetA, targetB),
+                libOutfitsId to listOf(libraryItem),
+                outfitSummerId to listOf(summerLinkA, summerLinkB),
+                outfitClubId to listOf(clubLinkA),
+            ),
+            loaded = baseFolders().keys,
+        )
+
+        val fakeAis = object : FakeAis() {
+            val createCallsByFolder: MutableList<Pair<String, List<AisLinkRequest>>> =
+                Collections.synchronizedList(ArrayList())
+
+            override suspend fun createLinksWithVersions(
+                folderId: String,
+                links: List<AisLinkRequest>,
+            ): AisMutationResult<List<String?>> {
+                createCallsByFolder += folderId to links
+                return super.createLinksWithVersions(folderId, links)
+            }
+        }
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        // Invalid target in second batch must fail fast before any AIS call.
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking {
+                coordinator.replaceLinkBatches(
+                    state = state,
+                    batches = listOf(
+                        LinkReplacementBatch(links = listOf(summerLinkA), replacementTarget = targetA),
+                        LinkReplacementBatch(links = listOf(summerLinkB), replacementTarget = libraryItem),
+                    ),
+                )
+            }
+        }
+        assertTrue(fakeAis.createCallsByFolder.isEmpty())
+
+        // Valid multi-batch replacement with a shared folder (outfitSummerId) and duplicate link ID (summerLinkA).
+        val result = coordinator.replaceLinkBatches(
+            state = state,
+            batches = listOf(
+                LinkReplacementBatch(links = listOf(summerLinkA, clubLinkA), replacementTarget = targetA),
+                LinkReplacementBatch(links = listOf(summerLinkA, summerLinkB), replacementTarget = targetB),
+            ),
+        )
+
+        assertEquals(3, result.succeededCount)
+        assertEquals(0, result.skippedCount)
+        assertEquals(0, result.failedCount)
+        assertFalse(result.cancelled)
+        assertEquals(listOf(outfitSummerId, outfitClubId), result.affectedFolderIds.toList())
+
+        // outfitSummerId must be coalesced into ONE createLinksWithVersions call with 2 requests (targetA and targetB).
+        val summerCalls = fakeAis.createCallsByFolder.filter { it.first == outfitSummerId.toString() }
+        assertEquals(1, summerCalls.size)
+        assertEquals(
+            listOf(targetA.id.toString(), targetB.id.toString()),
+            summerCalls[0].second.map { it.targetId },
+        )
+        val clubCalls = fakeAis.createCallsByFolder.filter { it.first == outfitClubId.toString() }
+        assertEquals(1, clubCalls.size)
+        assertEquals(listOf(targetA.id.toString()), clubCalls[0].second.map { it.targetId })
+        assertEquals(
+            setOf(summerLinkA.id.toString(), summerLinkB.id.toString(), clubLinkA.id.toString()),
+            fakeAis.deletedIds.toSet(),
+        )
+        assertEquals(3, fakeAis.deletedIds.size)
+    }
+
+    @Test
+    fun linkMatchAndBrokenLinkEntryReflectUserProtectedFoldersAndProtectedSubtrees() {
+        val protectedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000601")
+        val nestedProtectedChildId = UUID.fromString("00000000-0000-4000-8000-000000000602")
+        val missingTargetId = UUID.fromString("99999999-0000-4000-8000-000000000699")
+
+        val mutableLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000601"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Mutable Outfit Link",
+        )
+        val directProtectedLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000602"),
+            parentId = protectedOutfitId,
+            targetId = sourceBody.id,
+            name = "Direct Protected Link",
+        )
+        val nestedProtectedLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000603"),
+            parentId = nestedProtectedChildId,
+            targetId = sourceBody.id,
+            name = "Nested Protected Link",
+        )
+
+        val mutableBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000604"),
+            parentId = outfitSummerId,
+            targetId = missingTargetId,
+            name = "Mutable Broken Link",
+        )
+        val directProtectedBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000605"),
+            parentId = protectedOutfitId,
+            targetId = missingTargetId,
+            name = "Direct Protected Broken Link",
+        )
+        val nestedProtectedBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000606"),
+            parentId = nestedProtectedChildId,
+            targetId = missingTargetId,
+            name = "Nested Protected Broken Link",
+        )
+
+        val folders = baseFolders() + mapOf(
+            protectedOutfitId to InventoryFolder(protectedOutfitId, myOutfitsId, "Protected Archive", -1, 1),
+            nestedProtectedChildId to InventoryFolder(nestedProtectedChildId, protectedOutfitId, "Nested Subfolder", -1, 1),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody),
+                outfitSummerId to listOf(mutableLink, mutableBroken),
+                protectedOutfitId to listOf(directProtectedLink, directProtectedBroken),
+                nestedProtectedChildId to listOf(nestedProtectedLink, nestedProtectedBroken),
+            ),
+            loaded = folders.keys,
+            userProtectedFolderIds = setOf(protectedOutfitId),
+        )
+
+        val matches = InventoryLinkScanner.findAllLinks(state, sourceBody.id)
+        assertEquals(3, matches.size)
+        // Mutable match sorts before user-protected matches.
+        assertEquals(mutableLink.id, matches[0].linkItem.id)
+        assertFalse(matches[0].isInUserProtectedFolder)
+        assertTrue(matches[0].isMutableInBulk)
+
+        val directMatch = matches.first { it.linkItem.id == directProtectedLink.id }
+        assertTrue(directMatch.isInUserProtectedFolder)
+        assertFalse(directMatch.isMutableInBulk)
+
+        val nestedMatch = matches.first { it.linkItem.id == nestedProtectedLink.id }
+        assertTrue(nestedMatch.isInUserProtectedFolder)
+        assertFalse(nestedMatch.isMutableInBulk)
+
+        val broken = InventoryLinkScanner.findBrokenLinks(state, BrokenLinkScope.MY_OUTFITS, isCrawlComplete = true)
+        assertEquals(3, broken.size)
+        assertEquals(mutableBroken.id, broken[0].linkItem.id)
+        assertFalse(broken[0].isInUserProtectedFolder)
+        assertTrue(broken[0].isDeletableInBulk)
+
+        val directBrokenEntry = broken.first { it.linkItem.id == directProtectedBroken.id }
+        assertTrue(directBrokenEntry.isInUserProtectedFolder)
+        assertFalse(directBrokenEntry.isDeletableInBulk)
+
+        val nestedBrokenEntry = broken.first { it.linkItem.id == nestedProtectedBroken.id }
+        assertTrue(nestedBrokenEntry.isInUserProtectedFolder)
+        assertFalse(nestedBrokenEntry.isDeletableInBulk)
+    }
+
+    @Test
+    fun deleteLinksSkipsNonLinkItemsAndUserProtectedFolderSubtrees() = runTest {
+        val protectedFolderId = UUID.fromString("00000000-0000-4000-8000-000000000611")
+        val nestedProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000612")
+
+        val mutableLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000611"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Mutable Link",
+        )
+        val directProtectedLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000612"),
+            parentId = protectedFolderId,
+            targetId = sourceBody.id,
+            name = "Direct Protected Link",
+        )
+        val nestedProtectedLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000613"),
+            parentId = nestedProtectedId,
+            targetId = sourceBody.id,
+            name = "Nested Protected Link",
+        )
+
+        val folders = baseFolders() + mapOf(
+            protectedFolderId to InventoryFolder(protectedFolderId, myOutfitsId, "Protected Vault", -1, 1),
+            nestedProtectedId to InventoryFolder(nestedProtectedId, protectedFolderId, "Vault Child", -1, 1),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody),
+                outfitSummerId to listOf(mutableLink),
+                protectedFolderId to listOf(directProtectedLink),
+                nestedProtectedId to listOf(nestedProtectedLink),
+            ),
+            loaded = folders.keys,
+            userProtectedFolderIds = setOf(protectedFolderId),
+        )
+
+        val fakeAis = FakeAis()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.deleteLinks(
+            state = state,
+            links = listOf(sourceBody, directProtectedLink, nestedProtectedLink, mutableLink),
+        )
+
+        assertEquals(1, result.succeededCount)
+        assertEquals(3, result.skippedCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(setOf(outfitSummerId), result.affectedFolderIds)
+        assertEquals(listOf(mutableLink.id.toString()), fakeAis.deletedIds)
+    }
+
+    @Test
+    fun replaceLinksResolvesLiveLinksAndReplacementTargetAndSkipsProtectedSubtrees() = runTest {
+        val protectedFolderId = UUID.fromString("00000000-0000-4000-8000-000000000621")
+        val nestedProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000622")
+
+        // Stale link 1 claims to be in outfitSummerId, but live state moved it under a protected ancestor.
+        val movedToProtectedId = UUID.fromString("30000000-0000-4000-8000-000000000621")
+        val staleMovedToProtected = makeLink(
+            id = movedToProtectedId,
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Stale Summer Link",
+        )
+        val liveMovedToProtected = staleMovedToProtected.copy(parentId = nestedProtectedId)
+
+        // Stale link 2 claims outfitSummerId + empty description, but live state is in outfitClubId with @402.
+        val movedMutableId = UUID.fromString("30000000-0000-4000-8000-000000000622")
+        val staleMutableLink = makeLink(
+            id = movedMutableId,
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Stale Mutable Link",
+            description = "",
+        )
+        val liveMutableLink = staleMutableLink.copy(parentId = outfitClubId, description = "@402")
+
+        // Stale link 3 is a plain mutable link without layer order so replacementTarget description is used.
+        val plainLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000623"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Plain Link",
+        )
+
+        val staleReplacementTarget = replacementBody.copy(
+            name = "Stale Target Name",
+            description = "Stale Target Description",
+        )
+
+        val folders = baseFolders() + mapOf(
+            protectedFolderId to InventoryFolder(protectedFolderId, myOutfitsId, "Protected Vault", -1, 1),
+            nestedProtectedId to InventoryFolder(nestedProtectedId, protectedFolderId, "Nested Vault", -1, 1),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody, replacementBody),
+                outfitSummerId to listOf(plainLink),
+                outfitClubId to listOf(liveMutableLink),
+                nestedProtectedId to listOf(liveMovedToProtected),
+            ),
+            loaded = folders.keys,
+            userProtectedFolderIds = setOf(protectedFolderId),
+        )
+
+        val fakeAis = FakeAis()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = listOf(staleMovedToProtected, staleMutableLink, plainLink),
+            replacementTarget = staleReplacementTarget,
+        )
+
+        assertEquals(2, result.succeededCount)
+        assertEquals(1, result.skippedCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(setOf(outfitClubId, outfitSummerId), result.affectedFolderIds)
+
+        val clubRequest = fakeAis.createdRequests.single { it.first == outfitClubId.toString() }.second
+        assertEquals(replacementBody.id.toString(), clubRequest.targetId)
+        assertEquals(replacementBody.name, clubRequest.name)
+        assertEquals("@402", clubRequest.description)
+
+        val summerRequest = fakeAis.createdRequests.single { it.first == outfitSummerId.toString() }.second
+        assertEquals(replacementBody.id.toString(), summerRequest.targetId)
+        assertEquals(replacementBody.name, summerRequest.name)
+        assertEquals(replacementBody.description, summerRequest.description)
+
+        assertEquals(setOf(movedMutableId.toString(), plainLink.id.toString()), fakeAis.deletedIds.toSet())
     }
 }

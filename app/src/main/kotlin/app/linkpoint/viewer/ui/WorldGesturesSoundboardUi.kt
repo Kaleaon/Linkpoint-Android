@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
 
 /** Display mode for [WorldGesturesSheet]. */
@@ -427,6 +430,7 @@ private fun GestureSoundboardTile(
         null
     }
 
+    val tileInteractionSource = remember { MutableInteractionSource() }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
@@ -435,6 +439,11 @@ private fun GestureSoundboardTile(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 64.dp)
+            .themedInteractiveState(
+                interactionSource = tileInteractionSource,
+                enabled = playEnabled,
+                shape = MaterialTheme.shapes.small,
+            )
             .semantics(mergeDescendants = true) {
                 contentDescription = tileCd
                 if (isFavorite) {
@@ -445,6 +454,8 @@ private fun GestureSoundboardTile(
                 }
             }
             .audioCombinedClickable(
+                interactionSource = tileInteractionSource,
+                indication = LocalIndication.current,
                 enabled = playEnabled,
                 onClickLabel = playActionLabel,
                 role = Role.Button,
@@ -497,7 +508,7 @@ private fun GestureSoundboardTile(
                     Text(
                         text = gesture.trigger,
                         style = MaterialTheme.typography.labelSmall,
-                        color = colors.contentColor.copy(alpha = 0.78f),
+                        color = colors.contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

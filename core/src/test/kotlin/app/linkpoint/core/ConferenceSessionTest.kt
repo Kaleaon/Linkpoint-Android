@@ -3,7 +3,10 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
@@ -15,8 +18,11 @@ import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -664,6 +670,109 @@ class ConferenceSessionTest {
                 assertEquals(503, httpErrorResult.httpCode)
                 assertNotNull(httpErrorResult.errorDetail)
                 assertEquals(setOf(sim.agent, alice, bob), session.conferenceSessions.value[confId]?.participantIds)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun inviteToConferenceSessionEnforcesRlvaStartAndSendImLocksWithExemptions(): Unit = runBlocking {
+        ConferenceTestSim().use { sim ->
+            val http = FakeCapHttp()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(login(sim, seedCap = "https://caps.test/seed"))
+                val _ = session.capabilities.awaitStateValue(what = "ChatSessionRequest cap") { it["ChatSessionRequest"] }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val alice = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000401")
+                val bob = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000402")
+                val carol = UUID.fromString("cccccccc-0000-4000-8000-000000000403")
+                val dave = UUID.fromString("dddddddd-0000-4000-8000-000000000404")
+                val eve = UUID.fromString("eeeeeeee-0000-4000-8000-000000000405")
+                val lindenNamed = UUID.fromString("ffffffff-0000-4000-8000-000000000406")
+                val lindenFriend = UUID.fromString("ffffffff-0000-4000-8000-000000000407")
+
+                session.names[lindenNamed] = "Governor Linden"
+                session._friends.value = listOf(
+                    Friend(
+                        id = lindenFriend,
+                        name = "Support Linden",
+                        online = true,
+                        rightsGiven = 0,
+                        rightsHas = 0,
+                    ),
+                )
+
+                val confId = session.startConferenceSession(listOf(alice, bob), title = "RLVa Guarded")!!
+
+                // 1. Global @startim=n blocks non-exempt invitees (including mixed batches with Linden staff).
+                val _ = session.rlva.processCommand(collarId, "Collar", "@startim=n")
+
+                val startImNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val startImBlocked = session.inviteToConferenceSession(confId, listOf(carol))
+                assertFalse(startImBlocked.ok)
+                assertEquals("Instant messages are restricted by RLVa", startImBlocked.errorDetail)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (startImNotice.await() as ViewerNotice.Error).typedReason)
+                assertTrue(http.chatSessionPosts.isEmpty())
+
+                val mixedNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val mixedBlocked = session.inviteToConferenceSession(confId, listOf(lindenNamed, carol))
+                assertFalse(mixedBlocked.ok)
+                assertEquals("Instant messages are restricted by RLVa", mixedBlocked.errorDetail)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (mixedNotice.await() as ViewerNotice.Error).typedReason)
+                assertTrue(http.chatSessionPosts.isEmpty())
+
+                // 2. Linden Lab staff (resolved via session.names and _friends) are never blocked.
+                val lindenInvite = session.inviteToConferenceSession(confId, listOf(lindenNamed, lindenFriend))
+                assertTrue(lindenInvite.ok)
+                assertEquals(1, http.chatSessionPosts.size)
+                assertEquals("invite", http.chatSessionPosts.last()["method"])
+                assertEquals(listOf(lindenNamed, lindenFriend), http.chatSessionPosts.last()["params"])
+
+                // 3. Granting @startim:<carol>=add permits inviting carol.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@startim:$carol=add")
+                val exemptedStartInvite = session.inviteToConferenceSession(confId, listOf(carol))
+                assertTrue(exemptedStartInvite.ok)
+                assertEquals(2, http.chatSessionPosts.size)
+                assertEquals(listOf(carol), http.chatSessionPosts.last()["params"])
+
+                // 4. Per-peer @startimto:<dave>=n blocks inviting dave.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@startim=y,startimto:$dave=n")
+                val startImToNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val startImToBlocked = session.inviteToConferenceSession(confId, listOf(dave))
+                assertFalse(startImToBlocked.ok)
+                assertEquals("Instant messages are restricted by RLVa", startImToBlocked.errorDetail)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (startImToNotice.await() as ViewerNotice.Error).typedReason)
+                assertEquals(2, http.chatSessionPosts.size)
+
+                // 5. Global @sendim=n blocks inviting dave until exempted with @sendim:<dave>=add.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@startimto:$dave=y,sendim=n")
+                val sendImNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val sendImBlocked = session.inviteToConferenceSession(confId, listOf(dave))
+                assertFalse(sendImBlocked.ok)
+                assertEquals("Instant messages are restricted by RLVa", sendImBlocked.errorDetail)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (sendImNotice.await() as ViewerNotice.Error).typedReason)
+                assertEquals(2, http.chatSessionPosts.size)
+
+                val _ = session.rlva.processCommand(collarId, "Collar", "@sendim:$dave=add")
+                val exemptedSendInvite = session.inviteToConferenceSession(confId, listOf(dave))
+                assertTrue(exemptedSendInvite.ok)
+                assertEquals(3, http.chatSessionPosts.size)
+                assertEquals(listOf(dave), http.chatSessionPosts.last()["params"])
+
+                // 6. Per-peer @sendimto:<eve>=n blocks inviting eve.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@sendim=y,sendimto:$eve=n")
+                val sendImToNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val sendImToBlocked = session.inviteToConferenceSession(confId, listOf(eve))
+                assertFalse(sendImToBlocked.ok)
+                assertEquals("Instant messages are restricted by RLVa", sendImToBlocked.errorDetail)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (sendImToNotice.await() as ViewerNotice.Error).typedReason)
+                assertEquals(3, http.chatSessionPosts.size)
             } finally {
                 session.logout()
                 scope.cancel()

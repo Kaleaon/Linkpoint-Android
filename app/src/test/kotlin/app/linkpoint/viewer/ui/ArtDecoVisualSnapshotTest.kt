@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
@@ -45,6 +48,8 @@ import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSlider
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -493,6 +498,52 @@ class ArtDecoVisualSnapshotTest {
                         onValueChange = {},
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    SkinSlider(
+                        value = 0f,
+                        onValueChange = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    SkinSlider(
+                        value = 1f,
+                        onValueChange = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    val interactiveSliderSource = remember { MutableInteractionSource() }
+                    LaunchedEffect(interactiveSliderSource) {
+                        interactiveSliderSource.emit(HoverInteraction.Enter())
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SkinCheckboxIndicator(
+                            checked = true,
+                            enabled = true,
+                            hovered = true,
+                        )
+                        SkinCheckboxIndicator(
+                            checked = false,
+                            enabled = true,
+                            pressed = true,
+                        )
+                        SkinRadioIndicator(
+                            selected = true,
+                            enabled = true,
+                            hovered = true,
+                        )
+                        SkinRadioIndicator(
+                            selected = false,
+                            enabled = true,
+                            pressed = true,
+                        )
+                        SkinSlider(
+                            value = 0.5f,
+                            onValueChange = {},
+                            interactionSource = interactiveSliderSource,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

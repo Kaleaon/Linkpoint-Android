@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,10 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -47,6 +45,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -68,11 +67,17 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveTintedSurfaceText
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -90,12 +95,16 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.Locale
 import java.util.UUID
 
@@ -146,38 +155,22 @@ internal fun rememberContrastSafeContactColor(
  * is preserved across light and dark themes.
  */
 @Composable
-internal fun ContactSetBadge(
-    set: ContactSet,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
+internal fun ContactSetBadge(set: ContactSet, modifier: Modifier = Modifier) {
     val swatch = Color(set.colorArgb)
-    ThemedSurface(
+    val look = LocalLinkpointLook.current
+    ThemedTintedBadge(
+        text = set.name,
+        tintColor = swatch,
+        tintAlpha = 0.16f,
+        preferredContentColor = MaterialTheme.colorScheme.onSurface,
+        showBorder = true,
+        fontWeight = FontWeight.SemiBold,
+        horizontalPadding = 7.dp,
         modifier = modifier,
-        shape = LocalLinkpointLook.current.badgeShape,
-        containerColor = swatch.copy(alpha = 0.16f),
-        border = LocalLinkpointLook.current.borderStroke(color = swatch.copy(alpha = 0.60f)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(LocalLinkpointLook.current.swatchShape)
-                    .background(swatch),
-            )
-            Text(
-                text = set.name,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+        leadingContent = {
+            Box(Modifier.size(7.dp).clip(look.swatchShape).background(swatch))
+        },
+    )
 }
 
 /**
@@ -193,6 +186,8 @@ internal fun ContactSetFilterBar(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val friendKeys = remember(friends) {
         friends.mapNotNull { ContactSets.normalizeUuid(it.id) }.toHashSet()
     }
@@ -218,38 +213,57 @@ internal fun ContactSetFilterBar(
             }
             val selected = selectedSetId == set.id
             val swatch = Color(set.colorArgb)
+            val chipColors = if (selected) {
+                cs.resolveTintedSurfaceText(
+                    look = look,
+                    tintColor = swatch,
+                    tintAlpha = 0.24f,
+                    preferredContentColor = cs.onSurface,
+                    preferredSecondaryContentColor = cs.onSurfaceVariant,
+                    preferredBorderColor = swatch,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+            val performUiAudio = rememberUiAudioPerformer()
             ThemedSurface(
-                shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = if (selected) swatch.copy(alpha = 0.24f) else cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = if (selected) swatch else cs.outlineVariant, width = if (selected) 1.5.dp else 1.dp),
+                onClick = {
+                    performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    onSelectSet(if (selected) null else set.id)
+                },
+                shape = look.badgeShape,
+                containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
+                border = look.borderStroke(
+                    color = chipColors?.borderColor ?: cs.outlineVariant,
+                    width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
+                ),
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(LocalLinkpointLook.current.badgeShape)
-                    .semantics { this.selected = selected }
-                    .audioClickable(
-                        role = Role.Button,
-                        sound = UiInteractionSound.SELECTION_TICK,
-                    ) {
-                        onSelectSet(if (selected) null else set.id)
+                    .clip(look.badgeShape)
+                    .semantics {
+                        role = Role.Button
+                        this.selected = selected
                     }
                     .testTag("contact_sets_filter_${set.id}"),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)
-                            .clip(LocalLinkpointLook.current.swatchShape)
+                            .clip(look.swatchShape)
                             .background(swatch),
                     )
                     Text(
                         text = "${set.name} ($memberCount)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        color = cs.onSurface,
+                        color = chipColors?.contentColor ?: cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -257,7 +271,7 @@ internal fun ContactSetFilterBar(
                         Icon(
                             imageVector = LinkpointIcons.Comms.NotificationsMuted,
                             contentDescription = stringResource(R.string.social_contact_sets_alerts_muted),
-                            tint = cs.onSurfaceVariant,
+                            tint = chipColors?.secondaryContentColor ?: cs.onSurfaceVariant,
                             modifier = Modifier.size(14.dp),
                         )
                     }
@@ -305,8 +319,8 @@ internal fun ContactSetBatchActionBar(
         )
         ThemedCard(
             modifier = Modifier.fillMaxWidth(),
-            border = LocalLinkpointLook.current.borderStroke(color = swatch.copy(alpha = 0.55f)),
-            containerColor = swatch.copy(alpha = 0.08f),
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(swatch, alpha = 0.55f)),
+            containerColor = MaterialTheme.colorScheme.themedSurfaceTint(swatch, alpha = 0.08f),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -714,12 +728,16 @@ internal fun ContactSetsManagerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(R.string.social_contact_sets_title),
+        title = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
-        compactHeightScrollAdaptive = false,
+        onClose = onDismiss,
+        scrollableBody = false,
+        compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 240.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(
+            modifier = Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.92f),
             sets = sets,
             friends = friends,
             onCreateSet = onCreateSet,
@@ -727,6 +745,7 @@ internal fun ContactSetsManagerSheet(
             onDeleteSet = onDeleteSet,
             onSetMembers = onSetMembers,
             onClose = onDismiss,
+            showTitleHeader = false,
         )
     }
 }
@@ -741,6 +760,7 @@ internal fun ContactSetsManagerContent(
     onSetMembers: (setId: String, memberIds: Collection<UUID>) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitleHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var mode by remember { mutableStateOf<ContactSetManagerMode>(ContactSetManagerMode.ListSets) }
@@ -790,13 +810,15 @@ internal fun ContactSetsManagerContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = if (showTitleHeader) Arrangement.SpaceBetween else Arrangement.End,
                 ) {
-                    Text(
-                        text = stringResource(R.string.social_contact_sets_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (showTitleHeader) {
+                        Text(
+                            text = stringResource(R.string.social_contact_sets_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     ThemedButton(
                         onClick = { mode = ContactSetManagerMode.EditSet(existing = null) },
                         enabled = sets.size < ContactSets.MAX_SETS,
@@ -809,7 +831,9 @@ internal fun ContactSetsManagerContent(
                         Text(stringResource(R.string.social_contact_sets_new))
                     }
                 }
-                ThemedHorizontalDivider()
+                if (showTitleHeader) {
+                    ThemedHorizontalDivider()
+                }
                 if (sets.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_contact_sets_empty),
@@ -954,7 +978,7 @@ internal fun ContactSetsManagerContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .compactChromeAdaptiveVerticalScroll(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
@@ -1145,10 +1169,11 @@ internal fun ContactSetsManagerContent(
                     ) {
                         items(sortedFriends, key = { it.id }) { friend ->
                             val isMember = friend.id in selectedIds
+                            val rowInteractionSource = remember(friend.id) { MutableInteractionSource() }
                             SafeListItem(
                                 leadingContent = {
                                     Icon(
-                                        imageVector = if (isMember) LinkpointIcons.Status.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                        imageVector = if (isMember) LinkpointIcons.Status.CheckCircle else LinkpointIcons.Status.RadioUnchecked,
                                         contentDescription = null,
                                         tint = if (isMember) Color(targetSet.colorArgb) else cs.onSurfaceVariant,
                                     )
@@ -1163,11 +1188,10 @@ internal fun ContactSetsManagerContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .linkpointFocusRingIndicator(rowInteractionSource, shape = LocalLinkpointLook.current.tileShape)
+                                    .themedInteractiveState(interactionSource = rowInteractionSource, shape = LocalLinkpointLook.current.tileShape)
                                     .semantics { selected = isMember }
-                                    .audioToggleable(
-                                        value = isMember,
-                                        role = Role.Checkbox,
-                                    ) { next ->
+                                    .audioToggleable(value = isMember, interactionSource = rowInteractionSource, indication = LocalIndication.current, role = Role.Checkbox) { next ->
                                         selectedIds = if (next) selectedIds + friend.id else selectedIds - friend.id
                                     }
                                     .testTagForPersonId("contact_set_member_toggle", friend.id),
@@ -1351,7 +1375,7 @@ internal fun AvatarMarkColorPickerStrip(
             .fillMaxWidth()
             .testTag("${testTagPrefix}_picker_strip"),
         role = ThemedSurfaceRole.TILE,
-        containerColor = stripSurface.copy(alpha = 0.90f),
+        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
     ) {
         ThemedFlowActionRow(
@@ -1537,7 +1561,13 @@ internal fun TeleportRallyStatusCard(
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
             .testTag("teleport_rally_status_card"),
-        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = LocalLinkpointDensity.current.screenPadding,
+            ),
+            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+        ),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1672,13 +1702,19 @@ internal fun TeleportRallyDetailSheet(
     onCloseSheet: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
     ThemedBottomSheet(
         onDismissRequest = onCloseSheet,
-        paneTitleText = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) },
+        title = heading,
         sheetState = sheetState,
-        compactHeightScrollAdaptive = false,
+        onClose = onCloseSheet,
+        closeTestTag = "teleport_rally_sheet_close_btn",
+        compactBodyHeaderReserve = 120.dp,
+        scrollableBody = false,
+        compactHeightScrollAdaptive = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         TeleportRallyDetailContent(
             rally = rally,
             isConnected = isConnected,
@@ -1689,7 +1725,8 @@ internal fun TeleportRallyDetailSheet(
                 onCloseSheet()
             },
             onCloseSheet = onCloseSheet,
-            modifier = Modifier.weight(1f, fill = false),
+            showTitleHeader = false,
+            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false),
         )
     }
 }
@@ -1703,6 +1740,7 @@ internal fun TeleportRallyDetailContent(
     onDismissRally: () -> Unit,
     onCloseSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitleHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1731,29 +1769,31 @@ internal fun TeleportRallyDetailContent(
             .testTag("teleport_rally_detail_sheet"),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            Text(
-                text = heading,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedIconButton(
-                onClick = {
-                    emitModalCloseAudio?.invoke()
-                    onCloseSheet()
-                },
-                modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
-                playInteractionSound = false,
+        if (showTitleHeader) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                Text(
+                    text = heading,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
+                ThemedIconButton(
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onCloseSheet()
+                    },
+                    modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
+                    playInteractionSound = false,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                    )
+                }
             }
         }
 
@@ -1893,102 +1933,5 @@ private fun rallyStatusTint(status: TeleportRallyMemberStatus): Color {
         TeleportRallyMemberStatus.INVITED,
         TeleportRallyMemberStatus.OFFLINE_SLURL_SENT,
         -> cs.onSurfaceVariant
-    }
-}
-
-@Composable
-internal fun ConferenceSelectionActionBar(
-    selectedCount: Int,
-    onStart: () -> Unit,
-    onCancel: () -> Unit,
-    barTestTag: String,
-    buttonTestTag: String,
-    modifier: Modifier = Modifier,
-    isConnected: Boolean = true,
-    feedback: AsyncActionFeedback = AsyncActionFeedback.Idle,
-    onDismissFeedback: () -> Unit = {},
-    feedbackTestTag: String? = null,
-    onTeleport: (() -> Unit)? = null,
-    teleportEnabled: Boolean = false,
-    teleportButtonTestTag: String? = null,
-) {
-    val canStart = isConnected && selectedCount >= 2
-    val startLabel = if (selectedCount > 0) {
-        stringResource(R.string.social_conference_start_count, selectedCount)
-    } else {
-        stringResource(R.string.social_conference_start)
-    }
-    val teleportLabel = if (selectedCount > 0) {
-        stringResource(R.string.social_conference_teleport_count, selectedCount)
-    } else {
-        stringResource(R.string.social_conference_teleport)
-    }
-    ThemedToolPanel(
-        title = stringResource(R.string.social_conference_select),
-        subtitle = stringResource(R.string.social_conference_selected_hint),
-        onClose = onCancel,
-        closeContentDescription = stringResource(R.string.social_conference_cancel),
-        modifier = modifier
-            .fillMaxWidth()
-            .shellOverlayBottomPadding()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-            .testTag(barTestTag),
-    ) {
-        LinkpointInlineStatusBanner(
-            feedback = feedback,
-            onDismiss = onDismissFeedback,
-            testTag = feedbackTestTag,
-            modifier = Modifier.padding(
-                horizontal = LocalLinkpointDensity.current.screenPadding,
-                vertical = LocalLinkpointDensity.current.compactSpacing,
-            ),
-        )
-        ThemedFlowActionRow(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            horizontalSpacing = 8.dp,
-            verticalSpacing = 8.dp,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
-        ) {
-            ThemedButton(
-                onClick = onCancel,
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.social_conference_cancel))
-            }
-            if (onTeleport != null) {
-                ThemedButton(
-                    onClick = onTeleport,
-                    enabled = teleportEnabled,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = if (teleportButtonTestTag != null) {
-                        Modifier.testTag(teleportButtonTestTag)
-                    } else {
-                        Modifier
-                    },
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.World.LocationPlace,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(teleportLabel)
-                }
-            }
-            ThemedButton(
-                onClick = onStart,
-                enabled = canStart,
-                variant = ThemedButtonVariant.PRIMARY,
-                modifier = Modifier.testTag(buttonTestTag),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Avatar.NearbyGroup,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(startLabel)
-            }
-        }
     }
 }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.view.View
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +14,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -24,12 +29,91 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.isVisible
+import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.world.WorldSurfaceView
+
+internal val LocalPipViewportBoundsReporter =
+    staticCompositionLocalOf<((PictureInPicturePolicy.PipViewportBounds?) -> Unit)?> { null }
+
+internal fun readVisibleViewportBounds(view: View): PictureInPicturePolicy.PipViewportBounds? {
+    if (!view.isAttachedToWindow || !view.isShown || view.visibility != View.VISIBLE) {
+        return null
+    }
+    val rect = Rect()
+    if (!view.getGlobalVisibleRect(rect) || rect.isEmpty) {
+        return null
+    }
+    val bounds = PictureInPicturePolicy.PipViewportBounds(
+        left = rect.left,
+        top = rect.top,
+        right = rect.right,
+        bottom = rect.bottom,
+    )
+    return bounds.takeIf { PictureInPicturePolicy.isValidViewportBounds(it) }
+}
+
+/**
+ * Tracks live window-relative bounds and visibility of a [WorldSurfaceView] via
+ * [View.OnLayoutChangeListener] and [View.OnAttachStateChangeListener], clearing reported bounds
+ * whenever the surface is hidden, detached, or released.
+ */
+internal class WorldViewportPipBoundsTracker(
+    private var onBoundsChanged: ((PictureInPicturePolicy.PipViewportBounds?) -> Unit)? = null,
+) {
+    private var attachedView: View? = null
+
+    private val layoutChangeListener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+        reportCurrentBounds(view)
+    }
+
+    private val attachStateChangeListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            reportCurrentBounds(v)
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            onBoundsChanged?.invoke(null)
+        }
+    }
+
+    fun updateReporter(reporter: ((PictureInPicturePolicy.PipViewportBounds?) -> Unit)?) {
+        onBoundsChanged = reporter
+    }
+
+    fun attach(view: View) {
+        if (attachedView === view) {
+            reportCurrentBounds(view)
+            return
+        }
+        attachedView?.let { detach(it) }
+        attachedView = view
+        view.addOnLayoutChangeListener(layoutChangeListener)
+        view.addOnAttachStateChangeListener(attachStateChangeListener)
+        reportCurrentBounds(view)
+    }
+
+    fun sync(view: View) {
+        reportCurrentBounds(view)
+    }
+
+    fun detach(view: View) {
+        view.removeOnLayoutChangeListener(layoutChangeListener)
+        view.removeOnAttachStateChangeListener(attachStateChangeListener)
+        if (attachedView === view) {
+            attachedView = null
+        }
+        onBoundsChanged?.invoke(null)
+    }
+
+    private fun reportCurrentBounds(view: View) {
+        onBoundsChanged?.invoke(readVisibleViewportBounds(view))
+    }
+}
 
 @Composable
 internal fun WorldScreenState.WorldViewportSurface(
@@ -49,11 +133,17 @@ internal fun WorldScreenState.WorldViewportSurface(
                 deviceTier = deviceTier,
             )
         }
+        val currentPipBoundsReporter by rememberUpdatedState(LocalPipViewportBoundsReporter.current)
         key(renderEngineBackend, filamentGraphicsApi, transparentSurfaceActive) {
             key(selection.first) {
                 if (selection.second.requestedBackend == renderEngineBackend &&
                     selection.second.requestedFilamentApi == filamentGraphicsApi
                 ) {
+                    val pipBoundsTracker = remember {
+                        WorldViewportPipBoundsTracker { bounds ->
+                            currentPipBoundsReporter?.invoke(bounds)
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -73,6 +163,10 @@ internal fun WorldScreenState.WorldViewportSurface(
                                     val baseVisibility = if (isActive) View.VISIBLE else View.GONE
                                     sv.visibility = if (hidePrimarySurfaceForExternal) View.GONE else baseVisibility
                                     surfaceViewRef = sv
+                                    pipBoundsTracker.updateReporter { bounds ->
+                                        currentPipBoundsReporter?.invoke(bounds)
+                                    }
+                                    pipBoundsTracker.attach(sv)
                                     sv.onViewportFocusChanged = { gained ->
                                         surfaceHasViewFocus = gained
                                     }
@@ -87,12 +181,15 @@ internal fun WorldScreenState.WorldViewportSurface(
                                                 pointerCaptured = host.worldInput.pointerCaptured.value,
                                             )
                                         ) {
+                                            pointerCaptureTracker.onPolicyUpdated(shouldCapture)
                                             surfaceViewRef?.syncPointerCapture(true)
                                         }
                                     }
                                     sv.shouldConsumePrimaryMouseClickForRecapture = {
                                         pointerCaptureTracker.shouldRecaptureOnViewportClick(
-                                            shouldCapture = evaluatePointerCapturePolicy(),
+                                            shouldCapture = evaluatePointerCapturePolicy(
+                                                desktopFloaterFocusedOverride = desktopModalOverlayOpen,
+                                            ),
                                             pointerCaptured = host.worldInput.pointerCaptured.value,
                                         )
                                     }
@@ -180,8 +277,13 @@ internal fun WorldScreenState.WorldViewportSurface(
                                         surfaceHasViewFocus = true
                                     }
                                 }
+                                pipBoundsTracker.updateReporter { bounds ->
+                                    currentPipBoundsReporter?.invoke(bounds)
+                                }
+                                pipBoundsTracker.sync(sv)
                             },
                             onRelease = { sv ->
+                                pipBoundsTracker.detach(sv)
                                 sv.onStylusHover = null
                                 sv.onStylusHoverPrimaryButton = null
                                 sv.onMouseScroll = null
@@ -246,6 +348,7 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 containerColor = cs.background,
                 contentColor = cs.onBackground,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = true,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
                 allowSurfaceTreatment = false,

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +30,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.PanelDividerRule
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 
@@ -58,31 +61,40 @@ internal fun MoreSubscreenInlineHeader(
     } else {
         panelChrome.titleStyle
     }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(end = densityTokens.microSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-    ) {
-        ThemedIconButton(
-            onClick = onBack,
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag(backButtonTestTag),
+                .fillMaxWidth()
+                .padding(end = densityTokens.microSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            Icon(LinkpointIcons.Nav.Back, stringResource(R.string.shell_more_back_cd))
+            ThemedIconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag(backButtonTestTag),
+            ) {
+                Icon(LinkpointIcons.Nav.Back, stringResource(R.string.shell_more_back_cd))
+            }
+            val formattedTitle = panelChrome.formatTitle(title)
+            Text(
+                text = formattedTitle,
+                style = titleStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics {
+                        heading()
+                        if (formattedTitle != title) {
+                            contentDescription = title
+                        }
+                    }
+                    .testTag(titleTestTag),
+            )
+            trailingContent?.let { Box(modifier = Modifier.widthIn(max = 176.dp)) { it() } }
         }
-        Text(
-            text = panelChrome.formatTitle(title),
-            style = titleStyle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-                .testTag(titleTestTag),
-        )
-        trailingContent?.let { Box(modifier = Modifier.widthIn(max = 176.dp)) { it() } }
+        PanelDividerRule(panelChrome)
     }
 }

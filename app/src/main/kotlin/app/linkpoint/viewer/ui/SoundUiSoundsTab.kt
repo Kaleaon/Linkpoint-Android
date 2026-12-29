@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,9 +48,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundEffectiveSource
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.audio.UiSoundUuidValidationResult
 import app.linkpoint.viewer.audio.UiSoundUuidValidator
-import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -66,14 +67,20 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
-import java.text.Collator
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 internal enum class SoundScreenTab(@param:StringRes val labelRes: Int) {
     MIXER(R.string.sound_tab_mixer),
@@ -88,28 +95,33 @@ internal fun SoundScreenTabStrip(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointDensity.current
-    ThemedSegmentedSelector(
-        options = SoundScreenTab.entries.map { tab ->
-            ThemedSegmentedOption(
-                value = tab,
-                label = stringResource(tab.labelRes),
-                testTag = "sound_screen_tab_${tab.name.lowercase()}",
-            )
-        },
-        selectedValue = selectedTab,
-        onSelect = onSelectTab,
-        role = Role.Tab,
-        compact = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
-    )
+    ResponsiveReadingChromeContainer(modifier = modifier) {
+        ThemedSegmentedSelector(
+            options = SoundScreenTab.entries.map { tab ->
+                ThemedSegmentedOption(
+                    value = tab,
+                    label = stringResource(tab.labelRes),
+                    testTag = "sound_screen_tab_${tab.name.lowercase()}",
+                )
+            },
+            selectedValue = selectedTab,
+            onSelect = onSelectTab,
+            role = Role.Tab,
+            compact = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.screenPadding, vertical = density.compactSpacing),
+        )
+    }
 }
 
 @StringRes
 internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.CHAT_MESSAGE -> R.string.sound_ui_event_chat_message
     UiSoundEffect.IM_RECEIVED -> R.string.sound_ui_event_im_received
+    UiSoundEffect.VIP_FRIEND_IM -> R.string.sound_ui_event_vip_friend_im
+    UiSoundEffect.GROUP_CHAT_MESSAGE -> R.string.sound_ui_event_group_chat_message
+    UiSoundEffect.CONFERENCE_CHAT_MESSAGE -> R.string.sound_ui_event_conference_chat_message
     UiSoundEffect.GROUP_NOTICE -> R.string.sound_ui_event_group_notice
     UiSoundEffect.OFFER_RECEIVED -> R.string.sound_ui_event_offer_received
     UiSoundEffect.FRIEND_ONLINE -> R.string.sound_ui_event_friend_online
@@ -133,8 +145,6 @@ private fun UiSoundCategory.labelRes(): Int = when (this) {
     UiSoundCategory.CAMERA_AND_UI -> R.string.sound_ui_category_camera_title
 }
 
-private fun UiSoundEffect.notificationChannelOrNull(): BackgroundNotificationChannel? = app.linkpoint.viewer.audio.LocalUiSounds.notificationChannelFor(this)
-
 @Composable
 internal fun SoundUiSoundsTabContent(
     host: ViewerHost,
@@ -148,16 +158,18 @@ internal fun SoundUiSoundsTabContent(
     var expandedEffectName by rememberSaveable { mutableStateOf<String?>(UiSoundEffect.MONEY_INCREASE.name) }
     var pickerTargetEffect by remember { mutableStateOf<UiSoundEffect?>(null) }
 
-    val soundNameByAssetId = remember(inventory.items) {
+    val soundNameByAssetId = remember(inventory.items, cfg.customUiSoundUuids) {
         buildMap<UUID, String> {
-            for (folderItems in inventory.items.values) {
-                for (item in folderItems) {
-                    if (item.assetType == InventoryActionLogic.ASSET_SOUND) {
-                        val assetId = item.assetId ?: continue
-                        if (assetId !in this) {
-                            put(assetId, item.name)
-                        }
-                    }
+            for (effect in UiSoundEffect.entries) {
+                val customUuid = cfg.customSoundUuidFor(effect) ?: continue
+                if (customUuid in this) continue
+                val name = inventory.findItemNameByAssetId(
+                    assetId = customUuid,
+                    assetType = InventoryActionLogic.ASSET_SOUND,
+                    requireNonBlankName = true,
+                )
+                if (name != null) {
+                    this[customUuid] = name
                 }
             }
         }
@@ -235,7 +247,6 @@ internal fun SoundUiSoundsTabContent(
                         text = stringResource(R.string.sound_ui_filter_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(density.cardPadding),
                     )
                 }
             }
@@ -244,19 +255,17 @@ internal fun SoundUiSoundsTabContent(
                 items = effectsToShow,
                 key = { effect -> "ui_sound_event_${effect.name}" },
             ) { effect ->
-                val customUuid = cfg.customSoundUuidFor(effect)
-                val customSoundName = customUuid?.let { soundNameByAssetId[it] }
-                val channel = effect.notificationChannelOrNull()
-                val channelToneUri = channel?.let { notificationToneUris[it] }
-                val hasCustomAndroidTone = !channelToneUri.isNullOrBlank() && !Prefs.isSilentNotificationTone(channelToneUri)
+                val effectiveState = UiSoundRowEffectiveState.resolve(
+                    effect = effect,
+                    settings = cfg,
+                    notificationToneUris = notificationToneUris,
+                )
+                val customSoundName = effectiveState.customSoundUuid?.let { soundNameByAssetId[it] }
                 val isExpanded = expandedEffectName == effect.name
 
                 UiSoundEventCard(
-                    effect = effect,
-                    cfg = cfg,
-                    customUuid = customUuid,
+                    effectiveState = effectiveState,
                     customSoundName = customSoundName,
-                    hasCustomAndroidTone = hasCustomAndroidTone,
                     expanded = isExpanded,
                     onToggleExpand = {
                         expandedEffectName = if (isExpanded) null else effect.name
@@ -315,7 +324,6 @@ internal fun MoneyThresholdCard(
             .testTag("sound_ui_money_threshold_card"),
     ) {
         AdaptiveContentActionRow(
-            modifier = Modifier.padding(density.cardPadding),
             horizontalSpacing = density.listSpacing,
             content = {
                 Column(
@@ -376,11 +384,8 @@ internal fun MoneyThresholdCard(
 
 @Composable
 private fun UiSoundEventCard(
-    effect: UiSoundEffect,
-    cfg: AudioSettings,
-    customUuid: UUID?,
+    effectiveState: UiSoundRowEffectiveState,
     customSoundName: String?,
-    hasCustomAndroidTone: Boolean,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
@@ -391,10 +396,9 @@ private fun UiSoundEventCard(
     onCopyUuid: (String) -> Unit,
 ) {
     val density = LocalLinkpointDensity.current
+    val effect = effectiveState.effect
+    val customUuid = effectiveState.customSoundUuid
     val tagSuffix = effect.name.lowercase()
-    val perEventEnabled = effect !in cfg.mutedUiSoundEffects
-    val parentEnabled = cfg.effectiveUiOn && cfg.isCategoryEnabled(effect.category)
-    val effectivelyEnabled = parentEnabled && perEventEnabled
 
     var uuidDraft by remember(effect, customUuid) {
         mutableStateOf(customUuid?.toString().orEmpty())
@@ -410,19 +414,23 @@ private fun UiSoundEventCard(
         -> null
     }
 
-    val sourceSubtitle = when {
-        !parentEnabled -> stringResource(R.string.sound_ui_source_parent_muted)
+    val sourceSubtitle = when (effectiveState.source) {
+        UiSoundEffectiveSource.PARENT_MUTED -> stringResource(R.string.sound_ui_source_parent_muted)
 
-        !perEventEnabled -> stringResource(R.string.sound_ui_source_muted)
+        UiSoundEffectiveSource.EVENT_MUTED -> stringResource(R.string.sound_ui_source_muted)
 
-        customUuid != null && !customSoundName.isNullOrBlank() ->
+        UiSoundEffectiveSource.CUSTOM_SL_SOUND -> if (!customSoundName.isNullOrBlank()) {
             stringResource(R.string.sound_ui_source_custom_named, customSoundName)
+        } else {
+            stringResource(R.string.sound_ui_source_custom)
+        }
 
-        customUuid != null -> stringResource(R.string.sound_ui_source_custom)
+        UiSoundEffectiveSource.SILENT_NOTIFICATION_TONE ->
+            stringResource(R.string.sound_ui_source_silent_notification_tone)
 
-        hasCustomAndroidTone -> stringResource(R.string.sound_ui_source_android_tone)
+        UiSoundEffectiveSource.ANDROID_TONE -> stringResource(R.string.sound_ui_source_android_tone)
 
-        else -> stringResource(R.string.sound_ui_source_default_chime)
+        UiSoundEffectiveSource.DEFAULT_CHIME -> stringResource(R.string.sound_ui_source_default_chime)
     }
 
     val eventTitle = stringResource(effect.labelRes())
@@ -433,9 +441,7 @@ private fun UiSoundEventCard(
             .testTag("sound_ui_event_card_$tagSuffix"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -468,20 +474,20 @@ private fun UiSoundEventCard(
                 }
                 ThemedIconButton(
                     onClick = onPreview,
-                    enabled = effectivelyEnabled,
+                    enabled = effectiveState.canPreview,
                     playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(48.dp, 48.dp)
                         .testTag("sound_ui_event_preview_$tagSuffix"),
                 ) {
                     Icon(
-                        imageVector = if (effectivelyEnabled) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
+                        imageVector = if (effectiveState.canPreview) LinkpointIcons.Media.Play else LinkpointIcons.Media.VolumeMuted,
                         contentDescription = stringResource(R.string.sound_ui_event_preview_cd, eventTitle),
                     )
                 }
                 ThemedSwitch(
-                    checked = perEventEnabled,
-                    enabled = parentEnabled,
+                    checked = effectiveState.perEventEnabled,
+                    enabled = effectiveState.parentEnabled,
                     onCheckedChange = onToggleEnabled,
                     modifier = Modifier
                         .semantics { contentDescription = eventTitle }
@@ -556,7 +562,7 @@ private fun UiSoundEventCard(
                     }
                     ThemedButton(
                         onClick = onPreview,
-                        enabled = effectivelyEnabled,
+                        enabled = effectiveState.canPreview,
                         variant = ThemedButtonVariant.TONAL,
                         playInteractionSound = false,
                         modifier = Modifier.testTag("sound_ui_event_expanded_preview_$tagSuffix"),
@@ -574,7 +580,7 @@ private fun UiSoundEventCard(
                             uuidDraft = ""
                             onReset()
                         },
-                        enabled = customUuid != null || !perEventEnabled || uuidDraft.isNotBlank(),
+                        enabled = customUuid != null || !effectiveState.perEventEnabled || uuidDraft.isNotBlank(),
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier.testTag("sound_ui_event_reset_$tagSuffix"),
                     ) {
@@ -598,12 +604,21 @@ internal fun UiSoundInventoryPickerDialog(
     effect: UiSoundEffect,
     onSelectSound: (UUID) -> Unit,
     onDismiss: () -> Unit,
+    filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds ->
+        val _ = host.session.fetchInventoryFoldersBatch(folderIds, requireAllRequested = false)
+    },
 ) {
     val density = LocalLinkpointDensity.current
     val inventory by host.session.inventory.collectAsStateWithLifecycle()
+    val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
     val previewingSoundId by host.inventorySoundPreview.playingSoundId.collectAsStateWithLifecycle()
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     var query by rememberSaveable { mutableStateOf("") }
+    var filteredSounds by remember { mutableStateOf<List<InventoryItem>>(emptyList()) }
+    var hasLoadedSounds by remember { mutableStateOf(false) }
+    var lastAsyncQuery by remember { mutableStateOf(query) }
+    val filterGeneration = remember { AtomicInteger(0) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -615,9 +630,9 @@ internal fun UiSoundInventoryPickerDialog(
         val soundFolderIds = inventory.folders.values
             .filter { it.typeDefault == InventoryActionLogic.ASSET_SOUND && it.id !in inventory.loaded }
             .map { it.id }
-        for (folderId in soundFolderIds) {
+        if (soundFolderIds.isNotEmpty()) {
             try {
-                host.session.fetchInventoryFolder(folderId)
+                onFetchFolders(soundFolderIds)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -626,26 +641,41 @@ internal fun UiSoundInventoryPickerDialog(
         }
     }
 
-    val filteredSounds: List<InventoryItem> = remember(inventory.items, query, activeLocale) {
-        val trimmed = query.trim()
-        val collator = Collator.getInstance(activeLocale)
-        inventory.items.values.asSequence()
-            .flatten()
-            .filter { item ->
-                val assetId = item.assetId
-                item.assetType == InventoryActionLogic.ASSET_SOUND &&
-                    assetId != null &&
-                    UiSoundUuidValidator.isValidSoundUuid(assetId)
-            }
-            .filter { item ->
-                trimmed.isEmpty() ||
-                    item.name.contains(trimmed, ignoreCase = true) ||
-                    item.description.contains(trimmed, ignoreCase = true) ||
-                    item.assetId.toString().contains(trimmed, ignoreCase = true)
-            }
-            .sortedWith { a, b -> collator.compare(a.name, b.name) }
-            .toList()
+    LaunchedEffect(inventory.items, query, activeLocale, filterDispatcher) {
+        // Claim the generation up front so an older in-flight filter can
+        // never publish after this effect has started.
+        val generation = filterGeneration.incrementAndGet()
+        val queryChanged = query != lastAsyncQuery
+        lastAsyncQuery = query
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = hasLoadedSounds,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        // Run the filter to completion even if this effect is restarted by
+        // a fresh inventory emission while it is in flight so rapid crawl
+        // waves cannot starve the first rendered sound list.
+        val filtered = withContext(NonCancellable) {
+            UiSoundInventoryPickerLogic.collectSoundItemsOffMainThread(
+                items = inventory.items,
+                query = query,
+                locale = activeLocale,
+                dispatcher = filterDispatcher,
+            )
+        }
+        if (filterGeneration.get() == generation) {
+            filteredSounds = filtered
+            hasLoadedSounds = true
+        }
     }
+
+    // Read filteredSounds in the outer composition scope so this composable subscribes
+    // before LaunchedEffect runs; otherwise ThemedDialog's initial subcomposition
+    // can miss an async update that finishes before the dialog window first composes.
+    val currentFilteredSounds = filteredSounds
 
     ThemedDialog(
         onDismissRequest = onDismiss,
@@ -683,7 +713,7 @@ internal fun UiSoundInventoryPickerDialog(
                     singleLine = true,
                 )
 
-                if (filteredSounds.isEmpty()) {
+                if (currentFilteredSounds.isEmpty()) {
                     LinkpointStateBlock(
                         kind = StateBlockKind.EMPTY,
                         message = stringResource(R.string.sound_ui_picker_empty),
@@ -696,12 +726,12 @@ internal fun UiSoundInventoryPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp)
+                            .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 360.dp)
                             .testTag("sound_ui_picker_list"),
-                        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.compactCardStackSpacing),
                     ) {
                         items(
-                            items = filteredSounds,
+                            items = currentFilteredSounds,
                             key = { item -> item.id.toString() },
                         ) { item ->
                             val assetId = item.assetId ?: return@items
@@ -712,7 +742,6 @@ internal fun UiSoundInventoryPickerDialog(
                                     .testTag("sound_ui_picker_item_$assetId"),
                             ) {
                                 AdaptiveContentActionRow(
-                                    modifier = Modifier.padding(density.compactSpacing),
                                     horizontalSpacing = density.compactSpacing,
                                     content = {
                                         Column(
@@ -806,6 +835,8 @@ internal fun SpatialAndRadarControlsSection(
     host: ViewerHost,
 ) {
     val density = LocalLinkpointDensity.current
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val multiplierTemplate = stringResource(R.string.settings_controls_unit_multiplier)
     val spatialStatusSummary =
         when {
             !spatialStatus.supportedByOs -> stringResource(R.string.world_sound_spatial_status_unsupported)
@@ -835,6 +866,33 @@ internal fun SpatialAndRadarControlsSection(
         checked = cfg.environmentAcousticsEnabled,
         onCheckedChange = { on -> host.setAudio { it.copy(environmentAcousticsEnabled = on) } },
         modifier = Modifier.testTag("sound_environment_acoustics_switch"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_rolloff_factor),
+        value = cfg.effectiveRolloffFactor,
+        onValueChange = { v -> host.setAudio { it.copy(rolloffFactor = v) } },
+        valueRange = AudioSettings.MIN_ROLLOFF_FACTOR..AudioSettings.MAX_ROLLOFF_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_rolloff_factor_slider"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_underwater_rolloff_factor),
+        value = cfg.effectiveUnderwaterRolloffFactor,
+        onValueChange = { v -> host.setAudio { it.copy(underwaterRolloffFactor = v) } },
+        valueRange = AudioSettings.MIN_UNDERWATER_ROLLOFF_FACTOR..AudioSettings.MAX_UNDERWATER_ROLLOFF_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_underwater_rolloff_factor_slider"),
+    )
+    ThemedLabeledSlider(
+        label = stringResource(R.string.world_sound_doppler_factor),
+        value = cfg.effectiveDopplerFactor,
+        onValueChange = { v -> host.setAudio { it.copy(dopplerFactor = v) } },
+        valueRange = AudioSettings.MIN_DOPPLER_FACTOR..AudioSettings.MAX_DOPPLER_FACTOR,
+        enabled = cfg.effectiveSoundOn,
+        valueFormatter = { v -> LocaleFormatters.formatMultiplier(v, template = multiplierTemplate, locale = activeLocale) },
+        sliderModifier = Modifier.testTag("sound_doppler_factor_slider"),
     )
     SoundScreenBeatHapticsControls(host.haptics)
     SoundRadarModeSelector(

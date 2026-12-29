@@ -30,6 +30,7 @@ internal fun WorldRendererSceneSyncDelegate.isLitRefractionAllowedImpl(): Boolea
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         primLitRefractReady = materials.primLitRefract != null,
         thermalThrottling = currentPowerLoadPolicy().thermalThrottling,
+        primLitRefractThinReady = materials.primLitRefractThin != null,
     )
 }
 
@@ -37,6 +38,9 @@ internal fun WorldRendererSceneSyncDelegate.isAvatarSkinSubsurfaceAllowedImpl(ma
     WorldRenderOptimization.isAvatarSkinSubsurfaceAllowed(
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         materialReady = if (masked) materials.isAvatarSkinSssMaskReady else materials.isAvatarSkinSssReady,
+        batterySaverActive = effectiveBatterySaver,
+        budgetTier = currentBudget.tier,
+        thermalThrottling = currentPowerLoadPolicy().thermalThrottling,
     )
 }
 
@@ -132,11 +136,40 @@ internal fun WorldRendererSceneSyncDelegate.buildDrawnRenderableComponent(
             null
         }
         val wireframe = !hud && renderDebugFilter.showWireframe
+        val assignBlendOrder = !hud &&
+            priority == FilamentRenderPolicy.PRIORITY_TRANSPARENT_AND_PARTICLES &&
+            faceIndices.size >= 2
+        val initialBlendOrders = if (assignBlendOrder) {
+            val existing = d.appliedBlendOrders
+            val ranks = if (existing != null && existing.size == faceIndices.size) {
+                existing
+            } else {
+                IntArray(faceIndices.size)
+            }
+            WorldRenderOptimization.DynamicBlendOrder.computeInitialBlendOrders(
+                faceIndices = faceIndices,
+                faceLocalSortCenters = d.faceLocalSortCenters,
+                modelMatrix = d.tx,
+                camX = camPos[0],
+                camY = camPos[1],
+                camZ = camPos[2],
+                scratch = blendOrderScratch,
+                outRanks = ranks,
+            )
+            d.appliedBlendOrders = ranks
+            d.blendOrderState?.invalidate()
+            ranks
+        } else {
+            null
+        }
         for ((primIdx, faceIdx) in faceIndices.withIndex()) {
             val f = d.faces[faceIdx]
             val mi = d.faceMaterials[faceIdx] ?: hiddenFaceMaterial()
             bindFaceGeometry(b, primIdx, f, wireframe)
             b.material(primIdx, mi)
+            if (initialBlendOrders != null) {
+                b.blendOrder(primIdx, initialBlendOrders[primIdx])
+            }
             if (morphFaceOffsets != null) {
                 b.morphing(0, primIdx, resolveAvatarMorphVertexOffset(f.faceIndex, f.sharedBufferHandle != null, morphFaceOffsets))
             }
@@ -253,9 +286,85 @@ internal fun WorldRendererSceneSyncDelegate.syncDrawnSplitRenderablesImpl(d: Dra
                 }
             },
         )
+        val prevBlendOrderEntity = d.blendOrderEntity
         d.blendEntity = result.blendEntity
         d.primaryFaceIndices = result.primaryFaceIndices
         d.blendFaceIndices = result.blendFaceIndices
+        val nextBlendOrderEntity = WorldRenderOptimization.DynamicBlendOrder.resolveTargetEntity(
+            primaryEntity = d.entity,
+            blendEntity = d.blendEntity,
+            primaryFaceIndices = d.primaryFaceIndices,
+            blendFaceIndices = d.blendFaceIndices,
+            plan = plan,
+            hud = false,
+        )
+        if (nextBlendOrderEntity != 0) {
+            val nextBlendOrderFaces = WorldRenderOptimization.DynamicBlendOrder.resolveTargetFaceIndices(
+                primaryFaceIndices = d.primaryFaceIndices,
+                blendFaceIndices = d.blendFaceIndices,
+                plan = plan,
+                hud = false,
+            )
+            d.blendOrderEntity = nextBlendOrderEntity
+            d.blendOrderFaceIndices = nextBlendOrderFaces
+            val state = d.blendOrderState ?: DynamicBlendOrder.ObjectSortState().also {
+                d.blendOrderState = it
+            }
+            if (!result.rebuilt && prevBlendOrderEntity != nextBlendOrderEntity) {
+                // Non-rebuilt transition (e.g., all-opaque -> all-blend with identical face partition):
+                // compute and apply valid blendOrder ranks immediately so this frame draws back-to-front.
+                val ranks = d.appliedBlendOrders?.takeIf { it.size == nextBlendOrderFaces.size }
+                    ?: IntArray(nextBlendOrderFaces.size).also { d.appliedBlendOrders = it }
+                WorldRenderOptimization.DynamicBlendOrder.computeInitialBlendOrders(
+                    faceIndices = nextBlendOrderFaces,
+                    faceLocalSortCenters = d.faceLocalSortCenters,
+                    modelMatrix = d.tx,
+                    camX = camPos[0],
+                    camY = camPos[1],
+                    camZ = camPos[2],
+                    scratch = blendOrderScratch,
+                    outRanks = ranks,
+                )
+                val inst = rm.getInstance(nextBlendOrderEntity)
+                if (inst != 0) {
+                    for (primIdx in ranks.indices) {
+                        rm.setBlendOrderAt(inst, primIdx, ranks[primIdx])
+                    }
+                }
+                state.invalidate()
+            } else if (d.appliedBlendOrders == null || d.appliedBlendOrders?.size != nextBlendOrderFaces.size) {
+                val ranks = IntArray(nextBlendOrderFaces.size)
+                WorldRenderOptimization.DynamicBlendOrder.computeInitialBlendOrders(
+                    faceIndices = nextBlendOrderFaces,
+                    faceLocalSortCenters = d.faceLocalSortCenters,
+                    modelMatrix = d.tx,
+                    camX = camPos[0],
+                    camY = camPos[1],
+                    camZ = camPos[2],
+                    scratch = blendOrderScratch,
+                    outRanks = ranks,
+                )
+                d.appliedBlendOrders = ranks
+                val inst = rm.getInstance(nextBlendOrderEntity)
+                if (inst != 0) {
+                    for (primIdx in ranks.indices) {
+                        rm.setBlendOrderAt(inst, primIdx, ranks[primIdx])
+                    }
+                }
+                state.invalidate()
+            }
+        } else {
+            d.blendOrderEntity = 0
+            d.blendOrderFaceIndices = WorldRenderOptimization.DynamicBlendOrder.resolveTargetFaceIndices(
+                primaryFaceIndices = d.primaryFaceIndices,
+                blendFaceIndices = d.blendFaceIndices,
+                plan = plan,
+                hud = true,
+            )
+            d.appliedBlendOrders = null
+            d.blendOrderState = null
+        }
+        syncMultiFaceBlendTracking(d)
     }
 }
 
@@ -550,7 +659,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val app = faceApp(o, f) ?: WHITE_APPEARANCE
         val resolved = pbr ?: resolvePbr(o, f)
         val legacyMat = legacyMaterial ?: resolveLegacyMaterial(o, f.faceIndex, app)
-        val mediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val rawMediaIdForFace = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+        val mediaIdForFace = resolveRlvaEffectiveMediaId(rawMediaIdForFace, rlvaCameraTextureOverride, hud)
         val effectiveRawTexId = effectiveBaseColorTexture(
             resolved,
             if (app.hasTexture) app.textureId else null,
@@ -593,6 +703,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             isUnlit = resolved?.unlit == true,
             transmissionFactor = resolved?.transmissionFactor ?: 0f,
             allowLitRefraction = allowLitRefraction,
+            thicknessFactor = resolved?.thicknessFactor ?: 0f,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -692,17 +803,21 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             isBom = isBom,
             bomSlot = effectiveResolvedBase.bomSlot,
             pbr = resolved,
-            legacyMaterial = legacyMat,
             hud = hud,
             fullbright = app.fullbright,
-            shininess = app.shininess,
         )
+        val usePbrDiffuseTransmissionSubsurface = isPbrDiffuseTransmissionSubsurfaceFace(
+            pbr = resolved,
+            hud = hud,
+            fullbright = app.fullbright,
+        )
+        val useSubsurface = useBomSkinSubsurface || usePbrDiffuseTransmissionSubsurface
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 hiddenFaceMaterial() to "hidden"
 
             WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
-                if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                if (useSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
                     materials.faceAvatarSkinSubsurfaceMasked(
                         app, tex?.texture, effectivePbr, khr,
                         effectiveNormalTexture, normalKhr,
@@ -778,7 +893,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                         isolationKey = isolationKey,
                     ) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
-                } else if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                } else if (useSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
                     materials.faceAvatarSkinSubsurface(
                         app, tex?.texture, effectivePbr, khr,
                         effectiveNormalTexture, normalKhr,
@@ -899,6 +1014,31 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                     transmissionThicknessChannelMask = transmissionThicknessChannelMask,
                 ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
 
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT ->
+                materials.faceLitRefractThin(
+                    app, tex?.texture, effectivePbr, khr,
+                    effectiveNormalTexture, normalKhr,
+                    mrTex?.texture, mrKhr,
+                    emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                    isolationKey = isolationKey,
+                    occlusionTexture = occlusionTex?.texture,
+                    occlusionKhr = occlusionKhr,
+                    specularTexture = effectiveSpecularTexture,
+                    specularKhr = specularKhr,
+                    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                    specularChannelMask = effectiveSpecularChannelMask,
+                    localProbeId = localProbeId,
+                    transmissionThicknessTexture = transmissionThicknessTextureOverride,
+                    transmissionKhr = transmissionKhrOverride,
+                    thicknessKhr = thicknessKhrOverride,
+                    transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+                ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
+
             WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
                 materials.face(
                     app,
@@ -982,7 +1122,7 @@ internal fun WorldRendererSceneSyncDelegate.resolveLegacyMaterialImpl(o: SimObje
 
 internal fun WorldRendererSceneSyncDelegate.resolvePbrImpl(o: SimObject, faceIndex: Int): ResolvedPbr? {
     with(host) {
-        if (!pbrMaterialsEnabled) return null
+        if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
@@ -993,7 +1133,7 @@ internal fun WorldRendererSceneSyncDelegate.resolvePbrImpl(o: SimObject, faceInd
 
 internal fun WorldRendererSceneSyncDelegate.resolvePbrNoFetchImpl(o: SimObject, faceIndex: Int): ResolvedPbr? {
     with(host) {
-        if (!pbrMaterialsEnabled) return null
+        if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
@@ -1003,7 +1143,7 @@ internal fun WorldRendererSceneSyncDelegate.resolvePbrNoFetchImpl(o: SimObject, 
 
 internal fun WorldRendererSceneSyncDelegate.resolvePbrAlphaModeNoFetch(o: SimObject, faceIndex: Int): AlphaMode? {
     with(host) {
-        if (!pbrMaterialsEnabled) return null
+        if (!isPbrEnabledForObject(o)) return null
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
@@ -1015,7 +1155,7 @@ internal fun WorldRendererSceneSyncDelegate.resolvePbrAlphaModeNoFetch(o: SimObj
 
 internal fun WorldRendererSceneSyncDelegate.resolveBaseColorNoFetchImpl(o: SimObject, faceIndex: Int): UUID? {
     with(host) {
-        if (!pbrMaterialsEnabled) return null
+        if (!isPbrEnabledForObject(o)) return null
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         override?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
@@ -1025,7 +1165,7 @@ internal fun WorldRendererSceneSyncDelegate.resolveBaseColorNoFetchImpl(o: SimOb
 
 internal fun WorldRendererSceneSyncDelegate.isPbrFaceVisibleNoFetchImpl(o: SimObject, faceIndex: Int): Boolean {
     with(host) {
-        if (!pbrMaterialsEnabled) return true
+        if (!isPbrEnabledForObject(o)) return true
         val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
         val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         if (matOverride == null && id == null) return true

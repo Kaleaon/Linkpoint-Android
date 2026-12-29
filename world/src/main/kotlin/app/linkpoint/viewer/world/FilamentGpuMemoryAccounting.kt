@@ -83,6 +83,8 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         }
     }
     val hud: HudRenderer? = hudRenderer
+    val physicsOverlay: FilamentPhysicsOverlayRenderer? = physicsOverlayRenderer
+    val renderMetadataOverlay: FilamentRenderMetadataOverlayRenderer? = renderMetadataOverlayRenderer
     val prefilterPass: CubemapGgxPrefilterPass? = cubemapGgxPrefilterPass
     val morphTargetCache: SharedMorphTargetBufferCache<*>? = sharedAvatarMorphTargetBufferCache
 
@@ -110,6 +112,8 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
         environmentGeometryBytes = environmentGeometryBytes,
         waterPrimGeometryBytes = waterPrims?.estimatedGeometryBytes ?: 0L,
         parcelOverlayGeometryBytes = parcelOverlayBytes,
+        physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
+        renderMetadataOverlayGeometryBytes = renderMetadataOverlay?.estimatedGeometryBytes ?: 0L,
         hudGeometryBytes = hud?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = prefilterPass?.estimatedGeometryBytes ?: 0L,
         morphTargetGeometryBytes = morphTargetCache?.estimatedGpuBytes ?: 0L,

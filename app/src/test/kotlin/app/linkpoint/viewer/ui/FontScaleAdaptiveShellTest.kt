@@ -134,6 +134,67 @@ class FontScaleAdaptiveShellTest {
     }
 
     @Test
+    fun computeCompactNavBarSlotTextBudgetDp_deductsInlineIconAndBadgeReservedWidths() {
+        val baseBudget = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+        )
+        // Base budget: (360 - 8 - 16) / 5 - 4 = 63.2dp
+        assertEquals(63.2f, baseBudget.value, 0.01f)
+
+        val withInlineIcon = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            inlineIconReservedWidthDp = 20.dp,
+        )
+        assertEquals(43.2f, withInlineIcon.value, 0.01f)
+
+        val withInlineIconAndBadge = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            inlineIconReservedWidthDp = 20.dp,
+            inlineBadgeReservedWidthDp = 24.dp,
+        )
+        assertEquals(19.2f, withInlineIconAndBadge.value, 0.01f)
+        assertTrue(withInlineIconAndBadge < withInlineIcon)
+        assertTrue(withInlineIcon < baseBudget)
+
+        // Negative reservations are clamped to 0.dp and overflow clamps cleanly to 0.dp
+        val withNegativeReservation = computeCompactNavBarSlotTextBudgetDp(
+            availableWidthDp = 360.dp,
+            itemCount = 5,
+            barHorizontalPadding = 4.dp,
+            interTabSpacing = 4.dp,
+            tabHorizontalPadding = 2.dp,
+            inlineIconReservedWidthDp = (-8).dp,
+            inlineBadgeReservedWidthDp = (-4).dp,
+        )
+        assertEquals(baseBudget.value, withNegativeReservation.value, 0.01f)
+
+        assertEquals(
+            0.dp,
+            computeCompactNavBarSlotTextBudgetDp(
+                availableWidthDp = 360.dp,
+                itemCount = 5,
+                barHorizontalPadding = 4.dp,
+                interTabSpacing = 4.dp,
+                tabHorizontalPadding = 2.dp,
+                inlineIconReservedWidthDp = 40.dp,
+                inlineBadgeReservedWidthDp = 40.dp,
+            ),
+        )
+    }
+
+    @Test
     fun navDestinationCompactShortLabel_usesShortLabelsOnNarrowAndMonospaceNonScrollableBars() {
         assertEquals(R.string.tab_chat_compact, NavDestination.CHAT.compactShortLabelRes)
         assertEquals(R.string.tab_people_compact, NavDestination.FRIENDS.compactShortLabelRes)
@@ -410,7 +471,7 @@ class FontScaleAdaptiveShellTest {
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiPackageSource()
-        val classic = uiFile("ClassicAppShells.kt")
+        val classic = uiPackageSource()
 
         val expectedCompactBarShells =
             listOf(
@@ -473,7 +534,7 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun winampTitlebarAndLcarsLowerSpine_useDefaultMinSizeInsteadOfFixedHeight() {
-        val classic = uiFile("ClassicAppShells.kt")
+        val classic = uiPackageSource()
         val winamp = sliceFunction(classic, "internal fun WinampClassicShell(")
         assertFalse(
             "Winamp titlebar must not clamp text container to fixed .height(22.dp)",
@@ -512,7 +573,7 @@ class FontScaleAdaptiveShellTest {
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiPackageSource()
-        val classic = uiFile("ClassicAppShells.kt")
+        val classic = uiPackageSource()
 
         val shellsWithAdaptiveRails =
             listOf(
@@ -909,7 +970,7 @@ class FontScaleAdaptiveShellTest {
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val design = uiPackageSource()
-        val classic = uiFile("ClassicAppShells.kt")
+        val classic = uiPackageSource()
 
         val frostedAndModernShells = listOf(
             rootNav to "internal fun PolishedGlassShell(",

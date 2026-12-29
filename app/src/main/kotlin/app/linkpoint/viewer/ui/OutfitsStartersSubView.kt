@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +60,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.ResponsiveLazyTileGrid
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -275,15 +274,19 @@ internal fun OutfitsStartersSubView(
     val ctx = LocalContext.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
-        maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
-        lookMeasure = look.measure,
-        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
-    )
-
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
+    val contentWidthPolicy = if (gridViewMode) {
+        PanelContentWidthPolicy.WIDE_GRID
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = contentWidthPolicy.defaultMaxWidth,
+        lookMeasure = look.measure,
+        widthPolicy = contentWidthPolicy,
+    )
     var loadingLibrary by remember { mutableStateOf(false) }
     var failedStarterFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     val gridState = rememberLazyGridState()
@@ -383,7 +386,6 @@ internal fun OutfitsStartersSubView(
         }
     }
 
-    val isUltraCompact = rememberIsUltraCompactWidth()
     val headerExtraBottomSpace = if (gridViewMode) {
         0.dp
     } else {
@@ -393,14 +395,15 @@ internal fun OutfitsStartersSubView(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        LazyVerticalGrid(
+        ResponsiveLazyTileGrid(
+            minColumnWidth = 180.dp,
+            maxColumns = 4,
             state = gridState,
-            columns = if (isUltraCompact) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 180.dp),
             modifier = Modifier
                 .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .testTag("starters_content_grid"),
+                .fillMaxHeight(),
+            gridModifier = Modifier.testTag("starters_content_grid"),
             contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(if (gridViewMode) densityTokens.listSpacing else look.cardStackSpacing),

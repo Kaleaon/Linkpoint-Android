@@ -297,6 +297,64 @@ class OffscreenHiResSnapshotCaptureTest {
         )
     }
 
+    // ---- DoF focus distance transfer ------------------------------------------------------------
+
+    @Test
+    fun `resolveOffscreenFocusDistanceMeters returns positive finite distance when DoF is enabled`() {
+        assertEquals(
+            4.5f,
+            OffscreenHiResSnapshotPolicy.resolveOffscreenFocusDistanceMeters(
+                dofEnabled = true,
+                appliedFocusDistanceMeters = 4.5f,
+            ),
+        )
+        assertEquals(
+            0.01f,
+            OffscreenHiResSnapshotPolicy.resolveOffscreenFocusDistanceMeters(
+                dofEnabled = true,
+                appliedFocusDistanceMeters = 0.01f,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveOffscreenFocusDistanceMeters returns null when DoF is disabled`() {
+        assertNull(
+            OffscreenHiResSnapshotPolicy.resolveOffscreenFocusDistanceMeters(
+                dofEnabled = false,
+                appliedFocusDistanceMeters = 4.5f,
+            ),
+        )
+        assertNull(
+            OffscreenHiResSnapshotPolicy.resolveOffscreenFocusDistanceMeters(
+                dofEnabled = false,
+                appliedFocusDistanceMeters = Float.NaN,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveOffscreenFocusDistanceMeters returns null for NaN, infinity, zero, and negative distances`() {
+        val invalidDistances = listOf(
+            Float.NaN,
+            Float.POSITIVE_INFINITY,
+            Float.NEGATIVE_INFINITY,
+            0f,
+            -0f,
+            -0.5f,
+            -12.5f,
+        )
+        for (distance in invalidDistances) {
+            assertNull(
+                "Expected null for invalid focus distance $distance",
+                OffscreenHiResSnapshotPolicy.resolveOffscreenFocusDistanceMeters(
+                    dofEnabled = true,
+                    appliedFocusDistanceMeters = distance,
+                ),
+            )
+        }
+    }
+
     // ---- SnapshotCapture.resolve2dSnapshotSource & error fallback -------------------------------
 
     @Test

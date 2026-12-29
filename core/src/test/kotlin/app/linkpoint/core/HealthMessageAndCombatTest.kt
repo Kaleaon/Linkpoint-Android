@@ -198,8 +198,10 @@ class HealthMessageAndCombatTest {
             assertEquals(1, session.combatLog.value.size)
             assertEquals(CombatLogEventKind.DAMAGE, session.combatLog.value.last().kind)
             assertEquals(-18f, session.combatLog.value.last().deltaHealth, 0.001f)
+            assertEquals("", session.combatLog.value.last().detail)
+            assertEquals(null, session.combatLog.value.last().collisionType)
 
-            // MeanCollisionAlert appends collision entry
+            // MeanCollisionAlert appends collision entry with structured collisionType and empty detail
             now += 1_000L
             session.onMeanCollisionAlert(
                 listOf(
@@ -212,7 +214,25 @@ class HealthMessageAndCombatTest {
                     ),
                 ),
             )
-            assertEquals(CombatLogEventKind.COLLISION, session.combatLog.value.last().kind)
+            val collisionLog = session.combatLog.value.last()
+            assertEquals(CombatLogEventKind.COLLISION, collisionLog.kind)
+            assertEquals(MeanCollisionType.PHYSICAL_OBJECT, collisionLog.collisionType)
+            assertEquals("", collisionLog.detail)
+
+            // Healing and death populate structured kind with no hardcoded English detail
+            now += 1_000L
+            session.onHealthMessageInternal(95f)
+            val healLog = session.combatLog.value.last()
+            assertEquals(CombatLogEventKind.HEAL, healLog.kind)
+            assertEquals("", healLog.detail)
+            assertEquals(null, healLog.collisionType)
+
+            now += 1_000L
+            session.onHealthMessageInternal(0f)
+            val deathLog = session.combatLog.value.last()
+            assertEquals(CombatLogEventKind.DEATH, deathLog.kind)
+            assertEquals("", deathLog.detail)
+            assertEquals(null, deathLog.collisionType)
 
             // Ring buffer stays bounded at 100 entries
             for (i in 0 until 130) {

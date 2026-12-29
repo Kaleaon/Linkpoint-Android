@@ -3,9 +3,11 @@ package app.linkpoint.core
 import java.io.File
 
 /**
- * Static scanner discovering modal overlays embedded inside `*Ui.kt`, `*Tab.kt`, and `*Screen.kt`
- * files (and multi-overlay `*Sheets.kt` / `*Dialogs.kt` files when configured) under
- * `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
+ * Static scanner discovering modal overlays embedded inside `*Ui.kt`, `*Tab.kt`, `*Tabs.kt`,
+ * `*Screen.kt`, `*Section.kt`, `*Sections.kt`, `*Panel.kt`, `*Panels.kt`, `*Overlays.kt`,
+ * `*Components.kt`, `*Cards.kt`, `*Picker.kt`, `*Pickers.kt`, `*SubView.kt`, and `*Content.kt`
+ * files (and multi-overlay `*Sheets.kt` / `*Dialogs.kt` / `*Modals.kt` files when configured)
+ * under `app/src/main/kotlin/app/linkpoint/viewer/ui/`.
  *
  * Detects every top-level `@Composable` function inside a scanned file that either:
  * 1. Has a name ending in `Sheet`, `Dialog`, `Modal`, or `Drawer`, or
@@ -16,8 +18,24 @@ import java.io.File
  */
 object EmbeddedOverlayScanner {
 
-    val DEFAULT_EMBEDDED_FILE_SUFFIXES: Set<String> = setOf("Ui.kt", "Tab.kt", "Screen.kt", "Section.kt", "Panels.kt")
-    val MULTI_OVERLAY_FILE_SUFFIXES: Set<String> = setOf("Sheets.kt", "Dialogs.kt")
+    val DEFAULT_EMBEDDED_FILE_SUFFIXES: Set<String> = setOf(
+        "Ui.kt",
+        "Tab.kt",
+        "Tabs.kt",
+        "Screen.kt",
+        "Section.kt",
+        "Sections.kt",
+        "Panel.kt",
+        "Panels.kt",
+        "Overlays.kt",
+        "Components.kt",
+        "Cards.kt",
+        "Picker.kt",
+        "Pickers.kt",
+        "SubView.kt",
+        "Content.kt",
+    )
+    val MULTI_OVERLAY_FILE_SUFFIXES: Set<String> = setOf("Sheets.kt", "Dialogs.kt", "Modals.kt")
 
     data class DiscoveredEmbeddedOverlay(
         val relativeFilePath: String,

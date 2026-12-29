@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -23,6 +25,8 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -36,6 +40,7 @@ import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.PanelChromeHeader
 import app.linkpoint.viewer.ui.components.PanelSubtitlePlacement
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.panelChromeStyle
 import org.junit.Assert.assertEquals
@@ -279,6 +284,140 @@ class TerminalTalkBackSemanticsComposeRobolectricTest {
         assertEquals(
             listOf("Terminal · Ink Terminal"),
             previewTitleNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+    }
+
+    @Test
+    fun terminalFloaterWindowTitleOverridesPromptPrefixAndPreservesHeading() {
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "chat",
+                        title = "Local Chat",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text("FLOATER_BODY")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("> LOCAL CHAT").assertIsDisplayed()
+        val titleNode = composeRule.onNodeWithTag("floater_title_chat")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(titleNode.config.getOrNull(SemanticsProperties.Heading))
+        assertEquals(
+            listOf("LOCAL CHAT"),
+            titleNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+    }
+
+    @Test
+    fun terminalWideRailHeaderStripsDecorativeSlashesInSemantics() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                    val state = ShellChromeState(
+                        title = "Local Chat",
+                        subtitle = "Ahern",
+                        balance = "L$ 1,250",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.CHAT,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor(LayoutPacks.TERMINAL.key),
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_TERMINAL,
+                        state = state,
+                    ) {
+                        Text("TERMINAL_WIDE_BODY")
+                    }
+                }
+            }
+        }
+
+        val railHeaderNode = composeRule.onNodeWithText("// NAV")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            listOf("NAV"),
+            railHeaderNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+    }
+
+    @Test
+    fun moreSubscreenInlineHeaderOverridesBracketedTitleAndPreservesHeading() {
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                MoreSubscreenInlineHeader(
+                    title = "Inventory",
+                    onBack = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("[ INVENTORY ]").assertIsDisplayed()
+        val titleNode = composeRule.onNodeWithTag("more_subscreen_title")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(titleNode.config.getOrNull(SemanticsProperties.Heading))
+        assertEquals(
+            listOf("Inventory"),
+            titleNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+    }
+
+    @Test
+    fun themedTerminalBannerHidesDecorativePromptFromSemantics() {
+        composeRule.setContent {
+            LinkpointTheme(palette = darkPalette, layout = LayoutPacks.TERMINAL) {
+                ThemedTerminalBanner(
+                    label = "// SYSTEM ONLINE",
+                    modifier = Modifier.testTag("terminal_banner"),
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("terminal_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("SYSTEM ONLINE").assertIsDisplayed()
+        assertTrue(
+            "Merged semantics tree should not expose decorative '>' prompt",
+            composeRule.onAllNodesWithText(">", substring = true, useUnmergedTree = false)
+                .fetchSemanticsNodes()
+                .isEmpty(),
+        )
+        assertTrue(
+            "Unmerged semantics tree should not expose decorative '>' prompt",
+            composeRule.onAllNodesWithText(">", substring = true, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty(),
         )
     }
 }

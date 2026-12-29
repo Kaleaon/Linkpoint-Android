@@ -325,11 +325,19 @@ class NavigationAndSplitCockpitTest {
     @Test
     fun navigationLayoutProjection_defaultMatchesCanonicalStaticLists() {
         val projection = NavigationLayoutProjection.DEFAULT
+        val expectedPivot = listOf(
+            NavDestination.CHAT,
+            NavDestination.FRIENDS,
+            NavDestination.MAP,
+            NavDestination.WORLD,
+            NavDestination.INVENTORY,
+            NavDestination.GROUPS,
+        )
         assertEquals(NavDestination.COMPACT_ITEMS, projection.compactItems)
         assertEquals(NavDestination.PRIMARY_ITEMS, projection.wideItems)
-        assertEquals(NavDestination.COMPACT_PIVOT_ITEMS, projection.pivotItems)
+        assertEquals(expectedPivot, projection.pivotItems)
         assertEquals(
-            NavDestination.PRIMARY_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS },
+            NavDestination.ALL_ITEMS.filterNot { it in expectedPivot },
             projection.overflowItems,
         )
         NavDestination.ALL_ITEMS.forEach { dest ->
@@ -372,6 +380,13 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun allAppShellFiles_useCanonicalNavDestinationAndScrollableRails() {
+        val classicShellGroup = listOf(
+            "ClassicWinampShell.kt",
+            "ClassicWin95Shell.kt",
+            "ClassicFrutigerAeroShell.kt",
+            "ClassicPspXmbShell.kt",
+            "ClassicMacAquaShell.kt",
+        )
         listOf(
             "RootNavChromeShells.kt",
             "RootLcarsShell.kt",
@@ -379,13 +394,13 @@ class NavigationAndSplitCockpitTest {
             "DesignPackShells.kt",
             "PipBoyConsoleShell.kt",
             "StargateCommandShell.kt",
-            "ClassicAppShells.kt",
+            "ClassicShells",
             "CanonicalPackShells.kt",
         ).forEach { fileName ->
-            val src = if (fileName == "RootLcarsShell.kt") {
-                uiSource(fileName) + "\n" + uiSource("LcarsSplitFrameSections.kt")
-            } else {
-                uiSource(fileName)
+            val src = when (fileName) {
+                "RootLcarsShell.kt" -> uiSource(fileName) + "\n" + uiSource("LcarsSplitFrameSections.kt")
+                "ClassicShells" -> classicShellGroup.joinToString("\n", transform = ::uiSource)
+                else -> uiSource(fileName)
             }
             assertTrue("$fileName must iterate state.navLayout.wideItems", src.contains("state.navLayout.wideItems"))
             assertTrue("$fileName must project compact bars with state.navLayout.compactItems", src.contains("state.navLayout.compactItems"))
@@ -413,7 +428,9 @@ class NavigationAndSplitCockpitTest {
 
     @Test
     fun dedicatedDestinationScreensAndDeveloperRoutesAreWired() {
-        val destSrc = uiSource("DestinationScreens.kt") + uiSource("OfflineGridScreen.kt")
+        val destSrc = uiSource("DestinationScreens.kt") +
+            uiSource("GridConsoleScreen.kt") +
+            uiSource("OfflineGridScreen.kt")
         assertTrue(destSrc.contains("fun TransactionsScreen("))
         assertTrue(destSrc.contains("fun OfflineGridScreen("))
         assertTrue(destSrc.contains("fun GridConsoleScreen("))

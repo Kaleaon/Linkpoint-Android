@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,6 +38,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -48,8 +46,10 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import java.util.UUID
 
 /**
@@ -62,40 +62,13 @@ internal fun AoLocalPreviewBanner(
     onStopPreview: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val tokens = LocalLinkpointLook.current.densityTokens
-    val primaryColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-
-    ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
-        containerColor = primaryColors.container,
-        contentColor = primaryColors.content,
-        useDefaultBorder = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("ao_local_preview_banner"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = tokens.listSpacing, vertical = tokens.compactSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(tokens.compactSpacing),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.VisibilityOn,
-                contentDescription = null,
-                tint = primaryColors.content,
-            )
-            Text(
-                text = stringResource(R.string.world_ao_preview_banner_text, previewName),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = primaryColors.content,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
+    ThemedInlineStatusBanner(
+        message = stringResource(R.string.world_ao_preview_banner_text, previewName),
+        tone = StatusBadgeTone.PRIMARY,
+        icon = LinkpointIcons.Action.VisibilityOn,
+        liveRegionMode = null,
+        modifier = modifier.testTag("ao_local_preview_banner"),
+        trailingAction = {
             ThemedButton(
                 onClick = onStopPreview,
                 variant = ThemedButtonVariant.TONAL,
@@ -105,8 +78,8 @@ internal fun AoLocalPreviewBanner(
             ) {
                 Text(stringResource(R.string.world_ao_preview_stop_action))
             }
-        }
-    }
+        },
+    )
 }
 
 /**
@@ -663,8 +636,7 @@ internal fun DanceSyncInviteNearbyDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .compactChromeAdaptiveVerticalScroll(columnScope = this),
             ) {
                 for (avatar in candidates.take(40)) {
                     val displayName = avatar.name?.takeIf { it.isNotBlank() } ?: "—"
@@ -672,12 +644,12 @@ internal fun DanceSyncInviteNearbyDialog(
                         headlineContent = {
                             Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         },
-                        modifier = Modifier
-                            .audioClickable(role = Role.Button) {
-                                onInvite(avatar.id, displayName)
-                                onDismiss()
-                            }
-                            .testTag("ao_dance_invite_peer_${avatar.id}"),
+                        modifier = Modifier.testTag("ao_dance_invite_peer_${avatar.id}"),
+                        role = Role.Button,
+                        onClick = {
+                            onInvite(avatar.id, displayName)
+                            onDismiss()
+                        },
                     )
                 }
             }

@@ -2,18 +2,26 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
@@ -23,6 +31,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitAppearanceSnapshot
+import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.data.SnapshotVec3
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -35,6 +44,7 @@ import app.linkpoint.viewer.world.DressingRoomRenderSettings
 import app.linkpoint.viewer.world.DressingRoomViewportRenderer
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.PixelCopyCapturePolicy
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import org.junit.Assert.assertEquals
@@ -69,18 +79,19 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
     )
 
     private class FakeDressingRoomRenderer : DressingRoomViewportRenderer {
-        val attachedSurfaces = ArrayList<SurfaceView>()
+        val attachedSurfaces = ArrayList<TextureView>()
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
         val gpuCacheInvalidations = ArrayList<Triple<Boolean, Boolean, Boolean>>()
         val cameraUpdates = ArrayList<DressingRoomCameraState>()
         val appliedPosePresets = ArrayList<DressingRoomPosePreset>()
         val appliedLightingPresets = ArrayList<DressingRoomLightingPreset>()
+        val capturedPortraitPolicies = ArrayList<PixelCopyCapturePolicy>()
         var destroyCount: Int = 0
             private set
 
-        override fun attach(surfaceView: SurfaceView) {
-            val _ = attachedSurfaces.add(surfaceView)
+        override fun attach(textureView: TextureView) {
+            val _ = attachedSurfaces.add(textureView)
         }
 
         override fun updateSettings(settings: DressingRoomRenderSettings) = Unit
@@ -97,7 +108,11 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             val _ = appliedLightingPresets.add(preset)
         }
 
-        override fun capturePortraitBitmap(onResult: (Bitmap?) -> Unit) {
+        override fun capturePortraitBitmap(
+            capturePolicy: PixelCopyCapturePolicy,
+            onResult: (Bitmap?) -> Unit,
+        ) {
+            val _ = capturedPortraitPolicies.add(capturePolicy)
             onResult(null)
         }
 
@@ -226,7 +241,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             assertEquals(FilamentBackendApi.OPENGL_ES, createdRenderers[1].first)
             val secondSurface = createdRenderers[1].second.attachedSurfaces.last()
             assertNotSame(
-                "Toggling filamentApiPreference in OfflineDressingRoomSheet must attach a distinct SurfaceView",
+                "Toggling filamentApiPreference in OfflineDressingRoomSheet must attach a distinct TextureView",
                 firstSurface,
                 secondSurface,
             )
@@ -316,7 +331,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             assertEquals(1, createdRenderers[0].destroyCount)
             val secondSurface = createdRenderers[1].attachedSurfaces.last()
             assertNotSame(
-                "Switching outfit snapshot in OfflineDressingRoomSheet must attach a distinct SurfaceView",
+                "Switching outfit snapshot in OfflineDressingRoomSheet must attach a distinct TextureView",
                 firstSurface,
                 secondSurface,
             )
@@ -868,6 +883,128 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
     }
 
     @Test
+    fun singleTapCameraControlButtonsOrbitAndZoomProgressively() {
+        val (renderer, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val controlTags = listOf(
+                "offline_dressing_room_orbit_left",
+                "offline_dressing_room_orbit_right",
+                "offline_dressing_room_orbit_up",
+                "offline_dressing_room_orbit_down",
+                "offline_dressing_room_zoom_in",
+                "offline_dressing_room_zoom_out",
+            )
+            for (tag in controlTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+
+            val initial = DressingRoomCameraState.reset()
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_left")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterLeft = renderer.cameraUpdates.last()
+            assertEquals(initial.orbit(-24f, 0f), afterLeft)
+            assertTrue("Orbit left should increase yaw", afterLeft.yawDeg > initial.yawDeg)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_right")
+                .performScrollTo()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_right")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterRight = renderer.cameraUpdates.last()
+            assertEquals(afterLeft.orbit(24f, 0f).orbit(24f, 0f), afterRight)
+            assertTrue("Orbit right should decrease yaw progressively", afterRight.yawDeg < initial.yawDeg)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_up")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterUp = renderer.cameraUpdates.last()
+            assertEquals(afterRight.orbit(0f, -24f), afterUp)
+            assertTrue("Orbit up should decrease pitch", afterUp.pitchDeg < afterRight.pitchDeg)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_down")
+                .performScrollTo()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_orbit_down")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterDown = renderer.cameraUpdates.last()
+            assertEquals(afterUp.orbit(0f, 24f).orbit(0f, 24f), afterDown)
+            assertTrue("Orbit down should increase pitch progressively", afterDown.pitchDeg > afterRight.pitchDeg)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_zoom_in")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterZoomIn = renderer.cameraUpdates.last()
+            assertEquals(afterDown.zoom(1.1f), afterZoomIn)
+            assertTrue("Zoom in should reduce distance", afterZoomIn.distanceMeters < afterDown.distanceMeters)
+
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_zoom_out")
+                .performScrollTo()
+                .performClick()
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_zoom_out")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            val afterZoomOut = renderer.cameraUpdates.last()
+            assertEquals(afterZoomIn.zoom(0.9f).zoom(0.9f), afterZoomOut)
+            assertTrue("Zoom out should increase distance progressively", afterZoomOut.distanceMeters > afterDown.distanceMeters)
+
+            // Switching to 2D fallback hides single-tap camera controls.
+            val _ = composeRule.onNodeWithTag("offline_dressing_room_toggle_mode")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("offline_dressing_room_camera_controls").assertDoesNotExist()
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun modeToggleChipExposesSwitchSemanticsAndCurrentModeStateDescription() {
+        val (_, previousBackend) = mountDressingRoomForGestureTest()
+        try {
+            val toggleNode = composeRule.onNodeWithTag("offline_dressing_room_toggle_mode")
+            val _ = toggleNode
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3D"))
+
+            val _ = toggleNode.performClick()
+            composeRule.waitForIdle()
+
+            val _ = toggleNode
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "2D"))
+
+            val _ = toggleNode.performClick()
+            composeRule.waitForIdle()
+
+            val _ = toggleNode
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "3D"))
+        } finally {
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
     fun openingDressingRoomTrimsParkedHostRenderersBeforeEngineConstructionOnStandardDevice() {
         val folderId = UUID.randomUUID()
         saveTestSnapshot(folderId)
@@ -1101,6 +1238,65 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             assertFalse("Pre-launch trim must be skipped when Filament is unsupported", receivedTrims.isNotEmpty())
         } finally {
             host.unregisterActiveRenderEngine(parkedRenderer)
+            host.renderEngineBackend.value = previousBackend
+        }
+    }
+
+    @Test
+    fun savePortraitRequestsThumbnailBoundedCapturePolicy() {
+        val folderId = UUID.randomUUID()
+        saveTestSnapshot(folderId)
+        val entry = OfflineOutfitEntry(
+            folderId = folderId,
+            name = "Bounded Portrait Outfit",
+            itemCount = 2,
+            isPinned = false,
+            hasThumbnail = false,
+            hasAppearanceSnapshot = true,
+        )
+        val fakeRenderer = FakeDressingRoomRenderer()
+        val previousBackend = host.renderEngineBackend.value
+        host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OfflineDressingRoomSheet(
+                        host = host,
+                        account = account,
+                        entry = entry,
+                        fallbackTitle = "Outfit",
+                        isQueuedForNextLogin = false,
+                        onQueueForNextLogin = {},
+                        onThumbnailSaved = {},
+                        onDismiss = {},
+                        preFlightEvaluator = { _, backend, _ ->
+                            DressingRoomPreFlightDecision(
+                                activeBackend = backend,
+                                activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                                fallbackReason = null,
+                            )
+                        },
+                        rendererFactory = { _, _, _, _ -> fakeRenderer },
+                    )
+                }
+            }
+
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("offline_dressing_room_save_portrait")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(
+                listOf(
+                    PixelCopyCapturePolicy.FixedMaxLongEdge(
+                        maxOf(OutfitLookbookStore.MAX_THUMB_WIDTH, OutfitLookbookStore.MAX_THUMB_HEIGHT),
+                    ),
+                ),
+                fakeRenderer.capturedPortraitPolicies,
+            )
+        } finally {
             host.renderEngineBackend.value = previousBackend
         }
     }

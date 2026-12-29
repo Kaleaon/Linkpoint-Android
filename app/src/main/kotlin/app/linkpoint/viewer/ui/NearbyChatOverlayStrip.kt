@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -51,12 +55,12 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
+import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -247,6 +251,7 @@ internal fun NearbyChatOverlayStrip(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val highContrast = rememberHighContrastEnabled()
+    val effectiveHighContrast = highContrast || look.highContrast
     val toastColors = resolveNearbyChatToastColors(
         colorScheme = cs,
         look = look,
@@ -268,6 +273,7 @@ internal fun NearbyChatOverlayStrip(
     ) {
         val count = toasts.size
         toasts.forEachIndexed { index, toast ->
+            val toastInteractionSource = remember(toast.entry.id) { MutableInteractionSource() }
             val ageFromNewest = (count - 1 - index).coerceAtLeast(0)
             val borderAlpha = when (ageFromNewest) {
                 0 -> 0.55f
@@ -295,6 +301,7 @@ internal fun NearbyChatOverlayStrip(
                 pack = pack,
                 look = look,
                 ageFromNewest = ageFromNewest,
+                highContrast = effectiveHighContrast,
             )
             val pillContainerColor = if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
                 resolveNearbyChatToastGlossContainerColor(
@@ -314,7 +321,11 @@ internal fun NearbyChatOverlayStrip(
                 surfaceBackground = pillContainerColor,
             )
             val isMacAquaGel = look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.MAC_AQUA_GEL
-            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH) look.cardElevation else 0.dp
+            val pillElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && !highContrast && !look.highContrast) {
+                look.cardElevation
+            } else {
+                0.dp
+            }
             val pillChromeModifier = if (nearbyChatToastChromeDelegatesToSurfaceTreatment(look.worldChatChrome.toastChromeStyle)) {
                 Modifier
             } else {
@@ -322,17 +333,22 @@ internal fun NearbyChatOverlayStrip(
                     // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
                     NearbyChatToastChromeStyle.BEVEL_3D -> Modifier
 
-                    NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
+                    NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL -> {
+                        val toastBevelRaised = rememberSkeuomorphBevelRaised(
+                            look = look,
+                            interactionSource = toastInteractionSource,
+                        )
                         Modifier.roundedTactileBevel(
                             cornerRadius = pack.cornerMedium,
-                            raised = true,
+                            raised = toastBevelRaised,
                             drawRim = false,
                         )
+                    }
 
                     // ThemedSurface(applySurfaceTreatment = true) renders the canonical Frutiger Aero gloss pass.
                     NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS -> Modifier
 
-                    NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled) {
+                    NearbyChatToastChromeStyle.PSP_XMB_FROSTED -> if (glassEnabled && !effectiveHighContrast) {
                         Modifier.themedLiquidGlass(
                             cornerRadius = pack.cornerMedium.coerceAtLeast(8.dp),
                             alpha = pillContainerAlpha,
@@ -411,7 +427,7 @@ internal fun NearbyChatOverlayStrip(
                             stepInnerLength = 3.5.dp,
                             stepInset = 2.dp,
                             isFocused = false,
-                            surfaceBackground = look.panelSurface,
+                            surfaceBackground = pillContainerColor,
                         )
 
                     NearbyChatToastChromeStyle.STANDARD -> Modifier
@@ -421,8 +437,10 @@ internal fun NearbyChatOverlayStrip(
             val isPspXmbFrostedToast =
                 !nearbyChatToastChromeDelegatesToSurfaceTreatment(look.worldChatChrome.toastChromeStyle) &&
                     look.worldChatChrome.toastChromeStyle == NearbyChatToastChromeStyle.PSP_XMB_FROSTED &&
-                    glassEnabled
+                    glassEnabled &&
+                    !effectiveHighContrast
             ThemedSurface(
+                onClick = onTapToast,
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
                 containerColor = if (isMacAquaGel || isPspXmbFrostedToast) Color.Transparent else pillContainerColor,
@@ -435,7 +453,9 @@ internal fun NearbyChatOverlayStrip(
                     navChrome = pack.navChrome,
                     toastChromeStyle = look.worldChatChrome.toastChromeStyle,
                     glassEnabled = glassEnabled,
+                    highContrast = effectiveHighContrast,
                 ),
+                interactionSource = toastInteractionSource,
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
                     .defaultMinSize(minHeight = 48.dp)
@@ -449,12 +469,10 @@ internal fun NearbyChatOverlayStrip(
                             pillChromeModifier.clip(shape)
                         },
                     )
-                    .audioClickable(
-                        role = Role.Button,
-                        onClickLabel = openHistoryActionLabel,
-                        onClick = onTapToast,
-                    )
-                    .semantics(mergeDescendants = true) {}
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        onClick(label = openHistoryActionLabel, action = null)
+                    }
                     .testTag("world_chat_toast_item_${toast.entry.id}"),
             ) {
                 FrostedBackdropScope(
@@ -476,12 +494,18 @@ internal fun NearbyChatOverlayStrip(
                         append(body)
                     }
                     Box(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 7.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                        ),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Text(
                             text = formattedLine,
-                            style = MaterialTheme.typography.bodySmall.scaledBy(chatFontSize),
+                            style = MaterialTheme.typography.bodySmall.scaledBy(
+                                chatFontSize,
+                                dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
+                            ),
                             color = toastColors.body,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,

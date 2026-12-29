@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +40,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -76,15 +75,24 @@ fun HopItineraryHudPill(
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     reducedMotionOverride: Boolean? = null,
 ) {
-    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val scaleTokens = computeSecondaryHudOverlayScaleTokens(
+        scale = scale,
+        baseIconSize = 16.dp,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
+    val clampedScale = scaleTokens.clampedScale
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val reducedMotion = reducedMotionOverride ?: rememberReducedMotionEnabled()
     val nextStop = itinerary.nextActionableStop()
     val isDeferredRetry = nextStop?.status == HopStopStatus.DEFERRED
     val progressLabel = "${itinerary.visitedCount}/${itinerary.stops.size}"
-    val buttonMinSize = (48.dp * clampedScale).coerceAtLeast(48.dp)
-    val iconSize = 16.dp * clampedScale
+    val buttonMinSize = scaleTokens.touchTargetMinSize
+    val iconSize = scaleTokens.iconSize
+    val collapseIconSize = scaleTokens.scaledIconSize(24.dp)
+    val labelMediumStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelMedium)
+    val labelSmallStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelSmall)
+    val bodySmallStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.bodySmall)
     val densityTokens = look.densityTokens
     val scaledSpacing = densityTokens.listSpacing * clampedScale
     val scaledHorizontalPadding = LocalLinkpointDensity.current.listSpacing * clampedScale
@@ -148,6 +156,9 @@ fun HopItineraryHudPill(
                             if (collapsed) R.string.hop_itinerary_hud_expand_cd else R.string.hop_itinerary_hud_collapse_cd,
                         ),
                         tint = cs.primary,
+                        modifier = Modifier
+                            .size(collapseIconSize)
+                            .testTag("hop_hud_collapse_icon"),
                     )
                 }
 
@@ -158,14 +169,14 @@ fun HopItineraryHudPill(
                     ) {
                         Text(
                             text = progressLabel,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = labelMediumStyle,
                             fontWeight = FontWeight.Bold,
                             color = cs.primary,
                             modifier = Modifier.testTag("hop_hud_progress_count"),
                         )
                         Text(
                             text = itinerary.name,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = labelSmallStyle,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -174,7 +185,7 @@ fun HopItineraryHudPill(
                         if (paused) {
                             Text(
                                 text = stringResource(R.string.hop_itinerary_hud_paused_badge),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = labelSmallStyle,
                                 fontWeight = FontWeight.SemiBold,
                                 color = cs.tertiary,
                                 modifier = Modifier.testTag("hop_hud_paused_badge"),
@@ -183,7 +194,7 @@ fun HopItineraryHudPill(
                     }
                     Text(
                         text = stopHeadline,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = bodySmallStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
                         maxLines = 1,
@@ -216,7 +227,7 @@ fun HopItineraryHudPill(
                                 R.string.hop_itinerary_hud_next_stop
                             },
                         ),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = labelMediumStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -233,7 +244,7 @@ fun HopItineraryHudPill(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.hop_itinerary_hud_deferred_summary, itinerary.deferredCount),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = labelSmallStyle,
                             color = cs.secondary,
                             modifier = Modifier
                                 .padding(horizontal = 6.dp)
@@ -256,14 +267,14 @@ fun HopItineraryHudPill(
                                 .testTag("hop_hud_skip"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.SkipNext,
+                                imageVector = LinkpointIcons.Media.SkipNext,
                                 contentDescription = null,
                                 modifier = Modifier.size(iconSize),
                             )
                             Spacer(Modifier.width(4.dp * clampedScale))
                             Text(
                                 text = stringResource(R.string.hop_itinerary_hud_skip),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = labelMediumStyle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -286,7 +297,7 @@ fun HopItineraryHudPill(
                                 text = stringResource(
                                     if (paused) R.string.hop_itinerary_hud_resume else R.string.hop_itinerary_hud_pause,
                                 ),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = labelMediumStyle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -307,7 +318,7 @@ fun HopItineraryHudPill(
                             Spacer(Modifier.width(4.dp * clampedScale))
                             Text(
                                 text = stringResource(R.string.hop_itinerary_hud_exit),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = labelMediumStyle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

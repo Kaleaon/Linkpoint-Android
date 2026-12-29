@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.BeaconClassifier
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.WeatherRenderer
@@ -28,6 +29,7 @@ data class ResolvedEffectsBudget(
     val weatherShelterCheckIntervalNs: Long,
     val flexiStepDivisor: Int = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
     val maxFlexiDistanceMeters: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+    val maxFlexiUpdatesPerFrame: Int = SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME,
     val maxCategoryBeacons: Int = BeaconClassifier.DEFAULT_MAX_BEACONS,
     val categoryBeaconRefreshIntervalNs: Long = SharedEffectsBudgetResolver.DEFAULT_CATEGORY_BEACON_REFRESH_INTERVAL_NS,
     val worldLabelUpdateIntervalNs: Long = WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
@@ -51,6 +53,17 @@ object SharedEffectsBudgetResolver {
     const val MIN_VISIBLE_WORLD_LABELS = 8
     const val MIN_VISIBLE_SCRIPT_ERROR_BADGES = 4
     const val MIN_WORLD_LABEL_DISTANCE_METERS = 16f
+    const val MIN_FLEXI_DISTANCE_METERS = 16f
+    const val CONSTRAINED_BASE_FLEXI_DISTANCE_METERS = 32f
+    const val STANDARD_BALANCED_MAX_FLEXI_UPDATES = 48
+    const val STANDARD_CONSERVE_MAX_FLEXI_UPDATES = 24
+    const val STANDARD_HARD_THROTTLE_MAX_FLEXI_UPDATES = 12
+    const val CONSTRAINED_FULL_MAX_FLEXI_UPDATES = 24
+    const val CONSTRAINED_BALANCED_MAX_FLEXI_UPDATES = 16
+    const val CONSTRAINED_CONSERVE_MAX_FLEXI_UPDATES = 8
+    const val CONSTRAINED_HARD_THROTTLE_MAX_FLEXI_UPDATES = 4
+    private const val BALANCED_FLEXI_DISTANCE_SCALE = 0.75f
+    private const val CONSERVE_FLEXI_DISTANCE_SCALE = 0.5f
     private const val CONSERVE_LOCAL_LIGHT_SCALE = 0.25f
     private const val CONSERVE_MAX_PARTICLES = 384
     private const val CONSERVE_PARTICLE_STEP_DIVISOR = 3
@@ -82,30 +95,36 @@ object SharedEffectsBudgetResolver {
         lightFarClipMeters: Float = DEFAULT_LIGHT_FAR_CLIP_METERS,
         baseWeatherShelterCheckIntervalNs: Long = DEFAULT_WEATHER_SHELTER_CHECK_INTERVAL_NS,
         baseCategoryBeaconRefreshIntervalNs: Long = DEFAULT_CATEGORY_BEACON_REFRESH_INTERVAL_NS,
+        effectsBudgetTier: EffectsBudgetTier? = null,
     ): ResolvedEffectsBudget {
         val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
         val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val applyTierCeiling = deviceTier == DeviceTier.CONSTRAINED
 
+        val requestedFilamentLights = effectsBudgetTier?.maxFilamentLocalLights ?: preset.maxFilamentLocalLights
+        val requestedGlesLights = effectsBudgetTier?.maxGlesLocalLights ?: preset.maxGlesLocalLights
+        val requestedParticles = effectsBudgetTier?.maxParticles ?: preset.maxParticles
+        val requestedWeatherDrops = effectsBudgetTier?.maxWeatherDrops ?: preset.maxWeatherDrops
+
         val baseFilamentLights = if (applyTierCeiling) {
-            minOf(preset.maxFilamentLocalLights, tierDefaults.maxFilamentLocalLights)
+            minOf(requestedFilamentLights, tierDefaults.maxFilamentLocalLights)
         } else {
-            preset.maxFilamentLocalLights
+            requestedFilamentLights
         }
         val baseGlesLights = if (applyTierCeiling) {
-            minOf(preset.maxGlesLocalLights, tierDefaults.maxGlesLocalLights)
+            minOf(requestedGlesLights, tierDefaults.maxGlesLocalLights)
         } else {
-            preset.maxGlesLocalLights
+            requestedGlesLights
         }
         val baseParticles = if (applyTierCeiling) {
-            minOf(preset.maxParticles, tierDefaults.maxParticles)
+            minOf(requestedParticles, tierDefaults.maxParticles)
         } else {
-            preset.maxParticles
+            requestedParticles
         }
         val baseWeatherDrops = if (applyTierCeiling) {
-            minOf(preset.maxWeatherDrops, tierDefaults.maxWeatherDrops)
+            minOf(requestedWeatherDrops, tierDefaults.maxWeatherDrops)
         } else {
-            preset.maxWeatherDrops
+            requestedWeatherDrops
         }
 
         val hardThrottle = batterySaverEnabled || thermalPressure == ThermalPressure.THROTTLING
@@ -185,8 +204,41 @@ object SharedEffectsBudgetResolver {
                 tier = governorBudget.tier,
                 batterySaverEnabled = batterySaverEnabled,
                 thermalPressure = thermalPressure,
+                deviceTier = deviceTier,
             ),
         )
+        val baseFlexiDistanceMeters = if (applyTierCeiling) {
+            CONSTRAINED_BASE_FLEXI_DISTANCE_METERS
+        } else {
+            SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS
+        }
+        val flexiDistanceScale = when {
+            hardThrottle || governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ->
+                CONSERVE_FLEXI_DISTANCE_SCALE
+
+            governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ->
+                BALANCED_FLEXI_DISTANCE_SCALE
+
+            else -> 1.0f
+        }
+        val maxFlexiDistanceMeters = (baseFlexiDistanceMeters * flexiDistanceScale)
+            .coerceIn(MIN_FLEXI_DISTANCE_METERS, SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS)
+            .coerceAtMost(effectiveDrawDistance)
+        val maxFlexiUpdatesPerFrame = if (applyTierCeiling) {
+            when {
+                hardThrottle -> CONSTRAINED_HARD_THROTTLE_MAX_FLEXI_UPDATES
+                governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> CONSTRAINED_CONSERVE_MAX_FLEXI_UPDATES
+                governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> CONSTRAINED_BALANCED_MAX_FLEXI_UPDATES
+                else -> CONSTRAINED_FULL_MAX_FLEXI_UPDATES
+            }
+        } else {
+            when {
+                hardThrottle -> STANDARD_HARD_THROTTLE_MAX_FLEXI_UPDATES
+                governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> STANDARD_CONSERVE_MAX_FLEXI_UPDATES
+                governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> STANDARD_BALANCED_MAX_FLEXI_UPDATES
+                else -> SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME
+            }
+        }
 
         val beaconScale = when {
             hardThrottle || governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ->
@@ -284,7 +336,8 @@ object SharedEffectsBudgetResolver {
             allowWeatherShelterQuery = allowWeatherShelterQuery,
             weatherShelterCheckIntervalNs = weatherShelterCheckIntervalNs,
             flexiStepDivisor = effectiveFlexiStepDivisor,
-            maxFlexiDistanceMeters = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+            maxFlexiDistanceMeters = maxFlexiDistanceMeters,
+            maxFlexiUpdatesPerFrame = maxFlexiUpdatesPerFrame,
             maxCategoryBeacons = maxCategoryBeacons,
             categoryBeaconRefreshIntervalNs = categoryBeaconRefreshIntervalNs,
             worldLabelUpdateIntervalNs = worldLabelUpdateIntervalNs,

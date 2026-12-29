@@ -190,7 +190,7 @@ internal class ViewerSessionSocialDelegate(
     override fun payObject(targetId: UUID, amount: Int, isResident: Boolean, description: String) = with(session) { payObjectImpl(targetId, amount, isResident, description) }
     override fun updateAgentLanguage(language: String, isPublic: Boolean) = with(session) { updateAgentLanguageImpl(language, isPublic) }
     override suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = with(session) { updateAccountMaturityImpl(target) }
-    override fun activateGroup(groupId: UUID?) = with(session) { activateGroupImpl(groupId) }
+    override fun activateGroup(groupId: UUID?): Boolean = with(session) { activateGroupImpl(groupId) }
     override fun requestGroupProfile(groupId: UUID) = with(session) { requestGroupProfileImpl(groupId) }
     override suspend fun requestGroupProfileAsync(groupId: UUID): GroupProfile? = with(session) { requestGroupProfileAsyncImpl(groupId) }
     override suspend fun joinGroup(groupId: UUID): Boolean = with(session) { joinGroupImpl(groupId) }
@@ -212,6 +212,11 @@ internal class ViewerSessionSocialDelegate(
     override fun requestGroupRoles(groupId: UUID) = with(session) { requestGroupRolesImpl(groupId) }
     override fun inviteGroupMember(groupId: UUID, inviteeId: UUID, roleId: UUID) = with(session) { inviteGroupMemberImpl(groupId, inviteeId, roleId) }
     override suspend fun ejectGroupMember(groupId: UUID, ejecteeId: UUID): Boolean = with(session) { ejectGroupMemberImpl(groupId, ejecteeId) }
+    override suspend fun ejectGroupMembers(
+        groupId: UUID,
+        ejecteeIds: List<UUID>,
+        protectedOwnerIds: Set<UUID>,
+    ): BatchEjectResult = with(session) { ejectGroupMembersImpl(groupId, ejecteeIds, protectedOwnerIds) }
     override fun hasGroupBanListCap(): Boolean = with(session) { groupAdmin.hasGroupBanListCap() }
     override suspend fun fetchGroupBanList(groupId: UUID): GroupBanListState = with(session) { groupAdmin.fetchGroupBanList(groupId) }
     override suspend fun banGroupMembers(

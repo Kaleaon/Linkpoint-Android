@@ -2,8 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -12,11 +16,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,6 +32,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -180,6 +189,22 @@ class FavoriteWearablesTabRobolectricTest {
         (idsField.get(reconciler) as MutableStateFlow<Set<UUID>>).value = ids
     }
 
+    private fun setAttachmentFallbackPoint(session: ViewerSession, itemId: UUID, pointId: Int?) {
+        val reconcilerField = ViewerSession::class.java.getDeclaredField("attachmentStateReconciler").apply {
+            isAccessible = true
+        }
+        val reconciler = reconcilerField.get(session)
+        val trackerField = reconciler.javaClass.getDeclaredField("tracker").apply { isAccessible = true }
+        val tracker = trackerField.get(reconciler)
+        if (pointId != null) {
+            val record = tracker.javaClass.getMethod("recordFallback", UUID::class.java, Int::class.javaPrimitiveType)
+            val _ = record.invoke(tracker, itemId, pointId)
+        } else {
+            val remove = tracker.javaClass.getMethod("removeFallback", UUID::class.java)
+            val _ = remove.invoke(tracker, itemId)
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun setWornWearables(session: ViewerSession, wearables: Map<WearableType, List<WornWearable>>) {
         val storeField = ViewerSession::class.java.getDeclaredField("wornWearablesStore").apply {
@@ -227,20 +252,36 @@ class FavoriteWearablesTabRobolectricTest {
             displayName = "Beta Shape",
             creationDate = 200,
         )
+        val e4 = FavoriteWearableEntry(
+            linkItem = InventoryItem(UUID.randomUUID(), folderB, "Gamma Mesh Wings", 24, 22, "", UUID.randomUUID(), creationDate = 250),
+            resolvedItem = null,
+            targetItemId = UUID.randomUUID(),
+            folderId = folderB,
+            folderName = "Hair",
+            isBroken = false,
+            effectiveAssetType = InventoryActionLogic.ASSET_MESH,
+            displayName = "Gamma Mesh Wings",
+            creationDate = 250,
+        )
 
-        val byName = filterAndSortFavoriteWearables(listOf(e1, e2, e3), null, "", FavoriteWearablesSortMode.NAME)
-        assertEquals(listOf("Alpha Hair", "Beta Shape", "Zeta Jacket"), byName.map { it.displayName })
+        assertTrue(e2.isAttachment)
+        assertTrue(e4.isAttachment)
+        assertFalse(e1.isAttachment)
+        assertFalse(e3.isAttachment)
 
-        val byRecent = filterAndSortFavoriteWearables(listOf(e1, e2, e3), null, "", FavoriteWearablesSortMode.RECENT)
-        assertEquals(listOf("Alpha Hair", "Beta Shape", "Zeta Jacket"), byRecent.map { it.displayName })
+        val byName = filterAndSortFavoriteWearables(listOf(e1, e2, e3, e4), null, "", FavoriteWearablesSortMode.NAME)
+        assertEquals(listOf("Alpha Hair", "Beta Shape", "Gamma Mesh Wings", "Zeta Jacket"), byName.map { it.displayName })
 
-        val byType = filterAndSortFavoriteWearables(listOf(e1, e2, e3), null, "", FavoriteWearablesSortMode.TYPE)
-        assertEquals(listOf("Beta Shape", "Zeta Jacket", "Alpha Hair"), byType.map { it.displayName })
+        val byRecent = filterAndSortFavoriteWearables(listOf(e1, e2, e3, e4), null, "", FavoriteWearablesSortMode.RECENT)
+        assertEquals(listOf("Alpha Hair", "Gamma Mesh Wings", "Beta Shape", "Zeta Jacket"), byRecent.map { it.displayName })
 
-        val filteredFolder = filterAndSortFavoriteWearables(listOf(e1, e2, e3), folderB, "", FavoriteWearablesSortMode.NAME)
-        assertEquals(listOf("Alpha Hair"), filteredFolder.map { it.displayName })
+        val byType = filterAndSortFavoriteWearables(listOf(e1, e2, e3, e4), null, "", FavoriteWearablesSortMode.TYPE)
+        assertEquals(listOf("Beta Shape", "Zeta Jacket", "Alpha Hair", "Gamma Mesh Wings"), byType.map { it.displayName })
 
-        val filteredQuery = filterAndSortFavoriteWearables(listOf(e1, e2, e3), null, "jacket", FavoriteWearablesSortMode.NAME)
+        val filteredFolder = filterAndSortFavoriteWearables(listOf(e1, e2, e3, e4), folderB, "", FavoriteWearablesSortMode.NAME)
+        assertEquals(listOf("Alpha Hair", "Gamma Mesh Wings"), filteredFolder.map { it.displayName })
+
+        val filteredQuery = filterAndSortFavoriteWearables(listOf(e1, e2, e3, e4), null, "jacket", FavoriteWearablesSortMode.NAME)
         assertEquals(listOf("Zeta Jacket"), filteredQuery.map { it.displayName })
     }
 
@@ -865,5 +906,214 @@ class FavoriteWearablesTabRobolectricTest {
             "Expected Favorites list height >= 120dp on 640x360dp @ 1.5x fontScale when chrome folds into list, got ${listBounds.height}",
             listBounds.height >= 120.dp,
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun searchInputKeepsFocusTextAndCursorAcrossChromeFoldToggle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", sampleInventory())
+        setWornWearables(host.session, emptyMap())
+        setWornAttachmentIds(host.session, emptySet())
+        setSessionFlow(host.session, "_isOutfitMutationBusy", false)
+        host.setRlvaEnabled(false)
+
+        var containerHeight by mutableStateOf(600.dp)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(Modifier.size(width = 400.dp, height = containerHeight)) {
+                        FavoriteWearablesTab(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val searchNode = composeRule.onNodeWithTag("outfits_favorites_search_input")
+        val _ = searchNode.performClick()
+        searchNode.performTextInput("Leather")
+        searchNode.performTextInputSelection(TextRange(3))
+        composeRule.waitForIdle()
+        val _ = searchNode.assertIsFocused()
+
+        // Shrink below 420.dp to fold subfolder strip and search/sort controls into LazyColumn.
+        composeRule.runOnUiThread { containerHeight = 360.dp }
+        composeRule.waitForIdle()
+
+        val _ = searchNode.assertIsDisplayed()
+        val _ = searchNode.assertIsFocused()
+        val _ = searchNode.assertTextContains("Leather")
+        assertEquals(
+            TextRange(3),
+            searchNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
+        )
+
+        // Expand back above 420.dp and verify focus, text, and cursor position survive unfolding.
+        composeRule.runOnUiThread { containerHeight = 600.dp }
+        composeRule.waitForIdle()
+
+        val _ = searchNode.assertIsDisplayed()
+        val _ = searchNode.assertIsFocused()
+        val _ = searchNode.assertTextContains("Leather")
+        assertEquals(
+            TextRange(3),
+            searchNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.TextSelectionRange),
+        )
+    }
+
+    @Test
+    fun inventoryActionBottomSheetShowsFavoriteToggleForEligibleMeshItem() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val meshItemId = UUID.fromString("00000000-0000-4000-8000-000000000931")
+        val meshItem = InventoryItem(
+            id = meshItemId,
+            parentId = clothingFolderId,
+            name = "Mesh Hair Crown",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 22,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = 400,
+        )
+        val baseInv = sampleInventory()
+        val inv = baseInv.copy(
+            items = baseInv.items + (clothingFolderId to (baseInv.items[clothingFolderId].orEmpty() + meshItem)),
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", inv)
+        host.setRlvaEnabled(false)
+
+        var toggledItem: InventoryItem? = null
+        var toggledWasFav: Boolean? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Item(meshItem),
+                        inv = inv,
+                        host = host,
+                        onDismiss = {},
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = {},
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                        onToggleWearableFavorite = { item, currentlyFav ->
+                            toggledItem = item
+                            toggledWasFav = currentlyFav
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_sheet_favorite_wearable").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Add to Favorite Wearables").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_sheet_favorite_wearable").performClick()
+        assertEquals(meshItemId, toggledItem?.id)
+        assertEquals(false, toggledWasFav)
+    }
+
+    @Test
+    fun favoriteWearablesTabRendersMeshEntryAsAttachmentWithPointSubtitleAndActions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val meshItemId = UUID.fromString("00000000-0000-4000-8000-000000000941")
+        val meshLinkId = UUID.fromString("00000000-0000-4000-8000-000000000942")
+        val meshItem = InventoryItem(
+            id = meshItemId,
+            parentId = clothingFolderId,
+            name = "Rigged Mesh Crown",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 22,
+            description = "",
+            assetId = UUID.randomUUID(),
+            creationDate = 450,
+        )
+        val meshLink = InventoryItem(
+            id = meshLinkId,
+            parentId = wearableFavsId,
+            name = "Rigged Mesh Crown",
+            assetType = 24,
+            invType = 22,
+            description = "",
+            assetId = meshItemId,
+            creationDate = 450,
+        )
+        val baseInv = sampleInventory()
+        val inv = baseInv.copy(
+            items = baseInv.items + mapOf(
+                clothingFolderId to (baseInv.items[clothingFolderId].orEmpty() + meshItem),
+                wearableFavsId to (baseInv.items[wearableFavsId].orEmpty() + meshLink),
+            ),
+        )
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", inv)
+        setWornWearables(host.session, emptyMap())
+        setWornAttachmentIds(host.session, emptySet())
+        setAttachmentFallbackPoint(host.session, meshItemId, 2)
+        setSessionFlow(host.session, "_isOutfitMutationBusy", false)
+        host.setRlvaEnabled(false)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        FavoriteWearablesTab(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val listNode = composeRule.onNodeWithTag("outfits_favorites_list")
+            val _ = listNode.performScrollToNode(hasTestTag("outfits_favorites_card_$meshLinkId"))
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithText("Rigged Mesh Crown").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("skull • Attachment").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("outfits_favorites_attach_$meshLinkId").assertIsDisplayed().assertIsEnabled()
+            composeRule.onNodeWithTag("outfits_favorites_wear_$meshLinkId").assertDoesNotExist()
+            composeRule.onNodeWithTag("outfits_favorites_add_$meshLinkId").assertDoesNotExist()
+
+            // Overflow menu exposes Wear (Replace) for unworn mesh attachment.
+            val _ = composeRule.onNodeWithTag("outfits_favorites_more_$meshLinkId").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Wear (Replace)").assertIsDisplayed()
+
+            // When worn, mesh card switches to Detach and shows the Worn badge.
+            setWornAttachmentIds(host.session, setOf(meshItemId))
+            composeRule.waitForIdle()
+            val _ = listNode.performScrollToNode(hasTestTag("outfits_favorites_detach_$meshLinkId"))
+            val _ = composeRule.onNodeWithTag("outfits_favorites_worn_badge_$meshLinkId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("outfits_favorites_detach_$meshLinkId").assertIsDisplayed().assertIsEnabled()
+        } finally {
+            setAttachmentFallbackPoint(host.session, meshItemId, null)
+            setWornAttachmentIds(host.session, emptySet())
+        }
     }
 }

@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -30,11 +29,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 
-/**
+/*
  * The themed linear/stacked track chrome (TrackSegment, ThemedLinearTrack, ThemedStackedTrack), extracted verbatim from
  * ThemedToolChrome.kt so that file stays within its shrinking
  * file-size ratchet budget. Same package; callers unchanged.
@@ -71,30 +71,32 @@ fun ThemedLinearTrack(
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolvedShape = shape ?: look.progressTrackShape
-    val borderWidth = look.controlBorderWidth
+    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(2.dp) else look.controlBorderWidth
     val clamped = if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f)
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else height / 2
-    val recessedWellBrush = if (isSkeuomorphBevel) {
+    val recessedWellBrush = if (isSkeuomorphBevel && !highContrast) {
         skeuomorphRecessedWellBrush(
             resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
                 surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
+                highContrast = false,
             ),
         )
     } else {
         null
     }
     val fillSheenBrush = if (isSkeuomorphBevel) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
-                0.5f to Color.Transparent,
-                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
-            ),
+        skeuomorphFillSheenBrush(
+            isLight = lp.isLight,
+            scrim = cs.scrim,
+            surfaceContainerLowest = cs.surfaceContainerLowest,
+            specularHighlight = lp.specularHighlight,
+            highContrast = highContrast,
         )
     } else {
         null
@@ -170,29 +172,31 @@ fun ThemedStackedTrack(
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolvedShape = shape ?: look.progressTrackShape
-    val borderWidth = look.controlBorderWidth
+    val borderWidth = if (highContrast) look.controlBorderWidth.coerceAtLeast(2.dp) else look.controlBorderWidth
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val grooveCornerRadius = if (resolvedShape == RectangleShape) 0.dp else height / 2
-    val recessedWellBrush = if (isSkeuomorphBevel) {
+    val recessedWellBrush = if (isSkeuomorphBevel && !highContrast) {
         skeuomorphRecessedWellBrush(
             resolveSkeuomorphRecessedLighting(
                 isLight = lp.isLight,
                 scrim = cs.scrim,
                 surfaceContainerLowest = cs.surfaceContainerLowest,
                 specularHighlight = lp.specularHighlight,
+                highContrast = false,
             ),
         )
     } else {
         null
     }
     val segmentSheenBrush = if (isSkeuomorphBevel) {
-        Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.0f to lp.specularHighlight.copy(alpha = if (lp.isLight) 0.32f else 0.20f),
-                0.5f to Color.Transparent,
-                1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.14f else 0.22f),
-            ),
+        skeuomorphFillSheenBrush(
+            isLight = lp.isLight,
+            scrim = cs.scrim,
+            surfaceContainerLowest = cs.surfaceContainerLowest,
+            specularHighlight = lp.specularHighlight,
+            highContrast = highContrast,
         )
     } else {
         null

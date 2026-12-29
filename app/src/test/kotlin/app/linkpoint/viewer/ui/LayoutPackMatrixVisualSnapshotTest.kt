@@ -59,13 +59,43 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val CANONICAL_SCREEN_ID = "settings"
 
     /**
+     * Core representative canonical screens verified across all 21 layout packs on phone
+     * (`phone_360dp`), foldable (`foldable_book_600dp`), and tablet (`tablet_1024dp`) buckets.
+     */
+    val CORE_REPRESENTATIVE_SCREEN_IDS: List<String> = listOf(
+        "world",
+        "chat",
+        "inventory",
+        "map",
+        "radar",
+        "friends",
+        "login",
+    )
+
+    /**
      * Representative multi-pane and input-heavy screens covered across all 21 packs on tablets.
      */
     val TABLET_REPRESENTATIVE_SCREEN_IDS: List<String> = listOf(
         CANONICAL_SCREEN_ID,
-        "chat",
-        "inventory",
-    )
+    ) + CORE_REPRESENTATIVE_SCREEN_IDS
+
+    fun phone360dpScreenBucket(screenId: String): String = "${BUCKET_PHONE_360DP}_$screenId"
+
+    fun foldableBook600dpScreenBucket(screenId: String): String = "${BUCKET_FOLDABLE_BOOK_600DP}_$screenId"
+
+    fun tablet1024dpScreenBucket(screenId: String): String = "${BUCKET_TABLET_1024DP}_$screenId"
+
+    val PHONE_360DP_CORE_SCREEN_BUCKETS: List<String> = CORE_REPRESENTATIVE_SCREEN_IDS.map(::phone360dpScreenBucket)
+
+    val FOLDABLE_BOOK_600DP_CORE_SCREEN_BUCKETS: List<String> =
+        CORE_REPRESENTATIVE_SCREEN_IDS.map(::foldableBook600dpScreenBucket)
+
+    val TABLET_1024DP_EXTRA_CORE_SCREEN_IDS: List<String> = CORE_REPRESENTATIVE_SCREEN_IDS.filterNot {
+        it == "chat" || it == "inventory"
+    }
+
+    val TABLET_1024DP_EXTRA_CORE_SCREEN_BUCKETS: List<String> =
+        TABLET_1024DP_EXTRA_CORE_SCREEN_IDS.map(::tablet1024dpScreenBucket)
 
     val REQUIRED_BUCKETS: List<String> = listOf(
         BUCKET_PHONE_320DP,
@@ -81,7 +111,9 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_TABLET_1024DP_CHAT,
         BUCKET_TABLET_1024DP_INVENTORY,
         BUCKET_TABLET_PORTRAIT_800DP_CHAT,
-    )
+    ) + PHONE_360DP_CORE_SCREEN_BUCKETS +
+        FOLDABLE_BOOK_600DP_CORE_SCREEN_BUCKETS +
+        TABLET_1024DP_EXTRA_CORE_SCREEN_BUCKETS
 
     val ALL_INVARIANT_BUCKETS: List<String> = REQUIRED_BUCKETS
 
@@ -294,6 +326,101 @@ class LayoutPackMatrixVisualSnapshotTest {
         )
     }
 
+    private fun runAll21LayoutPacksAcrossScreens(
+        screenBuckets: List<Pair<String, String>>,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        useSplitHost: Boolean,
+        postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        fontScale: Float = 1.0f,
+        palette: PaletteDef = Palettes.ALL.first(),
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ) {
+        val packs = LayoutPacks.ALL
+        assertEquals("Expected 21 canonical layout packs in LayoutPacks.ALL", 21, packs.size)
+        RuntimeEnvironment.setFontScale(fontScale)
+        val resolvedEntries = screenBuckets.map { (screenId, bucket) ->
+            val entry = CatalogScreenRegistry.BY_ID[screenId]
+            assertNotNull(
+                "Canonical screen '$screenId' missing from CatalogScreenRegistry.BY_ID",
+                entry,
+            )
+            entry!! to bucket
+        }
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        val firstPair = resolvedEntries.first()
+        firstPair.first.setup(app)
+
+        var activeEntry: CatalogScreenEntry by mutableStateOf(firstPair.first)
+        var activeBucket: String by mutableStateOf(firstPair.second)
+        var activePack: LayoutPack by mutableStateOf(packs.first())
+        fun configFor(bucket: String, pack: LayoutPack): FormFactorMatrixConfig = FormFactorMatrixConfig(
+            name = LayoutPackVisualSnapshotSpec.invariantConfigName(bucket = bucket, packKey = pack.key),
+            viewportWidthDp = viewportWidthDp,
+            viewportHeightDp = viewportHeightDp,
+            postureKind = postureKind,
+            fontScale = fontScale,
+            useSplitHost = useSplitHost,
+            useShellChrome = true,
+            layoutPack = pack,
+            palette = palette,
+            layoutDirection = layoutDirection,
+        )
+
+        composeRule.setContent {
+            key("${activeEntry.id}:${activePack.key}") {
+                CatalogScreenRegistry.MatrixScreenHost(
+                    host = app.host,
+                    entry = activeEntry,
+                    config = configFor(activeBucket, activePack),
+                )
+            }
+        }
+
+        val baselineEntries = LayoutInvariantBaseline.loadEntries()
+        val failureReports = mutableListOf<String>()
+        var step = 0
+        for ((screenEntry, bucket) in resolvedEntries) {
+            for (pack in packs) {
+                if (step > 0) {
+                    composeRule.runOnUiThread {
+                        screenEntry.setup(app)
+                        activeEntry = screenEntry
+                        activeBucket = bucket
+                        activePack = pack
+                    }
+                }
+                step++
+                advanceDeterministicFrames()
+                val config = configFor(bucket, pack)
+                val violations = VisualSnapshotTestSupport.captureAndCollectCatalogViolations(
+                    composeRule = composeRule,
+                    entry = screenEntry,
+                    config = config,
+                    filePath = snapshotOutputPath(packKey = pack.key, bucket = bucket),
+                    captureSnapshot = true,
+                    collectFailures = failureReports,
+                )
+                val evaluation = LayoutInvariantBaseline.evaluate(
+                    configName = config.name,
+                    observedViolations = violations,
+                    baselineEntries = baselineEntries,
+                )
+                if (!evaluation.isClean) {
+                    failureReports += evaluation.formatFailureReport()
+                }
+            }
+        }
+
+        assertTrue(
+            "Layout-pack multi-screen sweep failures (${failureReports.size} failure(s)):\n" +
+                failureReports.joinToString("\n"),
+            failureReports.isEmpty(),
+        )
+    }
+
     private fun runAll21LayoutPacks(
         bucket: String,
         viewportWidthDp: Float,
@@ -494,6 +621,46 @@ class LayoutPackMatrixVisualSnapshotTest {
             statusBarTopDp = 24f,
             navigationBarBottomDp = 24f,
             captureSnapshots = true,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun all21LayoutPacksPhone360dpCoreRepresentativeScreensSnapshots() {
+        runAll21LayoutPacksAcrossScreens(
+            screenBuckets = LayoutPackVisualSnapshotSpec.CORE_REPRESENTATIVE_SCREEN_IDS.map { screenId ->
+                screenId to LayoutPackVisualSnapshotSpec.phone360dpScreenBucket(screenId)
+            },
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            useSplitHost = false,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun all21LayoutPacksFoldableBook600dpCoreRepresentativeScreensSnapshots() {
+        runAll21LayoutPacksAcrossScreens(
+            screenBuckets = LayoutPackVisualSnapshotSpec.CORE_REPRESENTATIVE_SCREEN_IDS.map { screenId ->
+                screenId to LayoutPackVisualSnapshotSpec.foldableBook600dpScreenBucket(screenId)
+            },
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            useSplitHost = true,
+            postureKind = DevicePostureKind.BOOK,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun all21LayoutPacksTablet1024dpCoreRepresentativeScreensSnapshots() {
+        runAll21LayoutPacksAcrossScreens(
+            screenBuckets = LayoutPackVisualSnapshotSpec.TABLET_1024DP_EXTRA_CORE_SCREEN_IDS.map { screenId ->
+                screenId to LayoutPackVisualSnapshotSpec.tablet1024dpScreenBucket(screenId)
+            },
+            viewportWidthDp = 1024f,
+            viewportHeightDp = 768f,
+            useSplitHost = true,
         )
     }
 }

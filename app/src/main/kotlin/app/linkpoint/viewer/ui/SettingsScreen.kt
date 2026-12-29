@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -89,7 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -277,6 +275,25 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         defaultExpanded = false,
     ),
     SettingsPanelDescriptor(
+        key = SETTINGS_VOICE_SHORTCUTS_PANEL_KEY,
+        titleRes = R.string.settings_voice_shortcuts_panel_title,
+        keywordsRes = R.string.settings_search_keywords_voice_shortcuts,
+        keywords = listOf(
+            "voice",
+            "shortcuts",
+            "assistant",
+            "google",
+            "gemini",
+            "app actions",
+            "hands-free",
+            "routine",
+            "landmark",
+            "mute",
+        ),
+        category = SettingsPanelCategory.AUDIO_AND_VOICE,
+        defaultExpanded = false,
+    ),
+    SettingsPanelDescriptor(
         key = SETTINGS_GRAPHICS_PANEL_KEY,
         titleRes = R.string.settings_graphics_panel_title,
         keywordsRes = R.string.settings_search_keywords_graphics,
@@ -382,144 +399,6 @@ internal val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
     ),
 )
 
-/**
- * Searchable header text for every settings panel: the displayed
- * subtitle vocabulary (all state variants, so a word visible in any
- * state finds its panel) plus the localized category name beside the
- * English enum name [filterSettingsPanels] already appends. Dynamic
- * subtitles computed in [SettingsScreen] are passed in; the rest are
- * resolved here from the same string resources the panels display,
- * with blank format arguments where only the template words matter.
- * Kept outside [SettingsScreen] so its composable-size ceiling holds.
- */
-@Composable
-internal fun settingsPanelSearchText(
-    brandSubtitle: String,
-    graphicsLabel: String,
-    lovenseSubtitle: String,
-    advancedSubtitle: String,
-    diagnosticsSubtitle: String,
-): Pair<Map<String, String>, Map<String, String>> {
-    val subtitles = mapOf(
-        SETTINGS_BRAND_HEADER_KEY to brandSubtitle,
-        SETTINGS_APPEARANCE_PANEL_KEY to listOf(
-            brandSubtitle,
-            stringResource(R.string.settings_appearance_mode_light),
-            stringResource(R.string.settings_appearance_mode_dark),
-            stringResource(R.string.settings_appearance_crt_on),
-            stringResource(R.string.settings_appearance_crt_off),
-        ).joinToString(" "),
-        SETTINGS_DISPLAY_ACCESSIBILITY_PANEL_KEY to listOf(
-            stringResource(R.string.settings_display_accessibility_subtitle_default),
-            stringResource(R.string.settings_compact_density_title),
-            stringResource(R.string.settings_large_type_title),
-            stringResource(R.string.settings_desktop_floaters_title),
-            stringResource(R.string.settings_reduce_motion),
-        ).joinToString(" "),
-        SETTINGS_LANGUAGE_PANEL_KEY to
-            stringResource(R.string.settings_language_system_default_summary, ""),
-        SETTINGS_DISPLAY_NAME_PANEL_KEY to listOf(
-            stringResource(R.string.social_display_name_format_display_and_username),
-            stringResource(R.string.social_display_name_format_display_only),
-            stringResource(R.string.social_display_name_format_legacy_only),
-        ).joinToString(" "),
-        SETTINGS_AVATAR_NAMEPLATES_PANEL_KEY to settingsAvatarNameplatesSearchText(),
-        SETTINGS_CHAT_BEHAVIOR_PANEL_KEY to listOf(
-            stringResource(R.string.settings_chat_behavior_subtitle_default),
-            stringResource(R.string.settings_chat_behavior_subtitle_typing),
-            stringResource(R.string.settings_chat_behavior_subtitle_bubbles),
-            stringResource(R.string.settings_chat_behavior_subtitle_auto_replace),
-            stringResource(R.string.settings_chat_behavior_subtitle_dictation),
-            stringResource(R.string.settings_chat_display_section_title),
-            stringResource(R.string.settings_chat_font_size_label),
-            stringResource(R.string.settings_show_chat_timestamps_title),
-            stringResource(R.string.settings_show_chat_timestamp_seconds_title),
-            stringResource(R.string.settings_anti_spam_section_title),
-            stringResource(R.string.settings_anti_spam_enabled_title),
-            stringResource(R.string.settings_anti_spam_unblock_all_button),
-        ).joinToString(" "),
-        SETTINGS_KEYWORD_ALERTS_PANEL_KEY to
-            stringResource(R.string.settings_keyword_alerts_subtitle),
-        SETTINGS_NOTIFICATIONS_PANEL_KEY to listOf(
-            pluralStringResource(R.plurals.settings_notifications_panel_subtitle, 2, 0, 2),
-            stringResource(R.string.settings_notifications_panel_subtitle_blocked),
-        ).joinToString(" "),
-        SETTINGS_CONNECTION_PANEL_KEY to listOf(
-            stringResource(R.string.settings_connection_subtitle_reconnect_on),
-            stringResource(R.string.settings_connection_subtitle_reconnect_off),
-            stringResource(R.string.settings_connection_subtitle_battery_unrestricted),
-            stringResource(R.string.settings_connection_subtitle_battery_optimized),
-            stringResource(R.string.settings_connection_subtitle_battery_restricted),
-            stringResource(R.string.settings_connection_subtitle_exact_alarm_allowed),
-            stringResource(R.string.settings_connection_subtitle_exact_alarm_restricted),
-        ).joinToString(" "),
-        SETTINGS_MATURITY_PANEL_KEY to listOf(
-            stringResource(R.string.settings_maturity_subtitle_current_max, "", ""),
-            stringResource(R.string.settings_maturity_subtitle_current_only, ""),
-            stringResource(R.string.settings_maturity_subtitle_unavailable),
-        ).joinToString(" "),
-        SETTINGS_AUDIO_VOICE_PANEL_KEY to listOf(
-            stringResource(R.string.settings_audio_voice_subtitle_active, 0),
-            stringResource(R.string.settings_audio_voice_subtitle_spatial_off, 0),
-            stringResource(R.string.settings_audio_voice_subtitle_muted),
-        ).joinToString(" "),
-        SETTINGS_GRAPHICS_PANEL_KEY to graphicsLabel,
-        SETTINGS_CONTROLS_PANEL_KEY to listOf(
-            stringResource(R.string.settings_controls_subtitle_gamepad, "", ""),
-            stringResource(R.string.settings_controls_subtitle_haptics_active, ""),
-            stringResource(R.string.settings_controls_subtitle_haptics_off, ""),
-        ).joinToString(" "),
-        SETTINGS_HUD_OVERLAY_LAYOUT_PANEL_KEY to
-            stringResource(R.string.hud_layout_panel_subtitle, 0, 0, 0, 0),
-        SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY to
-            pluralStringResource(
-                R.plurals.settings_nav_layout_panel_subtitle,
-                12,
-                12,
-                12,
-                stringResource(R.string.settings_nav_layout_preset_default),
-            ),
-        SETTINGS_CHAT_TRANSLATION_PANEL_KEY to
-            pluralStringResource(R.plurals.settings_chat_translation_subtitle, 2, "", 2),
-        SETTINGS_CHAT_INTELLIGENCE_PANEL_KEY to listOf(
-            stringResource(R.string.settings_chat_ai_capability_aicore),
-            stringResource(R.string.settings_chat_ai_capability_downloadable),
-            stringResource(R.string.settings_chat_ai_capability_downloading),
-            stringResource(R.string.settings_chat_ai_capability_extractive),
-        ).joinToString(" "),
-        SETTINGS_LOVENSE_PANEL_KEY to lovenseSubtitle,
-        SETTINGS_ADVANCED_PANEL_KEY to advancedSubtitle,
-        SETTINGS_BUILD_LSL_PREPROCESSOR_PANEL_KEY to listOf(
-            stringResource(R.string.settings_lsl_preproc_subtitle_enabled),
-            stringResource(R.string.settings_lsl_preproc_subtitle_disabled),
-        ).joinToString(" "),
-        SETTINGS_LOCAL_REGION_PANEL_KEY to listOf(
-            stringResource(R.string.settings_local_region_status_idle),
-            stringResource(R.string.settings_local_region_status_starting),
-            stringResource(R.string.settings_local_region_status_hosting_lan),
-            stringResource(R.string.settings_local_region_status_hosting_device),
-            stringResource(R.string.settings_local_region_status_failed, ""),
-        ).joinToString(" "),
-        SETTINGS_SECURITY_PANEL_KEY to listOf(
-            stringResource(R.string.settings_security_subtitle_unavailable),
-            stringResource(R.string.settings_security_subtitle_payments_all),
-            stringResource(R.string.settings_security_subtitle_payments_threshold, 0),
-            stringResource(R.string.settings_security_subtitle_saved_accounts),
-            stringResource(R.string.settings_security_subtitle_off),
-            stringResource(R.string.settings_clear_history_title),
-        ).joinToString(" "),
-        SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY to
-            stringResource(R.string.firebase_account_subtitle),
-        SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY to
-            stringResource(R.string.settings_backup_panel_subtitle),
-        SETTINGS_DIAGNOSTICS_PANEL_KEY to diagnosticsSubtitle,
-    )
-    val categories = SETTINGS_PANEL_DESCRIPTORS.associate { descriptor ->
-        descriptor.key to stringResource(descriptor.category.titleRes)
-    }
-    return subtitles to categories
-}
-
 @StringRes
 internal fun graphicsPresetLabelResId(preset: GraphicsPreset): Int = when (preset) {
     GraphicsPreset.LOW -> R.string.settings_graphics_preset_low
@@ -556,25 +435,9 @@ internal fun SettingsScreen(
     val activePalette = Palettes.byKey(currentPalette)
     val activeGroup = activePalette.family()
 
-    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
-    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
-    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
-    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
-    val glowOn by host.glowOn.collectAsStateWithLifecycle()
-    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
-    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
-    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
-    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
-    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
-    val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
-    val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
-    val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
+    val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
-    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
-    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
-    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
@@ -601,6 +464,9 @@ internal fun SettingsScreen(
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
     val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
+    val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
+    val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
+    val colorVisionMode = app.linkpoint.viewer.theme.ColorVisionMode.fromStorageKey(colorVisionModeKey)
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsStateWithLifecycle()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsStateWithLifecycle()
@@ -615,56 +481,20 @@ internal fun SettingsScreen(
     var rlvaTrustedOwnerInput by rememberSaveable { mutableStateOf("") }
     var rlvaTrustedOwnerInvalid by remember { mutableStateOf(false) }
 
-    val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
-    val graphicsSnapshot =
-        remember(
-            drawDistanceMeters,
-            maxDrawnObjects,
-            lodFactor,
-            dynamicResolution,
-            shadowDetail,
-            shadowScale,
-            glowOn,
-            bounceLightLevel,
-            adaptiveExposure,
-            skyIbl,
-            gpuSkinning,
-            vramBudgetMb,
-            maxTextureDimension,
-            maxArc,
-            maxNonImpostorAvatars,
-            avatarPhysicsDetail,
-            antiAliasingMode,
-            ssaoQuality,
-            ssrEnabled,
-        ) {
-            GraphicsQualitySnapshot(
-                drawDistanceMeters = drawDistanceMeters,
-                maxDrawnObjects = maxDrawnObjects,
-                lodFactor = lodFactor,
-                dynamicResolutionEnabled = dynamicResolution,
-                shadowDetail = shadowDetail,
-                shadowResolutionScale = shadowScale,
-                glowOn = glowOn,
-                bounceLightLevel = bounceLightLevel,
-                adaptiveExposure = adaptiveExposure,
-                dynamicSkyIbl = skyIbl,
-                gpuSkinningEnabled = gpuSkinning,
-                vramBudgetMb = vramBudgetMb,
-                maxAvatarComplexity = maxArc,
-                maxNonImpostorAvatars = maxNonImpostorAvatars,
-                avatarPhysicsDetail = avatarPhysicsDetail,
-                antiAliasingMode = antiAliasingMode,
-                ssaoQuality = ssaoQuality,
-                ssrEnabled = ssrEnabled,
-                maxTextureDimension = maxTextureDimension,
-            )
-        }
-    val matchingGraphicsPreset = remember(graphicsSnapshot) {
-        WorldRenderOptimization.matchingPreset(graphicsSnapshot)
+    val excludeAntiAliasingForDisplay = renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES
+    val matchingGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
+        WorldRenderOptimization.matchingPreset(
+            graphicsSnapshot,
+            excludeAntiAliasing = excludeAntiAliasingForDisplay,
+        )
     }
-    val nearestGraphicsPreset = remember(graphicsSnapshot) {
-        GraphicsPreset.byLevel(WorldRenderOptimization.nearestPresetLevel(graphicsSnapshot))
+    val nearestGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
+        GraphicsPreset.byLevel(
+            WorldRenderOptimization.nearestPresetLevel(
+                graphicsSnapshot,
+                excludeAntiAliasing = excludeAntiAliasingForDisplay,
+            ),
+        )
     }
     val graphicsBaseLabel = if (matchingGraphicsPreset != null) {
         stringResource(graphicsPresetLabelResId(matchingGraphicsPreset))
@@ -936,6 +766,8 @@ internal fun SettingsScreen(
                                             largeTypeEnabled = largeTypeEnabled,
                                             desktopFloatersEnabled = desktopFloatersEnabled,
                                             reduceMotionEnabled = reduceMotionEnabled,
+                                            colorVisionMode = colorVisionMode,
+                                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
                                         ),
                                         accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
                                         collapsible = descriptor.collapsible,
@@ -1000,6 +832,14 @@ internal fun SettingsScreen(
                                             onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                                             modifier = Modifier.testTag("settings_reduce_motion_toggle"),
                                         )
+                                        DisplayAccessibilityColorVisionSection(
+                                            colorVisionMode = colorVisionMode,
+                                            onSelectMode = { mode -> host.setColorVisionModeKey(mode.storageKey) },
+                                        )
+                                        DisplayAccessibilityDyslexiaSection(
+                                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                                            onToggle = { enabled -> host.setDyslexiaReadingModeEnabled(enabled) },
+                                        )
                                         VisualComfortSettingsSection(host = host)
                                     }
                                 }
@@ -1040,7 +880,7 @@ internal fun SettingsScreen(
                                                 .testTag("settings_language_picker_button"),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Filled.Language,
+                                                imageVector = LinkpointIcons.System.Language,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
                                             )
@@ -1191,6 +1031,17 @@ internal fun SettingsScreen(
                                     )
                                 }
 
+                                SETTINGS_VOICE_SHORTCUTS_PANEL_KEY -> item(key = SETTINGS_VOICE_SHORTCUTS_PANEL_KEY) {
+                                    VoiceShortcutsSettingsPanel(
+                                        host = host,
+                                        presetGroup = activeGroup,
+                                        collapsible = descriptor.collapsible,
+                                        expanded = panelExpanded,
+                                        onToggleExpanded = togglePanel,
+                                        collapseToggleTestTag = headerTag,
+                                    )
+                                }
+
                                 SETTINGS_GRAPHICS_PANEL_KEY -> item(key = "settings_graphics_panel") {
                                     GraphicsSettingsPanel(
                                         host = host,
@@ -1319,11 +1170,6 @@ internal fun SettingsScreen(
                                 }
 
                                 SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY -> item(key = SETTINGS_NAVIGATION_LAYOUT_PANEL_KEY) {
-                                    val effectiveNavChrome = resolveEffectiveNavChrome(
-                                        requested = activeLayout.navChrome,
-                                        keypadActive = LocalKeypadMode.current.isKeypadActive,
-                                    )
-                                    val useWideRail = currentLinkpointWindowClass().useWideRail
                                     SettingsNavigationLayoutPanel(
                                         host = host,
                                         accentColor = SettingsThemeStyle.sectionAccent(
@@ -1336,8 +1182,7 @@ internal fun SettingsScreen(
                                         expanded = panelExpanded,
                                         onToggleExpanded = togglePanel,
                                         collapseToggleTestTag = headerTag,
-                                        effectiveNavChrome = effectiveNavChrome,
-                                        useWideRail = useWideRail,
+                                        chromeMode = LocalRenderedNavChromeMode.current,
                                     )
                                 }
 

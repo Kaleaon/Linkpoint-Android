@@ -465,6 +465,7 @@ sealed interface SessionNoticeReason {
     data object RlvaTeleportLandmarkRestricted : SessionNoticeReason
     data object RlvaTeleportSeatedRestricted : SessionNoticeReason
     data object RlvaTeleportLureRestricted : SessionNoticeReason
+    data object RlvaTeleportRequestRestricted : SessionNoticeReason
     data object RlvaFlyingRestricted : SessionNoticeReason
     data object RlvaSittingRestricted : SessionNoticeReason
     data object RlvaGroundSittingRestricted : SessionNoticeReason
@@ -501,6 +502,7 @@ sealed interface SessionNoticeReason {
     data object RlvaInteractRestricted : SessionNoticeReason
     data object RlvaViewNoteRestricted : SessionNoticeReason
     data object RlvaViewScriptRestricted : SessionNoticeReason
+    data object RlvaSetGroupRestricted : SessionNoticeReason
     data object TemporaryAttachmentCannotBeDropped : SessionNoticeReason
     data class AttachmentLimitReached(val currentCount: Int, val maxCount: Int) : SessionNoticeReason
     data object TeleportTimedOut : SessionNoticeReason
@@ -537,6 +539,14 @@ sealed interface SessionNoticeReason {
     data class SystemFolderProtected(val folderName: String) : SessionNoticeReason
     data class SystemFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data class UserFolderProtected(val folderName: String) : SessionNoticeReason
+    data class FolderInsideProtectedAncestor(
+        val folderName: String,
+        val protectedAncestorName: String,
+    ) : SessionNoticeReason
+    data class ItemInsideProtectedFolder(
+        val itemName: String,
+        val protectedFolderName: String,
+    ) : SessionNoticeReason
     data class AncestorContainsProtectedFolder(
         val folderName: String,
         val protectedChildName: String,

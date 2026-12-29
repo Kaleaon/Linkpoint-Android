@@ -72,11 +72,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.RecentInteractionSource
+import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
@@ -107,6 +110,9 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chat.ChatDigestUiState
+import app.linkpoint.viewer.chat.ChatIntelligenceController
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.loadSavedAccounts
@@ -119,6 +125,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -198,6 +205,51 @@ class ResponsiveLayoutsComposeRobolectricTest {
             "Expected node '$tag' width ($measuredWidth dp) to be in [$minWidthDp, $maxWidthDp] dp",
             measuredWidth >= minWidthDp - 1f && measuredWidth <= maxWidthDp + 1f,
         )
+    }
+
+    private fun assertNodeWithinCenteredColumn(tag: String, maxWidthDp: Float, viewportWidthDp: Float = 1024f) {
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val measuredWidth = bounds.width.value
+        assertTrue(
+            "Expected node '$tag' width ($measuredWidth dp) to be > 0 and <= $maxWidthDp dp",
+            measuredWidth > 0f && measuredWidth <= maxWidthDp + 1f,
+        )
+        val expectedLeft = (viewportWidthDp - maxWidthDp) / 2f
+        val expectedRight = expectedLeft + maxWidthDp
+        assertTrue(
+            "Expected node '$tag' bounds [${bounds.left.value}, ${bounds.right.value}] to fit within centered column [$expectedLeft, $expectedRight]",
+            bounds.left.value >= expectedLeft - 2f && bounds.right.value <= expectedRight + 2f,
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setDigestStates(host: ViewerHost, states: Map<String, ChatDigestUiState>) {
+        val field = ChatIntelligenceController::class.java.getDeclaredField("_digestStates")
+        field.isAccessible = true
+        (field.get(host.chatIntelligenceController) as MutableStateFlow<Map<String, ChatDigestUiState>>).value = states
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setVoiceCallFeedback(host: ViewerHost, scopeKey: String, feedback: AsyncActionFeedback) {
+        val field = VoiceActionCoordinator::class.java.getDeclaredField("states")
+        field.isAccessible = true
+        val states = field.get(host.voiceActionCoordinator) as Map<VoiceActionGroup, MutableStateFlow<VoiceActionGroupState>>
+        states.getValue(VoiceActionGroup.CALL_SIGNALING).value = VoiceActionGroupState(
+            feedback = feedback,
+            scopeKey = scopeKey,
+        )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setTypingPeers(session: ViewerSession, peers: Set<UUID>) {
+        val appearanceField = ViewerSession::class.java.getDeclaredField("appearanceState")
+        appearanceField.isAccessible = true
+        val appearanceState = appearanceField.get(session)
+        val typingField = appearanceState.javaClass.getDeclaredField("_typingPeers")
+        typingField.isAccessible = true
+        (typingField.get(appearanceState) as MutableStateFlow<Set<UUID>>).value = peers
     }
 
     @Test
@@ -287,16 +339,30 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureAllowsOutfitsScreenAndAdaptiveGridToExpandTo840dpOnTablet() {
+    fun pressMeasureConstrainsOutfitsWornTo520dpAndAllowsSavedGridToExpandOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
                 OutfitsAppearanceScreen(host = app.host)
             }
         }
         composeRule.waitForIdle()
-        assertNodeWidthInRange("outfits_screen_content", 838f, 840f)
-        assertNodeWidthInRange("outfits_content_grid", 838f, 840f)
+        assertNodeWidthAtMost("outfits_screen_content", 520f)
+        assertNodeWidthAtMost("outfits_content_grid", 520f)
+
+        composeRule.runOnIdle {
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+        }
+        composeRule.waitForIdle()
+        val savedWidth = composeRule.onNodeWithTag("outfits_content_grid", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected Saved Outfits multi-column grid ($savedWidth) to expand past 840.dp on 1024dp tablet",
+            savedWidth > 840.dp,
+        )
     }
 
     @Test
@@ -402,6 +468,194 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
+    fun openImThreadChromeAlignsTo760dpOnDefaultAnd520dpOnPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000011")
+        val peerId = UUID.fromString("00000000-0000-0000-0000-000000000012")
+        val imSessionId = Messages.imSessionId(selfId, peerId)
+        val imAiThreadKey = ChatIntelligenceController.imThreadKey(peerId.toString())
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 10L,
+                    kind = ChatKind.IM,
+                    fromId = peerId,
+                    fromName = "Alice Resident",
+                    text = "Checking wide viewport IM chrome.",
+                    sessionId = imSessionId,
+                    outgoing = false,
+                    timestampMs = 10_000L,
+                ),
+            ),
+        )
+        setTypingPeers(host.session, setOf(peerId))
+        setVoiceCallFeedback(host, "im:$peerId", AsyncActionFeedback.Error("Voice call failed"))
+        setDigestStates(host, mapOf(imAiThreadKey to ChatDigestUiState.Loading(unreadCount = 5)))
+        host.inventoryShareFeedback.value = null
+        host.chatNavigationState.openImPeer(peerId, "Alice Resident")
+        host.imTarget.value = null
+        host.groupTarget.value = null
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.runOnUiThread {
+            host.inventoryShareFeedback.value = ViewerHost.InventoryShareFeedback(
+                recipientId = peerId,
+                message = "Shared landmark with Alice Resident",
+                isError = false,
+                seq = 1L,
+            )
+        }
+        composeRule.waitForIdle()
+
+        for ((pack, expectedMaxWidth) in listOf(LayoutPacks.DEFAULT to 760f, pressPack to 520f)) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            assertNodeWithinCenteredColumn("im_thread_header", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("im_voice_call_feedback_banner", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("im_share_feedback_banner", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("chat_digest_card", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("im_typing_indicator", expectedMaxWidth)
+            val _ = composeRule.onNodeWithTag("im_voice_call_button", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("im_open_profile_button", useUnmergedTree = true).assertIsDisplayed()
+        }
+
+        setTypingPeers(host.session, emptySet())
+        setDigestStates(host, emptyMap())
+        host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "im:$peerId")
+        host.inventoryShareFeedback.value = null
+        host.chatNavigationState.clearActiveImPeer()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun openGroupThreadChromeAlignsTo760dpOnDefaultAnd520dpOnPressAndPreservesTwoPaneRoster() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000021")
+        val groupId = UUID.fromString("00000000-0000-0000-0000-000000000022")
+        val groupAiThreadKey = ChatIntelligenceController.groupThreadKey(groupId.toString())
+
+        setSessionSelfId(host.session, selfId)
+        setSessionFlow(
+            host.session,
+            "_groups",
+            listOf(GroupInfo(id = groupId, name = "Alpha Builders", acceptNotices = true)),
+        )
+        setSessionFlow(host.session, "_activeGroupSessions", setOf(groupId))
+        setVoiceCallFeedback(host, "group:$groupId", AsyncActionFeedback.Error("Group voice failed"))
+        setDigestStates(host, mapOf(groupAiThreadKey to ChatDigestUiState.Loading(unreadCount = 4)))
+        host.chatNavigationState.openGroup(groupId, "Alpha Builders")
+        host.imTarget.value = null
+        host.groupTarget.value = null
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
+
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ChatScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        for ((pack, expectedMaxWidth) in listOf(LayoutPacks.DEFAULT to 760f, pressPack to 520f)) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            assertNodeWithinCenteredColumn("group_thread_header", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("group_voice_call_feedback_banner", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("chat_digest_card", expectedMaxWidth)
+            val _ = composeRule.onNodeWithTag("group_voice_call_button", useUnmergedTree = true).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("group_roster_toggle_button", useUnmergedTree = true).assertIsDisplayed()
+        }
+
+        val _ = composeRule.onNodeWithTag("group_roster_toggle_button", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("group_roster_pane", useUnmergedTree = true).assertIsDisplayed()
+
+        setDigestStates(host, emptyMap())
+        host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "group:$groupId")
+        host.chatNavigationState.clearActiveGroup()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun openConferenceThreadChromeAlignsTo760dpOnDefaultAnd520dpOnPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val confId = UUID.fromString("00000000-0000-0000-0000-000000000031")
+        val memberId = UUID.fromString("00000000-0000-0000-0000-000000000032")
+        val inviteeId = UUID.fromString("00000000-0000-0000-0000-000000000033")
+        val conference = ConferenceSession(
+            sessionId = confId,
+            title = "Design Sync",
+            participantIds = setOf(memberId),
+            participantNames = mapOf(memberId to "Maya Lin"),
+            startedAtMs = 1_765_000_000_000L,
+            hostInitiated = true,
+        )
+
+        val previousState = host.session.state.value
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_friends",
+            listOf(Friend(id = inviteeId, name = "Samir Patel", online = true, rightsGiven = 0, rightsHas = 0)),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ConferenceConversationView(
+                    host = host,
+                    conference = conference,
+                    entries = emptyList(),
+                    mutedIds = emptySet(),
+                    knownNames = mapOf(memberId to "Maya Lin", inviteeId to "Samir Patel"),
+                    onBack = {},
+                    onLeave = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("conference_header_more_button").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_add_participants_menu_item").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_picker_row_$inviteeId").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("conference_picker_confirm_button").performClick()
+        composeRule.waitForIdle()
+
+        for ((pack, expectedMaxWidth) in listOf(LayoutPacks.DEFAULT to 760f, pressPack to 520f)) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
+
+            assertNodeWithinCenteredColumn("conference_thread_header", expectedMaxWidth)
+            assertNodeWithinCenteredColumn("conference_invite_feedback_banner", expectedMaxWidth)
+        }
+
+        setSessionFlow(host.session, "_state", previousState)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun noticesScreenConstrainsContentTo760dpOnNonPressAnd520dpOnPress() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var activePack by mutableStateOf(LayoutPacks.DEFAULT)
@@ -489,6 +743,404 @@ class ResponsiveLayoutsComposeRobolectricTest {
             "Expected selected friend detail pane (${detailBounds.left}) to render to the right of friend list (${listBounds.right})",
             detailBounds.left >= listBounds.right - 1.dp,
         )
+    }
+
+    private fun assertNodesHorizontallyAligned(
+        viewportWidthDp: Float,
+        vararg tags: String,
+    ) {
+        val expectedCenter = viewportWidthDp / 2f
+        tags.forEach { tag ->
+            val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+            val center = (bounds.left.value + bounds.right.value) / 2f
+            assertTrue(
+                "Expected node '$tag' center ($center dp) to align with viewport center ($expectedCenter dp), bounds=$bounds",
+                kotlin.math.abs(center - expectedCenter) <= 2f,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun recentPeopleScreenClampsReadingMeasureUnderActiveSplitOn768dpPortrait() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val personId = UUID.fromString("00000000-0000-0000-0000-000000000601")
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(
+                    id = personId,
+                    name = "Kira Vance",
+                    source = RecentInteractionSource.NEARBY,
+                    lastSeenAtMs = System.currentTimeMillis() - 60_000L,
+                ),
+            ),
+        )
+        val splitSelection = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+        }
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 768f, heightDp = 1024f),
+                LocalNonWorldSplitSelection provides splitSelection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    RecentPeopleScreen(host = app.host)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("recent_people_list", 760f)
+        assertNodesHorizontallyAligned(768f, "recent_people_list")
+
+        composeRule.runOnUiThread { activePack = pressPack }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("recent_people_list", 520f)
+        assertNodesHorizontallyAligned(768f, "recent_people_list")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun recentPeopleScreenClampsReadingMeasureUnderActiveSplitOn1280dpLandscape() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val personId = UUID.fromString("00000000-0000-0000-0000-000000000602")
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(
+                    id = personId,
+                    name = "Dax Thorne",
+                    source = RecentInteractionSource.IM,
+                    lastSeenAtMs = System.currentTimeMillis() - 90_000L,
+                ),
+            ),
+        )
+        val splitSelection = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+        }
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 1280f, heightDp = 800f),
+                LocalNonWorldSplitSelection provides splitSelection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    RecentPeopleScreen(host = app.host)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("recent_people_list", 760f)
+        assertNodesHorizontallyAligned(1280f, "recent_people_list")
+
+        composeRule.runOnUiThread { activePack = pressPack }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("recent_people_list", 520f)
+        assertNodesHorizontallyAligned(1280f, "recent_people_list")
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun friendsScreenKeepsContentContainerAndClampsReadingMeasureUnderActiveSplit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val friendId = UUID.fromString("00000000-0000-0000-0000-000000000603")
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = friendId,
+                    name = "Alice Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE,
+                ),
+            ),
+        )
+        val splitSelection = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+        }
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 1280f, heightDp = 800f),
+                LocalNonWorldSplitSelection provides splitSelection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    FriendsScreen(host = app.host, showSubViewFilterBar = true)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("friends_screen_content", 760f)
+        assertNodeWidthAtMost("people_subscreen_filter_strip_people", 760f)
+        assertNodesHorizontallyAligned(1280f, "friends_screen_content", "people_subscreen_filter_strip_people")
+
+        composeRule.runOnUiThread { activePack = pressPack }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("friends_screen_content", 520f)
+        assertNodeWidthAtMost("people_subscreen_filter_strip_people", 520f)
+        assertNodesHorizontallyAligned(1280f, "friends_screen_content", "people_subscreen_filter_strip_people")
+
+        // Closing the host split and selecting a friend opens inline two-pane without friends_screen_content.
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.DEFAULT
+            splitSelection.isSplitSecondaryPaneVisible = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("friend_row_$friendId").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("friends_screen_content", useUnmergedTree = true).assertDoesNotExist()
+        val listBounds = composeRule.onNodeWithTag("friend_row_$friendId").getUnclippedBoundsInRoot()
+        val detailBounds = composeRule.onNodeWithTag("friend_detail_sheet").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected selected friend detail pane (${detailBounds.left}) to render to the right of friend list (${listBounds.right})",
+            detailBounds.left >= listBounds.right - 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun radarSinglePaneAlignsFilterStripPlotCollapsedBarAndNearbyListOnTabletSplit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val avatarId = UUID.fromString("00000000-0000-0000-0000-000000000604")
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = avatarId,
+                    name = "Nearby Resident",
+                    x = 135,
+                    y = 130,
+                    z = 25,
+                    distance = 7.3,
+                ),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+        val splitSelection = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+        }
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 1280f, heightDp = 800f),
+                LocalNonWorldSplitSelection provides splitSelection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    RadarScreen(host = app.host, showSubViewFilterBar = true)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("radar_two_pane_row").assertDoesNotExist()
+        assertNodeWidthAtMost("people_subscreen_filter_strip_radar", 760f)
+        assertNodeWidthAtMost("radar_portrait_plot_container", 760f)
+        assertNodeWidthAtMost("radar_row_$avatarId", 760f)
+        assertNodesHorizontallyAligned(
+            1280f,
+            "people_subscreen_filter_strip_radar",
+            "radar_portrait_plot_container",
+            "radar_row_$avatarId",
+        )
+
+        // Collapse plot and verify collapsed bar matches the same 760dp reading measure.
+        val _ = composeRule.onNodeWithTag("radar_portrait_plot_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_portrait_collapsed_bar").assertIsDisplayed()
+        assertNodeWidthAtMost("radar_portrait_collapsed_bar", 760f)
+        assertNodesHorizontallyAligned(
+            1280f,
+            "people_subscreen_filter_strip_radar",
+            "radar_portrait_collapsed_bar",
+            "radar_row_$avatarId",
+        )
+
+        // Switch to Press layout (520dp measure) and verify collapsed bar, filter strip, and list clamp together.
+        composeRule.runOnUiThread { activePack = pressPack }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("people_subscreen_filter_strip_radar", 520f)
+        assertNodeWidthAtMost("radar_portrait_collapsed_bar", 520f)
+        assertNodeWidthAtMost("radar_row_$avatarId", 520f)
+        assertNodesHorizontallyAligned(
+            1280f,
+            "people_subscreen_filter_strip_radar",
+            "radar_portrait_collapsed_bar",
+            "radar_row_$avatarId",
+        )
+
+        // Expand plot under Press layout and verify plot container also clamps to 520dp.
+        val _ = composeRule.onNodeWithTag("radar_portrait_plot_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_portrait_plot_container").assertIsDisplayed()
+        assertNodeWidthAtMost("radar_portrait_plot_container", 520f)
+        assertNodesHorizontallyAligned(
+            1280f,
+            "people_subscreen_filter_strip_radar",
+            "radar_portrait_plot_container",
+            "radar_row_$avatarId",
+        )
+
+        // Closing host split restores two-pane Radar and expands filter strip to FULL_WORKSPACE.
+        composeRule.runOnUiThread {
+            activePack = LayoutPacks.DEFAULT
+            splitSelection.isSplitSecondaryPaneVisible = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_two_pane_row").assertIsDisplayed()
+        val filterStripWidth = composeRule
+            .onNodeWithTag("people_subscreen_filter_strip_radar", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+            .width
+            .value
+        assertTrue(
+            "Expected two-pane Radar filter strip ($filterStripWidth dp) to expand past 760dp under FULL_WORKSPACE",
+            filterStripWidth > 1000f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w768dp-h1024dp-port")
+    fun radarSinglePaneAlignsChromeAndPlotOn768dpPortraitTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val avatarId = UUID.fromString("00000000-0000-0000-0000-000000000605")
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = avatarId,
+                    name = "Portrait Resident",
+                    x = 132,
+                    y = 128,
+                    z = 25,
+                    distance = 4.0,
+                ),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides classifyWindowLayout(widthDp = 768f, heightDp = 1024f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    RadarScreen(host = app.host, showSubViewFilterBar = true)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("people_subscreen_filter_strip_radar", 760f)
+        assertNodeWidthAtMost("radar_portrait_plot_container", 760f)
+        assertNodeWidthAtMost("radar_row_$avatarId", 760f)
+        assertNodesHorizontallyAligned(
+            768f,
+            "people_subscreen_filter_strip_radar",
+            "radar_portrait_plot_container",
+            "radar_row_$avatarId",
+        )
+
+        composeRule.runOnUiThread { activePack = pressPack }
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("people_subscreen_filter_strip_radar", 520f)
+        assertNodeWidthAtMost("radar_portrait_plot_container", 520f)
+        assertNodeWidthAtMost("radar_row_$avatarId", 520f)
+
+        val _ = composeRule.onNodeWithTag("radar_portrait_plot_toggle").performClick()
+        composeRule.waitForIdle()
+        assertNodeWidthAtMost("radar_portrait_collapsed_bar", 520f)
+        assertNodesHorizontallyAligned(
+            768f,
+            "people_subscreen_filter_strip_radar",
+            "radar_portrait_collapsed_bar",
+            "radar_row_$avatarId",
+        )
+    }
+
+    @Test
+    fun compactPhoneSinglePanePeopleScreensStayFullWidth() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val personId = UUID.fromString("00000000-0000-0000-0000-000000000606")
+        val friendId = UUID.fromString("00000000-0000-0000-0000-000000000607")
+        val avatarId = UUID.fromString("00000000-0000-0000-0000-000000000608")
+        setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(app.host.session, "_agentPosition", Vec3(128f, 128f, 25f))
+        app.host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(
+                    id = personId,
+                    name = "Phone Resident",
+                    source = RecentInteractionSource.NEARBY,
+                    lastSeenAtMs = System.currentTimeMillis() - 30_000L,
+                ),
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = friendId,
+                    name = "Phone Friend",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE,
+                ),
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_nearby",
+            listOf(
+                NearbyAvatar(
+                    id = avatarId,
+                    name = "Phone Nearby",
+                    x = 132,
+                    y = 128,
+                    z = 25,
+                    distance = 4.0,
+                ),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_RADAR, "avatar")
+        var activeTab by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                when (activeTab) {
+                    0 -> RecentPeopleScreen(host = app.host)
+                    1 -> FriendsScreen(host = app.host, showSubViewFilterBar = true)
+                    else -> RadarScreen(host = app.host, showSubViewFilterBar = true)
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertNodeWidthInRange("recent_people_list", 410f, 412f)
+
+        composeRule.runOnUiThread { activeTab = 1 }
+        composeRule.waitForIdle()
+        assertNodeWidthInRange("friends_screen_content", 410f, 412f)
+
+        composeRule.runOnUiThread { activeTab = 2 }
+        composeRule.waitForIdle()
+        assertNodeWidthInRange("radar_portrait_plot_container", 410f, 412f)
     }
 
     @Test
@@ -1111,10 +1763,8 @@ class ResponsiveLayoutsComposeRobolectricTest {
             composeRule.mainClock.advanceTimeByFrame()
         }
 
-        assertTrue(
-            "Expected NavDestination.RADAR to route directly to PersistentRadarMapPane without NonWorldDetailSidePane wrapper",
-            composeRule.onAllNodesWithTag("non_world_detail_pane").fetchSemanticsNodes().isEmpty(),
-        )
+        val _ = composeRule.onNodeWithTag("non_world_detail_pane").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("detail_inspector_radar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("persistent_radar_map_pane").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("persistent_pane_header_title").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("persistent_pane_header_count").assertIsDisplayed()
@@ -2392,7 +3042,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun pressMeasureAllowsAreaSearchScreenToExpandFullWorkspaceOn1024dpViewport() {
+    fun pressMeasureConstrainsAreaSearchScreenToReadingMeasureOn1024dpViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.pendingMoreNavigation.value = 9002L to MoreScreen.AREA_SEARCH.name
         try {
@@ -2407,14 +3057,7 @@ class ResponsiveLayoutsComposeRobolectricTest {
                     .isNotEmpty()
             }
             composeRule.waitForIdle()
-            val widthDp = composeRule.onNodeWithTag("area_search_panel", useUnmergedTree = true)
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-                .width
-            assertTrue(
-                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH ($widthDp) to expand past 760.dp under FULL_WORKSPACE",
-                widthDp > 760.dp,
-            )
+            assertNodeWidthAtMost("area_search_panel", 520f)
         } finally {
             app.host.pendingMoreNavigation.value = null
         }

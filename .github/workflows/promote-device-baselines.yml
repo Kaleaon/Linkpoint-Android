@@ -500,6 +500,79 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  preflight-promotion-credentials:
+    name: Preflight Promotion Credentials (Dry Run)
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.dry_run == true &&
+      github.repository == 'Kaleaon/Linkpoint-Android' &&
+      github.ref == 'refs/heads/main'
+    environment: pr-automation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out dry-run preflight tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          sparse-checkout: |
+            .github/actions/mint-pr-automation-token
+            tools/ci
+          persist-credentials: false
+
+      - name: Mint and verify PR automation token (dry-run)
+        id: pr-token
+        uses: ./.github/actions/mint-pr-automation-token
+        with:
+          app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
+          app-private-key: ${{ secrets.PR_AUDIT_APP_PRIVATE_KEY }}
+          pr-automation-token: ${{ secrets.PR_AUTOMATION_TOKEN }}
+          default-github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          fail-on-verification-error: 'true'
+          context-label: device baseline promotion (dry-run preflight)
+
+      - name: Verify promotion credential readiness (dry-run)
+        id: verify-dry-run-creds
+        env:
+          HAS_CUSTOM_TOKEN: ${{ steps.pr-token.outputs.has-token }}
+          TOKEN_SOURCE: ${{ steps.pr-token.outputs.token-source }}
+          APP_CREDENTIAL_STATUS: ${{ steps.pr-token.outputs.app-credential-status }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "${HAS_CUSTOM_TOKEN:-false}" = "true" ]; then
+            echo "Verified promotion credential (${TOKEN_SOURCE}) for ${REPO} in dry-run preflight without modifying branches."
+            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+              {
+                echo "### Device baseline promotion credential readiness (dry-run)"
+                echo ""
+                echo "- Repository: \`${REPO}\`"
+                echo "- Active credential source: \`${TOKEN_SOURCE}\`"
+                echo "- GitHub App slot status: \`${APP_CREDENTIAL_STATUS:-unset}\`"
+                echo "- Verification: passed \`tools/ci/audit_open_prs.py --verify-refresh-token\` (no branches or pull requests modified)."
+              } >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 0
+          fi
+
+          echo "::error::Dry-run credential readiness preflight failed for ${REPO}: no dedicated PR automation credential is configured. Configure PR_AUDIT_APP_ID + PR_AUDIT_APP_PRIVATE_KEY in the pr-automation environment or PR_AUTOMATION_TOKEN (see docs/AUTO-PUBLISH.md)."
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            {
+              echo "### Device baseline promotion credential readiness blocked (dry-run)"
+              echo ""
+              echo "- Repository: \`${REPO}\`"
+              echo "- Active credential source: \`${TOKEN_SOURCE:-unset}\`"
+              echo "- GitHub App slot status: \`${APP_CREDENTIAL_STATUS:-unset}\`"
+              echo "- No dedicated PR automation credential is active; refusing fallback to \`GITHUB_TOKEN\`."
+              echo "- Remediation: configure \`PR_AUDIT_APP_ID\` (variable) + \`PR_AUDIT_APP_PRIVATE_KEY\` (secret) in the \`main\`-restricted \`pr-automation\` GitHub Environment (recommended repository-scoped GitHub App with \`contents: write\` and \`pull_requests: write\`) or \`PR_AUTOMATION_TOKEN\`; see \`docs/AUTO-PUBLISH.md\`."
+            } >> "${GITHUB_STEP_SUMMARY}"
+          fi
+          exit 1
+
   open-promotion-pr:
     name: Open Device Baseline Promotion Pull Request (${{ matrix.scope }})
     needs: [resolve-scopes, collect-candidates]

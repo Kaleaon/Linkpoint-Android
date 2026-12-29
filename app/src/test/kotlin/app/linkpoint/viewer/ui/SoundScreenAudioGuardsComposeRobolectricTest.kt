@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -9,7 +11,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.audio.UiSoundCategory
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -18,6 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class SoundScreenAudioGuardsComposeRobolectricTest {
@@ -125,5 +133,77 @@ class SoundScreenAudioGuardsComposeRobolectricTest {
         app.host.setAudio { it.copy(masterMuted = false) }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_master_slider").assertIsEnabled()
+    }
+
+    @Test
+    fun mixerPreviewChipsRespectCategoryMutePerEventMuteAndCustomUuidOverSilentTone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val customUuid = UUID.fromString("12345678-1234-4123-8123-123456789abc")
+        app.host.openSoundTargetKey.value = SOUND_UI_SOUNDS_PANEL_KEY
+        app.host.setNotificationTone(BackgroundNotificationChannel.LOCAL_CHAT, null)
+        app.host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, null)
+        app.host.setNotificationTone(BackgroundNotificationChannel.INVENTORY_OFFERS, null)
+        app.host.setAudio {
+            it.copy(
+                masterMuted = false,
+                uiSoundsOn = true,
+                chatSoundsOn = true,
+                imAndGroupSoundsOn = true,
+                inventoryAndCommerceSoundsOn = true,
+                worldEventSoundsOn = true,
+                cameraAndUiSoundsOn = true,
+                mutedUiSoundEffects = emptySet(),
+                customUiSoundUuids = emptyMap(),
+            )
+        }
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    SoundScreen(host = app.host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val list = composeRule.onNodeWithTag("sound_mixer_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_test_chat"))
+            composeRule.waitForIdle()
+
+            // Muting the Chat category disables sound_test_chat with parent-muted stateDescription
+            app.host.setAudio { it.withCategoryEnabled(UiSoundCategory.CHAT, false) }
+            composeRule.waitForIdle()
+            val chatChip = composeRule.onNodeWithTag("sound_test_chat").assertIsNotEnabled()
+            assertEquals(
+                app.getString(R.string.sound_ui_source_parent_muted),
+                chatChip.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+
+            // Muting MONEY_INCREASE individually disables sound_test_payment with muted stateDescription
+            app.host.setAudio { it.withEffectMuted(UiSoundEffect.MONEY_INCREASE, true) }
+            composeRule.waitForIdle()
+            val paymentChip = composeRule.onNodeWithTag("sound_test_payment").assertIsNotEnabled()
+            assertEquals(
+                app.getString(R.string.sound_ui_source_muted),
+                paymentChip.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+            // Unmuted sibling in same category remains enabled
+            val _ = composeRule.onNodeWithTag("sound_test_offer").assertIsEnabled()
+
+            // Silent PRIVATE_IM tone disables sound_test_im, then valid custom UUID re-enables it
+            app.host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, Prefs.NOTIFICATION_TONE_SILENT)
+            composeRule.waitForIdle()
+            val silentImChip = composeRule.onNodeWithTag("sound_test_im").assertIsNotEnabled()
+            assertEquals(
+                app.getString(R.string.sound_notif_tone_silent),
+                silentImChip.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+            )
+
+            app.host.setAudio { it.withCustomSoundUuid(UiSoundEffect.IM_RECEIVED, customUuid) }
+            composeRule.waitForIdle()
+            val overriddenImChip = composeRule.onNodeWithTag("sound_test_im").assertIsEnabled()
+            assertNull(overriddenImChip.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        } finally {
+            app.host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, null)
+        }
     }
 }

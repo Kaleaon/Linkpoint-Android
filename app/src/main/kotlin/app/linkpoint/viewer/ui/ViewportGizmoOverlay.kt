@@ -9,13 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -69,6 +68,86 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
+ * Resolved semantic color set for [ViewportGizmoOverlay] axes, avatar clearance silhouettes,
+ * and blocked terrain brush rings, remapped to Okabe-Ito-inspired anchors when [ColorVisionMode]
+ * is active.
+ */
+@androidx.compose.runtime.Immutable
+internal data class ViewportGizmoColors(
+    val axisColorX: Color,
+    val axisColorY: Color,
+    val axisColorZ: Color,
+    val haloColor: Color,
+    val highlightColor: Color,
+    val avatarOkColor: Color,
+    val avatarWarnColor: Color,
+    val blockedTerrainRingColor: Color,
+)
+
+internal fun resolveViewportGizmoColors(
+    colorScheme: ColorScheme,
+    extra: app.linkpoint.viewer.theme.LinkpointColors,
+    colorVisionMode: app.linkpoint.viewer.theme.ColorVisionMode = app.linkpoint.viewer.theme.ColorVisionMode.OFF,
+): ViewportGizmoColors {
+    val haloColor = extra.reticleHalo
+    if (!colorVisionMode.isActive) {
+        return ViewportGizmoColors(
+            axisColorX = colorScheme.error,
+            axisColorY = extra.ok,
+            axisColorZ = extra.info,
+            haloColor = haloColor,
+            highlightColor = extra.warn,
+            avatarOkColor = extra.ok,
+            avatarWarnColor = colorScheme.error,
+            blockedTerrainRingColor = colorScheme.error,
+        )
+    }
+    val isLightHalo = app.linkpoint.viewer.theme.ColorContrast.relativeLuminance(haloColor) > 0.35
+    val cvdError = app.linkpoint.viewer.theme.ColorVisionPalette.errorAnchor(colorVisionMode, isLightHalo)
+        ?.let {
+            app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
+                it,
+                haloColor,
+                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+            )
+        } ?: colorScheme.error
+    val cvdOk = app.linkpoint.viewer.theme.ColorVisionPalette.okAnchor(colorVisionMode, isLightHalo)
+        ?.let {
+            app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
+                it,
+                haloColor,
+                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+            )
+        } ?: extra.ok
+    val cvdInfo = app.linkpoint.viewer.theme.ColorVisionPalette.infoAnchor(colorVisionMode, isLightHalo)
+        ?.let {
+            app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
+                it,
+                haloColor,
+                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+            )
+        } ?: extra.info
+    val cvdWarn = app.linkpoint.viewer.theme.ColorVisionPalette.warnAnchor(colorVisionMode, isLightHalo)
+        ?.let {
+            app.linkpoint.viewer.theme.ColorContrast.ensureMinContrast(
+                it,
+                haloColor,
+                app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_CHROME,
+            )
+        } ?: extra.warn
+    return ViewportGizmoColors(
+        axisColorX = cvdError,
+        axisColorY = cvdOk,
+        axisColorZ = cvdInfo,
+        haloColor = haloColor,
+        highlightColor = cvdWarn,
+        avatarOkColor = cvdOk,
+        avatarWarnColor = cvdError,
+        blockedTerrainRingColor = cvdError,
+    )
+}
+
+/**
  * Shared screen-projected 3D gizmo overlay layered beside `ProjectedWorldLabelOverlay` and
  * `StylusHoverReticleOverlay` in `WorldScreen`.
  *
@@ -99,6 +178,14 @@ internal fun ViewportGizmoOverlay(
 
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val colorVisionMode = app.linkpoint.viewer.theme.LocalColorVisionMode.current
+    val gizmoColors = remember(cs, lp, colorVisionMode) {
+        resolveViewportGizmoColors(
+            colorScheme = cs,
+            extra = lp,
+            colorVisionMode = colorVisionMode,
+        )
+    }
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val safeLeftPx = safeDrawingInsets.getLeft(density, layoutDirection).toFloat()
@@ -106,11 +193,11 @@ internal fun ViewportGizmoOverlay(
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
 
-    val axisColorX = cs.error
-    val axisColorY = lp.ok
-    val axisColorZ = lp.info
-    val haloColor = lp.reticleHalo
-    val highlightColor = lp.warn
+    val axisColorX = gizmoColors.axisColorX
+    val axisColorY = gizmoColors.axisColorY
+    val axisColorZ = gizmoColors.axisColorZ
+    val haloColor = gizmoColors.haloColor
+    val highlightColor = gizmoColors.highlightColor
     val selectedPinColor = cs.secondary
     val idlePinColor = cs.onSurface
 
@@ -126,8 +213,9 @@ internal fun ViewportGizmoOverlay(
     val dashGapPx = with(density) { 5.dp.toPx() }
     val clearanceTickHalfPx = with(density) { 6.dp.toPx() }
     val rulerColor = cs.primary
-    val avatarOkColor = lp.ok
-    val avatarWarnColor = cs.error
+    val avatarOkColor = gizmoColors.avatarOkColor
+    val avatarWarnColor = gizmoColors.avatarWarnColor
+    val blockedTerrainRingColor = gizmoColors.blockedTerrainRingColor
     val densitySpacing = LocalLinkpointDensity.current
 
     BoxWithConstraints(
@@ -152,9 +240,14 @@ internal fun ViewportGizmoOverlay(
             val terrainBrush = state.terrainBrush
             if (terrainBrush != null) {
                 val ringColor = when {
-                    terrainBrush.isBlocked -> cs.error
+                    terrainBrush.isBlocked -> blockedTerrainRingColor
                     terrainBrush.isSampleMode -> highlightColor
                     else -> cs.primary
+                }
+                val blockedDashEffect = if (terrainBrush.isBlocked) {
+                    PathEffect.dashPathEffect(floatArrayOf(dashLenPx, dashGapPx), 0f)
+                } else {
+                    null
                 }
                 drawProjectedTerrainBrushRing(
                     brush = terrainBrush,
@@ -163,6 +256,7 @@ internal fun ViewportGizmoOverlay(
                     strokePx = if (terrainBrush.isActiveStroke) activeStrokePx else baseStrokePx,
                     haloPadPx = haloPadPx,
                     crosshairArmPx = arrowHeadLenPx * 0.65f,
+                    dashEffect = blockedDashEffect,
                 )
             } else if (state.mode == GizmoMode.MEASURE && !state.isPoserMode) {
                 val measure = state.measureState
@@ -196,6 +290,7 @@ internal fun ViewportGizmoOverlay(
                             haloColor = haloColor.copy(alpha = 0.88f),
                             strokePx = baseStrokePx,
                             haloPadPx = haloPadPx,
+                            dashEffect = if (silhouette.clearanceInsufficient) dashedEffect else null,
                         )
                     }
 
@@ -498,7 +593,7 @@ internal fun ViewportGizmoOverlay(
                 )
             }
             val badgeColor = when {
-                terrainBrush.isBlocked -> cs.error
+                terrainBrush.isBlocked -> blockedTerrainRingColor
                 terrainBrush.isSampleMode -> highlightColor
                 else -> cs.primary
             }
@@ -561,7 +656,7 @@ internal fun ViewportGizmoOverlay(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.world_build_studio_rotation),
-                        icon = Icons.AutoMirrored.Filled.RotateRight,
+                        icon = LinkpointIcons.Action.RotateRight,
                         selected = state.mode == GizmoMode.ROTATE,
                         role = Role.RadioButton,
                         allowHairlineTab = false,
@@ -570,7 +665,7 @@ internal fun ViewportGizmoOverlay(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.world_build_studio_size_section),
-                        icon = Icons.Filled.Straighten,
+                        icon = LinkpointIcons.Action.Straighten,
                         selected = state.mode == GizmoMode.SCALE,
                         role = Role.RadioButton,
                         allowHairlineTab = false,
@@ -848,6 +943,7 @@ private fun DrawScope.drawProjectedAvatarSilhouette(
     haloColor: Color,
     strokePx: Float,
     haloPadPx: Float,
+    dashEffect: PathEffect? = null,
 ) {
     val foot = Offset(silhouette.footScreenX, silhouette.footScreenY)
     val headTop = Offset(silhouette.headScreenX, silhouette.headScreenY)
@@ -865,8 +961,22 @@ private fun DrawScope.drawProjectedAvatarSilhouette(
     val footR = Offset(foot.x + footHalfX, foot.y + footHalfY)
 
     fun drawStrokedLine(a: Offset, b: Offset) {
-        drawLine(color = haloColor, start = a, end = b, strokeWidth = strokePx + haloPadPx, cap = StrokeCap.Round)
-        drawLine(color = color, start = a, end = b, strokeWidth = strokePx, cap = StrokeCap.Round)
+        drawLine(
+            color = haloColor,
+            start = a,
+            end = b,
+            strokeWidth = strokePx + haloPadPx,
+            cap = StrokeCap.Round,
+            pathEffect = dashEffect,
+        )
+        drawLine(
+            color = color,
+            start = a,
+            end = b,
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+            pathEffect = dashEffect,
+        )
     }
 
     // Torso outline (shoulders -> hips)
@@ -880,7 +990,7 @@ private fun DrawScope.drawProjectedAvatarSilhouette(
     drawPath(
         path = torso,
         color = haloColor,
-        style = Stroke(width = strokePx + haloPadPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        style = Stroke(width = strokePx + haloPadPx, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dashEffect),
     )
     drawPath(
         path = torso,
@@ -889,7 +999,7 @@ private fun DrawScope.drawProjectedAvatarSilhouette(
     drawPath(
         path = torso,
         color = color,
-        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dashEffect),
     )
 
     // Legs & floor baseline
@@ -902,7 +1012,7 @@ private fun DrawScope.drawProjectedAvatarSilhouette(
         color = haloColor,
         radius = headRadius + haloPadPx * 0.5f,
         center = headCenter,
-        style = Stroke(width = strokePx + haloPadPx),
+        style = Stroke(width = strokePx + haloPadPx, pathEffect = dashEffect),
     )
     drawCircle(
         color = color.copy(alpha = 0.22f),
@@ -913,7 +1023,7 @@ private fun DrawScope.drawProjectedAvatarSilhouette(
         color = color,
         radius = headRadius,
         center = headCenter,
-        style = Stroke(width = strokePx),
+        style = Stroke(width = strokePx, pathEffect = dashEffect),
     )
 
     // Top clearance cap line at headTop
@@ -1067,6 +1177,7 @@ private fun DrawScope.drawProjectedTerrainBrushRing(
     strokePx: Float,
     haloPadPx: Float,
     crosshairArmPx: Float,
+    dashEffect: PathEffect? = null,
 ) {
     if (brush.outerRingPoints.size >= 2) {
         val outerPath = buildTerrainBrushRingPath(brush.outerRingPoints, brush.outerRingSegmentStarts, brush.outerRingClosed)
@@ -1079,12 +1190,12 @@ private fun DrawScope.drawProjectedTerrainBrushRing(
         drawPath(
             path = outerPath,
             color = haloColor,
-            style = Stroke(width = strokePx + haloPadPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            style = Stroke(width = strokePx + haloPadPx, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dashEffect),
         )
         drawPath(
             path = outerPath,
             color = ringColor,
-            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dashEffect),
         )
     }
 
@@ -1099,7 +1210,7 @@ private fun DrawScope.drawProjectedTerrainBrushRing(
         drawPath(
             path = innerPath,
             color = ringColor.copy(alpha = 0.55f),
-            style = Stroke(width = (strokePx * 0.6f).coerceAtLeast(1.5f), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            style = Stroke(width = (strokePx * 0.6f).coerceAtLeast(1.5f), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dashEffect),
         )
     }
 

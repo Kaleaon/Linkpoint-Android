@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -491,6 +494,7 @@ internal fun WorldCameraPassthroughOverlay(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .onSizeChanged { size ->
                         if (bottomControlsHeightPx != size.height) {
                             bottomControlsHeightPx = size.height
@@ -729,21 +733,21 @@ private fun ArShutterButton(
     }
 
     ThemedSurface(
+        onClick = onClick,
+        enabled = !isCapturingPhoto && !isVideoBusy,
         role = ThemedSurfaceRole.TILE,
         shape = look.buttonShape,
         containerColor = Color.Transparent,
-        border = look.borderStroke(scrimColors.shutterRingColor, 4.dp),
+        border = look.borderStroke(scrimColors.shutterRingColor, look.emphasisBorderWidth(4.dp)),
         useDefaultBorder = false,
         applySurfaceTreatment = false,
         modifier = Modifier
             .size(72.dp)
             .clip(look.buttonShape)
-            .semantics { contentDescription = cd }
-            .audioClickable(
-                enabled = !isCapturingPhoto && !isVideoBusy,
-                role = Role.Button,
-                onClick = onClick,
-            )
+            .semantics {
+                role = Role.Button
+                contentDescription = cd
+            }
             .testTag("ar_passthrough_shutter"),
     ) {
         Box(

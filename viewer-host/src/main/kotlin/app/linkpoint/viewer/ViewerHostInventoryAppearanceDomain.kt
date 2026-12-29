@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cancelAllGesturePlayback
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.inventory.BrokenLinkScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -151,9 +153,19 @@ interface ViewerHostInventoryAppearanceDomain {
     fun openLinkManagerBrokenLinks(scope: BrokenLinkScope = BrokenLinkScope.MY_OUTFITS)
     fun consumePendingOpenLinkManager(): LinkManagerLaunchRequest?
     fun activeScriptDialogAccountScope(): String
-    fun requestInventoryReveal(itemId: UUID, fallbackName: String? = null)
+    fun requestInventoryReveal(
+        itemId: UUID,
+        fallbackName: String? = null,
+        isFolder: Boolean = false,
+        followLinks: Boolean = true,
+    )
     fun consumeInventoryReveal(requestId: Long)
     fun setShowPhysicsShapes(enabled: Boolean)
+    fun setRenderMetadataOverlayEnabled(
+        overlay: app.linkpoint.core.diagnostics.RenderMetadataOverlay,
+        enabled: Boolean,
+    )
+    fun setRenderMetadataRangeMeters(rangeMeters: Float)
     fun syncUserProtectedFoldersFromPrefs()
     fun setFolderProtected(folderId: UUID, protected: Boolean): Boolean
     fun togglePinnedOutfit(folderId: UUID): Boolean
@@ -1003,15 +1015,23 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
 
     /**
      * Queues a one-shot request to reveal [itemId] in `InventoryScreen` (resolving links to their
-     * original item) and switches the app destination to `INVENTORY`.
+     * original item when [followLinks] is true, or revealing the folder/item directly otherwise)
+     * and switches the app destination to `INVENTORY`.
      */
-    override fun requestInventoryReveal(itemId: UUID, fallbackName: String?) {
+    override fun requestInventoryReveal(
+        itemId: UUID,
+        fallbackName: String?,
+        isFolder: Boolean,
+        followLinks: Boolean,
+    ) {
         with(host) {
             val stamp = System.nanoTime()
             pendingInventoryReveal.value = PendingInventoryRevealRequest(
                 requestId = stamp,
                 itemId = itemId,
                 fallbackName = fallbackName,
+                isFolder = isFolder,
+                followLinks = followLinks,
             )
             requestAppNavigation(tab = "INVENTORY", clearMoreScreen = true)
         }
@@ -1026,6 +1046,25 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override fun setShowPhysicsShapes(enabled: Boolean) {
         with(host) {
             renderDebugFilter.value = renderDebugFilter.value.copy(showPhysicsShapes = enabled)
+        }
+    }
+
+    override fun setRenderMetadataOverlayEnabled(
+        overlay: RenderMetadataOverlay,
+        enabled: Boolean,
+    ) {
+        with(host) {
+            renderDebugFilter.value = renderDebugFilter.value.withRenderMetadataOverlay(overlay, enabled)
+        }
+    }
+
+    override fun setRenderMetadataRangeMeters(rangeMeters: Float) {
+        with(host) {
+            val clamped = rangeMeters.coerceIn(
+                RenderDebugFilter.MIN_RENDER_METADATA_RANGE_METERS,
+                RenderDebugFilter.MAX_RENDER_METADATA_RANGE_METERS,
+            )
+            renderDebugFilter.value = renderDebugFilter.value.copy(renderMetadataRangeMeters = clamped)
         }
     }
 

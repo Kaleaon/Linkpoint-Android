@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,6 +27,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RlvaRestriction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -551,5 +553,139 @@ class ObjectDropUiMenusRobolectricTest {
         setStateFlow(session, "_state", ConnectionState.DISCONNECTED)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("inventory_sheet_drop_item").assertIsNotEnabled()
+    }
+
+    @Test
+    fun inventoryActionBottomSheetDisablesDropWithRlvaDetachLockAndMidDialogConfirm() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        host.reduceMotionEnabled.value = true
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 21L
+        val rootId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val hudFullId = UUID.randomUUID()
+        val hudItem = InventoryItem(
+            id = hudItemId,
+            parentId = objectsId,
+            name = "Locked AO HUD",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+            ),
+            items = mapOf(objectsId to listOf(hudItem)),
+            loaded = setOf(rootId, objectsId),
+        )
+        val hudObj = SimObject(
+            localId = 502L,
+            fullId = hudFullId,
+            parentId = selfLocalId,
+            attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+            attachItemId = hudItemId,
+            pcode = PCode.PRIM,
+        )
+
+        try {
+            setAgentId(session, selfId)
+            setStateFlow(session, "_state", ConnectionState.CONNECTED)
+            setStateFlow(session, "_isOutfitMutationBusy", false)
+            setWornAttachmentIds(session, setOf(hudItemId))
+            session.scene.clear()
+            session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+            session.scene.putForTest(hudObj)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Item(hudItem),
+                        inv = inv,
+                        host = host,
+                        onDismiss = {},
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = {},
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Open HUD drop confirmation dialog while unlocked.
+            val _ = composeRule.onNodeWithTag("inventory_sheet_drop_item")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_drop_hud_confirm")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+
+            // Acquiring an RLVa detach lock while the dialog is open disables confirmation.
+            host.rlvaEnabled.value = true
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(hudFullId, "Locked AO HUD", "@detach=n")
+            setStateFlow(session, "_rlvaRestrictions", session.rlva.activeRestrictions())
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_sheet_drop_hud_confirm").assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("inventory_sheet_drop_hud_cancel")
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            val expectedLockReason = app.getString(R.string.core_notice_rlva_detach_locked_restricted)
+            val _ = composeRule.onNodeWithTag("inventory_sheet_drop_item")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assertTextContains(expectedLockReason)
+
+            // Detach lock subtitle takes precedence over @rez=n (matching dropSceneObjectInternal).
+            val _ = session.rlva.processCommand(hudFullId, "Locked AO HUD", "@rez=n")
+            setStateFlow(session, "_rlvaRestrictions", session.rlva.activeRestrictions())
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_sheet_drop_item")
+                .performScrollTo()
+                .assertIsNotEnabled()
+                .assertTextContains(expectedLockReason)
+        } finally {
+            session.clearRlvaRestrictions()
+            session.setRlvaEnabled(false)
+            host.rlvaEnabled.value = false
+            setStateFlow(session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            setStateFlow(session, "_state", ConnectionState.DISCONNECTED)
+            setWornAttachmentIds(session, emptySet())
+            session.scene.clear()
+        }
     }
 }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -79,6 +80,18 @@ class BoxUnpackCoordinatorRlvaTest {
             return UUID.fromString("44444444-4444-4444-8444-444444444444")
         }
         override suspend fun removeInventoryFolderAsync(folderId: UUID) = Unit
+        override fun captureTaskInventoryTransferFence(localId: Long, objectId: UUID): ViewerSession.TaskInventoryTransferFence? {
+            val fence = object : ViewerSession.TaskInventoryTransferFence {
+                override fun isCurrent(): Boolean = sceneObjects.any { it.localId == localId && it.fullId == objectId }
+
+                override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
+                    if (!isCurrent()) return false
+                    copyTaskInventoryToFolder(localId, folderId, itemId)
+                    return true
+                }
+            }
+            return fence.takeIf { it.isCurrent() }
+        }
         override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) {
             copyCalls += Triple(localId, folderId, itemId)
         }

@@ -179,7 +179,7 @@ fun resolveSurfaceAndBorderTokens(
         rawCardSurface
     }
     val cardContrastSurface = if (cardSurface == Color.Transparent) colorScheme.surface else cardSurface
-    val tileSurface = when (look.card) {
+    val rawTileSurface = when (look.card) {
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp || !layout.uppercaseHeaders) colorScheme.surfaceContainer else colorScheme.background
         CardStyle.CRT -> colorScheme.background
         CardStyle.FLAT -> colorScheme.surfaceContainerLow
@@ -187,10 +187,16 @@ fun resolveSurfaceAndBorderTokens(
         CardStyle.BEVEL -> colorScheme.surfaceContainer
         CardStyle.GLOSS -> colorScheme.surfaceContainerLow
         CardStyle.FROSTED -> colorScheme.surfaceContainerLow
-        CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainerLow
+        CardStyle.RULE -> Color.Transparent
+        CardStyle.QUIET -> colorScheme.surfaceContainerLow
         CardStyle.CAP -> colorScheme.surfaceContainer
         CardStyle.TONAL -> colorScheme.surfaceContainer
         CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
+    }
+    val tileSurface = if (highContrast && rawTileSurface == Color.Transparent) {
+        colorScheme.surface.copy(alpha = 1f)
+    } else {
+        rawTileSurface
     }
     val sectionSurface = when (look.card) {
         CardStyle.BOX -> when {
@@ -315,8 +321,9 @@ fun resolveSurfaceAndBorderTokens(
             chromeFloor,
         )
     }
+    val highContrastBorderWidth = borderWidth.coerceAtLeast(2.dp)
     val highContrastCardBorder = if (highContrast) {
-        BorderStroke(borderWidth.coerceAtLeast(2.dp), safeBorderColor)
+        BorderStroke(highContrastBorderWidth, safeBorderColor)
     } else {
         null
     }
@@ -332,9 +339,24 @@ fun resolveSurfaceAndBorderTokens(
             if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
     }
     val panelBorder = when (look.card) {
-        CardStyle.FLAT, CardStyle.CAP -> null
+        CardStyle.FLAT -> null
+
+        CardStyle.CAP -> if (highContrast) {
+            val panelBorderColor = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorderColor,
+                bg1 = panelSurface,
+                bg2 = cardContrastSurface,
+                minRatio = chromeFloor,
+            )
+            BorderStroke(highContrastBorderWidth, panelBorderColor)
+        } else {
+            null
+        }
+
         CardStyle.TONAL -> cardBorder
+
         CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+
         else -> cardBorder
     }
     val rawViewportOverlaySurface = if (look.card == CardStyle.FLAT) {
@@ -378,11 +400,19 @@ fun resolveSurfaceAndBorderTokens(
 
         else -> Color.Transparent
     }
-    val cardTopRuleWidth = if (look.card == CardStyle.RULE) 1.dp else 0.dp
-    val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) 1.dp else 0.dp
+    val cardTopRuleWidth = if (look.card == CardStyle.RULE) {
+        resolveHighContrastHairlineWidth(highContrast = highContrast)
+    } else {
+        0.dp
+    }
+    val cardBottomRuleWidth = if (look.card == CardStyle.QUIET) {
+        if (highContrast) borderWidth.coerceAtLeast(2.dp) else 1.dp
+    } else {
+        0.dp
+    }
     val shadowPolicy = layout.shadowPolicy
     val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
-    val cardShadowElevation = resolveCardShadowElevation(layout)
+    val cardShadowElevation = resolveCardShadowElevation(layout, highContrast = highContrast)
     val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout)
     // Tonal containers already encode depth through surfaceContainer roles;
     // applying tonalElevation on top double-tints surfaceContainerHigh.
@@ -1142,13 +1172,16 @@ fun resolveHeaderColors(
 }
 
 /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
-fun resolveCardShadowElevation(layout: LayoutPack): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
+fun resolveCardShadowElevation(
+    layout: LayoutPack,
+    highContrast: Boolean = false,
+): Dp = if (layout.shadowPolicy == ShadowPolicy.NONE) {
     0.dp
 } else {
     when (layout.look.card) {
-        CardStyle.FROSTED -> 6.dp
-        CardStyle.GLOSS, CardStyle.SOFT, CardStyle.TONAL -> 4.dp
-        CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout)) 0.dp else 2.dp
+        CardStyle.FROSTED, CardStyle.SOFT -> 6.dp
+        CardStyle.GLOSS, CardStyle.TONAL -> 4.dp
+        CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout) || highContrast) 0.dp else 2.dp
         CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
         else -> 0.dp

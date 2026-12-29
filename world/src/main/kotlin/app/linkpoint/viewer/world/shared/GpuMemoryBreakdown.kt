@@ -46,6 +46,8 @@ internal class GpuMemoryBreakdown {
             environmentGeometryBytes: Long,
             waterPrimGeometryBytes: Long,
             parcelOverlayGeometryBytes: Long,
+            physicsOverlayGeometryBytes: Long = 0L,
+            renderMetadataOverlayGeometryBytes: Long = 0L,
             hudGeometryBytes: Long,
             postPassGeometryBytes: Long = 0L,
             morphTargetGeometryBytes: Long = 0L,
@@ -59,6 +61,7 @@ internal class GpuMemoryBreakdown {
             refractionTargetBytes: Long = 0L,
             sceneDepthTargetBytes: Long = 0L,
             projectorGoboAtlasTargetBytes: Long = 0L,
+            pboStagingBytes: Long = 0L,
         ): GpuMemoryBreakdown = out.update(
             textureBytes =
             cachedTextureBytes.coerceAtLeast(0L) +
@@ -68,13 +71,16 @@ internal class GpuMemoryBreakdown {
                 splitSpecularTextureBytes.coerceAtLeast(0L) +
                 splitTransmissionThicknessTextureBytes.coerceAtLeast(0L) +
                 ormRepackTextureBytes.coerceAtLeast(0L) +
-                environmentTextureBytes.coerceAtLeast(0L),
+                environmentTextureBytes.coerceAtLeast(0L) +
+                pboStagingBytes.coerceAtLeast(0L),
             geometryBytes =
             sharedGeometryCacheBytes.coerceAtLeast(0L) +
                 ownedDrawnGeometryBytes.coerceAtLeast(0L) +
                 environmentGeometryBytes.coerceAtLeast(0L) +
                 waterPrimGeometryBytes.coerceAtLeast(0L) +
                 parcelOverlayGeometryBytes.coerceAtLeast(0L) +
+                physicsOverlayGeometryBytes.coerceAtLeast(0L) +
+                renderMetadataOverlayGeometryBytes.coerceAtLeast(0L) +
                 hudGeometryBytes.coerceAtLeast(0L) +
                 postPassGeometryBytes.coerceAtLeast(0L) +
                 morphTargetGeometryBytes.coerceAtLeast(0L),

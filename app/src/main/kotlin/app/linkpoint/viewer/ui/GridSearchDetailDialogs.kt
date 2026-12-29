@@ -1,10 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -15,11 +14,13 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.model.ParcelDirectoryInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -58,7 +59,7 @@ internal fun GridSearchPlaceDetailDialog(
         ).joinToString(" · "),
         onDismissRequest = onDismiss,
         maxWidth = 520.dp,
-        scrollableBody = false,
+        scrollableBody = true,
         modifier = Modifier.testTag("grid_search_place_dialog"),
         dismissButton = {
             if (info.ownerId != Messages.NULL_UUID) {
@@ -97,11 +98,7 @@ internal fun GridSearchPlaceDetailDialog(
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -255,9 +252,7 @@ internal fun GridSearchEventDetailDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(columnScope = this),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -319,6 +314,7 @@ internal fun GridSearchGroupDetailDialog(
     onStartGroupChat: () -> Unit,
     onDispatchJoin: () -> Unit,
     onDismiss: () -> Unit,
+    canSetGroup: Boolean = true,
 ) {
     val membersCountText = pluralStringResource(
         R.plurals.commerce_grid_search_members_count,
@@ -367,13 +363,21 @@ internal fun GridSearchGroupDetailDialog(
                 }
                 if (isMember) {
                     ThemedButton(
-                        enabled = isConnected,
+                        enabled = isConnected && canSetGroup,
                         onClick = onActivateTag,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_group_activate"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
+                        if (!canSetGroup) {
+                            Icon(
+                                imageVector = LinkpointIcons.System.Locked,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                        }
                         Text(stringResource(R.string.commerce_grid_search_activate_tag))
                     }
                 }
@@ -421,9 +425,7 @@ internal fun GridSearchGroupDetailDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(max = 320.dp)
-                .verticalScroll(rememberScrollState()),
+                .compactChromeAdaptiveVerticalScroll(columnScope = this),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
@@ -431,6 +433,27 @@ internal fun GridSearchGroupDetailDialog(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            if (isMember && !canSetGroup) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("grid_search_group_rlva_lock"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.social_rlva_group_locked_notice),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            }
             if (needsFeeConfirmation) {
                 GroupJoinFeeConfirmationNotice(profile = profile)
             }

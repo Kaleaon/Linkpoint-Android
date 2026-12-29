@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -1293,5 +1295,83 @@ class LcarsPrimitivesComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, normalClicks)
         assertEquals(1, hcClicks)
+    }
+
+    @Test
+    fun lcarsChipsUseBoldWeightWhenActiveAndLighterWeightWhenInactive() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = lcarsLayout, highContrastOverride = false) {
+                Column {
+                    ThemedHudChip(
+                        label = "FLY",
+                        selected = true,
+                        onClick = {},
+                        modifier = Modifier.testTag("lcars_hud_chip_active"),
+                    )
+                    ThemedHudChip(
+                        label = "RUN",
+                        selected = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("lcars_hud_chip_inactive"),
+                    )
+                    ThemedChip(
+                        label = "LOCAL",
+                        selected = true,
+                        onClick = {},
+                        modifier = Modifier.testTag("lcars_chip_active"),
+                    )
+                    ThemedChip(
+                        label = "NEARBY",
+                        selected = false,
+                        onClick = {},
+                        modifier = Modifier.testTag("lcars_chip_inactive"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        fun fontWeightOf(tag: String): FontWeight? {
+            val layouts = mutableListOf<TextLayoutResult>()
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            val textAction = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+            if (textAction != null) {
+                val _ = textAction.action?.invoke(layouts)
+            } else {
+                for (child in node.children) {
+                    val childAction = child.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+                    if (childAction != null) {
+                        val _ = childAction.action?.invoke(layouts)
+                        if (layouts.isNotEmpty()) break
+                    }
+                }
+            }
+            return layouts.firstOrNull()?.layoutInput?.style?.fontWeight
+        }
+
+        assertEquals(
+            "Active LCARS ThemedHudChip label must use FontWeight.Bold",
+            FontWeight.Bold,
+            fontWeightOf("lcars_hud_chip_active"),
+        )
+        assertEquals(
+            "Inactive LCARS ThemedHudChip label must use FontWeight.SemiBold",
+            FontWeight.SemiBold,
+            fontWeightOf("lcars_hud_chip_inactive"),
+        )
+        assertEquals(
+            "Active LCARS ThemedChip label must use FontWeight.Bold",
+            FontWeight.Bold,
+            fontWeightOf("lcars_chip_active"),
+        )
+        assertEquals(
+            "Inactive LCARS ThemedChip label must use FontWeight.Medium",
+            FontWeight.Medium,
+            fontWeightOf("lcars_chip_inactive"),
+        )
     }
 }

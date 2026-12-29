@@ -80,7 +80,7 @@ class FrutigerAeroAccessibilityPolicyTest {
             LayoutPacks.CYBERPUNK,
             LayoutPacks.PIP_BOY,
             LayoutPacks.STARGATE,
-            LayoutPacks.ART_DECO,
+            LayoutPacks.RULE_RAIL,
         )
         for (pack in nonAeroPacks) {
             val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)

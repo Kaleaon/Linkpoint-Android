@@ -433,6 +433,15 @@ class GroupAdminController(
         return LinkedHashMap(buf.cachedSnapshots)
     }
 
+    /** Outcome of a batch member role update (`GroupRoleChanges`, Low 342). */
+    data class BatchRoleUpdateResult(
+        val requestedMemberCount: Int,
+        val appliedMemberCount: Int,
+        val packetCount: Int,
+        val skippedOwnerRoleProtectionCount: Int,
+        val applied: Boolean,
+    )
+
     /**
      * Add and/or remove roles for [memberId] in [groupId] (`GroupRoleChanges`, Low 342).
      * Never removes `Everyone` (`NULL_UUID`) and never removes [ownerRoleId] from an owner or from self.
@@ -445,33 +454,107 @@ class GroupAdminController(
         ownerRoleId: UUID = Messages.NULL_UUID,
         targetIsOwner: Boolean = false,
     ): Boolean {
+        val protectedOwners = if (targetIsOwner) setOf(memberId) else emptySet()
+        return updateMembersRoles(
+            groupId = groupId,
+            memberIds = listOf(memberId),
+            addRoleIds = addRoleIds,
+            removeRoleIds = removeRoleIds,
+            ownerRoleId = ownerRoleId,
+            protectedOwnerIds = protectedOwners,
+        ).applied
+    }
+
+    /**
+     * Add and/or remove roles across multiple [memberIds] in [groupId] (`GroupRoleChanges`, Low 342).
+     * Chunks all role-change entries to at most 255 entries per UDP packet, never removes `Everyone`
+     * (`NULL_UUID`), and never removes [ownerRoleId] from any resident in [protectedOwnerIds] or self.
+     */
+    fun updateMembersRoles(
+        groupId: UUID,
+        memberIds: List<UUID>,
+        addRoleIds: Set<UUID>,
+        removeRoleIds: Set<UUID>,
+        ownerRoleId: UUID = Messages.NULL_UUID,
+        protectedOwnerIds: Set<UUID> = emptySet(),
+    ): BatchRoleUpdateResult {
         requireConnected()
-        if (memberId == Messages.NULL_UUID) return false
-        val protectOwnerRole = ownerRoleId != Messages.NULL_UUID && (targetIsOwner || memberId == agentId())
+        val validMemberIds = memberIds
+            .asSequence()
+            .filter { it != Messages.NULL_UUID }
+            .distinct()
+            .toList()
+        if (validMemberIds.isEmpty()) {
+            return BatchRoleUpdateResult(
+                requestedMemberCount = memberIds.size,
+                appliedMemberCount = 0,
+                packetCount = 0,
+                skippedOwnerRoleProtectionCount = 0,
+                applied = false,
+            )
+        }
+        val self = agentId()
         val filteredAdd = addRoleIds.filter { it != Messages.NULL_UUID }
-        val filteredRemove = removeRoleIds.filter { roleId ->
-            roleId != Messages.NULL_UUID && !(protectOwnerRole && roleId == ownerRoleId)
+        val baseRemove = removeRoleIds.filter { it != Messages.NULL_UUID }
+        val changes = ArrayList<GroupRoleChange>(validMemberIds.size * (filteredAdd.size + baseRemove.size))
+        val perMemberRemove = LinkedHashMap<UUID, Set<UUID>>(validMemberIds.size)
+        val appliedMembers = LinkedHashSet<UUID>(validMemberIds.size)
+        var skippedOwnerRoleProtectionCount = 0
+
+        for (memberId in validMemberIds) {
+            val protectOwnerRole = ownerRoleId != Messages.NULL_UUID && (memberId in protectedOwnerIds || memberId == self)
+            val memberRemove = ArrayList<UUID>(baseRemove.size)
+            for (roleId in baseRemove) {
+                if (protectOwnerRole && roleId == ownerRoleId) {
+                    skippedOwnerRoleProtectionCount++
+                } else {
+                    val _ = memberRemove.add(roleId)
+                }
+            }
+            if (filteredAdd.isEmpty() && memberRemove.isEmpty()) continue
+            val _ = appliedMembers.add(memberId)
+            perMemberRemove[memberId] = memberRemove.toSet()
+            for (roleId in filteredAdd) {
+                val _ = changes.add(GroupRoleChange(roleId = roleId, memberId = memberId, add = true))
+            }
+            for (roleId in memberRemove) {
+                val _ = changes.add(GroupRoleChange(roleId = roleId, memberId = memberId, add = false))
+            }
         }
-        val changes = ArrayList<GroupRoleChange>(filteredAdd.size + filteredRemove.size)
-        for (roleId in filteredAdd) {
-            val _ = changes.add(GroupRoleChange(roleId = roleId, memberId = memberId, add = true))
+
+        if (changes.isEmpty()) {
+            return BatchRoleUpdateResult(
+                requestedMemberCount = memberIds.size,
+                appliedMemberCount = 0,
+                packetCount = 0,
+                skippedOwnerRoleProtectionCount = skippedOwnerRoleProtectionCount,
+                applied = false,
+            )
         }
-        for (roleId in filteredRemove) {
-            val _ = changes.add(GroupRoleChange(roleId = roleId, memberId = memberId, add = false))
-        }
-        if (changes.isEmpty()) return false
-        for (chunk in changes.chunked(255)) {
-            sendPacket(Messages.groupRoleChanges(agentId(), sessionId(), groupId, chunk))
+
+        val chunks = changes.chunked(255)
+        for (chunk in chunks) {
+            sendPacket(Messages.groupRoleChanges(self, sessionId(), groupId, chunk))
         }
         synchronized(roleMemberPublishLock) {
-            val currentGroupMap = groupRoleMembersBacking[groupId].orEmpty()
-            val updatedMemberRoles = (currentGroupMap[memberId].orEmpty() + filteredAdd) - filteredRemove.toSet()
-            groupRoleMembersBacking[groupId] = currentGroupMap + (memberId to updatedMemberRoles)
+            val updatedGroupMap = LinkedHashMap(groupRoleMembersBacking[groupId].orEmpty())
+            for (memberId in appliedMembers) {
+                val removeSet = perMemberRemove[memberId].orEmpty()
+                val updatedMemberRoles = (updatedGroupMap[memberId].orEmpty() + filteredAdd) - removeSet
+                updatedGroupMap[memberId] = updatedMemberRoles
+            }
+            groupRoleMembersBacking[groupId] = updatedGroupMap
             _groupRoleMembers.value = groupRoleMembersBacking.toMap()
             requestGroupRoleMembers(groupId)
         }
         requestGroupRoles(groupId)
-        return true
+        return BatchRoleUpdateResult(
+            requestedMemberCount = memberIds.size,
+            appliedMemberCount = appliedMembers.size,
+            packetCount = chunks.size,
+            skippedOwnerRoleProtectionCount = skippedOwnerRoleProtectionCount,
+            applied = true,
+        )
     }
 
     /** Create a new role in [groupId] (`GroupRoleUpdate`, `CREATE`). Returns the generated role UUID. */
@@ -643,7 +726,6 @@ class GroupAdminController(
     }
 
     internal val currentMaxCachedGroups: Int get() = groupRoleMembersBacking.capacity
-    internal val currentMaxMembersPerGroup: Int get() = effectiveMaxMembersPerGroup
 
     /** Update cached group and per-group member caps in place (e.g. after runtime device-tier reclassification). */
     fun updateLimits(

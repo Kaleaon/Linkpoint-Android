@@ -20,11 +20,15 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(now: Long, dt: Float = 0f) {
+internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(
+    now: Long,
+    dt: Float = 0f,
+    preUploadedTextures: Set<UUID> = emptySet(),
+) {
     with(host) {
         try {
             batchScope.withLocalTransformTransaction {
-                syncObjectsBody(now, dt)
+                syncObjectsBody(now, dt, preUploadedTextures)
             }
         } finally {
             sceneAddBatch.flush { entities -> scene.addEntities(entities) }
@@ -32,12 +36,19 @@ internal fun WorldRendererSceneSyncDelegate.syncObjectsImpl(now: Long, dt: Float
     }
 }
 
-private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float = 0f) {
+private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
+    now: Long,
+    dt: Float = 0f,
+    preUploadedTextures: Set<UUID> = emptySet(),
+) {
     with(host) {
         val budget = currentBudget
         // Pump any completed/pending async texture streams into RAM & GPU before creating or binding visible objects.
         sharedPool.pumpAsyncStreams(textureFetcherRef)
-        gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
+        val uploadedAtSyncEntry = gpuTextures.drainPriorityQueueAndCollectUploaded(budget.maxUploadsPerFrame)
+        if (uploadedAtSyncEntry.isNotEmpty()) {
+            val _ = preparedStaticCandidateCache.markDirtyForTextures(uploadedAtSyncEntry)
+        }
         val geometryDrainResult = drainReadyGeometry(budget)
         var remainingGeometryUploadBudgetNs = (budget.uploadTimeBudgetNs - geometryDrainResult.elapsedNanos).coerceAtLeast(0L)
         var flexUploadsThisSync = 0
@@ -97,6 +108,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             budget = budget,
             userMaxNonImpostorAvatars = maxNonImpostorAvatars,
         )
+        val avatarQuality = resolveAvatarQualityPolicy(budget)
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
@@ -138,6 +150,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
                 animeshCullRadiusLookup = refreshAnimeshCullRadii(),
                 deviceTier = deviceTier,
+                secondaryVisibility = secondaryPassVisibility,
             )
         }
         val keep = HashSet<Long>()
@@ -184,7 +197,9 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                     maxDrawnObjects = maxObjects,
                     minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                     friendIdsVersion = friendIdsVersion.get(),
-                    maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                    maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+                    alwaysShowFriends = avatarRenderer.alwaysShowFriends,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -213,7 +228,10 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             scratch = sceneCullerScratch,
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            isRiggedMesh = meshes::peekIsRigged,
+            alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -258,6 +276,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             animatedDrawnIds.clear()
             flexDrawnIds.clear()
             texAnimDrawnIds.clear()
+            clearMultiFaceBlendTracking()
             cpuSkinRequiredIds.clear()
             preparedStaticCandidateCache.clear()
             if (wireframeForSync) {
@@ -273,9 +292,10 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
             val o = c.obj
             val dist = sqrt(c.distSq)
             val effectiveRadius = if (c.ownerAvatar != null) maxOf(meshRadius(o), AVATAR_ATTACHMENT_MIN_RADIUS) else meshRadius(o)
+            val objectLodFactor = if (c.ownerAvatar != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
             val currentMeshLod = drawn[o.localId]?.meshLod ?: staticInstancePool.meshLodFor(o.localId)
             val meshLod = if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
-                MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
+                MeshLod.selectLodName(dist, effectiveRadius, objectLodFactor, currentLod = currentMeshLod)
             } else {
                 null
             }
@@ -650,6 +670,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                     onReplace = { old, replacement ->
                         if (old != null) destroyDrawn(old)
                         drawn[o.localId] = replacement
+                        syncMultiFaceBlendTracking(replacement)
                         ownedDrawnGeometryTracker.onReplace(old?.ownedGeometryBytes ?: 0L, replacement.ownedGeometryBytes)
                         readyAttachmentsVersion++
                         created++
@@ -829,6 +850,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
                 onReplace = { old, replacement ->
                     if (old != null) destroyDrawn(old)
                     drawn[o.localId] = replacement
+                    syncMultiFaceBlendTracking(replacement)
                     ownedDrawnGeometryTracker.onReplace(old?.ownedGeometryBytes ?: 0L, replacement.ownedGeometryBytes)
                     readyAttachmentsVersion++
                     created++
@@ -994,17 +1016,21 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
         }
         sceneRemoveBatch.flush { entities -> scene.removeEntities(entities) }
         sceneAddBatch.flush { entities -> scene.addEntities(entities) }
-        if (newlyUploaded.isNotEmpty()) {
-            for ((localId, d) in drawn) {
-                val o = session.scene.get(localId) ?: continue
-                if (drawnNeedsTextureRefresh(d, newlyUploaded)) {
-                    refreshTextures(d, o)
-                }
-            }
-            val invalidatedStatic = preparedStaticCandidateCache.markDirtyForTextures(newlyUploaded)
-            if (invalidatedStatic > 0 || staticInstancePool.hasAnyTexture(newlyUploaded)) {
-                forceSync = true
-            }
+        val uploadedForDrawnRefresh = TextureUploadPropagationPolicy.mergeUploadedTextureSets(
+            preUploadedTextures,
+            uploadedAtSyncEntry,
+            newlyUploaded,
+        )
+        if (uploadedForDrawnRefresh.isNotEmpty()) {
+            refreshDrawnTexturesForUploads(uploadedForDrawnRefresh)
+        }
+        if (TextureUploadPropagationPolicy.shouldForceSyncAfterPostSyncUpload(
+                newlyUploaded = newlyUploaded,
+                markStaticCandidatesDirty = preparedStaticCandidateCache::markDirtyForTextures,
+                hasStaticBatchTexture = staticInstancePool::hasAnyTexture,
+            )
+        ) {
+            forceSync = true
         }
         cpuSkinRequiredIds.retainAll(keep)
         syncAvatarJointOverrides()
@@ -1091,6 +1117,18 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(now: Long, dt: Float 
     }
 }
 
+internal fun WorldRendererSceneSyncDelegate.refreshDrawnTexturesForUploads(uploaded: Set<UUID>) {
+    if (uploaded.isEmpty()) return
+    with(host) {
+        for ((localId, d) in drawn) {
+            val o = session.scene.get(localId) ?: continue
+            if (drawnNeedsTextureRefresh(d, uploaded)) {
+                refreshTextures(d, o)
+            }
+        }
+    }
+}
+
 private fun WorldRendererSceneSyncDelegate.drawnNeedsTextureRefresh(d: Drawn, uploaded: Set<UUID>): Boolean = with(host) {
     drawnFacesNeedTextureRefresh(
         faceCount = d.faces.size,
@@ -1110,6 +1148,14 @@ private fun WorldRendererSceneSyncDelegate.drawnNeedsTextureRefresh(d: Drawn, up
         desiredOcclusion = d.desiredOcclusion,
         appliedSpecular = d.appliedSpecular,
         desiredSpecular = d.desiredSpecular,
+        appliedSpecularColor = d.appliedSpecularColor,
+        appliedClearcoat = d.appliedClearcoat,
+        appliedClearcoatNormal = d.appliedClearcoatNormal,
+        appliedSheen = d.appliedSheen,
+        appliedAnisotropy = d.appliedAnisotropy,
+        appliedTransmission = d.appliedTransmission,
+        appliedThickness = d.appliedThickness,
+        pendingExtendedTextures = d.pendingExtendedTextures,
     )
 }
 

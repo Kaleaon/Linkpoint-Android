@@ -1,10 +1,13 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -12,12 +15,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -37,6 +45,7 @@ import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
+import app.linkpoint.viewer.ui.safeAreaChromePadding
 
 /**
  * Consumes pointer taps on modal surface containers so tapping empty space inside a popover or
@@ -79,10 +88,13 @@ fun AccessibleModalOverlayHost(
     softKeyLeft: SoftKeyAction? = null,
     softKeyCenter: SoftKeyAction? = null,
     softKeyRight: SoftKeyAction? = null,
+    onBackOverride: (() -> Boolean)? = null,
+    applySafeAreaPadding: Boolean = false,
     content: @Composable BoxScope.(headerFocusRequester: FocusRequester, dismissOverlay: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val currentOnBackOverride by rememberUpdatedState(onBackOverride)
     val transitionAudio = rememberModalTransitionAudioController(
         playTransitionSound = playTransitionSound,
         canDismiss = canDismiss,
@@ -111,7 +123,9 @@ fun AccessibleModalOverlayHost(
     // ui-audio-primitive: AccessibleModalOverlayHost hosts themed modal Dialog with overlay audio
     Dialog(
         onDismissRequest = {
-            if (currentCanDismiss) {
+            if (currentOnBackOverride?.invoke() == true) {
+                // Consumed by caller back override before fallback dismissal.
+            } else if (currentCanDismiss) {
                 handleDismiss()
             }
         },
@@ -128,15 +142,21 @@ fun AccessibleModalOverlayHost(
             right = resolvedSoftKeyRight,
         )
         SyncDialogWindowSystemBars()
-        CompositionLocalProvider(
+        val dialogBackOwner = LocalView.current.findViewTreeOnBackPressedDispatcherOwner()
+        val dialogBackDispatcher = dialogBackOwner?.onBackPressedDispatcher
+        val providedLocals = listOfNotNull(
             LocalDensity provides hostDensity,
             LocalDpadCaptureCoordinator provides dpadCaptureCoordinator,
-        ) {
+            dialogBackOwner?.let { LocalOnBackPressedDispatcherOwner provides it },
+        ).toTypedArray()
+        CompositionLocalProvider(*providedLocals) {
             ProvideModalTransitionAudioScope(transitionAudio) {
+                var panelHasFocus by remember { mutableStateOf(false) }
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
                     restoreFocusRequester = restoreFocusRequester,
                     focusKey = focusKey,
+                    panelHasFocus = { panelHasFocus },
                 )
 
                 val imeVisible = rememberImeVisible()
@@ -145,6 +165,7 @@ fun AccessibleModalOverlayHost(
                 Box(
                     modifier = modifier
                         .fillMaxSize()
+                        .onFocusChanged { panelHasFocus = it.hasFocus }
                         .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
                         .accessibleOverlayPane(paneTitle)
                         // ui-audio-primitive: modal overlay host primitive dispatches transition close audio via handleDismiss
@@ -161,6 +182,18 @@ fun AccessibleModalOverlayHost(
                                 dpadCaptureCoordinator.tryExitActiveCapture()
                             ) {
                                 true
+                            } else if (keyEvent.key == Key.Back && keyEvent.type == KeyEventType.KeyDown) {
+                                if (currentOnBackOverride?.invoke() == true) {
+                                    true
+                                } else if (dialogBackDispatcher?.hasEnabledCallbacks() == true) {
+                                    dialogBackDispatcher.onBackPressed()
+                                    true
+                                } else if (currentCanDismiss) {
+                                    handleDismiss()
+                                    true
+                                } else {
+                                    false
+                                }
                             } else if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
                                 handleDismiss()
                                 true
@@ -185,43 +218,42 @@ fun AccessibleModalOverlayHost(
                             .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
                     )
 
-                    if (showModalSoftKeyBar) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                contentAlignment = contentAlignment,
-                            ) {
-                                HingeSafeModalFrame(
-                                    paneContentAlignment = contentAlignment,
-                                    fillWindowWhenUnconstrained = true,
-                                ) { _ ->
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .imePadding(),
-                                        contentAlignment = contentAlignment,
-                                    ) {
-                                        content(headerFocusRequester, handleDismiss)
-                                    }
+                    val safeAreaModifier = when {
+                        !applySafeAreaPadding -> Modifier
+
+                        showModalSoftKeyBar -> Modifier.safeAreaChromePadding(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        )
+
+                        else -> Modifier.safeAreaChromePadding()
+                    }
+                    // Keep a single stable Column -> Box -> HingeSafeModalFrame tree so toggling
+                    // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
+                    // or TextInputSession for modal text fields.
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentAlignment = contentAlignment,
+                        ) {
+                            HingeSafeModalFrame(
+                                paneContentAlignment = contentAlignment,
+                                fillWindowWhenUnconstrained = true,
+                            ) { _ ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(safeAreaModifier)
+                                        .imePadding(),
+                                    contentAlignment = contentAlignment,
+                                ) {
+                                    content(headerFocusRequester, handleDismiss)
                                 }
                             }
-                            ModalSoftKeyBar(applySystemBarPadding = true)
                         }
-                    } else {
-                        HingeSafeModalFrame(
-                            paneContentAlignment = contentAlignment,
-                            fillWindowWhenUnconstrained = true,
-                        ) { _ ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .imePadding(),
-                                contentAlignment = contentAlignment,
-                            ) {
-                                content(headerFocusRequester, handleDismiss)
-                            }
+                        if (showModalSoftKeyBar) {
+                            ModalSoftKeyBar(applySystemBarPadding = true)
                         }
                     }
                 }

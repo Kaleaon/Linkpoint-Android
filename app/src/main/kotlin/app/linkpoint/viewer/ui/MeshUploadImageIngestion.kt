@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +82,9 @@ import java.util.UUID
  * - **PBR Materials**: glTF 2.0 PBR material JSON (`AT_MATERIAL = 57`).
  * - **Notecards & LSL Scripts**: `.txt` and `.lsl` UTF-8 assets.
  */
+private const val UPLOAD_CAMERA_ACTION_CAPTURE = "capture_camera"
+private const val UPLOAD_CAMERA_ACTION_SCAN_PBR = "scan_pbr_material"
+
 @Composable
 fun AssetUploadScreen(
     host: ViewerHost,
@@ -145,7 +149,7 @@ fun AssetUploadScreen(
     val bulkController = remember(host, ctx, scope, audioTranscoder) {
         BulkUploadController(host = host, ctx = ctx, scope = scope, audioTranscoder = audioTranscoder)
     }
-    var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
+    var bulkPickerAutoLaunched by rememberSaveable { mutableStateOf(false) }
 
     // Next-owner permission toggles & target folder option seeded from persisted Uploads defaults
     val initialUploadPerms = remember { host.defaultCreationPermissions.value.uploads }
@@ -170,6 +174,9 @@ fun AssetUploadScreen(
     var pbrPackSession by remember { mutableStateOf<PbrPackUploadSession?>(null) }
     val ledgerNotices by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    LaunchedEffect(host.lindenLedger) {
+        host.lindenLedger.ensureHydrated()
+    }
 
     fun clearBulkQueue() {
         bulkController.clear()
@@ -656,24 +663,30 @@ fun AssetUploadScreen(
     val cameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.TEXTURE_CAPTURE,
+        onGranted = { actionKey ->
+            when (actionKey) {
+                UPLOAD_CAMERA_ACTION_SCAN_PBR -> showPbrScannerDialog = true
+                else -> showCameraCaptureDialog = true
+            }
+        },
+        onDenied = { parseError = ctx.getString(R.string.upload_camera_permission_denied) },
     )
 
     // On-demand RECORD_AUDIO permission (never requested unless the user taps Record Mic)
     val micPermissionRequester = rememberMicrophonePermissionRequester(
         host = host,
         reason = MicrophonePermissionReason.SOUND_UPLOAD,
+        onGranted = { showMicRecordDialog = true },
+        onDenied = { parseError = ctx.getString(R.string.upload_mic_permission_denied) },
     )
 
-    fun requestCameraCapture(onGranted: () -> Unit = { showCameraCaptureDialog = true }) {
+    fun requestCameraCapture(actionKey: String = UPLOAD_CAMERA_ACTION_CAPTURE) {
         parseError = null
         if (!hasCameraHardware(ctx)) {
             parseError = ctx.getString(R.string.upload_camera_unavailable)
             return
         }
-        cameraPermissionRequester.request(
-            onGranted = onGranted,
-            onDenied = { parseError = ctx.getString(R.string.upload_camera_permission_denied) },
-        )
+        cameraPermissionRequester.request(actionKey)
     }
 
     fun applyStagedPbrPack(staged: Result<PbrPackUploadSession?>) {
@@ -731,10 +744,7 @@ fun AssetUploadScreen(
 
     fun requestMicRecord() {
         parseError = null
-        micPermissionRequester.request(
-            onGranted = { showMicRecordDialog = true },
-            onDenied = { parseError = ctx.getString(R.string.upload_mic_permission_denied) },
-        )
+        micPermissionRequester.request()
     }
 
     fun ingestCapturedImageBytes(
@@ -1404,8 +1414,8 @@ fun AssetUploadScreen(
                         parseError = ctx.getString(R.string.picker_photo_unavailable)
                     }
                 },
-                onCaptureCamera = { requestCameraCapture() },
-                onScanPbrMaterial = { requestCameraCapture { showPbrScannerDialog = true } },
+                onCaptureCamera = { requestCameraCapture(UPLOAD_CAMERA_ACTION_CAPTURE) },
+                onScanPbrMaterial = { requestCameraCapture(UPLOAD_CAMERA_ACTION_SCAN_PBR) },
                 onRecordMic = { requestMicRecord() },
                 onPickDocument = {
                     val filter = if (kind == UploadAssetKind.IMAGE) arrayOf("image/*", "*/*") else mimeFilterForKind(kind)
@@ -1635,8 +1645,19 @@ fun AssetUploadScreen(
                         onRefresh = { host.session.refreshBalance() },
                     )
                 },
-                footer = if (!isBulkMode) {
-                    {
+                footer = {
+                    if (isBulkMode) {
+                        BulkUploadBottomTray(
+                            items = bulkController.queue,
+                            batchQuoteState = bulkController.quoteState,
+                            balanceLinden = balanceLinden,
+                            hasUploadCap = hasUploadCap,
+                            preparing = bulkController.preparing,
+                            onQuoteOrConfirmUpload = { quoteAndConfirmBulkUpload(onlyFailed = false) },
+                            onRetryFailed = { quoteAndConfirmBulkUpload(onlyFailed = true) },
+                            onRefreshBalance = { host.session.refreshBalance() },
+                        )
+                    } else {
                         ServerFeeQuoteTray(
                             quoteState = quoteState,
                             balanceLinden = balanceLinden,
@@ -1649,8 +1670,6 @@ fun AssetUploadScreen(
                             onRefreshBalance = { host.session.refreshBalance() },
                         )
                     }
-                } else {
-                    null
                 },
                 modifier = Modifier
                     .widthIn(
@@ -1682,11 +1701,7 @@ fun AssetUploadScreen(
                         BulkUploadStudioPane(
                             items = bulkController.queue,
                             thumbnails = bulkController.thumbnails,
-                            batchQuoteState = bulkController.quoteState,
-                            balanceLinden = balanceLinden,
-                            hasUploadCap = hasUploadCap,
                             bulkBusy = bulkBusy,
-                            bulkPreparing = bulkController.preparing,
                             initialFolderId = initialFolderId,
                             currentFolderDisplayName = currentFolderDisplayName,
                             useCurrentFolder = useCurrentFolder,
@@ -1740,9 +1755,6 @@ fun AssetUploadScreen(
                                 )
                                 statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
                             },
-                            onQuoteOrConfirmUpload = { quoteAndConfirmBulkUpload(onlyFailed = false) },
-                            onRetryFailed = { quoteAndConfirmBulkUpload(onlyFailed = true) },
-                            onRefreshBalance = { host.session.refreshBalance() },
                             modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
                     } else {

@@ -37,6 +37,25 @@ data class InventoryState(
     }
 
     @Volatile
+    private var precomputedAssetIndex: InventoryAssetIndex? = null
+
+    private val assetIndexLazy: Lazy<InventoryAssetIndex> = lazy(LazyThreadSafetyMode.PUBLICATION) {
+        precomputedAssetIndex ?: InventoryAssetIndex.fromItems(items)
+    }
+
+    private val assetIndex: InventoryAssetIndex
+        get() = precomputedAssetIndex ?: assetIndexLazy.value
+
+    fun isAssetIndexInitialized(): Boolean = precomputedAssetIndex != null || assetIndexLazy.isInitialized()
+
+    internal fun assetIndexIfInitialized(): InventoryAssetIndex? = precomputedAssetIndex
+        ?: if (assetIndexLazy.isInitialized()) assetIndexLazy.value else null
+
+    internal fun withAssetIndex(index: InventoryAssetIndex): InventoryState = apply {
+        precomputedAssetIndex = index
+    }
+
+    @Volatile
     private var precomputedFolderIndex: InventoryFolderIndex? = null
 
     private val folderIndexLazy: Lazy<InventoryFolderIndex> = lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -128,6 +147,18 @@ data class InventoryState(
                 updatedFolders = updatedFolders,
             )
         }
+        val prevAssetIndex = assetIndexIfInitialized()
+        val nextAssetIndex = when {
+            prevAssetIndex == null -> null
+
+            items === this.items -> prevAssetIndex
+
+            else -> prevAssetIndex.applyFolderDelta(
+                prevItems = this.items,
+                removedFolderIds = removedFolderIds,
+                updatedFolders = updatedFolders,
+            )
+        }
         val prevFolderIndex = folderIndexIfInitialized()
         val nextFolderIndex = when {
             prevFolderIndex == null -> null
@@ -163,6 +194,9 @@ data class InventoryState(
             if (nextItemIndex != null) {
                 val _ = withItemIndex(nextItemIndex)
             }
+            if (nextAssetIndex != null) {
+                val _ = withAssetIndex(nextAssetIndex)
+            }
             if (nextFolderIndex != null) {
                 val _ = withFolderIndex(nextFolderIndex)
             }
@@ -179,6 +213,12 @@ data class InventoryState(
         val nextLandmarkIndex = landmarkIndex.applySingleFolderDelta(folderId, folderItems)
         val prevItemIndex = itemIndexIfInitialized()
         val nextItemIndex = prevItemIndex?.applySingleFolderDelta(
+            prevItems = this.items,
+            folderId = folderId,
+            folderItems = folderItems,
+        )
+        val prevAssetIndex = assetIndexIfInitialized()
+        val nextAssetIndex = prevAssetIndex?.applySingleFolderDelta(
             prevItems = this.items,
             folderId = folderId,
             folderItems = folderItems,
@@ -204,6 +244,9 @@ data class InventoryState(
         ).withLandmarkIndex(nextLandmarkIndex).apply {
             if (nextItemIndex != null) {
                 val _ = withItemIndex(nextItemIndex)
+            }
+            if (nextAssetIndex != null) {
+                val _ = withAssetIndex(nextAssetIndex)
             }
             if (nextFolderIndex != null) {
                 val _ = withFolderIndex(nextFolderIndex)
@@ -233,6 +276,35 @@ data class InventoryState(
             total += items[folderId]?.size ?: 0
         }
         total
+    }
+
+    private val currentOutfitSubtreeIds: Set<UUID> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (folders.isEmpty()) return@lazy emptySet()
+        val cofRoots = LinkedHashSet<UUID>()
+        currentOutfitFolderId()?.let { val _ = cofRoots.add(it) }
+        for (folder in folders.values) {
+            if (folder.typeDefault == 46) {
+                val _ = cofRoots.add(folder.id)
+            }
+        }
+        if (cofRoots.isEmpty()) return@lazy emptySet()
+        val result = HashSet<UUID>()
+        val queue = ArrayDeque<UUID>()
+        for (root in cofRoots) {
+            if (result.add(root)) {
+                queue.addLast(root)
+            }
+        }
+        val childIdsByParent = folderIndex.childIdsByParent
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            for (childId in childIdsByParent[current].orEmpty()) {
+                if (result.add(childId)) {
+                    queue.addLast(childId)
+                }
+            }
+        }
+        result
     }
 
     private val loadedItemCount: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -493,6 +565,42 @@ data class InventoryState(
     fun findItem(itemId: UUID): InventoryItem? = if (items.isEmpty()) null else itemIndex.find(itemId)
 
     /**
+     * Find a loaded item matching [assetId], optionally filtered by [assetType] and/or non-blank
+     * item names, using the lazy incremental asset-ID index.
+     */
+    fun findItemByAssetId(
+        assetId: UUID,
+        assetType: Int? = null,
+        requireNonBlankName: Boolean = false,
+    ): InventoryItem? = if (items.isEmpty()) {
+        null
+    } else {
+        assetIndex.findItem(
+            assetId = assetId,
+            assetType = assetType,
+            requireNonBlankName = requireNonBlankName,
+        )
+    }
+
+    /**
+     * Resolve a loaded item's display name by [assetId], optionally filtered by [assetType] and
+     * skipping blank names by default, using the lazy incremental asset-ID index.
+     */
+    fun findItemNameByAssetId(
+        assetId: UUID,
+        assetType: Int? = null,
+        requireNonBlankName: Boolean = true,
+    ): String? = if (items.isEmpty()) {
+        null
+    } else {
+        assetIndex.findItemName(
+            assetId = assetId,
+            assetType = assetType,
+            requireNonBlankName = requireNonBlankName,
+        )
+    }
+
+    /**
      * Find a tracked landmark (`assetType == 3`) or link (`assetType == 24`) item by its [itemId]
      * using [landmarkIndex] without triggering [itemIndex] initialization.
      */
@@ -598,6 +706,12 @@ data class InventoryState(
      * is an attachable object (`6`) or mesh (`49`).
      */
     fun isAttachableItem(item: InventoryItem): Boolean = isAttachableAssetType(effectiveAssetType(item))
+
+    /**
+     * True when [item] (or its resolved `AT_LINK` target / unloaded link `invType` fallback)
+     * is eligible for Favorite Wearables (clothing `5`, body part `13`, object `6`, or mesh `49`).
+     */
+    fun isFavoriteWearableItem(item: InventoryItem): Boolean = isFavoriteWearableAssetType(effectiveAssetType(item))
 
     /**
      * Determine the effective asset type from an already-resolved [InventoryItem] (the result of
@@ -1108,6 +1222,45 @@ data class InventoryState(
     fun hasProtectedDescendant(folderId: UUID): Boolean = firstProtectedDescendant(folderId) != null
 
     /**
+     * Returns the nearest user-protected ancestor folder strictly above [folderId],
+     * or `null` when no ancestor is user-protected.
+     */
+    fun firstProtectedAncestor(folderId: UUID): InventoryFolder? {
+        if (userProtectedFolderIds.isEmpty()) return null
+        val visited = HashSet<UUID>()
+        val _ = visited.add(folderId)
+        var cur: UUID? = folders[folderId]?.parentId
+        while (cur != null && visited.add(cur)) {
+            if (isUserProtectedFolder(cur)) {
+                folders[cur]?.let { return it }
+            }
+            cur = folders[cur]?.parentId
+        }
+        return null
+    }
+
+    /**
+     * Returns [folderId] itself when it is user-protected, otherwise the nearest user-protected
+     * ancestor folder strictly above [folderId], or `null` when neither is user-protected.
+     */
+    fun protectingUserFolder(folderId: UUID): InventoryFolder? {
+        if (userProtectedFolderIds.isEmpty()) return null
+        if (isUserProtectedFolder(folderId)) {
+            folders[folderId]?.let { return it }
+        }
+        return firstProtectedAncestor(folderId)
+    }
+
+    /** True when [folderId] is user-protected or resides inside a user-protected ancestor folder. */
+    fun isInUserProtectedSubtree(folderId: UUID): Boolean {
+        if (userProtectedFolderIds.isEmpty()) return false
+        return isUserProtectedFolder(folderId) || firstProtectedAncestor(folderId) != null
+    }
+
+    /** True when [item] resides directly in or inside a subfolder of a user-protected folder. */
+    fun isItemInUserProtectedSubtree(item: InventoryItem): Boolean = isInUserProtectedSubtree(item.parentId)
+
+    /**
      * True when [folderId] is an eligible personal custom folder that can be protected by the resident.
      * System folders, Library folders, Trash, Lost and Found, folders in Trash, and Current Outfit are excluded.
      */
@@ -1168,22 +1321,10 @@ data class InventoryState(
     }
 
     /** True when [folderId] is the Current Outfit folder (`typeDefault == 46`) or lies inside its subtree. */
-    fun isInCurrentOutfit(folderId: UUID): Boolean {
-        var cur: UUID? = folderId
-        val visited = HashSet<UUID>()
-        while (cur != null && visited.add(cur)) {
-            val folder = folders[cur] ?: break
-            if (folder.typeDefault == 46) return true
-            cur = folder.parentId
-        }
-        return false
-    }
+    fun isInCurrentOutfit(folderId: UUID): Boolean = folderId in currentOutfitSubtreeIds
 
     /** True when [folderId] is the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`) or lies inside its subtree. */
-    fun isCurrentOutfitFolder(folderId: UUID): Boolean {
-        val cofId = currentOutfitFolderId()
-        return isInCurrentOutfit(folderId) || (cofId != null && isInSubtree(folderId, cofId))
-    }
+    fun isCurrentOutfitFolder(folderId: UUID): Boolean = folderId in currentOutfitSubtreeIds
 
     /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
     fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
@@ -1754,6 +1895,12 @@ data class InventoryState(
         /** True when [assetType] is an attachable object (`6`) or mesh (`49`). */
         fun isAttachableAssetType(assetType: Int): Boolean = assetType == 6 || assetType == 49
 
+        /**
+         * True when [assetType] is eligible for Favorite Wearables: clothing (`5`), body parts
+         * (`13`), or any attachable asset type ([isAttachableAssetType]: object `6` or mesh `49`).
+         */
+        fun isFavoriteWearableAssetType(assetType: Int): Boolean = assetType == 5 || assetType == 13 || isAttachableAssetType(assetType)
+
         private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
             Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
 
@@ -1765,100 +1912,5 @@ data class InventoryState(
                 val byDate = b.creationDate.compareTo(a.creationDate)
                 if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
             }
-    }
-}
-
-/**
- * Bounded top-K collector using an inline max-heap (worst item at index 0) with `O(K)` memory
- * and `O(N log K)` worst-case time, preserving first-seen insertion order on comparator ties
- * and deduplicating by [InventoryItem.id].
- */
-internal class BoundedTopKInventoryCollector(
-    private val limit: Int,
-    private val comparator: Comparator<InventoryItem>,
-) {
-    private var heapItems: Array<InventoryItem?> = arrayOfNulls(minOf(limit, 64))
-    private var heapOrder: IntArray = IntArray(heapItems.size)
-    private var size: Int = 0
-    private var nextOrder: Int = 0
-    private val inHeapIds: HashSet<UUID> = HashSet(minOf(limit, 64) * 2)
-
-    fun offer(item: InventoryItem) {
-        if (limit <= 0) return
-        if (size == limit) {
-            val worst = heapItems[0]!!
-            if (comparator.compare(item, worst) >= 0) return
-            if (item.id in inHeapIds) return
-            val _ = inHeapIds.remove(worst.id)
-            val _ = inHeapIds.add(item.id)
-            heapItems[0] = item
-            heapOrder[0] = nextOrder++
-            siftDown(0, size)
-            return
-        }
-        if (!inHeapIds.add(item.id)) return
-        if (size == heapItems.size) {
-            val newCap = minOf(limit, heapItems.size * 2)
-            heapItems = heapItems.copyOf(newCap)
-            heapOrder = heapOrder.copyOf(newCap)
-        }
-        val idx = size++
-        heapItems[idx] = item
-        heapOrder[idx] = nextOrder++
-        siftUp(idx)
-    }
-
-    fun toSortedList(): List<InventoryItem> {
-        if (size == 0) return emptyList()
-        var remaining = size
-        while (remaining > 1) {
-            remaining--
-            swap(0, remaining)
-            siftDown(0, remaining)
-        }
-        val result = ArrayList<InventoryItem>(size)
-        for (i in 0 until size) {
-            val _ = result.add(heapItems[i]!!)
-        }
-        return result
-    }
-
-    private fun isWorse(aIdx: Int, bIdx: Int): Boolean {
-        val cmp = comparator.compare(heapItems[aIdx]!!, heapItems[bIdx]!!)
-        return if (cmp != 0) cmp > 0 else heapOrder[aIdx] > heapOrder[bIdx]
-    }
-
-    private fun siftUp(startIdx: Int) {
-        var idx = startIdx
-        while (idx > 0) {
-            val parent = (idx - 1) ushr 1
-            if (!isWorse(idx, parent)) break
-            swap(idx, parent)
-            idx = parent
-        }
-    }
-
-    private fun siftDown(startIdx: Int, heapSize: Int) {
-        var idx = startIdx
-        val half = heapSize ushr 1
-        while (idx < half) {
-            var child = (idx shl 1) + 1
-            val right = child + 1
-            if (right < heapSize && isWorse(right, child)) {
-                child = right
-            }
-            if (!isWorse(child, idx)) break
-            swap(idx, child)
-            idx = child
-        }
-    }
-
-    private fun swap(i: Int, j: Int) {
-        val tmpItem = heapItems[i]
-        heapItems[i] = heapItems[j]
-        heapItems[j] = tmpItem
-        val tmpOrder = heapOrder[i]
-        heapOrder[i] = heapOrder[j]
-        heapOrder[j] = tmpOrder
     }
 }

@@ -17,6 +17,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +47,9 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -54,12 +58,12 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -81,6 +85,8 @@ internal fun BuildStudioMediaSection(
     onTextureEntryUpdated: (TextureEntry, TextureEntry) -> Unit,
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
+    onBufferedEditsDirtyChange: (Boolean) -> Unit = {},
+    resetRevision: Int = 0,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -98,46 +104,70 @@ internal fun BuildStudioMediaSection(
         BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(context)
     }
 
-    var homeUrl by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var homeUrl by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf(inspectedEntry?.homeUrl.orEmpty())
     }
-    var widthText by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var widthText by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf((inspectedEntry?.widthPx ?: ObjectMediaPlayback.DEFAULT_TEXTURE_SIZE).toString())
     }
-    var heightText by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var heightText by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf((inspectedEntry?.heightPx ?: ObjectMediaPlayback.DEFAULT_TEXTURE_SIZE).toString())
     }
-    var autoPlay by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var autoPlay by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf(inspectedEntry?.autoPlay ?: false)
     }
-    var autoLoop by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var autoLoop by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf(inspectedEntry?.autoLoop ?: false)
     }
-    var autoScale by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var autoScale by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf(inspectedEntry?.autoScale ?: true)
     }
-    var autoZoom by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var autoZoom by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf(inspectedEntry?.autoZoom ?: false)
     }
-    var firstClickInteract by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var firstClickInteract by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf(inspectedEntry?.firstClickInteract ?: false)
     }
-    var controlsStyle by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var controlsStyle by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableIntStateOf(inspectedEntry?.controls ?: ObjectMedia.CONTROLS_STANDARD)
     }
-    var permsInteract by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var permsInteract by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableIntStateOf(inspectedEntry?.permsInteract ?: ObjectMediaPlayback.PERM_ALL)
     }
-    var permsControl by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var permsControl by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableIntStateOf(inspectedEntry?.permsControl ?: ObjectMediaPlayback.PERM_ALL)
     }
-    var whitelistEnable by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var whitelistEnable by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf(inspectedEntry?.whitelistEnable ?: false)
     }
-    var whitelistEntries by remember(liveObject.localId, faceIdx, inspectedEntry) {
+    var whitelistEntries by remember(liveObject.localId, faceIdx, inspectedEntry, resetRevision) {
         mutableStateOf(inspectedEntry?.whitelist.orEmpty())
     }
-    var newWhitelistPattern by remember(liveObject.localId, faceIdx) { mutableStateOf("") }
+    var newWhitelistPattern by remember(liveObject.localId, faceIdx, resetRevision) { mutableStateOf("") }
+
+    val hasMediaDraftEdits = hasBufferedMediaEdits(
+        baselineEntry = inspectedEntry,
+        homeUrl = homeUrl,
+        widthText = widthText,
+        heightText = heightText,
+        autoPlay = autoPlay,
+        autoLoop = autoLoop,
+        autoScale = autoScale,
+        autoZoom = autoZoom,
+        firstClickInteract = firstClickInteract,
+        controlsStyle = controlsStyle,
+        permsInteract = permsInteract,
+        permsControl = permsControl,
+        whitelistEnable = whitelistEnable,
+        whitelistEntries = whitelistEntries,
+        newWhitelistPattern = newWhitelistPattern,
+    )
+    LaunchedEffect(hasMediaDraftEdits) {
+        onBufferedEditsDirtyChange(hasMediaDraftEdits)
+    }
+    DisposableEffect(liveObject.localId, faceIdx) {
+        onDispose { onBufferedEditsDirtyChange(false) }
+    }
 
     var permissionsExpanded by remember(liveObject.localId) { mutableStateOf(false) }
     var whitelistExpanded by remember(liveObject.localId) { mutableStateOf(false) }
@@ -242,6 +272,9 @@ internal fun BuildStudioMediaSection(
                     )
                     result
                         .onSuccess {
+                            homeUrl = trimmedUrl
+                            newWhitelistPattern = ""
+                            onBufferedEditsDirtyChange(false)
                             val updatedTe = backend.scene.get(liveObject.localId)?.textures
                             if (updatedTe != null) {
                                 onTextureEntryUpdated(prevTe, updatedTe)
@@ -398,6 +431,7 @@ internal fun BuildStudioMediaSection(
                         )
                         result
                             .onSuccess {
+                                onBufferedEditsDirtyChange(false)
                                 val updatedTe = backend.scene.get(liveObject.localId)?.textures
                                 if (updatedTe != null) {
                                     onTextureEntryUpdated(prevTe, updatedTe)
@@ -428,28 +462,17 @@ internal fun BuildStudioMediaSection(
 }
 
 @Composable
-private fun MediaErrorBanner(
+internal fun MediaErrorBanner(
     message: String,
     testTag: String,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        containerColor = cs.errorContainer,
-        contentColor = cs.onErrorContainer,
-        shape = MaterialTheme.shapes.medium,
-        useDefaultBorder = false,
-        modifier = Modifier
-            .fillMaxWidth()
-            .linkpointAssertiveAlert(mergeDescendants = true)
-            .testTag(testTag),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onErrorContainer,
-            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-        )
-    }
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = StatusBadgeTone.ERROR,
+        icon = null,
+        textStyle = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.testTag(testTag),
+    )
 }
 
 @Composable
@@ -490,7 +513,7 @@ private fun BuildStudioMediaSummaryCard(
                         .size(40.dp)
                         .clip(MaterialTheme.shapes.small)
                         .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
-                        .themedBorder(color = cs.primaryContainer.copy(alpha = 0.45f), shape = MaterialTheme.shapes.small),
+                        .themedBorder(color = cs.themedBorderTint(cs.primaryContainer, alpha = 0.45f), shape = MaterialTheme.shapes.small),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.World.PublicGlobe,

@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
@@ -48,10 +49,16 @@ object PressVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "PressVisualSnapshotTest",
     testMethodNames = listOf(
         "compactPhone360dpPressEditorialShell",
+        "compactPhone360dpPressEditorialShellHighContrast",
+        "compactPhone360dpPressEditorialShellLight",
         "standardPhone412dpPressChatScreen",
+        "standardPhone412dpPressChatScreenHighContrast",
+        "standardPhone412dpPressChatScreenLight",
         "standardPhone412dpPressProfileScreen",
         "tablet1024dpPressChatScreen",
         "tablet1024dpPressEditorialShell",
+        "tablet1024dpPressEditorialShellHighContrast",
+        "tablet1024dpPressEditorialShellLight",
         "tablet1024dpPressNotecardReader",
     ),
 )
@@ -163,13 +170,18 @@ class PressVisualSnapshotTest {
         field.set(session, selfId)
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpPressEditorialShell() {
+    private fun renderCompactPressEditorialShell(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = pressPack,
+                highContrastOverride = highContrastOverride,
+            ) {
                 LinkpointNavChromeShell(
                     navChrome = NavChrome.BOTTOM_EDITORIAL,
                     state = makePressShellState(
@@ -199,13 +211,18 @@ class PressVisualSnapshotTest {
         captureRootSnapshot()
     }
 
-    @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun tablet1024dpPressEditorialShell() {
+    private fun renderWidePressEditorialShell(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = pressPack,
+                highContrastOverride = highContrastOverride,
+            ) {
                 LinkpointNavChromeShell(
                     navChrome = NavChrome.BOTTOM_EDITORIAL,
                     state = makePressShellState(
@@ -235,9 +252,10 @@ class PressVisualSnapshotTest {
         captureRootSnapshot()
     }
 
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-port")
-    fun standardPhone412dpPressChatScreen() {
+    private fun renderPhonePressChatScreen(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         setSessionSelfId(host.session, TEST_AVATAR_ID)
@@ -277,7 +295,11 @@ class PressVisualSnapshotTest {
 
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = pressPack,
+                highContrastOverride = highContrastOverride,
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -287,6 +309,60 @@ class PressVisualSnapshotTest {
             }
         }
         captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressEditorialShell() {
+        renderCompactPressEditorialShell()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressEditorialShellLight() {
+        renderCompactPressEditorialShell(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressEditorialShellHighContrast() {
+        renderCompactPressEditorialShell(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressEditorialShell() {
+        renderWidePressEditorialShell()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressEditorialShellLight() {
+        renderWidePressEditorialShell(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressEditorialShellHighContrast() {
+        renderWidePressEditorialShell(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpPressChatScreen() {
+        renderPhonePressChatScreen()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpPressChatScreenLight() {
+        renderPhonePressChatScreen(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-port")
+    fun standardPhone412dpPressChatScreenHighContrast() {
+        renderPhonePressChatScreen(highContrastOverride = true)
     }
 
     @Test

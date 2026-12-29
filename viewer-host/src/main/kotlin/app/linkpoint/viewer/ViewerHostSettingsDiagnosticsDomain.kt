@@ -39,6 +39,8 @@ import app.linkpoint.viewer.appfunctions.AppFunctionsSyncSnapshot
 import app.linkpoint.viewer.appfunctions.PlatformAppFunctionStateBackend
 import app.linkpoint.viewer.audio.HeadTrackingStatus
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.data.ParcelVenueProfile
+import app.linkpoint.viewer.data.ParcelVenueProfileStore
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -106,7 +108,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     val openSettingsRequested: MutableStateFlow<Boolean>
     val openSettingsTargetKey: MutableStateFlow<String?>
     val developerModeEnabled: MutableStateFlow<Boolean>
-    val keypadModeOverrideEnabled: MutableStateFlow<Boolean>
+    val keypadModeOverride: MutableStateFlow<KeypadModeOverride>
     val softKeyHost: SoftKeyHost
     val performanceMonitorEnabled: MutableStateFlow<Boolean>
     val showLagMeter: MutableStateFlow<Boolean>
@@ -114,6 +116,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     val gamepadRumbleEnabled: MutableStateFlow<Boolean>
     val beatClock: StateFlow<app.linkpoint.viewer.audio.BeatClockSnapshot>
     val largeTypeEnabled: MutableStateFlow<Boolean>
+    val colorVisionModeKey: MutableStateFlow<String>
+    val dyslexiaReadingModeEnabled: MutableStateFlow<Boolean>
     val pendingInboundUpload: MutableStateFlow<PendingInboundUpload?>
     val pendingInboundTextShare: MutableStateFlow<PendingInboundTextShare?>
     val pendingRoutineTrigger: MutableStateFlow<PendingRoutineTrigger?>
@@ -197,6 +201,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setCrtEffectsEnabled(enabled: Boolean)
     fun setGlassEffectsEnabled(enabled: Boolean)
     fun setLargeTypeEnabled(enabled: Boolean)
+    fun setColorVisionModeKey(key: String)
+    fun setDyslexiaReadingModeEnabled(enabled: Boolean)
     fun setGlowOn(on: Boolean)
     fun onScreenRecordingStateChanged(
         sourceToken: Any,
@@ -274,7 +280,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun clearDiagnosticOverlays()
     fun setReduceMotionEnabled(enabled: Boolean)
     fun setDeveloperModeEnabled(enabled: Boolean)
-    fun setKeypadModeOverrideEnabled(enabled: Boolean)
+    fun setKeypadModeOverride(override: KeypadModeOverride)
     fun setPerformanceMonitorEnabled(enabled: Boolean)
     fun setShowLagMeter(enabled: Boolean)
     fun updateInputConfig(newConfig: InputConfig)
@@ -292,6 +298,9 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun clearAvatarMarkColor(avatarId: UUID)
     fun clearAllAvatarMarkColors()
     fun reloadRecentPeople()
+    fun ensureRecentPeopleHydrated()
+    fun onRecentPeoplePanelOpened()
+    fun onRecentPeoplePanelClosed()
     fun clearRecentPeople()
     fun startPerformanceSet()
     fun togglePerformanceSetActive()
@@ -463,6 +472,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         context = app,
         store = rentLeaseStore,
         scope = scope,
+        ioDispatcher = runtime.persistenceIoDispatcher,
     )
 
     override val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
@@ -614,8 +624,8 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     override val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
 
-    /** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
-    override val keypadModeOverrideEnabled = MutableStateFlow(prefs.keypadModeOverrideEnabled)
+    /** Developer tri-state override controlling keypad / flip-phone navigation and soft-key bar. */
+    override val keypadModeOverride = MutableStateFlow(prefs.keypadModeOverride)
 
     /** App-wide LIFO soft-key host coordinating screen and modal soft-key hints & hardware dispatch. */
     override val softKeyHost = SoftKeyHost(
@@ -638,6 +648,12 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     /** Semantic Large Type typography scale across all layout packs. */
     override val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+
+    /** Persisted color-vision deficiency palette remapping mode key. */
+    override val colorVisionModeKey = MutableStateFlow(prefs.colorVisionModeKey)
+
+    /** Dyslexia Reading Mode toggle switching long-form text to Atkinson Hyperlegible Next. */
+    override val dyslexiaReadingModeEnabled = MutableStateFlow(prefs.dyslexiaReadingModeEnabled)
 
     /** Inbound shared image/text or Upload Texture shortcut queued for AssetUploadScreen. */
     override val pendingInboundUpload = MutableStateFlow<PendingInboundUpload?>(null)
@@ -683,7 +699,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     )
 
     override val automationRules: StateFlow<List<AutomationRule>> = automationRulesState.asStateFlow()
-    override val parcelVenueProfileStore = app.linkpoint.viewer.data.ParcelVenueProfileStore(prefs)
+    override val parcelVenueProfileStore = ParcelVenueProfileStore(prefs)
     override val parcelVenueProfileController = ParcelVenueProfileController(
         store = parcelVenueProfileStore,
         captureBaseline = { ParcelVenueProfileController.captureViewerBaseline(host) },
@@ -693,14 +709,10 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         emitBanner = { banner -> automationBannerStateFlow.value = banner },
     )
     override val parcelVenueProfileState: StateFlow<ParcelVenueUiState> = parcelVenueProfileController.uiState
-    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): app.linkpoint.viewer.data.ParcelVenueProfile? =
-        parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
-    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) =
-        parcelVenueProfileController.setCurrentParcelPaused(paused)
-    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) =
-        parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
-    override fun deleteCurrentParcelVenueProfile() =
-        parcelVenueProfileController.deleteCurrentParcelProfile()
+    override fun saveCurrentParcelVenueProfile(autoRevertOnExit: Boolean?): ParcelVenueProfile? = parcelVenueProfileController.saveCurrentParcelProfile(autoRevertOnExit)
+    override fun setCurrentParcelVenueProfilePaused(paused: Boolean) = parcelVenueProfileController.setCurrentParcelPaused(paused)
+    override fun setCurrentParcelVenueAutoRevert(autoRevertOnExit: Boolean) = parcelVenueProfileController.setCurrentParcelAutoRevert(autoRevertOnExit)
+    override fun deleteCurrentParcelVenueProfile() = parcelVenueProfileController.deleteCurrentParcelProfile()
 
     override val automationBannerStateFlow = MutableStateFlow<AutomationBannerState?>(null)
 
@@ -764,6 +776,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
      */
     override fun close() {
         with(host) {
+            val _ = runCatching { studioLocalAssetStore.flushAccessMetadata() }
             val _ = runCatching { layoutPackController.commitLayoutState() }
             val _ = runCatching { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
             releaseResources()
@@ -940,6 +953,20 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         with(host) {
             prefs.largeTypeEnabled = enabled
             largeTypeEnabled.value = enabled
+        }
+    }
+
+    override fun setColorVisionModeKey(key: String) {
+        with(host) {
+            prefs.colorVisionModeKey = key
+            colorVisionModeKey.value = key
+        }
+    }
+
+    override fun setDyslexiaReadingModeEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.dyslexiaReadingModeEnabled = enabled
+            dyslexiaReadingModeEnabled.value = enabled
         }
     }
 
@@ -1322,11 +1349,11 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         }
     }
 
-    override fun setKeypadModeOverrideEnabled(enabled: Boolean) {
+    override fun setKeypadModeOverride(override: KeypadModeOverride) {
         with(host) {
-            prefs.keypadModeOverrideEnabled = enabled
-            keypadModeOverrideEnabled.value = enabled
-            bugReporter.recordBreadcrumb("settings", "Keypad mode override ${if (enabled) "enabled" else "disabled"}")
+            prefs.keypadModeOverride = override
+            keypadModeOverride.value = override
+            bugReporter.recordBreadcrumb("settings", "Keypad mode override set to ${override.storageKey}")
         }
     }
 
@@ -1416,6 +1443,18 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun reloadRecentPeople() = with(host) {
         reloadRecentPeopleImpl()
+    }
+
+    override fun ensureRecentPeopleHydrated() = with(host) {
+        ensureRecentPeopleHydratedImpl()
+    }
+
+    override fun onRecentPeoplePanelOpened() = with(host) {
+        onRecentPeoplePanelOpenedImpl()
+    }
+
+    override fun onRecentPeoplePanelClosed() = with(host) {
+        onRecentPeoplePanelClosedImpl()
     }
 
     /** Clears all recently encountered residents from both session state and per-account storage. */

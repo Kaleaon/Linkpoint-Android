@@ -524,6 +524,89 @@ class CompactDockShellComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideCompressedRailAt2xFontScalePreservesBadgedTabHeightWithoutClipping() {
+        val badgedDestinations = mapOf(
+            NavDestination.WORLD to 99,
+            NavDestination.CHAT to 3,
+            NavDestination.INVENTORY to 120,
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                var selected by remember { mutableStateOf(NavDestination.WORLD) }
+                CompactDockFixture(
+                    isWide = true,
+                    selected = selected,
+                    onSelect = { selected = it },
+                    destinationBadges = badgedDestinations,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_compact_rail").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_compact_bar").assertDoesNotExist()
+
+        val railFitMetrics = composeRule
+            .onNode(
+                SemanticsMatcher.keyIsDefined(ShellRailFitMetricsKey) and
+                    hasAnyAncestor(hasTestTag("shell_compact_rail")),
+            )
+            .fetchSemanticsNode()
+            .config[ShellRailFitMetricsKey]
+        val expectedBadgedTabHeight = 4.dp + 18.dp +
+            resolveShellTabBadgeClearance(fontScale = 2.0f, iconSize = 18.dp).top +
+            SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT * 2.0f
+        assertTrue(
+            "Wide 768dp rail at 2.0x font scale must enter compression (got compressionPass=${railFitMetrics.compressionPass})",
+            railFitMetrics.compressionPass > 0,
+        )
+        assertTrue(
+            "Compressed rail itemHeight (${railFitMetrics.itemHeight}) at 2.0x must cover badged tab height ($expectedBadgedTabHeight)",
+            railFitMetrics.itemHeight >= expectedBadgedTabHeight - 0.01.dp,
+        )
+
+        for (dest in badgedDestinations.keys) {
+            val tabNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val _ = tabNode.assertExists().performScrollTo()
+            composeRule.waitForIdle()
+
+            val tabBounds = tabNode.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Badged rail tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48.dp",
+                tabBounds.width >= 47.5.dp,
+            )
+            assertTrue(
+                "Badged rail tab ${dest.testTagKey} height (${tabBounds.height}) at 2.0x must be >= $expectedBadgedTabHeight",
+                tabBounds.height >= expectedBadgedTabHeight - 0.5.dp,
+            )
+
+            val iconBounds = composeRule
+                .onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            val labelBounds = composeRule
+                .onNodeWithTag("nav_tab_label_${dest.testTagKey}", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Badged rail tab ${dest.testTagKey} icon top (${iconBounds.top}) must not clip above tab top (${tabBounds.top})",
+                iconBounds.top >= tabBounds.top - 0.5.dp,
+            )
+            assertTrue(
+                "Badged rail tab ${dest.testTagKey} icon bottom (${iconBounds.bottom}) must stay above label top (${labelBounds.top})",
+                iconBounds.bottom <= labelBounds.top + 0.5.dp,
+            )
+            assertTrue(
+                "Badged rail tab ${dest.testTagKey} label bottom (${labelBounds.bottom}) must not clip below tab bottom (${tabBounds.bottom})",
+                labelBounds.bottom <= tabBounds.bottom + 0.5.dp,
+            )
+        }
+    }
+
+    @Test
     fun compactDockRailChromeBudgetAccountsForMergedHeaderAndClampsNegativeInputs() {
         val unmerged = resolveCompactDockRailChromeBudget(
             baseGap = 4.dp,

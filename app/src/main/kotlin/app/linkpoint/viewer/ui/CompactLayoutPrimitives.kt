@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
@@ -234,8 +235,24 @@ internal fun Modifier.adaptiveSheetFillHeight(
     AdaptiveSheetPresentation.CENTERED_MODAL,
     -> this.fillMaxHeight()
 
-    AdaptiveSheetPresentation.BOTTOM_SHEET -> this.fillMaxHeight(bottomSheetFraction)
+    AdaptiveSheetPresentation.BOTTOM_SHEET -> {
+        // Compact-height viewports (short landscape, flip phones) cannot spare
+        // the portrait fraction: fixed chrome above a weighted scroll list
+        // crushes the list viewport below a usable height (Overlay matrix
+        // landscape 640x360 collapsed_node). Grow toward full height there;
+        // taller viewports keep the caller's fraction unchanged.
+        val windowHeight = rememberWindowHeightDp()
+        val effectiveFraction = if (windowHeight > 0.dp && windowHeight < COMPACT_VIEWPORT_HEIGHT_BREAKPOINT) {
+            maxOf(bottomSheetFraction, COMPACT_HEIGHT_SHEET_FRACTION)
+        } else {
+            bottomSheetFraction
+        }
+        this.fillMaxHeight(effectiveFraction)
+    }
 }
+
+/** Bottom-sheet height fraction floor on compact-height viewports. */
+internal const val COMPACT_HEIGHT_SHEET_FRACTION: Float = 0.92f
 
 /**
  * List-sizing mode resolved for scrollable lists inside `ThemedDialog` shells.
@@ -294,6 +311,132 @@ internal fun Modifier.adaptiveDialogListHeight(
             this
         }
     }
+}
+
+/**
+ * Pure viewport-proportional maximum height resolver for `ThemedToolPanel` lists, floating
+ * overlays, dropdown menus, and scrollable `Column` bodies.
+ *
+ * Scales [windowHeight] by [viewportFraction] (clamped to `[0f, 1f]`), clamps the result within
+ * `[minHeight, maxHeight]` while never exceeding [windowHeight] on compact landscape or IME-open
+ * viewports, and falls back to [fallbackMaxHeight] when [windowHeight] is non-positive or
+ * unspecified.
+ */
+internal fun resolveAdaptiveViewportMaxHeight(
+    windowHeight: Dp,
+    viewportFraction: Float = 0.55f,
+    minHeight: Dp = 140.dp,
+    maxHeight: Dp = Dp.Unspecified,
+    fallbackMaxHeight: Dp = 360.dp,
+): Dp {
+    if (!windowHeight.isSpecified || windowHeight <= 0.dp || windowHeight == Dp.Infinity) {
+        return fallbackMaxHeight
+    }
+    val safeFraction = if (viewportFraction.isFinite()) {
+        viewportFraction.coerceIn(0f, 1f)
+    } else {
+        0.55f
+    }
+    val proportional = (windowHeight.value * safeFraction).dp
+    val upperBound = if (maxHeight.isSpecified) {
+        maxHeight.coerceAtMost(windowHeight)
+    } else {
+        windowHeight
+    }
+    val lowerBound = if (minHeight.isSpecified) {
+        minHeight.coerceAtLeast(0.dp).coerceAtMost(upperBound)
+    } else {
+        0.dp
+    }
+    return proportional.coerceIn(lowerBound, upperBound)
+}
+
+/**
+ * Resolves a viewport-proportional maximum height using [rememberWindowHeightDp] with a
+ * [LocalWindowLayoutClass] fallback so floating panels, overlays, dropdown menus, and scrollable
+ * `Column` bodies scale cleanly from compact landscape phones (`360dp`) to tablets (`800dp+`).
+ */
+@Composable
+internal fun rememberAdaptiveViewportMaxHeight(
+    viewportFraction: Float = 0.55f,
+    minHeight: Dp = 140.dp,
+    maxHeight: Dp = Dp.Unspecified,
+    fallbackMaxHeight: Dp = 360.dp,
+): Dp {
+    val windowHeight = rememberWindowHeightDp()
+    val ambientLayout = LocalWindowLayoutClass.current
+    val effectiveWindowHeight = when {
+        windowHeight > 0.dp -> windowHeight
+        ambientLayout != WindowLayoutClass.DEFAULT && ambientLayout.heightDp > 0f -> ambientLayout.heightDp.dp
+        else -> 0.dp
+    }
+    return resolveAdaptiveViewportMaxHeight(
+        windowHeight = effectiveWindowHeight,
+        viewportFraction = viewportFraction,
+        minHeight = minHeight,
+        maxHeight = maxHeight,
+        fallbackMaxHeight = fallbackMaxHeight,
+    )
+}
+
+/**
+ * Viewport-proportional `heightIn` modifier for `ThemedToolPanel` bodies, floating overlays,
+ * dropdown menus, and scrollable `Column` containers. Clamps [minHeight] so it never exceeds the
+ * resolved maximum height on short viewports.
+ */
+@Composable
+internal fun Modifier.adaptiveViewportMaxHeight(
+    viewportFraction: Float = 0.55f,
+    minHeight: Dp = Dp.Unspecified,
+    minCapFloor: Dp = 140.dp,
+    maxHeight: Dp = Dp.Unspecified,
+    fallbackMaxHeight: Dp = 360.dp,
+): Modifier {
+    val resolvedMax = rememberAdaptiveViewportMaxHeight(
+        viewportFraction = viewportFraction,
+        minHeight = minCapFloor,
+        maxHeight = maxHeight,
+        fallbackMaxHeight = fallbackMaxHeight,
+    )
+    val resolvedMin = if (minHeight.isSpecified) {
+        minHeight.coerceAtMost(resolvedMax)
+    } else {
+        Dp.Unspecified
+    }
+    return this.heightIn(min = resolvedMin, max = resolvedMax)
+}
+
+/**
+ * Presentation- and viewport-aware height helper for scrollable lists inside `ThemedToolPanel`.
+ *
+ * - When [LocalCompactChromeUnifiedScroll] is active, omits `weight` (avoiding infinite-height
+ *   crashes inside an ancestor `verticalScroll`) and applies [adaptiveViewportMaxHeight].
+ * - When unified scroll is inactive and [columnScope] is provided, combines `weight(1f, fill = false)`
+ *   with [adaptiveViewportMaxHeight] so the list expands on tablets while keeping pinned panel
+ *   headers and footers visible on compact viewports.
+ */
+@Composable
+internal fun Modifier.adaptivePanelListHeight(
+    columnScope: ColumnScope? = null,
+    viewportFraction: Float = 0.60f,
+    minCapFloor: Dp = 140.dp,
+    maxHeight: Dp = Dp.Unspecified,
+    fallbackMaxHeight: Dp = 360.dp,
+): Modifier {
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val base = if (!unifiedScroll && columnScope != null) {
+        with(columnScope) {
+            this@adaptivePanelListHeight.weight(1f, fill = false)
+        }
+    } else {
+        this
+    }
+    return base.adaptiveViewportMaxHeight(
+        viewportFraction = viewportFraction,
+        minCapFloor = minCapFloor,
+        maxHeight = maxHeight,
+        fallbackMaxHeight = fallbackMaxHeight,
+    )
 }
 
 /**

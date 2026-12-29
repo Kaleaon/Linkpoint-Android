@@ -227,6 +227,8 @@ class ParcelAudioPlayer(
     private val onMediaButtonEvent: (android.content.Intent) -> Boolean = { false },
     private val mediaDomainFilter: MediaDomainFilterStore? = null,
     private val castCoordinator: CastSessionCoordinator? = null,
+    private val sleepTimerVolumeMultiplier: StateFlow<Float> = MutableStateFlow(1f),
+    private val onManualPlaybackStopped: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val resolvedMediaPlayerFactory: MediaPlayerFactory = mediaPlayerFactory ?: MediaPlayerFactory(
@@ -350,16 +352,26 @@ class ParcelAudioPlayer(
     private var suspendedForCacheReset = false
     private var lastCastDispatchedUrl: String? = null
     private var lastCastDispatchedSource: CastMediaSource = CastMediaSource.NONE
+    private var lastCastDispatchedTitle: String? = null
+    private var lastCastDispatchedSubtitle: String? = null
+    private var lastCastDispatchedLocationHidden: Boolean = false
     private var castDispatchJob: Job? = null
     private val onCastDisconnected: () -> Unit = {
         // On Cast disconnect, keep local playback paused until the user explicitly chooses to play on the phone.
         if (lastMusicConfigured || lastMediaConfigured) {
             userPaused.value = true
         }
-        lastCastDispatchedUrl = null
-        lastCastDispatchedSource = CastMediaSource.NONE
+        clearCastDispatchState()
+    }
+
+    private fun clearCastDispatchState() {
         castDispatchJob?.cancel()
         castDispatchJob = null
+        lastCastDispatchedUrl = null
+        lastCastDispatchedSource = CastMediaSource.NONE
+        lastCastDispatchedTitle = null
+        lastCastDispatchedSubtitle = null
+        lastCastDispatchedLocationHidden = false
     }
 
     init {
@@ -428,8 +440,14 @@ class ParcelAudioPlayer(
                 mediaDomainFilter?.state ?: MutableStateFlow(MediaFilterSnapshot.EMPTY)
             val castRouteFlow: StateFlow<CastRouteState> =
                 castCoordinator?.routeState ?: MutableStateFlow(CastRouteState())
-            val filterAndCastInputs = combine(domainFilterFlow, castRouteFlow) { _, cast -> cast }
-            combine(baseInputs, controlInputs, session.region, meteredInputs, filterAndCastInputs) { inp, ctrl, region, policy, cast ->
+            val filterCastAndFadeInputs = combine(
+                domainFilterFlow,
+                castRouteFlow,
+                sleepTimerVolumeMultiplier,
+            ) { _, cast, sleepFade ->
+                cast to sleepFade
+            }
+            combine(baseInputs, controlInputs, session.region, meteredInputs, filterCastAndFadeInputs) { inp, ctrl, region, policy, (cast, sleepFade) ->
                 ApplySnapshot(
                     inputs = inp,
                     override = ctrl.override,
@@ -444,6 +462,7 @@ class ParcelAudioPlayer(
                     sourcePreference = policy.sourcePreference,
                     reconnectContinuityActive = policy.reconnectContinuityActive,
                     castState = cast,
+                    sleepFadeMultiplier = sleepFade,
                 )
             }.collect { snap ->
                 apply(
@@ -460,6 +479,7 @@ class ParcelAudioPlayer(
                     preferredSource = snap.sourcePreference,
                     reconnectContinuityActive = snap.reconnectContinuityActive,
                     castState = snap.castState,
+                    sleepFadeMultiplier = snap.sleepFadeMultiplier,
                 )
             }
         }
@@ -495,6 +515,7 @@ class ParcelAudioPlayer(
         val sourcePreference: ParcelAudioSourcePreference,
         val reconnectContinuityActive: Boolean,
         val castState: CastRouteState = CastRouteState(),
+        val sleepFadeMultiplier: Float = 1f,
     )
 
     private class Inputs(
@@ -1014,6 +1035,7 @@ class ParcelAudioPlayer(
 
     /** Pause parcel audio from MediaSession / lock-screen controls while keeping session resumable. */
     fun pauseFromMediaControls() {
+        onManualPlaybackStopped()
         if (lastMusicConfigured || lastMediaConfigured) {
             userPaused.value = true
             if (castCoordinator?.routeState?.value?.isConnected == true) {
@@ -1024,6 +1046,19 @@ class ParcelAudioPlayer(
 
     /** Stop parcel audio from MediaSession / notification Stop action and release MediaSession. */
     fun stopFromMediaControls() {
+        onManualPlaybackStopped()
+        stopPlaybackAndReleaseSession()
+    }
+
+    /**
+     * Stops parcel audio cleanly when the bedtime sleep timer expires so `mediaContinuityActive`
+     * clears and `ViewerService` drops `FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK`.
+     */
+    fun stopForSleepTimer() {
+        stopPlaybackAndReleaseSession()
+    }
+
+    private fun stopPlaybackAndReleaseSession() {
         userPaused.value = false
         val currentMusicUrl = _state.value.activeMusicUrl
         if (currentMusicUrl != null) {
@@ -1036,10 +1071,7 @@ class ParcelAudioPlayer(
         lastMediaConfigured = false
         awaitingPostReconnectParcel = false
         suspendedForCacheReset = false
-        lastCastDispatchedUrl = null
-        lastCastDispatchedSource = CastMediaSource.NONE
-        castDispatchJob?.cancel()
-        castDispatchJob = null
+        clearCastDispatchState()
         if (castCoordinator?.routeState?.value?.isConnected == true) {
             castCoordinator.stopRemote()
         }
@@ -1142,11 +1174,13 @@ class ParcelAudioPlayer(
         if (!music.canReconnect && !media.canReconnect) return
         val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(true) ?: MediaFocusState.GAINED
         if (focusState == MediaFocusState.PAUSED) return
-        val volumeScale = if (focusState == MediaFocusState.DUCKED) {
+        val focusScale = if (focusState == MediaFocusState.DUCKED) {
             AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER
         } else {
             1f
         }
+        val sleepFadeScale = sleepTimerVolumeMultiplier.value.let { if (it.isFinite()) it.coerceIn(0f, 1f) else 1f }
+        val volumeScale = focusScale * sleepFadeScale
         val cfg = settings.value
         music.setVolume(cfg.effectiveMusicVolume * volumeScale)
         media.setVolume(cfg.effectiveMediaVolume * volumeScale)
@@ -1178,6 +1212,7 @@ class ParcelAudioPlayer(
         preferredSource: ParcelAudioSourcePreference,
         reconnectContinuityActive: Boolean,
         castState: CastRouteState = CastRouteState(),
+        sleepFadeMultiplier: Float = 1f,
     ) {
         if (suspendedForCacheReset) return
         val meteredBlocked = ParcelAudioPlaybackControlLogic.isMeteredGateBlocking(
@@ -1333,22 +1368,53 @@ class ParcelAudioPlayer(
                 }
                 if (desiredCastTarget == null) {
                     if (effectivePaused && lastCastDispatchedUrl != null) {
-                        castCoordinator.pauseRemote()
+                        if (locationHidden && !lastCastDispatchedLocationHidden) {
+                            clearCastDispatchState()
+                            castCoordinator.stopRemote()
+                        } else {
+                            castCoordinator.pauseRemote()
+                        }
                     } else if (lastCastDispatchedUrl != null) {
-                        castDispatchJob?.cancel()
-                        castDispatchJob = null
-                        lastCastDispatchedUrl = null
-                        lastCastDispatchedSource = CastMediaSource.NONE
+                        clearCastDispatchState()
                         castCoordinator.stopRemote()
                     }
                 } else {
                     val (targetUrl, targetSource) = desiredCastTarget
+                    val visibleParcelName = if (locationHidden) null else i.parcelName
+                    val visibleRegionName = if (locationHidden) null else regionName
+                    val castDisplayMetadata = when (targetSource) {
+                        CastMediaSource.PARCEL_MUSIC -> ParcelAudioMediaMetadataMapper.toDisplayMetadata(
+                            meta = _state.value.musicMeta,
+                            parcelName = visibleParcelName,
+                            regionName = visibleRegionName,
+                            fallbackTitle = resolveFallbackTitle(),
+                            hideLocation = locationHidden,
+                        )
+
+                        else -> ParcelAudioMediaMetadataMapper.toDisplayMetadata(
+                            meta = StreamMeta(
+                                nowPlaying = _state.value.mediaMeta.nowPlaying,
+                                station = i.media?.description,
+                            ),
+                            parcelName = visibleParcelName,
+                            regionName = visibleRegionName,
+                            fallbackTitle = resolveFallbackTitle(),
+                            hideLocation = locationHidden,
+                        )
+                    }
+                    val title = castDisplayMetadata.title
+                    val subtitle = castDisplayMetadata.subtitle
                     val shouldDispatch = targetUrl != lastCastDispatchedUrl ||
                         targetSource != lastCastDispatchedSource ||
+                        title != lastCastDispatchedTitle ||
+                        subtitle != lastCastDispatchedSubtitle ||
                         castState.activeMediaUrl == null
                     if (shouldDispatch) {
                         lastCastDispatchedUrl = targetUrl
                         lastCastDispatchedSource = targetSource
+                        lastCastDispatchedTitle = title
+                        lastCastDispatchedSubtitle = subtitle
+                        lastCastDispatchedLocationHidden = locationHidden
                         val filterEvaluator: ((String) -> MediaDomainEvaluation)? = mediaDomainFilter?.let { filter ->
                             { candidateUrl ->
                                 if ((targetSource == CastMediaSource.PARCEL_MUSIC && usingCustomUrl) || !i.cfg.mediaFilterEnabled) {
@@ -1358,23 +1424,6 @@ class ParcelAudioPlayer(
                                 }
                             }
                         }
-                        val title = when (targetSource) {
-                            CastMediaSource.PARCEL_MUSIC ->
-                                _state.value.musicMeta.nowPlaying
-                                    ?: _state.value.musicMeta.station
-                                    ?: i.parcelName
-                                    ?: resolveFallbackTitle()
-
-                            else ->
-                                _state.value.mediaMeta.nowPlaying
-                                    ?: i.media?.description?.takeIf { it.isNotBlank() }
-                                    ?: i.parcelName
-                                    ?: resolveFallbackTitle()
-                        }
-                        val subtitle = ParcelAudioMediaMetadataMapper.formatLocationSubtitle(
-                            parcelName = if (locationHidden) null else i.parcelName,
-                            regionName = if (locationHidden) null else regionName,
-                        )
                         castDispatchJob?.cancel()
                         castDispatchJob = scope.launch(mainDispatcher) {
                             val result = castCoordinator.castMedia(
@@ -1401,26 +1450,32 @@ class ParcelAudioPlayer(
                             }
                             syncMediaSession()
                         }
-                    } else if (!castState.isRemotePlaying) {
-                        castCoordinator.playRemote()
+                    } else {
+                        lastCastDispatchedLocationHidden = locationHidden
+                        if (!castState.isRemotePlaying) {
+                            castCoordinator.playRemote()
+                        }
                     }
                 }
             }
         } else {
             if (lastCastDispatchedUrl != null || castDispatchJob != null) {
-                castDispatchJob?.cancel()
-                castDispatchJob = null
-                lastCastDispatchedUrl = null
-                lastCastDispatchedSource = CastMediaSource.NONE
+                clearCastDispatchState()
             }
             val focusState = audioFocusCoordinator?.setMediaPlaybackWanted(musicWanted || mediaWanted)
                 ?: observedFocusState
             val allowAudioOutput = focusState != MediaFocusState.PAUSED
-            val volumeScale = if (focusState == MediaFocusState.DUCKED) {
+            val focusScale = if (focusState == MediaFocusState.DUCKED) {
                 AppAudioFocusCoordinator.DUCK_VOLUME_MULTIPLIER
             } else {
                 1f
             }
+            val sleepFadeScale = if (sleepFadeMultiplier.isFinite()) {
+                sleepFadeMultiplier.coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            val volumeScale = focusScale * sleepFadeScale
 
             music.update(
                 url = if (musicConfigured) effectiveMusicUrl else null,
@@ -1592,10 +1647,7 @@ class ParcelAudioPlayer(
 
     fun release() {
         castCoordinator?.removeOnDisconnectListener(onCastDisconnected)
-        castDispatchJob?.cancel()
-        castDispatchJob = null
-        lastCastDispatchedUrl = null
-        lastCastDispatchedSource = CastMediaSource.NONE
+        clearCastDispatchState()
         onMusicPlaybackInactive()
         lastMusicConfigured = false
         lastMediaConfigured = false

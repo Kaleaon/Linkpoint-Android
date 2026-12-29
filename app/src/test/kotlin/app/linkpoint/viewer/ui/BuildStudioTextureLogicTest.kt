@@ -384,6 +384,7 @@ class BuildStudioTextureLogicTest {
             "BuildStudioSections.kt",
             "BuildStudioPbrSection.kt",
             "BuildStudioTextureTab.kt",
+            "BuildStudioLegacyTextureCard.kt",
             "BuildStudioTargetAndPermissions.kt",
             "BuildStudioControlRows.kt",
             "LiveSessionBuildBackend.kt",

@@ -34,6 +34,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -160,7 +161,7 @@ internal fun PhototoolsCaptureTabContent(
                 if (offscreenPostEnabled) {
                     cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
                 } else {
-                    cs.surfaceVariant.copy(alpha = 0.7f)
+                    cs.themedSurfaceTint(cs.surfaceVariant, alpha = 0.7f)
                 },
                 border = LocalLinkpointLook.current.borderStroke(
                     if (offscreenPostEnabled) {
@@ -644,6 +645,17 @@ internal fun WorldScreenState.WorldPhototoolsDrawer(
         videoRecordingStateFlow = renderer.videoRecordingState,
         studioLightThermalCapActive = studioLightThermalCapActive,
         liveDofFocusDistanceMetersFlow = renderer.liveDofFocusDistanceMeters,
+        tapFocusPickMode = dofTapFocusPickMode,
+        onToggleTapFocusPickMode = { enabled ->
+            performHaptic(HapticEffect.CHIP_TAP)
+            dofTapFocusPickMode = enabled
+            if (!enabled) {
+                dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+            }
+        },
+        onSelectTapFocusCaptureSlot = { slot ->
+            dofTapFocusCaptureSlot = slot
+        },
         freezeFrameEnabled = freezeFrameEnabled,
         onToggleFreezeFrame = { enabled ->
             performHaptic(HapticEffect.CHIP_TAP)

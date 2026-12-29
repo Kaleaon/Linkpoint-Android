@@ -10,6 +10,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -1274,6 +1275,113 @@ class RlvaRegionCrossingTest {
                     assertTrue(
                         "Other avatar's attachment @sendim=n must still be released on region crossing",
                         s.rlva.canSendIm(),
+                    )
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun regionCrossingAfterPausedDepartingHudDetachClearsBufferAndPreservesHudGraceAndRlvaLocks() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val sc = scope()
+                val s = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    s.connect(login(west))
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val selfLocalId = 1L
+                    val hudLocalId = 950L
+                    val hudFullId = UUID.fromString("10000000-0000-4000-8000-000000000971")
+                    val hudItemId = UUID.fromString("10000000-0000-4000-8000-000000000972")
+
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = west.agent,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = hudLocalId,
+                            fullId = hudFullId,
+                            parentId = selfLocalId,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = AttachmentPoint.HUD_CENTER,
+                            attachItemId = hudItemId,
+                        ),
+                    )
+                    s.attachmentStateReconciler.onSimulatorAttached(
+                        attachItemId = hudItemId,
+                        fullId = hudFullId,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        expandIds = s::expandAttachmentItemIds,
+                    )
+
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(hudFullId, "RLVa HUD", "@detach=n,fly=n")
+                    assertTrue(s.rlva.isObjectDetachLocked(hudFullId))
+                    assertFalse(s.rlva.canFly())
+
+                    // Buffer a non-temporary departing-region HUD detach while lifecycle processing is paused.
+                    s.teleportAskedAt = s.monotonicClock()
+                    assertTrue(s.teleportInFlight)
+                    s.onMessage(Received(Msg.KillObject, WireWriter().u8(1).u32(hudLocalId).toByteArray()))
+                    assertTrue(
+                        "Departing-region HUD detach must buffer while lifecycle is paused",
+                        s.attachmentStateReconciler.hasPausedSimulatorDetached(),
+                    )
+
+                    // Cross into East; beginRegionTransition must clear the stale paused detach buffer.
+                    s.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = east.socket.localPort,
+                        seedCapability = "",
+                        clearFlight = false,
+                        isRegionCrossing = true,
+                        startCapabilities = false,
+                    )
+                    // Resume lifecycle processing in destination region (simulate teleportInFlight cleared).
+                    s.teleportAskedAt = 0L
+
+                    assertFalse(
+                        "Paused departing-region detach buffer must be cleared on region transition",
+                        s.attachmentStateReconciler.hasPausedSimulatorDetached(),
+                    )
+
+                    // Reconcile destination scene with self avatar present and HUD not yet rezzed.
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = east.agent,
+                            parentId = 0L,
+                            pcode = PCode.AVATAR,
+                            attachmentPoint = 0,
+                        ),
+                    )
+                    s.reconcileAttachmentLifecycle()
+
+                    assertTrue(
+                        "Unrezzed HUD must remain protected by the region-transition grace window",
+                        s.attachmentStateReconciler.hasActiveRegionTransition(),
+                    )
+                    assertTrue(
+                        "HUD must remain tracked as worn in the destination region",
+                        hudItemId in s.wornAttachmentIds.value,
+                    )
+                    assertTrue(
+                        "HUD @detach=n lock must survive crossing without stale detach replay",
+                        s.rlva.isObjectDetachLocked(hudFullId),
+                    )
+                    assertFalse(
+                        "HUD @fly=n lock must survive crossing without stale detach replay",
+                        s.rlva.canFly(),
                     )
                 } finally {
                     s.logout()

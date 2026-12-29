@@ -28,8 +28,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,10 +49,13 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.LcarsSweepBar
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -110,6 +115,17 @@ internal fun DesktopCameraHud(
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
     }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
+    val showLcarsSweep = hudChrome.showElbowBar
+    val lcarsSweepColors = if (showLcarsSweep) {
+        resolveLcarsDesktopSweepColors(
+            colorScheme = MaterialTheme.colorScheme,
+            surfaceBackground = look.cardSurface,
+            accentBand = hudChrome.accentBand,
+            highContrast = look.highContrast,
+        )
+    } else {
+        null
+    }
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
     val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
         stringResource(R.string.desktop_camera_hud_mode_look)
@@ -117,14 +133,22 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
-    val clampedHudScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val scaleTokens = computeSecondaryHudOverlayScaleTokens(
+        scale = hudScale,
+        baseIconSize = 16.dp,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
+    val clampedHudScale = scaleTokens.clampedScale
     val baseGridSpacing = look.densityTokens.listSpacing
     val gridSpacing = computeScaledHudSpacingDp(
         baseSpacing = baseGridSpacing,
         scale = clampedHudScale,
         maxSpacing = maxOf(14.dp, baseGridSpacing),
     )
-    val buttonMinSize = computeScaledTouchTargetDp(scale = clampedHudScale)
+    val buttonMinSize = scaleTokens.touchTargetMinSize
+    val closeIconSize = scaleTokens.iconSize
+    val gridIconSize = scaleTokens.scaledIconSize(24.dp)
+    val labelSmallStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelSmall)
     val scaledMinWidth = resolveDesktopCameraHudMinWidth(
         gridSpacing = gridSpacing,
         hudScale = clampedHudScale,
@@ -223,6 +247,19 @@ internal fun DesktopCameraHud(
                         sound = UiInteractionSound.DRAWER_CLOSE,
                     )
                 }
+                if (lcarsSweepColors != null) {
+                    val hudCapWidth = (hudChrome.elbowWidth * 0.5f)
+                        .coerceIn(look.lcars.sectionCapWidth, hudChrome.elbowWidth.coerceAtLeast(look.lcars.sectionCapWidth))
+                    LcarsPillCap(
+                        color = lcarsSweepColors.capColor,
+                        width = hudCapWidth,
+                        height = look.lcars.settingsCapHeight,
+                        shape = hudChrome.titleCapShape,
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = "desktop_camera_hud_lcars_pill_cap"
+                        },
+                    )
+                }
                 val cs = MaterialTheme.colorScheme
                 val pinstripeTitleColor = if (isMacAqua) {
                     ColorContrast.bestOnMacAquaPinstripeColor(
@@ -237,7 +274,7 @@ internal fun DesktopCameraHud(
                 }
                 Text(
                     text = if (layout.uppercaseHeaders) hudTitle.uppercase() else hudTitle,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = labelSmallStyle,
                     fontFamily = layout.displayFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = layout.headerLetterSpacing.sp,
@@ -262,13 +299,28 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
-                            modifier = Modifier.size(16.dp * clampedHudScale),
+                            modifier = Modifier.size(closeIconSize),
                         )
                     }
                 }
             }
 
-            if (isMacAqua) {
+            if (lcarsSweepColors != null) {
+                LcarsSweepBar(
+                    height = 4.dp,
+                    primaryColor = lcarsSweepColors.primarySweepColor,
+                    secondaryColor = lcarsSweepColors.secondarySweepColor,
+                    tertiaryColor = lcarsSweepColors.tertiarySweepColor,
+                    accentBlockWidth = look.lcars.compactSweepAccentBlockWidth,
+                    endCapWidth = look.lcars.compactSweepEndCapWidth,
+                    endCapShape = hudChrome.titleCapShape,
+                    modifier = Modifier
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
+                        .clearAndSetSemantics {
+                            testTag = "desktop_camera_hud_lcars_sweep_bar"
+                        },
+                )
+            } else if (isMacAqua) {
                 ThemedHorizontalDivider(
                     modifier = Modifier.testTag("desktop_camera_hud_header_divider"),
                 )
@@ -300,6 +352,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronUp,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_orbit_up_icon"),
                         )
                     }
 
@@ -323,7 +378,7 @@ internal fun DesktopCameraHud(
                     ) {
                         Text(
                             text = modeLabel,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = labelSmallStyle,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -345,6 +400,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronDown,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_orbit_down_icon"),
                         )
                     }
                 }
@@ -369,6 +427,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronLeft,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_orbit_left_icon"),
                         )
                     }
 
@@ -386,6 +447,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Action.Restart,
                             contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_reset_icon"),
                         )
                     }
 
@@ -403,6 +467,9 @@ internal fun DesktopCameraHud(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ChevronRight,
                             contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
+                            modifier = Modifier
+                                .size(gridIconSize)
+                                .testTag("desktop_camera_hud_orbit_right_icon"),
                         )
                     }
                 }

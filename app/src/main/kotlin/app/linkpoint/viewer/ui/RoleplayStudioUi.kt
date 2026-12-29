@@ -10,16 +10,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersonaChatRange
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -69,6 +70,7 @@ import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -87,7 +89,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointFieldError
@@ -192,6 +194,10 @@ internal fun RoleplayChatStrip(
 
                 // Active Persona Pill (opens Persona Studio bottom sheet)
                 ThemedSurface(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onOpenPersonaStudio()
+                    },
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
                     containerColor = cs.surfaceContainerHigh,
@@ -202,11 +208,10 @@ internal fun RoleplayChatStrip(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.chipShape)
                         .linkpointBringIntoViewOnFocus()
-                        .audioClickable(role = Role.Button) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onOpenPersonaStudio()
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = personaPillCd
                         }
-                        .semantics { contentDescription = personaPillCd }
                         .testTag("roleplay_persona_pill"),
                 ) {
                     Row(
@@ -236,6 +241,10 @@ internal fun RoleplayChatStrip(
                 for ((label, spec) in QUICK_DICE_PRESETS) {
                     val rollCd = stringResource(R.string.roleplay_dice_quick_cd, label)
                     ThemedSurface(
+                        onClick = {
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            onRollDice(spec, privateRoll)
+                        },
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.chipShape,
                         containerColor = diceColors.container,
@@ -245,11 +254,10 @@ internal fun RoleplayChatStrip(
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.chipShape)
                             .linkpointBringIntoViewOnFocus()
-                            .audioClickable(role = Role.Button) {
-                                performHaptic(HapticEffect.CHIP_TAP)
-                                onRollDice(spec, privateRoll)
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = rollCd
                             }
-                            .semantics { contentDescription = rollCd }
                             .testTag("roleplay_dice_$label"),
                     ) {
                         Box(
@@ -504,7 +512,7 @@ internal fun PersonaStudioSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.roleplay_persona_studio_title),
-        compactHeightScrollAdaptive = false,
+        compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("persona_studio_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
@@ -642,7 +650,9 @@ internal fun PersonaStudioSheet(
                 } else {
                     val columnCount = personaStudioColumnCount(adaptiveSpec.twoColumn)
                     ResponsiveLazyColumn(
-                        modifier = listModifier.testTag("persona_studio_list"),
+                        modifier = listModifier
+                            .then(if (LocalCompactChromeUnifiedScroll.current) Modifier.heightIn(max = 600.dp) else Modifier)
+                            .testTag("persona_studio_list"),
                         maxWidth = if (adaptiveSpec.twoColumn) {
                             Dp.Unspecified
                         } else {
@@ -850,12 +860,27 @@ private fun PersonaCard(
 }
 
 @Composable
-private fun PersonaMetadataChip(
+internal fun PersonaMetadataChip(
     text: String,
     highlighted: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    if (!look.chipsEnabled) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (highlighted) {
+                ColorContrast.ensureMinContrast(cs.primary, cs.surface, look.textFloor)
+            } else {
+                cs.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
+    }
     val highlightedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,
@@ -924,7 +949,7 @@ private fun PersonaEditorForm(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState()),
+            .compactChromeAdaptiveVerticalScroll(),
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         ThemedTextField(

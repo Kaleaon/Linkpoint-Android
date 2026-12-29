@@ -337,7 +337,7 @@ class RezAndDeRezTest {
             session.connect(buildLogin(sim, "https://sim.test/seed"))
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(objectsId)
-            session.activateGroup(activeGroupId)
+            val _ = session.activateGroup(activeGroupId)
 
             val linkItem = InventoryItem(
                 id = linkItemId,
@@ -448,7 +448,7 @@ class RezAndDeRezTest {
         val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, ""))
-            session.activateGroup(activeGroupId)
+            val _ = session.activateGroup(activeGroupId)
 
             session.takeObject(101L)
             session.takeCopyObject(102L)
@@ -2369,6 +2369,130 @@ class RezAndDeRezTest {
                     listOf(SessionNoticeReason.RlvaRezRestricted, SessionNoticeReason.RlvaRezRestricted),
                     emittedNotices.map { it.typedReason },
                 )
+            } finally {
+                noticesDeferred.cancel()
+            }
+        } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun interactLockBlocksInventoryRezBuildStudioRezAndDuplicateUntilCleared() = runBlocking {
+        val sim = FakeSim()
+        val objectsId = UUID.fromString("00000000-0000-0000-0000-000000000006")
+        val itemId = UUID.randomUUID()
+        val assetId = UUID.randomUUID()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when {
+                url.endsWith("/seed") -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "https://sim.test/inv")).toByteArray(),
+                )
+
+                url.endsWith("/inv") -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to objectsId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to itemId,
+                                            "parent_id" to objectsId,
+                                            "name" to "Interact Locked Box",
+                                            "desc" to "",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "asset_id" to assetId,
+                                            "flags" to 0,
+                                            "created_at" to 1712345678,
+                                            "permissions" to mapOf(
+                                                "creator_id" to sim.agent,
+                                                "owner_id" to sim.agent,
+                                                "group_id" to Messages.NULL_UUID,
+                                                "is_owner_group" to false,
+                                                "base_mask" to 0x7FFFFFFF,
+                                                "owner_mask" to 0x7FFFFFFF,
+                                                "group_mask" to 0,
+                                                "everyone_mask" to 0,
+                                                "next_owner_mask" to 0x7FFFFFFF,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val scope = liveIoTestScope()
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, "https://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+            session.fetchInventoryFolder(objectsId)
+            val box = session.inventory.value.findItem(itemId)!!
+
+            session.setRlvaEnabled(true)
+            val controllerId = UUID.randomUUID()
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@interact=n")
+            assertFalse(session.rlva.canRez())
+
+            val noticesDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.filterIsInstance<ViewerNotice.Error>().take(5).toList()
+            }
+            try {
+                sim.packets.clear()
+                val invResult = session.rezInventoryItemResult(box)
+                assertTrue("Expected BlockedByRlva under @interact=n, got $invResult", invResult is OutfitActionResult.BlockedByRlva)
+
+                var threw = false
+                try {
+                    val _ = session.rezInventoryItem(box)
+                } catch (_: IllegalArgumentException) {
+                    threw = true
+                }
+                assertTrue("Expected rezInventoryItem to throw under @interact=n", threw)
+                assertFalse("rezPrim must return false under @interact=n", session.rezPrim(PrimPreset.BOX))
+                assertFalse("rezFoliage must return false under @interact=n", session.rezFoliage(PCode.TREE, speciesId = 1))
+                assertFalse("duplicateObject must return false under @interact=n", session.duplicateObject(42L))
+
+                assertTrue("No RezObject packet should be sent under @interact=n", sim.packets.none { it.first == Msg.RezObject })
+                assertTrue("No ObjectAdd packet should be sent under @interact=n", sim.packets.none { it.first == Msg.ObjectAdd })
+                assertTrue("No ObjectDuplicate packet should be sent under @interact=n", sim.packets.none { it.first == Msg.ObjectDuplicate })
+
+                val emittedNotices = withTimeout(2_000L) { noticesDeferred.await() }
+                assertEquals(
+                    List(5) { SessionNoticeReason.RlvaRezRestricted },
+                    emittedNotices.map { it.typedReason },
+                )
+
+                // Lifting @interact=y restores inventory rez, build studio prim rez, and duplication
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@interact=y")
+                assertTrue(session.rlva.canRez())
+                val restored = session.rezInventoryItemResult(box)
+                assertTrue("Expected Success after @interact=y, got $restored", restored is OutfitActionResult.Success)
+                val _ = sim.awaitPacket(Msg.RezObject)
+
+                assertTrue("rezPrim must return true after @interact=y", session.rezPrim(PrimPreset.BOX))
+                val _ = sim.awaitPacket(Msg.ObjectAdd)
+
+                assertTrue("duplicateObject must return true after @interact=y", session.duplicateObject(42L))
+                val _ = sim.awaitPacket(Msg.ObjectDuplicate)
             } finally {
                 noticesDeferred.cancel()
             }

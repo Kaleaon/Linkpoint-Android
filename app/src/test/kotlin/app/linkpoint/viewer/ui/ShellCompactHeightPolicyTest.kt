@@ -172,13 +172,13 @@ class ShellCompactHeightPolicyTest {
     }
 
     @Test
-    fun shouldCollectShellTelemetry_disablesPortraitAndNarrowCompactExceptWinamp() {
+    fun shouldCollectShellTelemetry_enablesCyberpunkAndWinampOnPortraitAndNarrowCompact() {
         val portraitPolicy = resolveShellCompactHeightPolicy(
             isWide = false,
             isCompactHeight = false,
             windowWidthDp = 360.dp,
         )
-        assertFalse(shouldCollectShellTelemetry(NavChrome.CYBERPUNK, portraitPolicy))
+        assertTrue(shouldCollectShellTelemetry(NavChrome.CYBERPUNK, portraitPolicy))
         assertFalse(shouldCollectShellTelemetry(NavChrome.BOTTOM_DOCK, portraitPolicy))
         assertFalse(shouldCollectShellTelemetry(NavChrome.M3_EXPRESSIVE, portraitPolicy))
         assertTrue(shouldCollectShellTelemetry(NavChrome.WINAMP_CLASSIC, portraitPolicy))
@@ -189,8 +189,8 @@ class ShellCompactHeightPolicyTest {
                 isCompactHeight = true,
                 windowWidthDp = width,
             )
-            assertFalse(
-                "Expected Cyberpunk telemetry disabled below 560dp for width=$width",
+            assertTrue(
+                "Expected Cyberpunk telemetry enabled below 560dp for width=$width",
                 shouldCollectShellTelemetry(NavChrome.CYBERPUNK, narrowCompactPolicy),
             )
             assertFalse(
@@ -260,8 +260,8 @@ class ShellCompactHeightPolicyTest {
                 ),
                 policy,
             )
-            assertFalse(
-                "Expected Cyberpunk telemetry disabled in compact narrow book posture at ${widthDp}dp",
+            assertTrue(
+                "Expected Cyberpunk telemetry enabled in compact narrow book posture at ${widthDp}dp",
                 shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
             )
             assertTrue(
@@ -369,7 +369,7 @@ class ShellCompactHeightPolicyTest {
                         policy.collapseHeaderToSingleLine,
                     )
                     for (chrome in NavChrome.entries) {
-                        val expectedTelemetry = chrome == NavChrome.WINAMP_CLASSIC
+                        val expectedTelemetry = chrome == NavChrome.WINAMP_CLASSIC || chrome == NavChrome.CYBERPUNK
                         assertEquals(
                             "Expected telemetry=$expectedTelemetry for $chrome in TABLETOP at ${widthDp}dp",
                             expectedTelemetry,
@@ -605,8 +605,8 @@ class ShellCompactHeightPolicyTest {
                         ),
                         policy,
                     )
-                    assertFalse(
-                        "Cyberpunk rail telemetry must stay off in wide tabletop ($occlusion)",
+                    assertTrue(
+                        "Cyberpunk telemetry must stay on in wide tabletop ($occlusion)",
                         shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
                     )
                 }
@@ -632,8 +632,8 @@ class ShellCompactHeightPolicyTest {
                         ),
                         policy,
                     )
-                    assertFalse(
-                        "Cyberpunk rail telemetry must stay off in compact tabletop ($occlusion)",
+                    assertTrue(
+                        "Cyberpunk telemetry must stay on in compact tabletop ($occlusion)",
                         shouldCollectShellTelemetry(NavChrome.CYBERPUNK, policy),
                     )
                     assertTrue(
@@ -777,6 +777,113 @@ class ShellCompactHeightPolicyTest {
                 compactPolicy = mergedLandscapePolicy,
                 fontScale = 1.5f,
                 isUltraCompactWidth = false,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldUseLiquidGlassBookCompactRail_matchesOnlyCompactHeightNarrowBookLiquidGlassWithoutKeypad() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 376, top = 0, right = 384, bottom = 460),
+            isSeparating = true,
+        )
+        val narrowCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 760.dp,
+            posture = bookPosture,
+        )
+        assertFalse(narrowCompactBookPolicy.useStartRail)
+
+        assertTrue(
+            "Expected Liquid Glass compact-height narrow book foldable to enable book compact rail",
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            ),
+        )
+
+        // All other nav chromes stay on the shared compactPolicy (no book compact rail override).
+        for (chrome in NavChrome.entries.filterNot { it == NavChrome.LIQUID_GLASS }) {
+            assertFalse(
+                "Expected $chrome to keep book compact rail disabled",
+                shouldUseLiquidGlassBookCompactRail(
+                    effectiveNavChrome = chrome,
+                    keypadActive = false,
+                    hasBookLeadingPane = true,
+                    isCompactHeight = true,
+                    compactPolicy = narrowCompactBookPolicy,
+                ),
+            )
+        }
+
+        // Keypad mode forces compact bar even if caller passes LIQUID_GLASS or mapped COMPACT_DOCK.
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = true,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            ),
+        )
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = resolveEffectiveNavChrome(NavChrome.LIQUID_GLASS, keypadActive = true),
+                keypadActive = true,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            ),
+        )
+
+        // Flat / tabletop (no book leading pane) returns false.
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = false,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            ),
+        )
+
+        // Non-compact-height narrow book foldable returns false.
+        val nonCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = false,
+            windowWidthDp = 760.dp,
+            posture = bookPosture,
+        )
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = false,
+                compactPolicy = nonCompactBookPolicy,
+            ),
+        )
+
+        // Wide book foldable (>= 840dp) already has compactPolicy.useStartRail == true.
+        val wideCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = true,
+            windowWidthDp = 960.dp,
+            posture = bookPosture,
+        )
+        assertTrue(wideCompactBookPolicy.useStartRail)
+        assertFalse(
+            shouldUseLiquidGlassBookCompactRail(
+                effectiveNavChrome = NavChrome.LIQUID_GLASS,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = wideCompactBookPolicy,
             ),
         )
     }

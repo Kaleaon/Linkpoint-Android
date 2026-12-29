@@ -3,9 +3,13 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -469,5 +473,195 @@ class TabletAdaptiveSizingRobolectricTest {
             "Expected inventory_content_grid to exceed 840dp on 1280dp tablet, got ${inventoryBounds.width}",
             inventoryBounds.width > 960.dp,
         )
+    }
+
+    private fun assertOutfitsSingleColumnSubviewsRespectReadingMeasure(qualifiers: String) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleInventoryWithOutfitsAndStarters()
+        setSessionInventory(host.session, inv)
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                OutfitsAppearanceScreen(host = host)
+            }
+        }
+
+        val packCaps = listOf(
+            LayoutPacks.DEFAULT to 760.dp,
+            LayoutPacks.PRESS to 520.dp,
+        )
+
+        for ((pack, maxCapDp) in packCaps) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+
+            // 1. OutfitsWornSubView
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+            }
+            composeRule.waitForIdle()
+            val wornWidth = composeRule
+                .onNodeWithTag("outfits_content_grid", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected OutfitsWornSubView width ($wornWidth) <= $maxCapDp for ${pack.key} at $qualifiers",
+                wornWidth > 0.dp && wornWidth <= maxCapDp + 1.5.dp,
+            )
+
+            // 2. BomLayerManagerTab (opened from Worn hero card)
+            composeRule
+                .onNodeWithTag("outfits_tab_layers", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            val bomContainerWidth = composeRule
+                .onNodeWithTag("outfits_screen_content", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected BomLayerManagerTab container width ($bomContainerWidth) <= $maxCapDp for ${pack.key} at $qualifiers",
+                bomContainerWidth > 0.dp && bomContainerWidth <= maxCapDp + 1.5.dp,
+            )
+            composeRule
+                .onNodeWithTag("bom_back_to_outfits_button", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+
+            // 3. AppearanceEditorTab
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+            }
+            composeRule.waitForIdle()
+            val appearanceWidth = composeRule
+                .onNodeWithTag("appearance_editor_list", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected AppearanceEditorTab width ($appearanceWidth) <= $maxCapDp for ${pack.key} at $qualifiers",
+                appearanceWidth > 0.dp && appearanceWidth <= maxCapDp + 1.5.dp,
+            )
+
+            // 4. FavoriteWearablesTab
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "favorites")
+            }
+            composeRule.waitForIdle()
+            val favoritesWidth = composeRule
+                .onNodeWithTag("outfits_favorites_list", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected FavoriteWearablesTab width ($favoritesWidth) <= $maxCapDp for ${pack.key} at $qualifiers",
+                favoritesWidth > 0.dp && favoritesWidth <= maxCapDp + 1.5.dp,
+            )
+        }
+    }
+
+    @Test
+    fun outfitsSingleColumnSubviewsRespectReadingMeasureOn1024dpTablet() {
+        assertOutfitsSingleColumnSubviewsRespectReadingMeasure("w1024dp-h768dp-land")
+    }
+
+    @Test
+    fun outfitsSingleColumnSubviewsRespectReadingMeasureOn1280dpTablet() {
+        assertOutfitsSingleColumnSubviewsRespectReadingMeasure("w1280dp-h800dp-land")
+    }
+
+    private fun assertMarketplaceInGridModeRespectsReadingMeasure(qualifiers: String) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val inv = sampleInventoryWithOutfitsAndStarters()
+        setSessionInventory(host.session, inv)
+        val previousMode = host.prefs.inventoryLayoutMode
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "marketplace")
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                    InventoryScreen(host = host)
+                }
+            }
+
+            for ((pack, maxCapDp) in listOf(LayoutPacks.DEFAULT to 760.dp, LayoutPacks.PRESS to 520.dp)) {
+                composeRule.runOnIdle { activePack = pack }
+                composeRule.waitForIdle()
+
+                val marketplaceWidth = composeRule
+                    .onNodeWithTag("marketplace_listings_view", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                    .width
+                assertTrue(
+                    "Expected MarketplaceListingsView in grid mode ($marketplaceWidth) <= $maxCapDp for ${pack.key} at $qualifiers",
+                    marketplaceWidth > 0.dp && marketplaceWidth <= maxCapDp + 1.5.dp,
+                )
+            }
+        } finally {
+            host.prefs.inventoryLayoutMode = previousMode
+        }
+    }
+
+    @Test
+    fun marketplaceInGridModeRespectsReadingMeasureOn1024dpTablet() {
+        assertMarketplaceInGridModeRespectsReadingMeasure("w1024dp-h768dp-land")
+    }
+
+    @Test
+    fun marketplaceInGridModeRespectsReadingMeasureOn1280dpTablet() {
+        assertMarketplaceInGridModeRespectsReadingMeasure("w1280dp-h800dp-land")
+    }
+
+    private fun assertAreaSearchWorkspaceHostRespectsReadingMeasure(qualifiers: String) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        var activePack by mutableStateOf(LayoutPacks.DEFAULT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                AreaSearchWorkspaceHost(
+                    host = host,
+                    useDefaultPaddingWithoutShellOverlay = true,
+                )
+            }
+        }
+
+        for ((pack, maxCapDp) in listOf(LayoutPacks.DEFAULT to 760.dp, LayoutPacks.PRESS to 520.dp)) {
+            composeRule.runOnIdle { activePack = pack }
+            composeRule.waitForIdle()
+
+            val panelWidth = composeRule
+                .onNodeWithTag("area_search_panel", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected AreaSearchWorkspaceHost panel ($panelWidth) <= $maxCapDp for ${pack.key} at $qualifiers",
+                panelWidth > 0.dp && panelWidth <= maxCapDp + 1.5.dp,
+            )
+        }
+    }
+
+    @Test
+    fun areaSearchWorkspaceHostRespectsReadingMeasureOn1024dpTablet() {
+        assertAreaSearchWorkspaceHostRespectsReadingMeasure("w1024dp-h768dp-land")
+    }
+
+    @Test
+    fun areaSearchWorkspaceHostRespectsReadingMeasureOn1280dpTablet() {
+        assertAreaSearchWorkspaceHostRespectsReadingMeasure("w1280dp-h800dp-land")
     }
 }

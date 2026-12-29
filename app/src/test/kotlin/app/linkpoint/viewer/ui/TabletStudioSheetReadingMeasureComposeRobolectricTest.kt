@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.DEFAULT_DIALOG_MAX_WIDTH
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -73,6 +75,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Behavioral Robolectric Compose UI tests verifying that wide studio sheets, inner tool panels,
@@ -761,7 +764,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    fun areaSearchPanelBodyExceedsPress520dpMeasureOnTablet() {
+    fun areaSearchPanelBodyRespectsPress520dpMeasureOnTablet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
 
         composeRule.setContent {
@@ -782,8 +785,8 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected AreaSearchPanel body input ($inputWidth) to exceed Press 520.dp measure",
-            inputWidth > 520.dp,
+            "Expected AreaSearchPanel body input ($inputWidth) to stay within Press 520.dp measure",
+            inputWidth > 0.dp && inputWidth <= 520.dp + 1.dp,
         )
     }
 
@@ -1144,7 +1147,7 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
     }
 
     @Test
-    fun areaSearchMoreRouteExpandsFullWorkspaceUnderDefaultAndPressPacks() {
+    fun areaSearchMoreRouteRespectsReadingMeasureUnderDefaultAndPressPacks() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val nonPressPack = LayoutPacks.ALL.first { it.look.measure == null }
         var activePack by mutableStateOf(pressPack)
@@ -1168,8 +1171,8 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
                 .width
             assertTrue(
-                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under Press ($pressWidth) to expand past 760.dp",
-                pressWidth > 760.dp,
+                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under Press ($pressWidth) to stay within 520.dp",
+                pressWidth > 0.dp && pressWidth <= 520.dp + 1.dp,
             )
 
             composeRule.runOnIdle { activePack = nonPressPack }
@@ -1180,8 +1183,8 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
                 .getUnclippedBoundsInRoot()
                 .width
             assertTrue(
-                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under default pack ($defaultWidth) to expand past 760.dp",
-                defaultWidth > 760.dp,
+                "Expected AreaSearchPanel on MoreScreen.AREA_SEARCH under default pack ($defaultWidth) to stay within 760.dp",
+                defaultWidth > 520.dp && defaultWidth <= 760.dp + 1.dp,
             )
         } finally {
             app.host.pendingMoreNavigation.value = null
@@ -1417,6 +1420,83 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             assertTrue(
                 "Expected embedded Places tile view under Press ($pressTileWidth) to exceed 760.dp",
                 pressTileWidth > 760.dp,
+            )
+        } finally {
+            app.host.prefs.placesLayoutMode = previousMode
+        }
+    }
+
+    @Test
+    fun notificationCenterDrawerModalUsesFull420dpCapOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    NotificationCenterDrawer(
+                        host = app.host,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val drawerWidth = composeRule.onNodeWithTag("notification_center_drawer", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected NotificationCenterDrawer modal width on 1024dp tablet to match 420.dp cap without double shrinking, got $drawerWidth",
+            abs(drawerWidth.value - 420f) <= 1f,
+        )
+    }
+
+    @Test
+    fun placesDrawerModalOverlayUses420dpListAnd720dpTileWidthOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousMode = app.host.prefs.placesLayoutMode
+        var renderGeneration by mutableIntStateOf(0)
+        app.host.prefs.placesLayoutMode = InventoryLayoutMode.LIST.prefValue
+        app.host.openPlacesDrawer(PlacesTab.FAVORITES)
+
+        try {
+            composeRule.setContent {
+                androidx.compose.runtime.key(renderGeneration) {
+                    CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                        LinkpointTheme(palette = Palettes.ALL.first()) {
+                            PlacesDrawer(
+                                host = app.host,
+                                onDismiss = {},
+                                embeddedInSheet = false,
+                            )
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val modalListWidth = composeRule.onNodeWithTag("places_drawer", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected modal PlacesDrawer list view on 1024dp tablet to match 420.dp cap, got $modalListWidth",
+                abs(modalListWidth.value - 420f) <= 1f,
+            )
+
+            composeRule.runOnIdle {
+                app.host.prefs.placesLayoutMode = InventoryLayoutMode.GRID.prefValue
+                renderGeneration += 1
+            }
+            composeRule.waitForIdle()
+
+            val modalTileWidth = composeRule.onNodeWithTag("places_drawer", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected modal PlacesDrawer tile view on 1024dp tablet to match 720.dp cap, got $modalTileWidth",
+                abs(modalTileWidth.value - 720f) <= 1f,
             )
         } finally {
             app.host.prefs.placesLayoutMode = previousMode

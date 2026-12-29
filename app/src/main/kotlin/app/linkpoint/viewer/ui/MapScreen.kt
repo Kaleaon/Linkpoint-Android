@@ -352,6 +352,9 @@ internal fun MapScreen(
     val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canShowLocation()
     }
+    val miniMapLocked = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canShowMinimap()
+    }
     if (worldMapLocked) {
         RlvaLockedScreenPlaceholder(
             title = stringResource(R.string.world_rlva_world_map_locked_title),
@@ -966,44 +969,56 @@ internal fun MapScreen(
                 layoutKey = useTwoPaneMap to isMiniMap,
             ) { movableCanvas, movableInspector ->
                 if (isMiniMap) {
-                    Box(Modifier.fillMaxSize()) {
-                        movableCanvas(Modifier.fillMaxSize())
-                        MiniMapView(
-                            availW = availW,
-                            region = r,
-                            mapServerUrl = mapServerUrl,
-                            localTerrainTile = localTerrainTile,
-                            mapTileLoader = host.mapTileLoader,
-                            isConnected = isConnected,
-                            agentPositionFlow = host.session.agentPosition,
-                            nearbyFlow = host.session.nearby,
-                            headingDegreesFlow = host.session.headingDegrees,
-                            drawDistanceMetersFlow = host.drawDistanceMeters,
-                            hideLocation = hideLocation,
-                            snack = snack,
-                            onRecenter = {
-                                viewport = WorldMapViewport(
-                                    centerGridX = r.gridX + 0.5f,
-                                    centerGridY = r.gridY + 0.5f,
-                                    tileSizePx = defaultTileSizePx,
-                                )
-                                selectedTarget = null
+                    if (miniMapLocked) {
+                        RlvaLockedScreenPlaceholder(
+                            title = stringResource(R.string.world_rlva_minimap_locked_title),
+                            message = stringResource(R.string.world_rlva_minimap_locked_message),
+                            onEmergencyClear = {
+                                host.session.rlva.clearAll()
+                                host.session.setRlvaEnabled(rlvaEnabled)
                             },
-                            onTeleportHome = {
-                                val _ = runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                                ) {
-                                    host.session.teleportHome()
-                                }
-                            },
-                            onBookmark = openBookmarkDialog,
-                            modifier = Modifier
-                                .align(if (useTwoPaneMap) Alignment.TopEnd else Alignment.BottomCenter)
-                                .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
-                                .safeBottomBarPadding(),
+                            onDisableRlva = { host.setRlvaEnabled(false) },
                         )
+                    } else {
+                        Box(Modifier.fillMaxSize()) {
+                            movableCanvas(Modifier.fillMaxSize())
+                            MiniMapView(
+                                availW = availW,
+                                region = r,
+                                mapServerUrl = mapServerUrl,
+                                localTerrainTile = localTerrainTile,
+                                mapTileLoader = host.mapTileLoader,
+                                isConnected = isConnected,
+                                agentPositionFlow = host.session.agentPosition,
+                                nearbyFlow = host.visibleNearby,
+                                headingDegreesFlow = host.session.headingDegrees,
+                                drawDistanceMetersFlow = host.drawDistanceMeters,
+                                hideLocation = hideLocation,
+                                snack = snack,
+                                onRecenter = {
+                                    viewport = WorldMapViewport(
+                                        centerGridX = r.gridX + 0.5f,
+                                        centerGridY = r.gridY + 0.5f,
+                                        tileSizePx = defaultTileSizePx,
+                                    )
+                                    selectedTarget = null
+                                },
+                                onTeleportHome = {
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                    ) {
+                                        host.session.teleportHome()
+                                    }
+                                },
+                                onBookmark = openBookmarkDialog,
+                                modifier = Modifier
+                                    .align(if (useTwoPaneMap) Alignment.TopEnd else Alignment.BottomCenter)
+                                    .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
+                                    .safeBottomBarPadding(),
+                            )
+                        }
                     }
                 } else if (useTwoPaneMap) {
                     Row(

@@ -24,7 +24,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -128,23 +130,95 @@ class ChatDisplayPreferencesComposeRobolectricTest {
 
     @Test
     fun textStyleScaledByMultipliesFontSizeAndLineHeight() {
-        val base = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
+        val bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
+        val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
 
-        val medium = base.scaledBy(ChatFontSize.MEDIUM)
+        val medium = bodyMedium.scaledBy(ChatFontSize.MEDIUM, minMetadataDp = 0)
         assertEquals(14f, medium.fontSize.value, 1e-3f)
         assertEquals(20f, medium.lineHeight.value, 1e-3f)
 
-        val small = base.scaledBy(ChatFontSize.SMALL)
+        val small = bodyMedium.scaledBy(ChatFontSize.SMALL, minMetadataDp = 0)
         assertEquals(14f * 0.85f, small.fontSize.value, 1e-3f)
         assertEquals(20f * 0.85f, small.lineHeight.value, 1e-3f)
 
-        val large = base.scaledBy(ChatFontSize.LARGE)
+        val smallBodySmallUnclamped = bodySmall.scaledBy(ChatFontSize.SMALL, minMetadataDp = 0)
+        assertEquals(12f * 0.85f, smallBodySmallUnclamped.fontSize.value, 1e-3f)
+        assertEquals(16f * 0.85f, smallBodySmallUnclamped.lineHeight.value, 1e-3f)
+
+        val large = bodyMedium.scaledBy(ChatFontSize.LARGE, minMetadataDp = 0)
         assertEquals(14f * 1.15f, large.fontSize.value, 1e-3f)
         assertEquals(20f * 1.15f, large.lineHeight.value, 1e-3f)
 
-        val huge = base.scaledBy(ChatFontSize.HUGE)
+        val huge = bodyMedium.scaledBy(ChatFontSize.HUGE, minMetadataDp = 0)
         assertEquals(14f * 1.30f, huge.fontSize.value, 1e-3f)
         assertEquals(20f * 1.30f, huge.lineHeight.value, 1e-3f)
+
+        // Terminal minMetadataDp = 12 clamps Small bodySmall (10.2sp) and bodyMedium (11.9sp) to 12sp
+        // and scales lineHeight proportionally.
+        val terminalSmallBodySmall = bodySmall.scaledBy(ChatFontSize.SMALL, minMetadataDp = 12)
+        assertEquals(12f, terminalSmallBodySmall.fontSize.value, 1e-3f)
+        assertEquals(16f, terminalSmallBodySmall.lineHeight.value, 1e-3f)
+
+        val terminalSmallBodyMedium = bodyMedium.scaledBy(ChatFontSize.SMALL, minMetadataDp = 12)
+        assertEquals(12f, terminalSmallBodyMedium.fontSize.value, 1e-3f)
+        assertEquals(20f * 0.85f * (12f / (14f * 0.85f)), terminalSmallBodyMedium.lineHeight.value, 1e-3f)
+
+        // Clamping remains active when scale == 1.0f for sub-floor inputs.
+        val subFloorMedium = TextStyle(fontSize = 10.sp, lineHeight = 14.sp)
+            .scaledBy(ChatFontSize.MEDIUM, minMetadataDp = 12)
+        assertEquals(12f, subFloorMedium.fontSize.value, 1e-3f)
+        assertEquals(14f * (12f / 10f), subFloorMedium.lineHeight.value, 1e-3f)
+
+        // Non-sp units (Unspecified and em) are preserved without throwing or corrupting.
+        val nonSpStyle = TextStyle(fontSize = TextUnit.Unspecified, lineHeight = 1.4.em, letterSpacing = 0.05.em)
+            .scaledBy(ChatFontSize.SMALL, minMetadataDp = 12)
+        assertEquals(TextUnit.Unspecified, nonSpStyle.fontSize)
+        assertEquals(1.4f * 0.85f, nonSpStyle.lineHeight.value, 1e-3f)
+        assertTrue(nonSpStyle.lineHeight.isEm)
+        assertEquals(0.05f, nonSpStyle.letterSpacing.value, 1e-3f)
+        assertTrue(nonSpStyle.letterSpacing.isEm)
+    }
+
+    @Test
+    fun terminalTranscriptListClampsSmallChatFontToMinMetadataFloor() {
+        val tsMs = ZonedDateTime.of(2026, 1, 15, 14, 22, 8, 0, ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val messages = listOf(
+            TranscriptMessage(
+                id = 41L,
+                senderId = UUID.randomUUID(),
+                senderHeader = "Operator",
+                actionSenderName = "Operator",
+                bodyText = "Terminal floor check.",
+                outgoing = false,
+                timestampMs = tsMs,
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.TERMINAL) {
+                TranscriptList(
+                    messages = messages,
+                    emptyMessage = "Empty",
+                    clipboardLabel = "Chat",
+                    rowTestTagPrefix = "terminal_row_",
+                    readOnly = true,
+                    chatFontSize = ChatFontSize.SMALL,
+                    showChatTimestamps = false,
+                    showChatTimestampSeconds = false,
+                )
+            }
+        }
+
+        val bodyNode = composeRule.onNodeWithText("Terminal floor check.").fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        val _ = bodyNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertTrue("Expected text layout result for Terminal message body", layouts.isNotEmpty())
+        assertTrue(
+            "Terminal Small chat body must stay >= 12sp (got ${layouts.first().layoutInput.style.fontSize})",
+            layouts.first().layoutInput.style.fontSize.value >= 12f - 1e-3f,
+        )
     }
 
     @Test

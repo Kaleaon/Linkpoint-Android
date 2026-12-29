@@ -115,8 +115,9 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
             }
             val isSystemProtected = state.isSystemProtectedFolder(folder.id)
             val isUserProtected = state.isUserProtectedFolder(folder.id)
+            val hasProtectedAncestor = state.firstProtectedAncestor(folder.id) != null
             val hasProtectedDescendant = state.hasProtectedDescendant(folder.id)
-            val mutationBlocked = isSystemProtected || isUserProtected || hasProtectedDescendant
+            val mutationBlocked = isSystemProtected || isUserProtected || hasProtectedAncestor || hasProtectedDescendant
             val canToggleProtection = isUserProtected || state.canToggleUserProtection(folder.id)
             val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
             val isLostAndFoundRoot =
@@ -169,6 +170,7 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
             InventoryActionCapabilities(
                 isProtectedSystemFolder = isSystemProtected,
                 isUserProtectedFolder = isUserProtected,
+                hasProtectedAncestor = hasProtectedAncestor,
                 hasProtectedDescendant = hasProtectedDescendant,
                 canToggleProtection = canToggleProtection,
                 isTrashRootFolder = isTrashRoot,
@@ -227,10 +229,11 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
             val inTrash = state.isItemInTrash(item)
             val inTrashOrTargetInTrash = state.isItemOrTargetInTrash(item)
             val inCurrentOutfit = state.isItemInCurrentOutfit(item)
+            val inProtectedSubtree = state.isItemInUserProtectedSubtree(item)
             val isActivelyWorn = item.id in activeWornItemIds
             val isActivelyWornNoCopy = isActivelyWorn && !item.canOwnerCopy
             val transferable =
-                rlvaAllowsShare && !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer && !isActivelyWornNoCopy
+                rlvaAllowsShare && !inCurrentOutfit && !inProtectedSubtree && !inTrash && !item.isLink && item.canOwnerTransfer && !isActivelyWornNoCopy
             val resolvedItem = state.resolveItem(item)
             val canRestoreLastPos = !inTrashOrTargetInTrash && isRezzableType && rlvaAllowsRez
             val needsNoCopyRestoreGuard = canRestoreLastPos &&
@@ -239,6 +242,7 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
                 !resolvedItem.canOwnerCopy
             InventoryActionCapabilities(
                 isProtectedSystemFolder = false,
+                hasProtectedAncestor = inProtectedSubtree,
                 isTrashRootFolder = false,
                 canCreateSubfolder = !inCurrentOutfit && (trashId == null || !state.isInSubtree(item.parentId, trashId)),
                 canRename = !inCurrentOutfit,
@@ -246,8 +250,8 @@ internal fun InventoryActionLogic.capabilitiesForImpl(
                 canCopy = !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerCopy,
                 canCreateLink = state.canCreateLinkTo(item),
                 canRestoreFromTrash = !inCurrentOutfit && inTrash,
-                canMoveToTrash = !inCurrentOutfit && trashId != null && !inTrash,
-                canDeletePermanentlyWithConfirm = !inCurrentOutfit && !isActivelyWorn && (inTrash || trashId == null),
+                canMoveToTrash = !inCurrentOutfit && !inProtectedSubtree && trashId != null && !inTrash,
+                canDeletePermanentlyWithConfirm = !inCurrentOutfit && !inProtectedSubtree && !isActivelyWorn && (inTrash || trashId == null),
                 canEmptyTrashWithConfirm = false,
                 canShare = transferable,
                 requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
@@ -338,19 +342,48 @@ internal fun InventoryActionLogic.resolveFindOriginalImpl(
 }
 
 /**
- * Resolves an inventory item UUID (such as a worn wearable, worn attachment, or saved outfit
- * link from `OutfitsAndWornTab`) to its reveal target in [InventoryScreen].
+ * Resolves an inventory item or folder UUID (such as a worn wearable, worn attachment, saved
+ * outfit link, bloated folder, or broken link entry) to its reveal target in [InventoryScreen].
  */
 internal fun InventoryActionLogic.resolveRevealTargetByIdImpl(
     state: InventoryState,
     itemId: UUID,
     isCrawlComplete: Boolean = isFullCrawlComplete(state),
+    isFolder: Boolean = false,
+    followLinks: Boolean = true,
 ): FindOriginalResolution {
     if (itemId == ZERO_UUID) {
-        return FindOriginalResolution.Broken(targetId = itemId, isFolder = false)
+        return FindOriginalResolution.Broken(targetId = itemId, isFolder = isFolder)
+    }
+    if (isFolder) {
+        val folder = state.folders[itemId]
+        if (folder != null) {
+            val parentId = folder.parentId
+            val navPath = if (parentId == null) emptyList() else state.navigationPathTo(parentId)
+            return FindOriginalResolution.Resolved(
+                targetId = folder.id,
+                isFolder = true,
+                isLibrary = state.isLibraryFolder(folder.id),
+                navigationPath = navPath,
+            )
+        }
+        return if (isCrawlComplete) {
+            FindOriginalResolution.Broken(targetId = itemId, isFolder = true)
+        } else {
+            FindOriginalResolution.NotYetLoaded(targetId = itemId, isFolder = true)
+        }
     }
     val found = state.findItem(itemId)
     if (found != null) {
+        if (!followLinks) {
+            val isLibrary = state.isLibraryItem(found) || state.isLibraryFolder(found.parentId)
+            return FindOriginalResolution.Resolved(
+                targetId = found.id,
+                isFolder = false,
+                isLibrary = isLibrary,
+                navigationPath = state.navigationPathTo(found.parentId),
+            )
+        }
         return resolveFindOriginal(state, found, isCrawlComplete)
     }
     return if (isCrawlComplete) {
@@ -412,7 +445,7 @@ internal fun InventoryActionLogic.bulkCapabilitiesForImpl(
             isSecondLifeGrid = isSecondLifeGrid,
             allowNoCopyRestoreToWorld = allowNoCopyRestoreToWorld,
         )
-        if (caps.isProtectedSystemFolder || caps.isUserProtectedFolder || caps.hasProtectedDescendant || caps.isTrashRootFolder) {
+        if (caps.isProtectedSystemFolder || caps.isUserProtectedFolder || caps.hasProtectedAncestor || caps.hasProtectedDescendant || caps.isTrashRootFolder) {
             hasProtected = true
         }
         if (target is InventoryTarget.Item && state.isLibraryItem(target.item)) {
@@ -626,7 +659,9 @@ internal fun InventoryActionLogic.shareValidationErrorImpl(
                 state.isLibraryFolder(folder.id) ->
                     InventoryShareBlockedReason.LIBRARY_FOLDER
 
-                state.isUserProtectedFolder(folder.id) || state.hasProtectedDescendant(folder.id) ->
+                state.isUserProtectedFolder(folder.id) ||
+                    state.firstProtectedAncestor(folder.id) != null ||
+                    state.hasProtectedDescendant(folder.id) ->
                     InventoryShareBlockedReason.USER_PROTECTED_FOLDER
 
                 state.isSystemProtectedFolder(folder.id) || isProtectedForBulkDelete(state, folder) ->
@@ -663,6 +698,7 @@ internal fun InventoryActionLogic.shareValidationErrorImpl(
             when {
                 state.isLibraryItem(item) -> InventoryShareBlockedReason.LIBRARY_ITEM
                 state.isItemInCurrentOutfit(item) -> InventoryShareBlockedReason.CURRENT_OUTFIT_ITEM
+                state.isItemInUserProtectedSubtree(item) -> InventoryShareBlockedReason.USER_PROTECTED_FOLDER
                 state.isItemInTrash(item) -> InventoryShareBlockedReason.TRASH_ITEM
                 item.isLink -> InventoryShareBlockedReason.LINK_ITEM
                 !item.canOwnerTransfer -> InventoryShareBlockedReason.NON_TRANSFERABLE_ITEM

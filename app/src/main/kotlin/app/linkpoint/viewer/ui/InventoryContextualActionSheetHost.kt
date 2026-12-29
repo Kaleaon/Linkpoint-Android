@@ -24,7 +24,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InventoryContextualActionSheetHost(
     host: ViewerHost,
@@ -240,8 +239,10 @@ internal fun InventoryContextualActionSheetHost(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                outfitNotice = e.message?.takeIf { it.isNotBlank() }
-                                    ?: ctx.getString(R.string.inventory_favorite_wearable_failed)
+                                outfitNotice = e.toUserFacingError(
+                                    ctx,
+                                    fallbackResId = R.string.inventory_favorite_wearable_failed,
+                                )
                             }
                         }
                     }

@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -44,7 +43,6 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ShoppingWishlistBudgetCard(
     rollup: ShoppingWishlistBudgetRollup,
@@ -60,7 +58,7 @@ internal fun ShoppingWishlistBudgetCard(
     val overFormatted = LocaleFormatters.formatLinden(rollup.overDailyCapLinden, locale = locale)
     val todayFormatted = LocaleFormatters.formatLinden(rollup.todayOutflowLinden, locale = locale)
 
-    val borderColor = if (rollup.exceedsDailyCap) cs.error else cs.outlineVariant
+    val borderColor = if (rollup.exceedsDailyCap) cs.error else null
     val trackFillColor = if (rollup.exceedsDailyCap) cs.error else cs.tertiary
 
     ThemedCard(
@@ -135,7 +133,6 @@ internal fun ShoppingWishlistBudgetCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ShoppingWishlistComparisonCard(
     compared: WishlistComparedItem,
@@ -160,7 +157,7 @@ internal fun ShoppingWishlistComparisonCard(
     val borderColor = when {
         isBuy -> cs.tertiary
         isPurchased -> cs.primary
-        else -> cs.outlineVariant
+        else -> null
     }
 
     val subtitle = buildString {
@@ -350,6 +347,7 @@ internal fun ShoppingWishlistComparisonCard(
                 },
                 enabled = !isPurchased,
                 variant = if (isBuy || isPurchased) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                selected = isBuy || isPurchased,
                 colors = if (isBuy) {
                     ButtonDefaults.buttonColors(
                         containerColor = cs.tertiaryContainer,
@@ -425,6 +423,7 @@ internal fun ShoppingWishlistCategoryPreviewRow(
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = "·",
@@ -471,7 +470,7 @@ internal fun ShoppingWishlistDemoPickerDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shopping_wishlist_demo_picker_dialog"),
-                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
                 if (suggestions.isNotEmpty()) {
                     Text(

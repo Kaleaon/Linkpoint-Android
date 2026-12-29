@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,7 +47,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -56,31 +59,41 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
+import app.linkpoint.viewer.ui.components.SplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveHorizontalSplitWorldPaneBounds
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
 @Composable
 internal fun RootSplitCockpitContent(
     host: ViewerHost,
     splitMode: SplitCockpitMode,
+    horizontalSplitCockpitActive: Boolean =
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL || splitMode == SplitCockpitMode.BOOK,
     currentPosture: WindowPostureState,
     containerOriginInWindow: Offset,
     containerMaxWidthPx: Float,
@@ -158,9 +171,42 @@ internal fun RootSplitCockpitContent(
                 primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
             }
             val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
+            val fallbackWorldPaneBounds = resolveHorizontalSplitWorldPaneBounds(
+                isHorizontalSplitActive = horizontalSplitCockpitActive,
+                containerOriginInWindow = containerOriginInWindow,
+                containerWidthPx = containerMaxWidthPx,
+                containerHeightPx = containerMaxHeightPx,
+                worldWeight = effectiveSplitWeights.primaryWeight,
+                layoutDirection = layoutDirection,
+            )
+            var measuredWorldPaneBounds by remember(horizontalSplitCockpitActive) {
+                mutableStateOf<SplitCockpitWorldPaneBounds?>(null)
+            }
+            val publishedWorldPaneBounds = if (horizontalSplitCockpitActive) {
+                measuredWorldPaneBounds ?: fallbackWorldPaneBounds
+            } else {
+                SplitCockpitWorldPaneBounds(isHorizontalSplitActive = false)
+            }
             Box(
                 paneModifier
                     .testTag("world_split_primary_pane")
+                    .onGloballyPositioned { coords ->
+                        if (horizontalSplitCockpitActive && coords.size.width > 0 && coords.size.height > 0) {
+                            val origin = coords.positionInWindow()
+                            val nextBounds = SplitCockpitWorldPaneBounds(
+                                isHorizontalSplitActive = true,
+                                leftPx = origin.x,
+                                topPx = origin.y,
+                                widthPx = coords.size.width.toFloat(),
+                                heightPx = coords.size.height.toFloat(),
+                            )
+                            if (measuredWorldPaneBounds != nextBounds) {
+                                measuredWorldPaneBounds = nextBounds
+                            }
+                        } else if (!horizontalSplitCockpitActive && measuredWorldPaneBounds != null) {
+                            measuredWorldPaneBounds = null
+                        }
+                    }
                     .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
                     .then(
                         if (primaryCoveredSafeAreaInsets != null) {
@@ -170,9 +216,13 @@ internal fun RootSplitCockpitContent(
                         },
                     ),
             ) {
-                if (mountWorldViewport) {
-                    worldViewport(true, false, toggleZen) {
-                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+                CompositionLocalProvider(
+                    LocalSplitCockpitWorldPaneBounds provides publishedWorldPaneBounds,
+                ) {
+                    if (mountWorldViewport) {
+                        worldViewport(true, false, toggleZen) {
+                            onSelectSplitPaneTab(SplitCockpitPane.CHAT)
+                        }
                     }
                 }
             }
@@ -242,6 +292,8 @@ internal fun ShellBodyWithOverlayInsets(
     host: ViewerHost,
     destination: NavDestination,
     shellHeight: Dp,
+    splitMode: SplitCockpitMode = SplitCockpitMode.NONE,
+    isSplitCockpitOpen: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val imeVisible = rememberImeVisible()
@@ -276,36 +328,61 @@ internal fun ShellBodyWithOverlayInsets(
         } else {
             overlayInsets
         }
-        Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalShellOverlayInsets provides worldContentOverlayInsets) {
                 content()
             }
             if (showParcelAudioBar) {
                 val layout = LocalLinkpointLayout.current
+                val look = LocalLinkpointLook.current
+                val highContrast = LocalHighContrastEnabled.current
                 val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(rememberWindowWidthDp())
-                val audioBarHorizontalMargin = if (layout.navChrome == NavChrome.LIQUID_GLASS) {
+                val splitDividerThicknessDp = resolveThemedDividerStyle(
+                    look = look,
+                    style = ThemedDividerStyle.SINGLE,
+                    highContrast = highContrast,
+                ).thickness
+                val leadingPaneWidthDp = resolveHorizontalSplitLeadingPaneWidthDp(
+                    splitMode = splitMode,
+                    isSplitCockpitOpen = isSplitCockpitOpen,
+                    containerWidthDp = maxWidth.takeIf { it.isFinite },
+                    bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                    dividerWidthDp = splitDividerThicknessDp,
+                )
+                val audioBarHorizontalMargin = if (LookResolver.usesFrostedCapsuleFloaterCorners(layout)) {
                     LpLayoutModel.geometryFor(layout.key).panelGapDp.dp
                 } else {
                     0.dp
                 }
+                val useStartRail = LocalShellCompactHeightPolicy.current.useStartRail
+                val useOrbitalWideCanopyCap = layout.navChrome == NavChrome.ORBITAL_HUD &&
+                    (useStartRail || worldOverlayStart > 0.dp)
                 Box(
                     modifier = Modifier.bookLeadingPaneOverlayHost(
                         boxScope = this,
-                        bookLeadingPaneWidthDp = bookLeadingPaneWidthDp,
+                        bookLeadingPaneWidthDp = leadingPaneWidthDp,
                         bookAlignment = Alignment.TopStart,
                         defaultAlignment = Alignment.TopStart,
                         startOffsetDp = worldOverlayStart,
                         verticalSafeAreaSide = if (worldOverlayTop <= 0.dp) WindowInsetsSides.Top else null,
                         applySafeAreaPadding = true,
+                        startEdgeCovered = worldOverlayStart > 0.dp || useStartRail,
                         endEdgeCovered = worldOverlayEnd > 0.dp,
                         onSizeChanged = { parcelAudioOverlayBottomPx = it.height },
                     )
-                        .fillMaxWidth()
                         .padding(
                             top = worldOverlayTop,
-                            end = if (bookLeadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
+                            end = if (leadingPaneWidthDp != null) 0.dp else worldOverlayEnd,
                         )
-                        .padding(horizontal = audioBarHorizontalMargin),
+                        .padding(horizontal = audioBarHorizontalMargin)
+                        .then(
+                            if (useOrbitalWideCanopyCap) {
+                                Modifier.widthIn(max = ORBITAL_WIDE_CANOPY_MAX_WIDTH)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .fillMaxWidth(),
                 ) {
                     ParcelAudioBar(
                         host = host,
@@ -367,6 +444,7 @@ internal fun RootDestinationBody(
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
     visibleNavDestinations: List<NavDestination>? = null,
+    destinationBadges: Map<NavDestination, Int> = emptyMap(),
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -558,6 +636,7 @@ internal fun RootDestinationBody(
                     onReturnToDestination = onReturnToDestination,
                     visibleNavDestinations = visibleNavDestinations,
                     onSelectNavDestination = onSelectDestination,
+                    destinationBadges = destinationBadges,
                 )
             }
         }
@@ -730,61 +809,85 @@ internal fun ShellScaffoldFrame(
     } else {
         modifier
     }
-    Scaffold(
-        modifier = scaffoldModifier,
-        containerColor = containerColor,
-        contentWindowInsets = safeAreaChromeInsets(),
-        snackbarHost = {
-            if (showSnackbarHost) {
-                LinkpointSnackbarHost(
-                    hostState = state.snack,
-                    windowInsets = WindowInsets.ime
-                        .exclude(safeAreaChromeInsets())
-                        .only(WindowInsetsSides.Bottom),
-                )
-            }
-        },
-        topBar = {
-            if (!mergeHeaderIntoRail) {
-                topBar()
-            }
-        },
-        bottomBar = {
-            val showNavBottomBar = bottomBar != null &&
-                (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
-                (!hideBottomBarOnIme || !imeVisible)
-            val showSoftKeyBar = keypadActive && !imeVisible
-            if (showNavBottomBar && showSoftKeyBar) {
-                Column(Modifier.fillMaxWidth()) {
-                    bottomBar()
-                    SoftKeyBar()
+    val worldSnackbarBottomClearanceState =
+        app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState.current
+            ?: remember { app.linkpoint.viewer.ui.components.WorldSnackbarBottomClearanceState() }
+    CompositionLocalProvider(
+        app.linkpoint.viewer.ui.components.LocalWorldSnackbarBottomClearanceState provides worldSnackbarBottomClearanceState,
+    ) {
+        Scaffold(
+            modifier = scaffoldModifier,
+            containerColor = containerColor,
+            contentWindowInsets = safeAreaChromeInsets(),
+            snackbarHost = {
+                if (showSnackbarHost) {
+                    LinkpointSnackbarHost(
+                        hostState = state.snack,
+                        windowInsets = WindowInsets.ime
+                            .exclude(safeAreaChromeInsets())
+                            .only(WindowInsetsSides.Bottom),
+                        applyWorldBottomClearance = true,
+                    )
                 }
-            } else if (showNavBottomBar) {
-                bottomBar()
-            } else if (showSoftKeyBar) {
-                SoftKeyBar()
-            }
-        },
-    ) { pad ->
-        val bottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
-            measuredBottomPaddingDp = pad.calculateBottomPadding(),
-            imeVisible = imeVisible,
-            state.layout.key,
-            state.packGeometry,
-            compactPolicy,
-            keypadActive,
-            bottomBar != null,
-            hideBottomBarOnWide,
-            hideBottomBarOnIme,
-            LocalDensity.current,
-        )
-        CompositionLocalProvider(LocalShellBottomChromeHeightDp provides bottomChromeHeightDp) {
-            bodyWrapper(pad) {
-                ShellCompactMergedHeaderContent(
-                    host = state.host,
-                    merged = mergeHeaderIntoRail,
-                    content = content,
-                )
+            },
+            topBar = {
+                if (!mergeHeaderIntoRail) {
+                    topBar()
+                }
+            },
+            bottomBar = {
+                val docReaderState by state.host.documentAudioReader.state.collectAsStateWithLifecycle()
+                val showMiniPlayer = docReaderState.isActive && !imeVisible
+                val showNavBottomBar = bottomBar != null &&
+                    (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
+                    (!hideBottomBarOnIme || !imeVisible)
+                val showSoftKeyBar = keypadActive && !imeVisible
+                if (showMiniPlayer || showNavBottomBar || showSoftKeyBar) {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (showMiniPlayer) {
+                            DocumentAudioMiniPlayerBar(
+                                state = docReaderState,
+                                onPlayPause = {
+                                    if (docReaderState.isPlaying) {
+                                        state.host.documentAudioReader.pause()
+                                    } else {
+                                        state.host.documentAudioReader.resume()
+                                    }
+                                },
+                                onNextParagraph = { state.host.documentAudioReader.nextParagraph() },
+                                onClose = { state.host.documentAudioReader.stop() },
+                            )
+                        }
+                        if (showNavBottomBar) {
+                            bottomBar()
+                        }
+                        if (showSoftKeyBar) {
+                            SoftKeyBar()
+                        }
+                    }
+                }
+            },
+        ) { pad ->
+            val bottomChromeHeightDp = rememberPreImeBottomChromeHeightDp(
+                measuredBottomPaddingDp = pad.calculateBottomPadding(),
+                imeVisible = imeVisible,
+                state.layout.key,
+                state.packGeometry,
+                compactPolicy,
+                keypadActive,
+                bottomBar != null,
+                hideBottomBarOnWide,
+                hideBottomBarOnIme,
+                LocalDensity.current,
+            )
+            CompositionLocalProvider(LocalShellBottomChromeHeightDp provides bottomChromeHeightDp) {
+                bodyWrapper(pad) {
+                    ShellCompactMergedHeaderContent(
+                        host = state.host,
+                        merged = mergeHeaderIntoRail,
+                        content = content,
+                    )
+                }
             }
         }
     }
@@ -810,6 +913,9 @@ internal fun ShellHeaderRow(
     trailingActions: @Composable () -> Unit = { HeaderActionIcons(state) },
     minHeight: Dp = state.packGeometry.toolbarHeightDp.dp,
     collapseToSingleLine: Boolean = state.isCompactHeight,
+    titleTransform: (String) -> String = { it },
+    subscreenTitleTransform: (String) -> String = { it },
+    showInlineSubtitle: Boolean = true,
 ) {
     val compactHeight = collapseToSingleLine
     val density = LocalDensity.current
@@ -828,8 +934,15 @@ internal fun ShellHeaderRow(
     val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
         .coerceAtLeast(compactMinHeight)
     val subscreenHeader = state.subscreenHeader
-    val effectiveTitleText = subscreenHeader?.title ?: titleText
-    val effectiveSubtitleText = if (subscreenHeader != null) subscreenHeader.subtitle.orEmpty() else subtitleText
+    val effectiveTitleText = subscreenHeader?.title?.let(subscreenTitleTransform)?.let(titleTransform)
+        ?: titleTransform(titleText)
+    val effectiveSubtitleText = if (!showInlineSubtitle) {
+        ""
+    } else if (subscreenHeader != null) {
+        subscreenHeader.subtitle.orEmpty()
+    } else {
+        subtitleText
+    }
     val effectiveLeadingContent: (@Composable () -> Unit)? = if (subscreenHeader != null) {
         {
             ThemedIconButton(
@@ -924,11 +1037,7 @@ internal fun LinkpointNavChromeShell(
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val effectiveNavChrome = resolveEffectiveNavChrome(requested = navChrome, keypadActive = keypadActive)
     val effectiveState = if (keypadActive && state.isWide) state.copy(isWide = false) else state
-    if (
-        effectiveState.isDesktopMode &&
-        effectiveNavChrome != NavChrome.WIN95_CLASSIC &&
-        effectiveNavChrome != NavChrome.WINAMP_CLASSIC
-    ) {
+    if (effectiveState.isDesktopMode) {
         DesktopWorkspaceShell(state = effectiveState, content = content)
         return
     }

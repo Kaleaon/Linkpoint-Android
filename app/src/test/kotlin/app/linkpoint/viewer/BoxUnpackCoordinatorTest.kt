@@ -182,9 +182,8 @@ class BoxUnpackCoordinatorTest {
             val account = selfUuid ?: return null
             val expectedCircuit = circuitMarker
             val fence = object : app.linkpoint.core.ViewerSession.TaskInventoryTransferFence {
-                override fun isCurrent(): Boolean =
-                    connected && selfUuid == account && circuitMarker === expectedCircuit &&
-                        sceneObjects.any { it.localId == localId && it.fullId == objectId }
+                override fun isCurrent(): Boolean = connected && selfUuid == account && circuitMarker === expectedCircuit &&
+                    sceneObjects.any { it.localId == localId && it.fullId == objectId }
 
                 override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
                     if (!isCurrent()) return false
@@ -206,10 +205,13 @@ class BoxUnpackCoordinatorTest {
             onFetchFolder(folderId, fetchCalls)
         }
 
-        override fun sceneContext(): BoxUnpackSceneContext? = if (connected && selfUuid != null) {
-            BoxUnpackSceneContext(selfUuid, sessionUuid, regionHandle)
-        } else {
-            null
+        override fun sceneContext(): BoxUnpackSceneContext? {
+            val uuid = selfUuid
+            return if (connected && uuid != null) {
+                BoxUnpackSceneContext(uuid, sessionUuid, regionHandle)
+            } else {
+                null
+            }
         }
 
         override fun takeObjectIfCurrent(localId: Long, fullId: UUID, context: BoxUnpackSceneContext): Boolean {
@@ -1212,6 +1214,13 @@ class BoxUnpackCoordinatorTest {
             doneMsg,
             worldActionUnpackStatusMessage(UnpackProgressState.Done("Box", doneMsg)),
         )
+        val wearWarningMsg = UiText.DynamicString("Outfit changes are restricted by RLVa")
+        assertEquals(
+            UiText.StringResource(R.string.unpack_done_with_wear_warning, doneMsg, wearWarningMsg),
+            worldActionUnpackStatusMessage(
+                UnpackProgressState.Done("Box", doneMsg, wearWarning = wearWarningMsg),
+            ),
+        )
         val unconfirmedMsg = UiText.DynamicString("Verified 1 of 3 items in \"Box\" before timeout, so the box stayed in-world.")
         assertEquals(
             unconfirmedMsg,
@@ -2211,11 +2220,12 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
-    fun unpackRezzedObjectAlsoWearMapsNonSuccessOutfitResultsToError() = runTest {
+    fun unpackRezzedObjectAlsoWearPreservesDoneWithWearWarningOnNonSuccessOutfitResults() = runTest {
         val cases = listOf(
             OutfitActionResult.Failed("Restore this folder from Trash before wearing it as an outfit."),
             OutfitActionResult.BlockedByRlva("Outfit changes are restricted by RLVa"),
             OutfitActionResult.NotConnected,
+            OutfitActionResult.AttachmentLimitReached(currentCount = 38, maxCount = 38),
         )
         for ((index, wearResult) in cases.withIndex()) {
             val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
@@ -2242,13 +2252,156 @@ class BoxUnpackCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(listOf(destFolderId), gateway.wearCalls)
-            assertEquals("onUnpackSucceeded must not run when wear returns $wearResult", 0, succeededCount)
+            assertEquals("onUnpackSucceeded must run after verified unpack even when wear returns $wearResult", 1, succeededCount)
             val state = coordinator.unpackProgress.value
-            assertTrue("Expected Error state for $wearResult, got $state", state is UnpackProgressState.Error)
+            assertTrue("Expected Done state for $wearResult, got $state", state is UnpackProgressState.Done)
+            val done = state as UnpackProgressState.Done
+            assertEquals(destFolderId, done.destFolderId)
+            assertEquals(2, done.unpackedItemCount)
+            assertEquals(
+                UiText.PluralResource(R.plurals.unpack_copied_into_folder, 2, 2, "Restricted Box"),
+                done.summary,
+            )
             assertEquals(
                 UiText.DynamicString(wearResult.toUserMessage()),
-                (state as UnpackProgressState.Error).reason,
+                done.wearWarning,
             )
+        }
+    }
+
+    @Test
+    fun unpackRezzedObjectAlsoWearPreservesDoneWithWearWarningOnException() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 718L, fullId = objFullId, ownerId = selfId)
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2))
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            repeat(2) {
+                val _ = gateway.addFolderItem(folderId)
+            }
+        }
+        gateway.onWearFolder = { throw IllegalStateException("wear boom") }
+
+        var succeededCount = 0
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+            onUnpackSucceeded = { succeededCount++ },
+        )
+
+        coordinator.unpackRezzedObject(obj, displayName = "Broken Wear Box", alsoWear = true)
+        advanceUntilIdle()
+
+        assertEquals(1, succeededCount)
+        val done = coordinator.unpackProgress.value as? UnpackProgressState.Done
+        assertNotNull("Expected Done state when wear throws non-cancellation exception", done)
+        assertEquals(destFolderId, done!!.destFolderId)
+        assertEquals(2, done.unpackedItemCount)
+        assertEquals(
+            UiText.PluralResource(R.plurals.unpack_copied_into_folder, 2, 2, "Broken Wear Box"),
+            done.summary,
+        )
+        assertEquals(
+            UiText.StringResource(R.string.world_build_studio_copy_wear_failed, "Broken Wear Box"),
+            done.wearWarning,
+        )
+    }
+
+    @Test
+    fun unpackRezzedObjectAlsoWearRethrowsCancellationExceptionWithoutDone() = runTest {
+        val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+        val objFullId = UUID.randomUUID()
+        val obj = SimObject(localId = 719L, fullId = objFullId, ownerId = selfId)
+        gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2))
+        gateway.onCreateFolder = { _, _ -> destFolderId }
+        gateway.onFetchFolder = { folderId, _ ->
+            repeat(2) {
+                val _ = gateway.addFolderItem(folderId)
+            }
+        }
+        gateway.onWearFolder = { throw kotlinx.coroutines.CancellationException("cancelled during wear") }
+
+        var succeededCount = 0
+        val coordinator = BoxUnpackCoordinator(
+            scope = this,
+            gateway = gateway,
+            timing = testTiming(),
+            onUnpackSucceeded = { succeededCount++ },
+        )
+
+        coordinator.unpackRezzedObject(obj, displayName = "Cancelled Box", alsoWear = true)
+        advanceUntilIdle()
+
+        assertEquals(0, succeededCount)
+        assertFalse(
+            "CancellationException during wear must not emit Done",
+            coordinator.unpackProgress.value is UnpackProgressState.Done,
+        )
+    }
+
+    @Test
+    fun unpackBoxItemAlsoTryOnPreservesDoneWithWearWarningOnFailureAndException() = runTest {
+        val scenarios: List<Pair<String, Pair<suspend (UUID, String) -> OutfitActionResult, UiText>>> = listOf(
+            "non-success" to (
+                suspend { _: UUID, _: String -> OutfitActionResult.BlockedByRlva("Outfit changes are restricted by RLVa") } to
+                    UiText.DynamicString("Outfit changes are restricted by RLVa")
+                ),
+            "exception" to (
+                suspend { _: UUID, _: String -> throw IllegalStateException("try-on failed") } to
+                    UiText.StringResource(R.string.world_build_studio_copy_wear_failed, "Try-On Outfit Box")
+                ),
+        )
+        for ((index, scenario) in scenarios.withIndex()) {
+            val (label, pair) = scenario
+            val (tryOnAction, expectedWarning) = pair
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            val boxItem = sampleBoxItem("Try-On Outfit Box", ownerMask = InventoryItem.PERM_COPY)
+            val _ = gateway.addFolderItem(boxItem.parentId, boxItem.id)
+            val objFullId = UUID.randomUUID()
+            gateway.onRez = {
+                val _ = gateway.sceneObjects.add(
+                    SimObject(
+                        localId = 950L + index,
+                        fullId = objFullId,
+                        ownerId = selfId,
+                        position = Vec3(128f, 128f, 30f),
+                    ),
+                )
+                Vec3(128f, 128f, 30f)
+            }
+            gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 3))
+            gateway.onCreateFolder = { _, _ -> destFolderId }
+            gateway.onFetchFolder = { folderId, _ ->
+                repeat(3) {
+                    val _ = gateway.addFolderItem(folderId)
+                }
+            }
+            gateway.onTryOnFolder = tryOnAction
+
+            var succeededCount = 0
+            val coordinator = BoxUnpackCoordinator(
+                scope = this,
+                gateway = gateway,
+                timing = testTiming(),
+                onUnpackSucceeded = { succeededCount++ },
+            )
+
+            coordinator.unpackBoxItem(boxItem, alsoTryOn = true)
+            advanceUntilIdle()
+
+            assertEquals("Expected onUnpackSucceeded for $label", 1, succeededCount)
+            val done = coordinator.unpackProgress.value as? UnpackProgressState.Done
+            assertNotNull("Expected Done state for $label, got ${coordinator.unpackProgress.value}", done)
+            assertEquals(destFolderId, done!!.destFolderId)
+            assertEquals(3, done.unpackedItemCount)
+            assertEquals(boxItem.id, done.sourceBoxItemId)
+            assertEquals(
+                UiText.PluralResource(R.plurals.unpack_copied_and_returned, 3, 3, "Try-On Outfit Box"),
+                done.summary,
+            )
+            assertEquals(expectedWarning, done.wearWarning)
         }
     }
 

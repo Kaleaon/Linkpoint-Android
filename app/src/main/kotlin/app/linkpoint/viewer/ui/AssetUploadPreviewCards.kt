@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.UUID
@@ -133,7 +133,7 @@ internal fun ColladaToGltfPipelineCard(
             .fillMaxWidth()
             .testTag("collada_gltf_pipeline_card"),
         shape = MaterialTheme.shapes.medium,
-        borderColor = accent.copy(alpha = 0.55f),
+        borderColor = MaterialTheme.colorScheme.themedBorderTint(accent, alpha = 0.55f),
     ) {
         Column(
             modifier = Modifier
@@ -157,7 +157,7 @@ internal fun ColladaToGltfPipelineCard(
                         } else if (stage == MeshConversionStage.GLTF_READY || stage == MeshConversionStage.DIRECT_GLTF_READY) {
                             LinkpointIcons.Status.CheckCircle
                         } else {
-                            Icons.Filled.Transform
+                            LinkpointIcons.Action.Transform
                         },
                         contentDescription = null,
                         tint = accent,
@@ -242,7 +242,7 @@ internal fun ColladaToGltfPipelineCard(
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("collada_convert_now_btn"),
                 ) {
-                    Icon(Icons.Filled.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Action.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.commerce_asset_upload_preview_c_convert_dae_gltf_2_0))
                 }
@@ -400,6 +400,7 @@ internal fun ColladaToGltfPipelineCard(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                // guardrail-allow-fixed-panel-height: bounded glTF JSON inspection preview box inside upload pipeline card
                                 .heightIn(max = 180.dp)
                                 .testTag("collada_gltf_json_preview"),
                         ) {
@@ -458,6 +459,7 @@ private fun PipelineStepPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val statusColors = when {
         done -> AccessibleControlsDefaults.resolveStatusCardColors(
             tone = StatusBadgeTone.POSITIVE,
@@ -471,6 +473,7 @@ private fun PipelineStepPill(
             warn = lp.warn,
             outlineVariant = cs.outlineVariant,
             blendFraction = 0.14f,
+            highContrast = look.highContrast,
         )
 
         active -> AccessibleControlsDefaults.resolveStatusCardColors(
@@ -485,6 +488,7 @@ private fun PipelineStepPill(
             warn = lp.warn,
             outlineVariant = cs.outlineVariant,
             blendFraction = 0.14f,
+            highContrast = look.highContrast,
         )
 
         else -> null
@@ -1120,22 +1124,15 @@ internal fun ServerFeeQuoteTray(
 
                     is UploadQuoteState.Failed -> stringResource(R.string.upload_quote_badge_failed) to cs.error
                 }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                ThemedTintedBadge(
+                    text = badgeLabel,
+                    tintColor = badgeTint,
+                    tintAlpha = 0.14f,
                     shape = MaterialTheme.shapes.extraSmall,
-                    containerColor = badgeTint.copy(alpha = 0.14f),
-                    borderColor = badgeTint.copy(alpha = 0.45f),
-                ) {
-                    Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = badgeTint,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
-                    )
-                }
+                    showBorder = true,
+                    fontWeight = FontWeight.SemiBold,
+                    softWrap = false,
+                )
             }
 
             if (quoting) {

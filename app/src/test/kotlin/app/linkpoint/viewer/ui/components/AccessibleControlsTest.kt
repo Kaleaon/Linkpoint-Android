@@ -1231,6 +1231,9 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MapInspectorTeleportHeader.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SoundParcelStreamSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SoundParcelVideoDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/SoundSpatialAndExplorerSections.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/NotificationAlertsPanel.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt",
@@ -1250,6 +1253,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesHomeActionsBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesLandmarkCardHeader.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawerTileGrid.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesCreateFolderDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PlacesMoveLandmarkDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleModalOverlayHost.kt",
@@ -1262,9 +1266,11 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/ActiveOutfitHeroCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/WornAttachmentActionSheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceVisualParamSlider.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AppearanceEditorSupport.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceActions.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsVideoCaptureBarRow.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCaptureTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCameraTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsEnvironmentTab.kt",
@@ -1290,6 +1296,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioLegacyTextureCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
@@ -1774,16 +1781,21 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PresenceSettingsDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/AltAccountSwitcherDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PresenceQuickStatusMenu.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminTabs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasPicksAndClassifiedsTabs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ShadowDetailSettingsBlock.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/TelemetryVerbositySettingsCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
             )
@@ -2284,6 +2296,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioModels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioLegacyTextureCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt",
@@ -4179,11 +4192,11 @@ class AccessibleControlsTest {
             assertEquals("${pack.key} bottom", maxOf(4.dp, expectedClearance), padding.calculateBottomPadding())
         }
         assertEquals(FocusRingStyle.DOTTED, LookResolver.focusRingStyleFor(LayoutPacks.RETRO_OS))
-        assertEquals(2.dp, LookResolver.focusRingExtraInsetFor(LayoutPacks.RETRO_OS))
-        val retroPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.DOTTED, 2.dp)
-        assertEquals(6.dp, retroPadding.calculateTopPadding())
-        assertEquals(6.dp, retroPadding.calculateBottomPadding())
-        val solidPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.SOLID, 2.dp)
+        assertEquals(4.dp, LookResolver.focusRingExtraInsetFor(LayoutPacks.RETRO_OS))
+        val retroPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.DOTTED, 4.dp)
+        assertEquals(8.dp, retroPadding.calculateTopPadding())
+        assertEquals(8.dp, retroPadding.calculateBottomPadding())
+        val solidPadding = AccessibleControlsDefaults.focusableHeaderContentPadding(FocusRingStyle.SOLID, 4.dp)
         assertEquals(4.dp, solidPadding.calculateTopPadding())
         assertEquals(4.dp, solidPadding.calculateBottomPadding())
     }

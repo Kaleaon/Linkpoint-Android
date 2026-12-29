@@ -351,7 +351,7 @@ class PspXmbShellAccessibilityRobolectricTest {
         val _ = composeRule.onNodeWithTag("shell_psp_xmb_crossbar").assertExists()
         composeRule.onNodeWithTag("shell_psp_xmb_rail").assertDoesNotExist()
 
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val pivotTab = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}")
             val _ = pivotTab.assertExists()
             val _ = pivotTab.assertWidthIsAtLeast(48.dp)
@@ -661,7 +661,7 @@ class PspXmbShellAccessibilityRobolectricTest {
         val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("nav_tab_badge_${NavDestination.FRIENDS.testTagKey}", useUnmergedTree = true).assertIsDisplayed()
 
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             val node = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}").fetchSemanticsNode()
             val expectedLabel = app.getString(dest.labelRes)
             assertEquals(Role.Tab, node.config.getOrNull(SemanticsProperties.Role))
@@ -692,7 +692,7 @@ class PspXmbShellAccessibilityRobolectricTest {
         badges = emptyMap()
         composeRule.waitForIdle()
 
-        for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+        for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
             composeRule.onNodeWithTag("xmb_pivot_badge_${dest.testTagKey}", useUnmergedTree = true).assertDoesNotExist()
             val node = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}").fetchSemanticsNode()
             assertNull(node.config.getOrNull(SemanticsProperties.ContentDescription))
@@ -730,7 +730,7 @@ class PspXmbShellAccessibilityRobolectricTest {
         }
 
         fun assertActiveBarOnlyFor(expectedActive: NavDestination) {
-            for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
                 val barTag = "xmb_pivot_active_bar_${dest.testTagKey}"
                 if (dest == expectedActive) {
                     val barNode = composeRule.onNodeWithTag(barTag, useUnmergedTree = true)
@@ -808,7 +808,7 @@ class PspXmbShellAccessibilityRobolectricTest {
             viewportWidth = width
             composeRule.waitForIdle()
 
-            for (dest in NavDestination.COMPACT_PIVOT_ITEMS) {
+            for (dest in NavigationLayoutProjection.DEFAULT.pivotItems) {
                 val pivotTab = composeRule.onNodeWithTag("xmb_pivot_tab_${dest.testTagKey}")
                 val _ = pivotTab.assertExists()
                 val _ = pivotTab.assertWidthIsAtLeast(48.dp)
@@ -1776,7 +1776,7 @@ class PspXmbShellAccessibilityRobolectricTest {
         val _ = composeRule.onNodeWithText("World").assertIsDisplayed()
         composeRule.onNodeWithText("Ahern").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip").assertIsDisplayed()
-        val secondPivotDest = NavDestination.COMPACT_PIVOT_ITEMS.first { it != NavDestination.WORLD }
+        val secondPivotDest = NavigationLayoutProjection.DEFAULT.pivotItems.first { it != NavDestination.WORLD }
         val _ = composeRule.onNodeWithTag("xmb_pivot_tab_${secondPivotDest.testTagKey}")
             .performScrollTo()
             .performClick()

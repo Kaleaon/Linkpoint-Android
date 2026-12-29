@@ -37,13 +37,20 @@ import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
 import app.linkpoint.viewer.ui.components.resolveHudChipBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveHudChipGlossCornerRadii
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderBorderColor
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderColors
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderShape
+import app.linkpoint.viewer.ui.components.resolveThemedAccordionHeaderSurfaceContainerColor
 import app.linkpoint.viewer.ui.components.resolveThemedButtonGlossStyle
 import app.linkpoint.viewer.ui.components.resolveThemedFilledTonalIconButtonColors
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
+import app.linkpoint.viewer.ui.components.resolveThemedTabColors
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -224,6 +231,12 @@ class AeroGlossContrastContractTest {
     @Test
     fun frutigerAeroShellTabsAndHeaderPassWcagAaUnderPeakGlossAcrossAll64Palettes() {
         val aeroPack = LayoutPacks.FRUTIGER_AERO
+        assertEquals(
+            "Frutiger Aero pack must declare 0.96sp header letter spacing",
+            0.96f,
+            aeroPack.headerLetterSpacing,
+            0.0001f,
+        )
         val failures = mutableListOf<String>()
 
         for (palette in Palettes.ALL) {
@@ -238,6 +251,8 @@ class AeroGlossContrastContractTest {
                 "inactiveTab vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.inactiveTabForeground, cs.surfaceContainerHigh),
                 "headerTitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerTitleColor, shell.barGlossSurface),
                 "headerTitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerTitleColor, cs.surfaceContainerHigh),
+                "headerSubtitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerSubtitleColor, shell.barGlossSurface),
+                "headerSubtitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerSubtitleColor, cs.surfaceContainerHigh),
             )
             for ((label, ratio) in standardTextChecks) {
                 if (ratio < ColorContrast.WCAG_AA_TEXT - 0.01) {
@@ -250,6 +265,8 @@ class AeroGlossContrastContractTest {
                 "activeDockUnderline vs base primaryContainer" to ColorContrast.contrastRatio(shell.activeDockUnderlineColor, cs.primaryContainer),
                 "headerIconTint vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerIconTint, shell.barGlossSurface),
                 "headerIconTint vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.headerIconTint, cs.surfaceContainerHigh),
+                "railDivider vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(shell.railDividerColor, shell.barGlossSurface),
+                "railDivider vs base surfaceContainerHigh" to ColorContrast.contrastRatio(shell.railDividerColor, cs.surfaceContainerHigh),
             )
             for ((label, ratio) in standardChromeChecks) {
                 if (ratio < ColorContrast.WCAG_AA_CHROME - 0.01) {
@@ -265,16 +282,18 @@ class AeroGlossContrastContractTest {
             )
             val hcEffectiveGlass = hcLook.surfaceTreatment == SurfaceTreatment.GLOSS
             assertFalse("${palette.key} high-contrast effectiveGlassEnabled must be false", hcEffectiveGlass)
+            val hcBarBase = resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, hcEffectiveGlass)
+            val hcActiveTabBase = resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, hcEffectiveGlass)
             assertEquals(
                 "${palette.key} high-contrast bar chrome base must collapse to opaque",
                 1f,
-                resolveFrutigerAeroChromeBase(cs.surfaceContainerHigh, 0.88f, hcEffectiveGlass).alpha,
+                hcBarBase.alpha,
                 0.0001f,
             )
             assertEquals(
                 "${palette.key} high-contrast active tab base must collapse to opaque",
                 1f,
-                resolveFrutigerAeroChromeBase(cs.primaryContainer, 0.86f, hcEffectiveGlass).alpha,
+                hcActiveTabBase.alpha,
                 0.0001f,
             )
 
@@ -291,6 +310,8 @@ class AeroGlossContrastContractTest {
                 "inactiveTab vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.inactiveTabForeground, cs.surfaceContainerHigh),
                 "headerTitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerTitleColor, hcShell.barGlossSurface),
                 "headerTitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerTitleColor, cs.surfaceContainerHigh),
+                "headerSubtitle vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerSubtitleColor, hcShell.barGlossSurface),
+                "headerSubtitle vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerSubtitleColor, cs.surfaceContainerHigh),
             )
             for ((label, ratio) in hcTextChecks) {
                 if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
@@ -298,11 +319,26 @@ class AeroGlossContrastContractTest {
                 }
             }
 
+            val hcGlossColors = resolveFrutigerAeroGlossColors(cs, extra)
+            val hcBarOuterRim = resolveFrutigerAeroOuterRimColor(
+                base = hcBarBase,
+                accent = hcGlossColors.accent,
+                minRatio = hcLook.chromeFloor,
+            )
+            val hcActiveTabOuterRim = resolveFrutigerAeroOuterRimColor(
+                base = hcActiveTabBase,
+                accent = hcGlossColors.accent,
+                minRatio = hcLook.chromeFloor,
+            )
             val hcChromeChecks = listOf(
                 "activeDockUnderline vs glossed primaryContainer" to ColorContrast.contrastRatio(hcShell.activeDockUnderlineColor, hcShell.activeTabGlossSurface),
                 "activeDockUnderline vs base primaryContainer" to ColorContrast.contrastRatio(hcShell.activeDockUnderlineColor, cs.primaryContainer),
                 "headerIconTint vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerIconTint, hcShell.barGlossSurface),
                 "headerIconTint vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.headerIconTint, cs.surfaceContainerHigh),
+                "railDivider vs glossed surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.railDividerColor, hcShell.barGlossSurface),
+                "railDivider vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcShell.railDividerColor, cs.surfaceContainerHigh),
+                "barOuterRim vs base surfaceContainerHigh" to ColorContrast.contrastRatio(hcBarOuterRim, hcBarBase),
+                "activeTabOuterRim vs base primaryContainer" to ColorContrast.contrastRatio(hcActiveTabOuterRim, hcActiveTabBase),
             )
             for ((label, ratio) in hcChromeChecks) {
                 if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01) {
@@ -535,6 +571,17 @@ class AeroGlossContrastContractTest {
                 Triple("toggleActive", cs.primaryContainer, cs.onPrimaryContainer to cs.onSurface),
                 Triple("toggleInactive", cs.surfaceContainerHigh, cs.onSurface to cs.onBackground),
             )
+            val standardLook = LookResolver.resolve(aeroPack, cs, extra, highContrast = false)
+            val hcCs = buildLinkpointColorScheme(palette, aeroPack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, aeroPack, hcCs, highContrast = true)
+            val highContrastLook = LookResolver.resolve(aeroPack, hcCs, hcExtra, highContrast = true)
+            val hcControlStates = listOf(
+                Triple("pillFocused", hcCs.primaryContainer, hcCs.onPrimaryContainer to hcCs.onSurface),
+                Triple("pillUnfocused", hcCs.surfaceContainerHigh, hcCs.onSurface to hcCs.onBackground),
+                Triple("pillMinimized", hcCs.surfaceContainerLow, hcCs.onSurfaceVariant to hcCs.onSurface),
+                Triple("toggleActive", hcCs.primaryContainer, hcCs.onPrimaryContainer to hcCs.onSurface),
+                Triple("toggleInactive", hcCs.surfaceContainerHigh, hcCs.onSurface to hcCs.onBackground),
+            )
             for ((stateName, container, fgPair) in controlStates) {
                 val contentColor = resolveDesktopTaskbarControlContentColor(
                     containerColor = container,
@@ -543,6 +590,7 @@ class AeroGlossContrastContractTest {
                     colorScheme = cs,
                     extra = extra,
                     applyGlossTreatment = true,
+                    minRatio = standardLook.textFloor,
                 )
                 val glossedContainer = ColorContrast.aeroGlossCompositedSurface(container, gloss.highlight)
                 val glossedRatio = ColorContrast.contrastRatio(contentColor, glossedContainer)
@@ -552,6 +600,22 @@ class AeroGlossContrastContractTest {
                 }
                 if (baseRatio < ColorContrast.WCAG_AA_TEXT - 0.01) {
                     failures += "${palette.key} $stateName vs base: ${"%.2f".format(baseRatio)}:1 < 4.5:1"
+                }
+            }
+            for ((stateName, container, fgPair) in hcControlStates) {
+                // High-contrast mode downgrades GLOSS -> STANDARD (applyGlossTreatment = false) and enforces 7.0:1
+                val hcContentColor = resolveDesktopTaskbarControlContentColor(
+                    containerColor = container,
+                    preferredContentColor = fgPair.first,
+                    alternateContentColor = fgPair.second,
+                    colorScheme = hcCs,
+                    extra = hcExtra,
+                    applyGlossTreatment = false,
+                    minRatio = highContrastLook.textFloor,
+                )
+                val hcBaseRatio = ColorContrast.contrastRatio(hcContentColor, container)
+                if (hcBaseRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
+                    failures += "${palette.key} $stateName highContrast vs base: ${"%.2f".format(hcBaseRatio)}:1 < 7.0:1"
                 }
             }
         }
@@ -1403,9 +1467,14 @@ class AeroGlossContrastContractTest {
                     selected = selected,
                     glassEnabled = hcLook.surfaceTreatment == SurfaceTreatment.GLOSS,
                     minRatio = hcLook.textFloor,
+                    minRimRatio = hcLook.chromeFloor,
+                    highContrast = true,
                 )
                 assertEquals("$hcTag opaque fallback orbCoreColor alpha", 1f, hcOrb.orbCoreColor.alpha, 0.0001f)
                 assertEquals("$hcTag opaque fallback effectiveBase alpha", 1f, hcOrb.glossWeights.effectiveBase.alpha, 0.0001f)
+                assertEquals("$hcTag high-contrast upperPeak must be 0", 0f, hcOrb.glossWeights.upperPeak, 0.0001f)
+                assertEquals("$hcTag high-contrast upperFloor must be 0", 0f, hcOrb.glossWeights.upperFloor, 0.0001f)
+                assertEquals("$hcTag high-contrast bottomPeak must be 0", 0f, hcOrb.glossWeights.bottomPeak, 0.0001f)
                 val hcOpaqueBase = hcOrb.glossWeights.effectiveBase.copy(alpha = 1f)
                 val hcGlossedSurface = ColorContrast.aeroGlossCompositedSurface(
                     base = hcOpaqueBase,
@@ -1413,11 +1482,15 @@ class AeroGlossContrastContractTest {
                 )
                 val hcBaseRatio = ColorContrast.contrastRatio(hcOrb.iconTint, hcOpaqueBase)
                 val hcGlossedRatio = ColorContrast.contrastRatio(hcOrb.iconTint, hcGlossedSurface)
+                val hcRimRatio = ColorContrast.contrastRatio(hcOrb.glossWeights.outerRimColor, hcOpaqueBase)
                 if (hcBaseRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
                     failures += "$hcTag iconTint vs base ${"%.2f".format(hcBaseRatio)}:1 < 7.0:1"
                 }
                 if (hcGlossedRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - 0.01) {
                     failures += "$hcTag iconTint vs glossed ${"%.2f".format(hcGlossedRatio)}:1 < 7.0:1"
+                }
+                if (hcRimRatio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - 0.01) {
+                    failures += "$hcTag outerRimColor vs base ${"%.2f".format(hcRimRatio)}:1 < 4.5:1"
                 }
             }
         }
@@ -1749,6 +1822,290 @@ class AeroGlossContrastContractTest {
 
         assertTrue(
             "Aero login header contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun aeroTabColorsAndSinglePassGlossPassStandard45To1AndHighContrast7To1AcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val failures = mutableListOf<String>()
+        val epsilon = 0.01
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra)
+                val tag = "${palette.key}×${pack.key}"
+
+                // 1. Standard Frutiger Aero mode (4.5:1 text, 3.0:1 chrome)
+                val stdLook = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                val stdRowStyle = resolveThemedTabRowStyle(look = stdLook, colorScheme = cs)
+                val glossedRow = ColorContrast.aeroGlossCompositedSurface(stdRowStyle.containerColor, highlight)
+                val glossedSelected = ColorContrast.aeroGlossCompositedSurface(cs.primaryContainer, highlight)
+
+                // Nested inside glossed ThemedTabRow: single-pass ownership disables tab gloss and supplies active tint + rim
+                val nestedTab = resolveThemedTabColors(
+                    look = stdLook,
+                    colorScheme = cs,
+                    selectedContentColor = stdRowStyle.contentColor,
+                    unselectedContentColor = cs.onSurfaceVariant,
+                    tabRowContainerColor = stdRowStyle.containerColor,
+                    selectedContainerColor = cs.primaryContainer,
+                    inAeroGlossHost = true,
+                    specularHighlight = highlight,
+                    selected = true,
+                    enabled = true,
+                )
+                assertFalse("$tag nested selected tab must not stack a second Aero gloss pass", nestedTab.applyAeroTabGloss)
+                assertNotNull("$tag nested selected tab must provide a non-gloss active tint", nestedTab.selectedAeroTintColor)
+                assertNotNull("$tag nested selected tab must provide a calibrated active rim", nestedTab.selectedAeroRimColor)
+                val nestedSelRatio = ColorContrast.contrastRatio(nestedTab.selectedContentColor, cs.primaryContainer)
+                if (nestedSelRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag std nested selected vs primaryContainer ${"%.2f".format(nestedSelRatio)}:1 < 4.5:1"
+                }
+                val nestedUnselBaseRatio = ColorContrast.contrastRatio(nestedTab.unselectedContentColor, stdRowStyle.containerColor)
+                val nestedUnselGlossRatio = ColorContrast.contrastRatio(nestedTab.unselectedContentColor, glossedRow)
+                if (nestedUnselBaseRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag std custom unselected vs row base ${"%.2f".format(nestedUnselBaseRatio)}:1 < 4.5:1"
+                }
+                if (nestedUnselGlossRatio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag std custom unselected vs row gloss ${"%.2f".format(nestedUnselGlossRatio)}:1 < 4.5:1"
+                }
+                val rimColor = nestedTab.selectedAeroRimColor!!
+                val rimVsSelected = ColorContrast.contrastRatio(rimColor, cs.primaryContainer)
+                val rimVsRow = ColorContrast.contrastRatio(rimColor, glossedRow)
+                if (rimVsSelected < ColorContrast.WCAG_AA_CHROME - epsilon || rimVsRow < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                    failures += "$tag std active rim contrast (${"%.2f".format(rimVsSelected)}:1 / ${"%.2f".format(rimVsRow)}:1) < 3.0:1"
+                }
+
+                // Standalone / transparent row: selected tab owns the single Aero gloss pass
+                val standaloneTab = resolveThemedTabColors(
+                    look = stdLook,
+                    colorScheme = cs,
+                    selectedContentColor = stdRowStyle.contentColor,
+                    unselectedContentColor = cs.onSurfaceVariant,
+                    tabRowContainerColor = Color.Transparent,
+                    selectedContainerColor = cs.primaryContainer,
+                    inAeroGlossHost = false,
+                    specularHighlight = highlight,
+                    selected = true,
+                    enabled = true,
+                )
+                assertTrue("$tag standalone selected tab must own Aero gloss pass", standaloneTab.applyAeroTabGloss)
+                assertNull("$tag standalone selected tab must not use non-gloss tint", standaloneTab.selectedAeroTintColor)
+                val standaloneSelBase = ColorContrast.contrastRatio(standaloneTab.selectedContentColor, cs.primaryContainer)
+                val standaloneSelGloss = ColorContrast.contrastRatio(standaloneTab.selectedContentColor, glossedSelected)
+                if (standaloneSelBase < ColorContrast.WCAG_AA_TEXT - epsilon || standaloneSelGloss < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                    failures += "$tag std standalone selected vs glossed primaryContainer (${"%.2f".format(standaloneSelBase)}:1 / ${"%.2f".format(standaloneSelGloss)}:1) < 4.5:1"
+                }
+
+                // 2. High-contrast mode (7.0:1 text, gloss downgraded to STANDARD)
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+                val hcRowStyle = resolveThemedTabRowStyle(look = hcLook, colorScheme = hcCs)
+                val hcTab = resolveThemedTabColors(
+                    look = hcLook,
+                    colorScheme = hcCs,
+                    selectedContentColor = hcCs.onSurface,
+                    unselectedContentColor = hcCs.onSurfaceVariant,
+                    tabRowContainerColor = hcRowStyle.containerColor,
+                    selectedContainerColor = hcCs.primaryContainer,
+                    inAeroGlossHost = false,
+                    specularHighlight = ColorContrast.specularHighlightFor(hcCs, hcExtra),
+                    selected = true,
+                    enabled = true,
+                )
+                assertFalse("$tag high-contrast tab must not apply Aero gloss", hcTab.applyAeroTabGloss)
+                assertNull("$tag high-contrast tab must not apply Aero active tint", hcTab.selectedAeroTintColor)
+                val hcSelRatio = ColorContrast.contrastRatio(hcTab.selectedContentColor, hcRowStyle.containerColor)
+                val hcUnselRatio = ColorContrast.contrastRatio(hcTab.unselectedContentColor, hcRowStyle.containerColor)
+                if (hcSelRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                    failures += "$tag hc selected vs row ${"%.2f".format(hcSelRatio)}:1 < 7.0:1"
+                }
+                if (hcUnselRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                    failures += "$tag hc custom unselected vs row ${"%.2f".format(hcUnselRatio)}:1 < 7.0:1"
+                }
+            }
+        }
+
+        assertTrue(
+            "Aero tab contrast & single-pass gloss contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun accordionHeadersPassAeroGlossAndHighContrastFloorsAndRouteAeroRimAcrossAll64Palettes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val epsilon = 0.01
+
+        for (palette in Palettes.ALL) {
+            for (pack in glossPacks) {
+                // 1. Standard Frutiger Aero gloss mode
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val extra = buildLinkpointExtraColors(palette, pack, cs)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+                val highlight = ColorContrast.specularHighlightFor(cs, extra)
+                val liveGloss = resolveFrutigerAeroGlossColors(cs)
+
+                for (isDanger in listOf(false, true)) {
+                    val tag = "${palette.key}×${pack.key}(std,danger=$isDanger)"
+                    val headerColors = resolveThemedAccordionHeaderColors(
+                        look = look,
+                        colorScheme = cs,
+                        isDanger = isDanger,
+                        highContrast = false,
+                        specularHighlight = highlight,
+                    )
+                    val surfaceContainer = resolveThemedAccordionHeaderSurfaceContainerColor(
+                        look = look,
+                        colorScheme = cs,
+                        isDanger = isDanger,
+                        highContrast = false,
+                    )
+                    val borderColor = resolveThemedAccordionHeaderBorderColor(
+                        isDanger = isDanger,
+                        colorScheme = cs,
+                    )
+                    if (isDanger) {
+                        assertEquals("$tag danger borderColor must be cs.error", cs.error, borderColor)
+                    } else {
+                        assertNull("$tag non-danger borderColor must be null", borderColor)
+                    }
+                    assertEquals("$tag gloss surface container must be opaque", 1f, surfaceContainer.alpha, 0.0001f)
+
+                    val (_, surfacePolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = cs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        shape = resolveThemedAccordionHeaderShape(look, look.tileShape),
+                        containerColor = surfaceContainer,
+                        borderColor = borderColor,
+                    )
+                    assertTrue("$tag must activate Aero shader backdrop", surfacePolicy.useShaderBackdrop)
+                    assertNull("$tag surfaceBorder must be null so drawRim stays true", surfacePolicy.surfaceBorder)
+                    if (isDanger) {
+                        assertEquals("$tag danger must route cs.error to glossRimBorderColor", cs.error, surfacePolicy.glossRimBorderColor)
+                    } else {
+                        assertNull("$tag non-danger must leave glossRimBorderColor null", surfacePolicy.glossRimBorderColor)
+                    }
+
+                    val rimTint = surfacePolicy.glossRimBorderColor ?: liveGloss.accent
+                    val outerRim = resolveFrutigerAeroOuterRimColor(
+                        base = surfaceContainer,
+                        accent = rimTint,
+                        minRatio = look.chromeFloor,
+                    )
+                    val outerRimRatio = ColorContrast.contrastRatio(outerRim, surfaceContainer)
+                    if (outerRimRatio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                        failures += "$tag outerRim vs base ${"%.2f".format(outerRimRatio)}:1 < 3.0:1"
+                    }
+
+                    val glossedBg = ColorContrast.aeroGlossCompositedSurface(surfaceContainer, highlight)
+                    for ((bgLabel, bg) in listOf("base" to surfaceContainer, "glossed" to glossedBg)) {
+                        for ((slot, fg) in listOf(
+                            "title" to headerColors.titleColor,
+                            "summary" to headerColors.summaryColor,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < ColorContrast.WCAG_AA_TEXT - epsilon) {
+                                failures += "$tag $slot vs $bgLabel ${"%.2f".format(ratio)}:1 < 4.5:1"
+                            }
+                        }
+                        for ((slot, fg) in listOf(
+                            "accentIcon" to headerColors.accentTint,
+                            "chevron" to headerColors.chevronTint,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            if (ratio < ColorContrast.WCAG_AA_CHROME - epsilon) {
+                                failures += "$tag $slot vs $bgLabel ${"%.2f".format(ratio)}:1 < 3.0:1"
+                            }
+                        }
+                    }
+                }
+
+                // 2. High-contrast mode (opaque fill, solid 2dp border, 7.0:1 text, 4.5:1 chrome)
+                val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs)
+                val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+                assertEquals(
+                    "${palette.key}×${pack.key} high-contrast must downgrade GLOSS to STANDARD",
+                    SurfaceTreatment.STANDARD,
+                    hcLook.surfaceTreatment,
+                )
+
+                for (isDanger in listOf(false, true)) {
+                    val tag = "${palette.key}×${pack.key}(hc,danger=$isDanger)"
+                    val headerColors = resolveThemedAccordionHeaderColors(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        isDanger = isDanger,
+                        highContrast = true,
+                        specularHighlight = hcExtra.specularHighlight,
+                    )
+                    val surfaceContainer = resolveThemedAccordionHeaderSurfaceContainerColor(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        isDanger = isDanger,
+                        highContrast = true,
+                    )
+                    val borderColor = resolveThemedAccordionHeaderBorderColor(
+                        isDanger = isDanger,
+                        colorScheme = hcCs,
+                    )
+                    val (_, hcPolicy) = resolveThemedSurfacePolicy(
+                        look = hcLook,
+                        colorScheme = hcCs,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        shape = resolveThemedAccordionHeaderShape(hcLook, hcLook.tileShape),
+                        containerColor = surfaceContainer,
+                        borderColor = borderColor,
+                    )
+                    assertFalse("$tag high-contrast must not activate shader backdrop", hcPolicy.useShaderBackdrop)
+                    assertNull("$tag high-contrast must leave glossRimBorderColor null", hcPolicy.glossRimBorderColor)
+                    assertNotNull("$tag high-contrast must keep solid surfaceBorder", hcPolicy.surfaceBorder)
+                    assertTrue(
+                        "$tag high-contrast border width must be >= 2.dp",
+                        (hcPolicy.surfaceBorder?.width ?: 0.dp) >= 2.dp,
+                    )
+
+                    val opaqueBase = if (surfaceContainer.alpha < 1f) {
+                        ColorContrast.compositeOver(surfaceContainer, hcCs.surfaceContainerHigh)
+                    } else {
+                        surfaceContainer.copy(alpha = 1f)
+                    }
+                    for ((slot, fg) in listOf(
+                        "title" to headerColors.titleColor,
+                        "summary" to headerColors.summaryColor,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fg, opaqueBase)
+                        if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon) {
+                            failures += "$tag $slot vs opaqueBase ${"%.2f".format(ratio)}:1 < 7.0:1"
+                        }
+                    }
+                    for ((slot, fg) in listOf(
+                        "accentIcon" to headerColors.accentTint,
+                        "chevron" to headerColors.chevronTint,
+                    )) {
+                        val ratio = ColorContrast.contrastRatio(fg, opaqueBase)
+                        if (ratio < ColorContrast.WCAG_HIGH_CONTRAST_CHROME - epsilon) {
+                            failures += "$tag $slot vs opaqueBase ${"%.2f".format(ratio)}:1 < 4.5:1"
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Accordion Aero gloss & high-contrast contract failures (${failures.size}):\n" +
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )

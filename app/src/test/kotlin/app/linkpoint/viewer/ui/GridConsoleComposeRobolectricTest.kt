@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -27,10 +30,12 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -314,5 +319,50 @@ class GridConsoleComposeRobolectricTest {
         val _ = composeRule.onNodeWithText("No Telemetry Logs").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("grid_console_empty").assertIsDisplayed()
         composeRule.onNodeWithTag("grid_console_clear_filter_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun swissGridSeverityChipsRenderAsHairlineTabsWithoutBoxedBorders() {
+        val host = app.host
+        val _ = host.errorRecoveryManager.logTelemetry("NET", "CONNECTED", "Circuit ready")
+        val _ = host.errorRecoveryManager.logTelemetry("NET", "RETRY_UDP", "Retrying packet")
+        val _ = host.errorRecoveryManager.logTelemetry("ERROR", "CAPS_FAIL", "Seed cap failed")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.SWISS) {
+                Box(Modifier.fillMaxSize()) {
+                    GridConsoleScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chipTags = listOf(
+            "grid_console_entries_counter",
+            "grid_console_info_counter",
+            "grid_console_warn_counter",
+            "grid_console_errors_counter",
+        )
+        for (tag in chipTags) {
+            val node = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .assertIsOn()
+                .fetchSemanticsNode()
+            assertEquals("$tag must expose Role.Checkbox in Swiss Grid", Role.Checkbox, node.config.getOrNull(SemanticsProperties.Role))
+            val modifiers = node.layoutInfo.getModifierInfo().map { it.modifier.toString() }
+            assertFalse(
+                "$tag must not render a 4-sided BorderModifierNodeElement in Swiss Grid: $modifiers",
+                modifiers.any { it.contains("BorderModifierNodeElement") },
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("grid_console_info_counter").performClick()
+        val _ = composeRule.onNodeWithTag("grid_console_info_counter").assertIsOff()
+        val _ = composeRule.onNodeWithTag("grid_console_entries_counter").assertIsOff()
+
+        val _ = composeRule.onNodeWithTag("grid_console_entries_counter").performClick()
+        val _ = composeRule.onNodeWithTag("grid_console_entries_counter").assertIsOn()
+        val _ = composeRule.onNodeWithTag("grid_console_info_counter").assertIsOn()
     }
 }

@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.LcarsCodeBadge
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
+import app.linkpoint.viewer.ui.components.LcarsDecorativeTextLayoutKey
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
@@ -302,7 +303,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.WORLD.testTagKey}").assertExists()
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.FRIENDS.testTagKey}").assertExists()
-        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertExists()
+        // RADAR lives under People Nearby and is excluded from ALL_ITEMS, so it never enters metro overflow.
+        composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertDoesNotExist()
         composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").assertDoesNotExist()
         composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.OUTFITS.testTagKey}").assertDoesNotExist()
 
@@ -721,6 +723,12 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
 
         val terminatorNode = composeRule.onNodeWithTag("shell_lcars_lower_spine_terminator").fetchSemanticsNode()
         assertEquals("47-OK", terminatorNode.config.getOrNull(LcarsDecorativeLabelKey))
+        val terminatorLayout = requireNotNull(terminatorNode.config.getOrNull(LcarsDecorativeTextLayoutKey)) {
+            "47-OK terminator must expose non-spoken LcarsDecorativeTextLayoutKey"
+        }
+        assertEquals(1, terminatorLayout.lineCount)
+        assertFalse("47-OK terminator must not overflow height", terminatorLayout.didOverflowHeight)
+        assertFalse("47-OK terminator must not ellipsize", terminatorLayout.isLineEllipsized(0))
         assertTrue(terminatorNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
         assertTrue(terminatorNode.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty())
 

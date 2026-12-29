@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,12 +30,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
@@ -68,12 +71,15 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
@@ -116,6 +122,7 @@ val DEFAULT_DIALOG_MAX_WIDTH: Dp = 460.dp
 
 internal const val THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG = "themed_dialog_editorial_footer_divider"
 internal const val THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG = "themed_dialog_brutalist_footer_divider"
+internal const val THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG = "themed_dialog_terminal_footer_divider"
 internal const val THEMED_DIALOG_FOOTER_ACTION_ROW_TAG = "themed_dialog_footer_action_row"
 
 @Immutable
@@ -132,14 +139,16 @@ internal fun resolveThemedDialogFooterChrome(
 ): ThemedDialogFooterChrome {
     val isEditorial = headStyle == HeadStyle.EDITORIAL
     val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
+    val isTerminal = chromeProfile == ChromeProfile.TERMINAL_CRT
     return ThemedDialogFooterChrome(
-        showDivider = isEditorial || isBrutalist,
+        showDivider = isEditorial || isBrutalist || isTerminal,
         dividerTestTag = when {
             isEditorial -> THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
             isBrutalist -> THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
+            isTerminal -> THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG
             else -> null
         },
-        backgroundColor = if (isBrutalist) {
+        backgroundColor = if (isBrutalist || isTerminal) {
             Color.Transparent
         } else {
             colorScheme.surfaceDim.copy(alpha = 0.22f)
@@ -352,6 +361,16 @@ internal fun modalChromeTokens(
             minRatio = textFloor,
         )
     }
+    val effectiveHeaderBgRef = if (
+        pack.navChrome == NavChrome.ORBITAL_HUD &&
+        !isFrostedGlass &&
+        headerBackground != Color.Transparent &&
+        headerBackground.alpha < 1f
+    ) {
+        ColorContrast.compositeOver(headerBackground, opaqueSurfaceRef)
+    } else {
+        headerBgRef
+    }
     val headerForeground = when {
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
@@ -369,14 +388,14 @@ internal fun modalChromeTokens(
 
         else -> ColorContrast.ensureMinContrast(
             fg = headerFg,
-            bg = headerBgRef,
+            bg = effectiveHeaderBgRef,
             minRatio = textFloor,
         )
     }
 
     val subtitleBgRef = when {
         style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER -> opaqueSurfaceRef
-        style.headerBackground != Color.Transparent -> headerBgRef
+        style.headerBackground != Color.Transparent -> effectiveHeaderBgRef
         else -> opaqueSurfaceRef
     }
     val subtitleColor = when {
@@ -446,7 +465,7 @@ internal fun modalChromeTokens(
 
         headerBackground != Color.Transparent && headerBackground.alpha < 1f -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
-            backgrounds = listOf(headerSubtitleBgRef, headerBgRef).distinct(),
+            backgrounds = listOf(headerSubtitleBgRef, effectiveHeaderBgRef).distinct(),
             minRatio = textFloor,
         )
 
@@ -608,7 +627,7 @@ internal fun modalChromeTokens(
         opaqueSurfaceRef = opaqueSurfaceRef,
         contentColor = contentColor,
         headerForeground = headerForeground,
-        headerBackgroundRef = headerBgRef,
+        headerBackgroundRef = effectiveHeaderBgRef,
         subtitleColor = subtitleColor,
         subtitleBackgroundRef = subtitleBgRef,
         borderColor = borderColor,
@@ -653,6 +672,8 @@ fun ThemedModalDialog(
     softKeyRight: SoftKeyAction? = null,
     registerSoftKeys: Boolean = true,
     showSoftKeyBar: Boolean = true,
+    applySafeAreaInsets: Boolean = false,
+    applyImePadding: Boolean = false,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -756,6 +777,18 @@ fun ThemedModalDialog(
                     keyDispatchModifier
                 }
                 val dialogBody: @Composable () -> Unit = {
+                    val safeAreaModifier = when {
+                        !applySafeAreaInsets -> Modifier
+
+                        renderSoftKeyBar -> Modifier.safeAreaChromePadding(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        )
+
+                        else -> Modifier.safeAreaChromePadding()
+                    }
+                    val insetModifier = safeAreaModifier.then(
+                        if (applyImePadding) Modifier.imePadding() else Modifier,
+                    )
                     if (hingeSafe) {
                         HingeSafeModalFrame(
                             paneContentAlignment = paneContentAlignment,
@@ -772,34 +805,39 @@ fun ThemedModalDialog(
                             paneTestTag = paneTestTag,
                         ) { safePane ->
                             Box(
-                                modifier = if (safePane.isConstrained && properties.dismissOnClickOutside) {
-                                    Modifier.pointerInput(Unit) {
-                                        // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
-                                        detectTapGestures {}
-                                    }
-                                } else {
-                                    Modifier
-                                },
+                                modifier = insetModifier.then(
+                                    if (safePane.isConstrained && properties.dismissOnClickOutside) {
+                                        Modifier.pointerInput(Unit) {
+                                            // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
+                                            detectTapGestures {}
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                             ) {
                                 content(handleDismiss)
                             }
+                        }
+                    } else if (applySafeAreaInsets || applyImePadding) {
+                        Box(modifier = insetModifier) {
+                            content(handleDismiss)
                         }
                     } else {
                         content(handleDismiss)
                     }
                 }
-                if (renderSoftKeyBar) {
-                    Column(modifier = rootModifier) {
-                        Box(modifier = Modifier.weight(1f, fill = false)) {
-                            dialogBody()
-                        }
+                // Keep a single stable Column -> Box tree around dialogBody() so toggling
+                // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
+                // or TextInputSession.
+                Column(modifier = rootModifier) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        dialogBody()
+                    }
+                    if (renderSoftKeyBar) {
                         ModalSoftKeyBar(
                             applySystemBarPadding = !properties.decorFitsSystemWindows,
                         )
-                    }
-                } else {
-                    Box(modifier = rootModifier) {
-                        dialogBody()
                     }
                 }
             }
@@ -1169,10 +1207,12 @@ internal fun ThemedDialog(
             LocalInsideModalWindow provides true,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
+                var panelHasFocus by remember { mutableStateOf(false) }
                 NonModalPanelFocusEffect(
                     panelFocusRequester = headerFocusRequester,
                     restoreFocusRequester = restoreFocusRequester,
                     focusKey = focusKey,
+                    panelHasFocus = { panelHasFocus },
                 )
 
                 HingeSafeModalFrame(
@@ -1230,6 +1270,7 @@ internal fun ThemedDialog(
                     val dialogView = LocalView.current
                     val imeVisible = rememberImeVisible()
                     val baseModifier = modifier
+                        .onFocusChanged { panelHasFocus = it.hasFocus }
                         .safeAreaChromePadding()
                         .then(if (resolvedMaxWidth != Dp.Unspecified) Modifier.widthIn(max = resolvedMaxWidth) else Modifier)
                         .fillMaxWidth()
@@ -1301,7 +1342,7 @@ internal fun ThemedDialog(
                         glassEnabled = glassEnabled,
                         topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
                         frameContainerColor = frameContainerColor,
-                        frameSurfaceBackground = tokens.surfaceColor,
+                        frameSurfaceBackground = frameContainerColor,
                     )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -1428,27 +1469,20 @@ internal fun ThemedDialog(
                                 CompositionLocalProvider(
                                     LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
                                 ) {
-                                    if (shouldUnpinChrome) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-                                                .verticalScroll(bodyScrollState),
-                                        ) {
-                                            measuredHeaderSlot()
-                                            bodySlot(false, false)
-                                            measuredFooterSlot?.invoke()
-                                        }
-                                    } else {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier),
-                                        ) {
-                                            measuredHeaderSlot()
-                                            bodySlot(scrollableBody && hasBoundedHeight, true)
-                                            measuredFooterSlot?.invoke()
-                                        }
+                                    // Keep a single stable Column slot so IME-induced height changes
+                                    // crossing shouldUnpinChrome never detach dialog text fields.
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                                            .then(if (shouldUnpinChrome) Modifier.verticalScroll(bodyScrollState) else Modifier),
+                                    ) {
+                                        measuredHeaderSlot()
+                                        bodySlot(
+                                            !shouldUnpinChrome && scrollableBody && hasBoundedHeight,
+                                            !shouldUnpinChrome,
+                                        )
+                                        measuredFooterSlot?.invoke()
                                     }
                                 }
                             }
@@ -1470,6 +1504,11 @@ internal fun ThemedDialog(
                     } else {
                         elevation.tonal
                     }
+                    val dialogTonalTier = resolveTonalSurfaceTier(
+                        containerColor = frameContainerColor,
+                        colorScheme = cs,
+                        fallback = LocalTonalContainerTier.current,
+                    )
                     Surface(
                         modifier = decoratedModifier,
                         shape = resolvedShape,
@@ -1479,22 +1518,24 @@ internal fun ThemedDialog(
                         tonalElevation = resolvedTonalElevation,
                         shadowElevation = elevation.shadow,
                     ) {
-                        FrostedBackdropScope(
-                            active = resolveChromeSurfaceDecorationKind(
-                                pack = pack,
-                                glassEnabled = glassEnabled,
-                                highContrast = resolvedLook.highContrast,
-                            ) == ChromeSurfaceDecorationKind.FROSTED,
-                            containerTint = cs.surfaceContainerHigh,
-                            rawContentColor = resolvedContentColor,
-                            glassAlpha = 0.88f,
-                            refractionStrength = 0.95f,
-                        ) {
-                            PanelSpineContainer(
-                                spine = style.spine,
-                                accentColor = accentColor,
-                                content = dialogColumn,
-                            )
+                        CompositionLocalProvider(LocalTonalContainerTier provides dialogTonalTier) {
+                            FrostedBackdropScope(
+                                active = resolveChromeSurfaceDecorationKind(
+                                    pack = pack,
+                                    glassEnabled = glassEnabled,
+                                    highContrast = resolvedLook.highContrast,
+                                ) == ChromeSurfaceDecorationKind.FROSTED,
+                                containerTint = cs.surfaceContainerHigh,
+                                rawContentColor = resolvedContentColor,
+                                glassAlpha = 0.88f,
+                                refractionStrength = 0.95f,
+                            ) {
+                                PanelSpineContainer(
+                                    spine = style.spine,
+                                    accentColor = accentColor,
+                                    content = dialogColumn,
+                                )
+                            }
                         }
                     }
                 }

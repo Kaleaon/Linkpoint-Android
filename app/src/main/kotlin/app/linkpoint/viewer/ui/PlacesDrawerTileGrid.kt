@@ -1,16 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.viewer.R
@@ -42,10 +44,14 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
 internal fun resolvePlacesTileView(
@@ -71,6 +77,11 @@ internal fun resolvePlacesPanelWidthPolicy(
     isTileViewActive && windowWidthDp >= MEDIUM_WIDTH_BREAKPOINT -> PanelContentWidthPolicy.WIDE_GRID
     else -> PanelContentWidthPolicy.READING
 }
+
+internal fun resolvePlacesWideTileViewActive(
+    isEffectiveTileViewActive: Boolean,
+    windowClass: LinkpointWindowClass,
+): Boolean = isEffectiveTileViewActive && !windowClass.isCompactPhone && !windowClass.isCompactHeight
 
 internal data class PlacesTileViewState(
     val tileView: Boolean,
@@ -118,7 +129,10 @@ internal fun rememberPlacesTileViewState(
         PlacesTab.LANDMARKS -> placesTileView
         PlacesTab.HISTORY, PlacesTab.DESTINATIONS, PlacesTab.ITINERARIES -> false
     }
-    val isWideTileViewActive = isEffectiveTileViewActive && !windowClass.isCompactPhone
+    val isWideTileViewActive = resolvePlacesWideTileViewActive(
+        isEffectiveTileViewActive = isEffectiveTileViewActive,
+        windowClass = windowClass,
+    )
     val drawerMaxWidth = resolvePlacesDrawerMaxWidth(
         windowWidthDp = windowWidthDp,
         isTileViewActive = isEffectiveTileViewActive,
@@ -129,6 +143,168 @@ internal fun rememberPlacesTileViewState(
         drawerMaxWidth = drawerMaxWidth,
         isWideTileViewActive = isWideTileViewActive,
     )
+}
+
+private val PLACES_TILE_TELEPORT_LABEL_MIN_WIDTH = 72.dp
+
+@Composable
+internal fun PlacesLandmarkTileCard(
+    item: InventoryItem,
+    isPinned: Boolean,
+    canTeleport: Boolean,
+    canTogglePin: Boolean,
+    canEdit: Boolean,
+    canDelete: Boolean,
+    onTeleport: () -> Unit,
+    onTogglePin: () -> Unit,
+    onCopySlurl: () -> Unit,
+    onShareSlurl: () -> Unit,
+    onPreviewOnMap: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    canMove: Boolean = false,
+    onMove: (() -> Unit)? = null,
+    folderPathLabel: String? = null,
+    regionHealth: MapTiles.RegionHealth = MapTiles.RegionHealth.UNKNOWN,
+    resolvedDestination: ResolvedLandmarkDestination? = null,
+    onAddToTour: (() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+
+    ThemedSurface(
+        shape = look.tileShape,
+        containerColor = cs.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("places_landmark_row_${item.id}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = density.listSpacing,
+                    end = density.microSpacing,
+                    top = density.menuItemVerticalPadding,
+                    bottom = density.microSpacing,
+                ),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = density.microSpacing),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.World.LandmarkPin,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                PlacesLandmarkMetadataColumn(
+                    item = item,
+                    resolvedDestination = resolvedDestination,
+                    folderPathLabel = folderPathLabel,
+                    titleMaxLines = 2,
+                    hideDescriptionWhenResolved = true,
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing / 2),
+                )
+                if (MapTiles.showsDestinationBadge(regionHealth)) {
+                    RegionHealthBadge(
+                        health = regionHealth,
+                        testTag = "places_landmark_health_${item.id}",
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier.weight(1f),
+                ) {
+                    val showTeleportLabel = maxWidth >= PLACES_TILE_TELEPORT_LABEL_MIN_WIDTH
+                    val teleportLabel = stringResource(R.string.world_map_landmarks_teleport)
+                    ThemedButton(
+                        enabled = canTeleport,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        contentPadding = PaddingValues(horizontal = density.compactSpacing, vertical = 0.dp),
+                        onClick = onTeleport,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("places_landmark_action_teleport_${item.id}"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.World.Compass,
+                            contentDescription = if (showTeleportLabel) null else teleportLabel,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        if (showTeleportLabel) {
+                            Spacer(Modifier.width(density.microSpacing))
+                            Text(
+                                text = teleportLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                PlacesLandmarkPinAndOverflowControls(
+                    item = item,
+                    isPinned = isPinned,
+                    canTogglePin = canTogglePin,
+                    canEdit = canEdit,
+                    canDelete = canDelete,
+                    canMove = canMove,
+                    onTogglePin = onTogglePin,
+                    onShareSlurl = onShareSlurl,
+                    onMove = onMove,
+                    onEdit = onEdit,
+                    onDelete = onDelete,
+                    onAddToTour = onAddToTour,
+                    leadingMenuItems = { dismissMenu ->
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_places_action_show_on_map)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Nav.WorldMap,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                dismissMenu()
+                                onPreviewOnMap()
+                            },
+                            modifier = Modifier.testTag("places_landmark_action_map_${item.id}"),
+                        )
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(R.string.world_places_action_copy_slurl)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Copy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            onClick = {
+                                dismissMenu()
+                                onCopySlurl()
+                            },
+                            modifier = Modifier.testTag("places_landmark_action_copy_slurl_${item.id}"),
+                        )
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -150,9 +326,9 @@ internal fun PlacesHistoryRow(
     ThemedClickableSurface(
         onClick = onTeleport,
         enabled = canTeleport,
+        role = ThemedSurfaceRole.CARD,
         shape = LocalLinkpointLook.current.tileShape,
         color = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
@@ -248,7 +424,7 @@ internal fun PlacesHistoryRow(
                                 text = { Text(stringResource(R.string.hop_itinerary_add_to_tour)) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                        imageVector = LinkpointIcons.Action.PlaylistAdd,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )

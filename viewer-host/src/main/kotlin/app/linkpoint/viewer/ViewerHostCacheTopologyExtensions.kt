@@ -42,11 +42,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     session.setVipFriendIds(emptySet())
     contactSetState.value = ContactSetState.EMPTY
     avatarMarkColors.value = emptyMap()
-    synchronized(recentPeoplePersistenceLock) {
-        recentPeopleBoundAccountScope = null
-        lastPersistedRecentAccountScope = null
-        lastPersistedRecentPeople = null
-    }
+    resetRecentPeopleLifecycleState()
     session.clearRecentPeople()
     teleportRallyController.dismissTeleportRally()
     aoProfile.value = AoProfile()
@@ -62,7 +58,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     landWatchdog.reset()
     parcelAudio.clearAccountScope()
     hopItineraryController.reset()
-    shoppingWishlistController.reset()
+    shoppingWishlistControllerIfCreated()?.reset()
     roleplayController.resetSessionState()
 }
 
@@ -102,7 +98,11 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         }
         return
     }
-    cancelPendingLookbookWritesForGrid(caches.activeGridKey())
+    val outgoingKey = caches.activeGridKey()
+    cancelPendingAppSearchSyncsForGrid(outgoingKey)
+    cancelPendingLookbookWritesForGrid(outgoingKey)
+    cancelPendingInventorySnapshotWritesForGrid(outgoingKey)
+    cancelPendingGroupNoticeDigestWritesForGrid(outgoingKey)
     outboundChatQueue.clear()
     clearSessionNotifications()
     if (updateLindenSession && session.state.value != ConnectionState.CONNECTED) {

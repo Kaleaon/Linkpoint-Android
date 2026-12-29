@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
@@ -25,6 +26,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -137,7 +139,6 @@ class ThemedToolPanelStyleTest {
 
                 val expectedSpine = when (layout.navChrome) {
                     NavChrome.LCARS_SPLIT_FRAME -> PanelSpineStyle.LCARS_ELBOW
-                    NavChrome.LEFT_RAIL -> PanelSpineStyle.ART_DECO_RULE
                     else -> PanelSpineStyle.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} spine", expectedSpine, style.spine)
@@ -169,6 +170,16 @@ class ThemedToolPanelStyleTest {
                     else -> PanelLeadingBadge.NONE
                 }
                 assertEquals("${palette.key}×${layout.key} leadingBadge", expectedLeadingBadge, style.leadingBadge)
+                if (layout.navChrome == NavChrome.ORBITAL_HUD) {
+                    val orbitalHeaderBg = ColorContrast.compositeOver(style.headerBackground, cs.surfaceContainerHigh)
+                    val ratio = ColorContrast.contrastRatio(style.leadingBadgeColor, orbitalHeaderBg)
+                    assertTrue(
+                        "${palette.key}×${layout.key} leadingBadgeColor contrast $ratio < ${ColorContrast.WCAG_AA_CHROME}",
+                        ratio >= ColorContrast.WCAG_AA_CHROME - 0.01,
+                    )
+                } else {
+                    assertEquals("${palette.key}×${layout.key} leadingBadgeColor", cs.primary, style.leadingBadgeColor)
+                }
 
                 val expectedTopStrip = when (layout.navChrome) {
                     NavChrome.TOP_PIVOT, NavChrome.SWISS_GRID -> 4.dp
@@ -935,6 +946,16 @@ class ThemedToolPanelStyleTest {
                     activeBorder,
                 )
 
+                pack.navChrome == NavChrome.LCARS_SPLIT_FRAME -> assertEquals(
+                    "${pack.key} stateful active LCARS HUD chip must preserve its dual-viewport chip border at active cue thickness",
+                    resolved.borderStroke(
+                        color = chipBorderColor,
+                        width = hudChipActiveCueThickness(pack.navChrome),
+                        enforceContrast = false,
+                    ),
+                    activeBorder,
+                )
+
                 else -> assertEquals(
                     "${pack.key} stateful active HUD chip must preserve its active cue border",
                     BorderStroke(hudChipActiveCueThickness(pack.navChrome), activeCueColor),
@@ -1175,6 +1196,9 @@ class ThemedToolPanelStyleTest {
             extra = extra,
         )
 
+        val resolvedLook = LookResolver.resolve(pack, cs, extra)
+        assertEquals(SurfaceCornerFrame.ART_DECO_STEPPED_FRAME, resolvedLook.toolPanelChrome.surfaceCornerFrame)
+        assertEquals(PanelSpineStyle.NONE, style.spine)
         assertEquals(PanelDividerStyle.ART_DECO_RULE, style.divider)
         assertEquals(PanelLeadingBadge.ART_DECO_DIAMOND, style.leadingBadge)
         assertEquals("INVENTORY", style.formatTitle("Inventory"))
@@ -1183,6 +1207,7 @@ class ThemedToolPanelStyleTest {
         assertEquals(ThemedDividerStyle.DOUBLE_EDITORIAL, sectionTitleDividerStyle(NavChrome.BOTTOM_EDITORIAL))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.WIN95_CLASSIC))
         assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.SWISS_GRID))
+        assertEquals(ThemedDividerStyle.SINGLE, sectionTitleDividerStyle(NavChrome.BRUTALIST))
         assertNull(sectionTitleDividerStyle(NavChrome.BOTTOM_DOCK))
         assertNull(sectionTitleDividerStyle(NavChrome.TOP_PIVOT))
     }
@@ -2050,7 +2075,7 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
-    fun resolveThemedSurfaceStyleAppliesFourDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
+    fun resolveThemedSurfaceStyleAppliesSixDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
         val palette = Palettes.byKey("aqua_pinstripe")
         val aquaPack = LayoutPacks.MAC_AQUA
         val cs = buildLinkpointColorScheme(palette, aquaPack)
@@ -2059,16 +2084,16 @@ class ThemedToolPanelStyleTest {
 
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, aquaLook.surfaceTreatment)
         assertEquals(ShadowPolicy.ELEVATED, aquaLook.shadowPolicy)
-        assertEquals(4.dp, aquaLook.cardTonalElevation)
-        assertEquals(4.dp, aquaLook.cardShadowElevation)
+        assertEquals(6.dp, aquaLook.cardTonalElevation)
+        assertEquals(6.dp, aquaLook.cardShadowElevation)
 
         val tileStyle = resolveThemedSurfaceStyle(
             look = aquaLook,
             colorScheme = cs,
             role = ThemedSurfaceRole.TILE,
         )
-        assertEquals("MAC_AQUA TILE tonalElevation must be 4.dp", 4.dp, tileStyle.tonalElevation)
-        assertEquals("MAC_AQUA TILE shadowElevation must be 4.dp", 4.dp, tileStyle.shadowElevation)
+        assertEquals("MAC_AQUA TILE tonalElevation must be 6.dp", 6.dp, tileStyle.tonalElevation)
+        assertEquals("MAC_AQUA TILE shadowElevation must be 6.dp", 6.dp, tileStyle.shadowElevation)
 
         val flatAquaLook = aquaLook.copy(shadowPolicy = ShadowPolicy.NONE)
         val flatTileStyle = resolveThemedSurfaceStyle(
@@ -2669,7 +2694,45 @@ class ThemedToolPanelStyleTest {
             }
         }
 
-        // Non-Stargate packs must keep their existing borderOverride behavior
+        // Art Deco (RULE_RAIL) suppresses flat surfaceBorder and routes solid overrides into stepped rim tinting.
+        val decoCs = buildLinkpointColorScheme(Palettes.byKey("deco"), LayoutPacks.RULE_RAIL)
+        val decoOverride = BorderStroke(1.5.dp, decoCs.error)
+        val decoGradientOverride = BorderStroke(2.dp, Brush.linearGradient(listOf(decoCs.primary, decoCs.error)))
+        for (glassEnabled in listOf(true, false)) {
+            for (hasContainerColorOverride in listOf(true, false)) {
+                val solidPolicy = resolveHudSurfaceBorderPolicy(
+                    pack = LayoutPacks.RULE_RAIL,
+                    styleBorder = styleBorder,
+                    fallbackBorder = fallbackBorder,
+                    borderOverride = decoOverride,
+                    hasContainerColorOverride = hasContainerColorOverride,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull(
+                    "RULE_RAIL HUD surface must suppress flat surfaceBorder with solid borderOverride (glass=$glassEnabled, overrideBg=$hasContainerColorOverride)",
+                    solidPolicy.surfaceBorder,
+                )
+                assertEquals(decoCs.error, solidPolicy.rimBorderColor)
+                assertEquals(1.5.dp, solidPolicy.rimBorderWidth)
+
+                val gradientPolicy = resolveHudSurfaceBorderPolicy(
+                    pack = LayoutPacks.RULE_RAIL,
+                    styleBorder = styleBorder,
+                    fallbackBorder = fallbackBorder,
+                    borderOverride = decoGradientOverride,
+                    hasContainerColorOverride = hasContainerColorOverride,
+                    glassEnabled = glassEnabled,
+                )
+                assertNull(
+                    "RULE_RAIL HUD surface must suppress flat surfaceBorder even with non-solid brush override",
+                    gradientPolicy.surfaceBorder,
+                )
+                assertNull(gradientPolicy.rimBorderColor)
+                assertEquals(1.dp, gradientPolicy.rimBorderWidth)
+            }
+        }
+
+        // Non-Stargate, non-Art-Deco packs must keep their existing borderOverride behavior
         for (pack in listOf(LayoutPacks.CYBERPUNK, LayoutPacks.LCARS, LayoutPacks.FRUTIGER_AERO, LayoutPacks.DEFAULT)) {
             val policy = resolveHudSurfaceBorderPolicy(
                 pack = pack,
@@ -2682,6 +2745,7 @@ class ThemedToolPanelStyleTest {
                 overrideBorder,
                 policy.surfaceBorder,
             )
+            assertNull(policy.rimBorderColor)
         }
     }
 

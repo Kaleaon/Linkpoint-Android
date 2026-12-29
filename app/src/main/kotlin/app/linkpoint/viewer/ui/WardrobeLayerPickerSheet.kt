@@ -92,9 +92,13 @@ fun WardrobeLayerPickerSheet(
     onDismiss: () -> Unit,
     wearEnabled: Boolean = true,
     filterDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    onFetchFolders: suspend (List<UUID>) -> Unit = { folderIds -> host.session.fetchInventoryFolders(folderIds) },
 ) {
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val crawlProgress by host.session.inventoryCrawlProgress.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -329,16 +333,12 @@ fun WardrobeLayerPickerSheet(
                                             fetchingFolders = true
                                             fetchMessage = null
                                             try {
-                                                var firstErr: String? = null
-                                                for (folderId in unloadedFolders) {
-                                                    val err = executeInventoryFolderFetch(
-                                                        context.getString(R.string.bom_wardrobe_error_load_folder),
-                                                    ) {
-                                                        host.session.fetchInventoryFolder(folderId)
-                                                    }
-                                                    if (firstErr == null && err != null) firstErr = err
+                                                val err = executeInventoryFolderFetch(
+                                                    context.getString(R.string.bom_wardrobe_error_load_folder),
+                                                ) {
+                                                    onFetchFolders(unloadedFolders)
                                                 }
-                                                fetchMessage = firstErr ?: context.getString(R.string.bom_wardrobe_status_synced_folders)
+                                                fetchMessage = err ?: context.getString(R.string.bom_wardrobe_status_synced_folders)
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } finally {
@@ -391,9 +391,30 @@ fun WardrobeLayerPickerSheet(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         currentCandidates.forEach { candidate ->
+                            val attachBlockReason = remember(
+                                candidate.item,
+                                candidate.isAttachableObject,
+                                candidate.isAlreadyWorn,
+                                rlvaEnabled,
+                                rlvaRestrictions,
+                                attachedIds,
+                                selfAttachmentRevision,
+                                activeLocaleTags,
+                            ) {
+                                if (candidate.isAttachableObject && !candidate.isAlreadyWorn) {
+                                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                                        item = candidate.item,
+                                        attachmentPt = 0,
+                                        add = true,
+                                    )?.formatLocalized(context)
+                                } else {
+                                    null
+                                }
+                            }
                             WardrobeCandidateRow(
                                 candidate = candidate,
                                 actionsEnabled = wearEnabled,
+                                attachBlockReason = attachBlockReason,
                                 onAddLayer = { onWearItem(candidate.item, false) },
                                 onReplaceSlot = { onWearItem(candidate.item, true) },
                             )
@@ -412,9 +433,30 @@ fun WardrobeLayerPickerSheet(
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         items(currentCandidates, key = { "pick_${it.item.id}" }) { candidate ->
+                            val attachBlockReason = remember(
+                                candidate.item,
+                                candidate.isAttachableObject,
+                                candidate.isAlreadyWorn,
+                                rlvaEnabled,
+                                rlvaRestrictions,
+                                attachedIds,
+                                selfAttachmentRevision,
+                                activeLocaleTags,
+                            ) {
+                                if (candidate.isAttachableObject && !candidate.isAlreadyWorn) {
+                                    host.session.queryRlvaAttachInventoryItemBlockReason(
+                                        item = candidate.item,
+                                        attachmentPt = 0,
+                                        add = true,
+                                    )?.formatLocalized(context)
+                                } else {
+                                    null
+                                }
+                            }
                             WardrobeCandidateRow(
                                 candidate = candidate,
                                 actionsEnabled = wearEnabled,
+                                attachBlockReason = attachBlockReason,
                                 onAddLayer = { onWearItem(candidate.item, false) },
                                 onReplaceSlot = { onWearItem(candidate.item, true) },
                             )
@@ -432,6 +474,7 @@ private fun WardrobeCandidateRow(
     onAddLayer: () -> Unit,
     onReplaceSlot: () -> Unit,
     actionsEnabled: Boolean = true,
+    attachBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
@@ -464,6 +507,14 @@ private fun WardrobeCandidateRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (attachBlockReason != null) {
+                        Text(
+                            text = attachBlockReason,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.error,
+                            modifier = Modifier.testTag("bom_pick_lock_reason_${candidate.item.id}"),
+                        )
+                    }
                 }
                 if (candidate.isAlreadyWorn) {
                     ThemedSurface(
@@ -525,7 +576,7 @@ private fun WardrobeCandidateRow(
                 } else {
                     ThemedButton(
                         onClick = if (candidate.isAttachableObject) onAddLayer else onReplaceSlot,
-                        enabled = actionsEnabled && !candidate.isAlreadyWorn,
+                        enabled = actionsEnabled && !candidate.isAlreadyWorn && attachBlockReason == null,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bom_pick_wear_${candidate.item.id}"),
                     ) {
                         Icon(LinkpointIcons.Avatar.Outfit, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -222,8 +222,15 @@ fun ProjectedWorldLabelOverlay(
             )
         }
     }
-    val budgetSeverityColors = remember(cs, nameplateFill, nameplateTextColor, look, glassEnabled) {
-        resolveProjectedBudgetBadgeColorMap(cs, nameplateFill, nameplateTextColor, look, glassEnabled)
+    val budgetSeverityColors = remember(cs, lp, nameplateFill, nameplateTextColor, look, glassEnabled) {
+        resolveProjectedBudgetBadgeColorMap(
+            colorScheme = cs,
+            lpColors = lp,
+            pillFill = nameplateFill,
+            defaultTextColor = nameplateTextColor,
+            look = look,
+            glassEnabled = glassEnabled,
+        )
     }
     val framePath = remember { Path() }
     val pointerPath = remember { Path() }
@@ -789,10 +796,10 @@ fun ProjectedWorldLabelOverlay(
                         .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
                     val top = (label.screenY - pillH)
                         .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
-                    val budgetColors = budgetSeverityColors[severity]
-                    val severityColor = budgetColors?.borderColor ?: Color(severity.badgeArgb)
-                    val badgeContainer = budgetColors?.containerColor ?: severityColor.copy(alpha = 0.28f)
-                    val badgeTextColor = budgetColors?.textColor ?: nameplateTextColor
+                    val budgetColors = budgetSeverityColors.getValue(severity)
+                    val severityColor = budgetColors.borderColor
+                    val badgeContainer = budgetColors.containerColor
+                    val badgeTextColor = budgetColors.textColor
                     drawProjectedLabelFrame(
                         frameStyle = frameStyle,
                         framePath = framePath,
@@ -844,6 +851,49 @@ fun ProjectedWorldLabelOverlay(
                         topLeft = Offset(
                             x = badgeLeft + arcPadH,
                             y = cursorY + arcPadV,
+                        ),
+                    )
+                } else if (label.kind == ProjectedWorldLabelKind.RENDER_METADATA) {
+                    if (label.text.isBlank()) continue
+                    val metaLayout = textMeasurer.measure(
+                        text = AnnotatedString(label.text),
+                        style = arcBadgeTextStyle,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = maxTextWidthPx),
+                    )
+                    val metaPadH = 8.dp.toPx()
+                    val metaPadV = 4.dp.toPx()
+                    val pillW = metaLayout.size.width.toFloat() + metaPadH * 2f
+                    val pillH = metaLayout.size.height.toFloat() + metaPadV * 2f
+                    val left = (label.screenX - pillW * 0.5f)
+                        .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
+                    val top = (label.screenY - pillH)
+                        .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+                    val metaAccentColor = Color(label.textColorArgb)
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = pillW,
+                        height = pillH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
+                        fillColor = nameplateFill,
+                        borderColor = metaAccentColor.copy(alpha = 0.85f),
+                        borderWidthPx = maxOf(borderWidth, labelBorderWidth),
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useFrostedGlass = frameStyle.useFrostedGlass,
+                        useAquaPorcelain = frameStyle.useAquaPorcelain,
+                        glassEnabled = glassEnabled,
+                    )
+                    drawText(
+                        textLayoutResult = metaLayout,
+                        color = nameplateTextColor,
+                        topLeft = Offset(
+                            x = left + metaPadH,
+                            y = top + metaPadV,
                         ),
                     )
                 } else {

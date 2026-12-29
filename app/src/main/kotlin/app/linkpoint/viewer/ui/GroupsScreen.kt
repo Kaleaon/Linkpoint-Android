@@ -1,10 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,8 +33,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupNoticeDraft
+import app.linkpoint.viewer.data.GroupNoticeTemplate
+import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
+import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
+import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -50,22 +55,29 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedCheckbox
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 import java.util.UUID
 
 @Composable
@@ -366,11 +378,21 @@ fun GroupsScreen(
     }
 }
 
+internal data class BulkMemberActionRequest(
+    val group: GroupInfo,
+    val memberIds: List<UUID>,
+    val skippedProtectedCount: Int,
+    val onCompleted: () -> Unit,
+)
+
 internal class GroupsModalState {
     var confirmLeave by mutableStateOf<GroupInfo?>(null)
     var showPostNoticeFor by mutableStateOf<GroupInfo?>(null)
     var showInviteFor by mutableStateOf<GroupInfo?>(null)
     var confirmEject by mutableStateOf<Pair<GroupInfo, GroupMember>?>(null)
+    var confirmBulkEject by mutableStateOf<BulkMemberActionRequest?>(null)
+    var confirmBulkBan by mutableStateOf<BulkMemberActionRequest?>(null)
+    var bulkAssignRolesTarget by mutableStateOf<BulkMemberActionRequest?>(null)
     var ejectError by mutableStateOf<String?>(null)
     var banActionError by mutableStateOf<String?>(null)
     var showCreateGroup by mutableStateOf(false)
@@ -390,11 +412,35 @@ internal fun GroupChatSilencePreferenceRow(
     nowMs: Long,
     onSilence: (GroupSilenceDuration) -> Unit,
     onUnmute: () -> Unit,
+    notificationRule: GroupNotificationRule = GroupNotificationRule(),
+    onSaveRule: ((GroupNotificationRule) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     var menuExpanded by remember { mutableStateOf(false) }
+    var showRulesSheet by remember { mutableStateOf(false) }
     val statusText = when (activeRule) {
-        null -> stringResource(R.string.group_pref_mute_status_active)
+        null -> when (notificationRule.deliveryMode) {
+            GroupNotificationDeliveryMode.ALL -> {
+                val quietWindow = notificationRule.quietHours
+                if (quietWindow != null) {
+                    stringResource(
+                        R.string.group_notif_rules_status_quiet,
+                        formatQuietHoursRange(quietWindow),
+                    )
+                } else {
+                    stringResource(R.string.group_pref_mute_status_active)
+                }
+            }
+
+            GroupNotificationDeliveryMode.MENTIONS_AND_KEYWORDS ->
+                stringResource(R.string.group_notif_mode_mentions_title)
+
+            GroupNotificationDeliveryMode.BATCHED_DIGEST ->
+                stringResource(R.string.group_notif_mode_digest_title)
+
+            GroupNotificationDeliveryMode.MUTED ->
+                stringResource(R.string.group_pref_mute_status_indefinite)
+        }
 
         GroupSilenceRule.Indefinite -> stringResource(R.string.group_pref_mute_status_indefinite)
 
@@ -405,6 +451,7 @@ internal fun GroupChatSilencePreferenceRow(
             pluralStringResource(R.plurals.group_pref_mute_status_snoozed, mins, mins)
         }
     }
+    val hasCustomRule = activeRule != null || !notificationRule.isDefault()
     val rowCd = stringResource(R.string.group_pref_mute_chat_cd, LocaleFormatters.isolateBidi(groupName))
     Box(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -427,19 +474,31 @@ internal fun GroupChatSilencePreferenceRow(
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+                    color = if (hasCustomRule) cs.primary else cs.onSurfaceVariant,
                 )
             }
             Icon(
                 imageVector = if (activeRule != null) LinkpointIcons.Comms.NotificationsMuted else LinkpointIcons.Comms.Notifications,
                 contentDescription = null,
-                tint = if (activeRule != null) cs.primary else cs.onSurfaceVariant,
+                tint = if (hasCustomRule) cs.primary else cs.onSurfaceVariant,
             )
         }
         ThemedDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
+            if (onSaveRule != null) {
+                ThemedDropdownMenuItem(
+                    text = { Text(stringResource(R.string.group_notif_rules_title)) },
+                    onClick = {
+                        menuExpanded = false
+                        showRulesSheet = true
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("group_pref_notification_rules_option"),
+                )
+            }
             if (activeRule != null) {
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.group_mute_option_unmute)) },
@@ -494,6 +553,17 @@ internal fun GroupChatSilencePreferenceRow(
             )
         }
     }
+    if (showRulesSheet && onSaveRule != null) {
+        GroupNotificationRulesSheet(
+            groupName = groupName,
+            initialRule = notificationRule,
+            activeSilenceRule = activeRule,
+            onSaveRule = onSaveRule,
+            onQuickSnooze = onSilence,
+            onUnmute = onUnmute,
+            onDismiss = { showRulesSheet = false },
+        )
+    }
 }
 
 internal fun resolveGroupMemberTargetNames(knownName: String?): Pair<String, String> {
@@ -521,8 +591,114 @@ internal fun GroupMemberCard(
     onAssignRoles: () -> Unit,
     onEject: () -> Unit,
     onBan: () -> Unit,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    isProtected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    if (selectionMode) {
+        if (isProtected) {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = MaterialTheme.shapes.medium,
+                containerColor = cs.surfaceContainerLow,
+                borderColor = cs.outlineVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .testTag("group_member_protected_$agentId"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.listSpacing,
+                            vertical = LocalLinkpointDensity.current.listSpacing,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Box(
+                        modifier = Modifier.size(48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = stringResource(R.string.group_member_protected_label),
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.group_member_protected_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            return
+        }
+        ThemedCard(
+            onClick = { onToggleSelect?.invoke() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 64.dp)
+                .testTag("group_member_card_$agentId"),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedCheckbox(
+                    checked = isSelected,
+                    onCheckedChange = { onToggleSelect?.invoke() },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("group_member_checkbox_$agentId"),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                ) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
+    }
     var menuExpanded by remember { mutableStateOf(false) }
     val hasOfficerActions = canAssignRoles || canEject || canBan
     val initials = remember(displayName) {
@@ -668,6 +844,7 @@ internal fun PostGroupNoticeDialog(
     group: GroupInfo,
     onDismiss: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -677,10 +854,64 @@ internal fun PostGroupNoticeDialog(
     }
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val accountScope = remember(host) { ScheduledGroupNoticeCoordinator.resolveAccountScope(host) }
+    val composerStore = remember(ctx) { ScheduledGroupNoticeCoordinator.store(ctx) }
+    val storeRevision by composerStore.revision.collectAsStateWithLifecycle()
+    val initialDraft = remember(group.id, accountScope) {
+        composerStore.loadDraft(accountScope, group.id)
+    }
+    val templates = remember(group.id, accountScope, storeRevision) {
+        composerStore.loadTemplates(accountScope, group.id)
+    }
     PostGroupNoticeDialogContent(
         inv = inv,
         isConnected = isConnected,
         rlvaAllowsShare = rlvaAllowsShare,
+        initialDraft = initialDraft,
+        templates = templates,
+        onSaveDraft = { subject, body, attachmentItemId, attachmentName ->
+            val _ = composerStore.saveDraft(
+                accountScope = accountScope,
+                groupId = group.id,
+                subject = subject,
+                body = body,
+                attachmentItemId = attachmentItemId,
+                attachmentName = attachmentName,
+            )
+        },
+        onClearDraft = {
+            composerStore.clearDraft(accountScope, group.id)
+        },
+        onSaveTemplate = { name, subject, body, attachmentItemId, attachmentName ->
+            val _ = composerStore.saveTemplate(
+                accountScope = accountScope,
+                groupId = group.id,
+                name = name,
+                subject = subject,
+                body = body,
+                attachmentItemId = attachmentItemId,
+                attachmentName = attachmentName,
+            )
+        },
+        onDeleteTemplate = { templateId ->
+            val _ = composerStore.deleteTemplate(accountScope, group.id, templateId)
+        },
+        onScheduleNotice = { subject, body, attachment, scheduledAtMs ->
+            runCatching {
+                val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
+                    context = ctx,
+                    accountScope = accountScope,
+                    groupId = group.id,
+                    groupName = group.name,
+                    subject = subject,
+                    body = body,
+                    attachmentItemId = attachment?.id?.toString(),
+                    attachmentName = attachment?.name,
+                    scheduledAtMs = scheduledAtMs,
+                )
+                composerStore.clearDraft(accountScope, group.id)
+            }
+        },
         onSendNotice = { subject, body, attachment ->
             var disconnectedError: String? = null
             val dispatched = try {
@@ -702,6 +933,7 @@ internal fun PostGroupNoticeDialog(
                 return@PostGroupNoticeDialogContent Result.failure(e)
             }
             if (dispatched) {
+                composerStore.clearDraft(accountScope, group.id)
                 Result.success(Unit)
             } else {
                 Result.failure(IllegalStateException(disconnectedError ?: disconnectedMsg))
@@ -732,50 +964,108 @@ internal fun PostGroupNoticeDialogContent(
     inputModifier: Modifier = Modifier,
     isConnected: Boolean = true,
     rlvaAllowsShare: Boolean = true,
+    initialDraft: GroupNoticeDraft? = null,
+    templates: List<GroupNoticeTemplate> = emptyList(),
+    onSaveDraft: ((subject: String, body: String, attachmentItemId: String?, attachmentName: String?) -> Unit)? = null,
+    onClearDraft: (() -> Unit)? = null,
+    onSaveTemplate: ((name: String, subject: String, body: String, attachmentItemId: String?, attachmentName: String?) -> Unit)? = null,
+    onDeleteTemplate: ((templateId: String) -> Unit)? = null,
+    onScheduleNotice: ((subject: String, body: String, attachment: InventoryItem?, scheduledAtMs: Long) -> Result<Unit>)? = null,
 ) {
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
-        inv.rootId != null || inv.folders.isNotEmpty() || inv.items.values.any { it.isNotEmpty() }
+        inv.rootId != null || inv.folders.isNotEmpty() || inv.items.any { (_, folderItems) -> folderItems.isNotEmpty() }
     }
-    var subject by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableStateOf("") }
-    var selectedItemId by rememberSaveable { mutableStateOf<String?>(null) }
+    var subject by rememberSaveable { mutableStateOf(initialDraft?.subject.orEmpty()) }
+    var body by rememberSaveable { mutableStateOf(initialDraft?.body.orEmpty()) }
+    var selectedItemId by rememberSaveable { mutableStateOf(initialDraft?.attachmentItemId) }
+    var persistedAttachmentName by rememberSaveable { mutableStateOf(initialDraft?.attachmentName) }
     var fallbackSelectedItem by remember { mutableStateOf<InventoryItem?>(null) }
     val selectedItem = remember(selectedItemId, inv.items, fallbackSelectedItem) {
         val parsedId = selectedItemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
             ?: return@remember null
-        inv.items.values.asSequence().flatten().firstOrNull { it.id == parsedId }
+        inv.findItem(parsedId)
             ?: fallbackSelectedItem?.takeIf { it.id == parsedId }
     }
     var pickerExpanded by remember { mutableStateOf(false) }
+    var templatesMenuExpanded by remember { mutableStateOf(false) }
+    var scheduleEnabled by rememberSaveable { mutableStateOf(false) }
+    var scheduledDateTime by remember { mutableStateOf(nextHalfHourLocalDateTime()) }
+    var templateSavedNotice by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
+    val autoPersistDrafts = onSaveDraft != null
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val sendFailedMsg = stringResource(R.string.group_post_notice_send_failed)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val rlvaShareBlockedMsg = stringResource(R.string.core_notice_rlva_share_restricted)
+    val attachmentPermsErrorMsg = stringResource(R.string.group_notice_attachment_requires_copy_transfer)
+    val schedulePastErrorMsg = stringResource(R.string.group_notice_schedule_must_be_future)
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
+    LaunchedEffect(subject, body, selectedItemId, selectedItem?.name, persistedAttachmentName, autoPersistDrafts) {
+        if (autoPersistDrafts) {
+            onSaveDraft.invoke(
+                subject,
+                body,
+                selectedItemId,
+                selectedItem?.name ?: persistedAttachmentName,
+            )
+        }
+    }
+
+    fun dismissSavingDraftIfEnabled() {
+        if (autoPersistDrafts) {
+            onSaveDraft.invoke(
+                subject,
+                body,
+                selectedItemId,
+                selectedItem?.name ?: persistedAttachmentName,
+            )
+            onDismiss()
+        } else if (hasUnsavedDraft) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
+
     ThemedDialog(
         title = stringResource(R.string.group_post_notice_title),
-        onDismissRequest = onDismiss,
-        canDismiss = !hasUnsavedDraft,
+        onDismissRequest = { dismissSavingDraftIfEnabled() },
+        canDismiss = autoPersistDrafts || !hasUnsavedDraft,
         onDismissBlocked = { showDiscardConfirm = true },
         scrollableBody = false,
         modifier = modifier,
         confirmButton = {
             ThemedButton(
                 onClick = {
-                    if (subject.trim().isEmpty()) {
+                    val trimmedSubject = subject.trim()
+                    if (trimmedSubject.isEmpty()) {
                         validationError = emptySubjectMsg
+                    } else if (selectedItem != null && !rlvaAllowsShare) {
+                        validationError = rlvaShareBlockedMsg
+                    } else if (selectedItem != null && (selectedItem.isLink || !selectedItem.canOwnerCopy || !selectedItem.canOwnerTransfer)) {
+                        validationError = attachmentPermsErrorMsg
+                    } else if (scheduleEnabled && onScheduleNotice != null) {
+                        val targetEpochMs = scheduledDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        if (targetEpochMs <= System.currentTimeMillis()) {
+                            validationError = schedulePastErrorMsg
+                        } else {
+                            validationError = null
+                            onScheduleNotice(subject, body, selectedItem, targetEpochMs).fold(
+                                onSuccess = { onDismiss() },
+                                onFailure = { error ->
+                                    validationError = error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
+                                },
+                            )
+                        }
                     } else if (!isConnected) {
                         // Preserve the draft and surface the reconnecting copy directly;
                         // routing it through Result/toUserFacingError classified the
                         // localized message as a generic send failure.
                         validationError = disconnectedMsg
-                    } else if (selectedItem != null && !rlvaAllowsShare) {
-                        validationError = rlvaShareBlockedMsg
                     } else {
                         validationError = null
                         onSendNotice(subject, body, selectedItem).fold(
@@ -793,30 +1083,176 @@ internal fun PostGroupNoticeDialogContent(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_post_notice_send"),
-            ) { Text(stringResource(R.string.group_post_notice_send)) }
+            ) {
+                Text(
+                    stringResource(
+                        if (scheduleEnabled && onScheduleNotice != null) {
+                            R.string.group_notice_schedule_action
+                        } else {
+                            R.string.group_post_notice_send
+                        },
+                    ),
+                )
+            }
         },
         dismissButton = {
             ThemedButton(
-                onClick = { if (hasUnsavedDraft) showDiscardConfirm = true else onDismiss() },
+                onClick = { dismissSavingDraftIfEnabled() },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("group_post_notice_cancel"),
-            ) { Text(stringResource(R.string.action_cancel)) }
+            ) {
+                Text(
+                    stringResource(
+                        if (autoPersistDrafts && hasUnsavedDraft) {
+                            R.string.group_notice_close_save_draft
+                        } else {
+                            R.string.action_cancel
+                        },
+                    ),
+                )
+            }
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            if (!isConnected) {
+            if (!isConnected && !scheduleEnabled) {
                 SimulatorReconnectingBanner(testTag = "group_post_notice_reconnecting_banner")
+            }
+            if (onSaveTemplate != null || onClearDraft != null) {
+                ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                    if (onSaveTemplate != null) {
+                        Box {
+                            ThemedChip(
+                                selected = false,
+                                onClick = { templatesMenuExpanded = true },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = LinkpointIcons.World.Bookmark,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            R.string.group_notice_templates_label,
+                                            templates.size,
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("group_post_notice_templates_btn"),
+                            )
+                            ThemedDropdownMenu(
+                                expanded = templatesMenuExpanded,
+                                onDismissRequest = { templatesMenuExpanded = false },
+                            ) {
+                                if (templates.isEmpty()) {
+                                    ThemedDropdownMenuItem(
+                                        text = { Text(stringResource(R.string.group_notice_templates_empty)) },
+                                        enabled = false,
+                                        onClick = { templatesMenuExpanded = false },
+                                    )
+                                } else {
+                                    templates.forEach { tpl ->
+                                        ThemedDropdownMenuItem(
+                                            text = { Text(tpl.name) },
+                                            onClick = {
+                                                subject = tpl.subject
+                                                body = tpl.body
+                                                selectedItemId = tpl.attachmentItemId
+                                                persistedAttachmentName = tpl.attachmentName
+                                                fallbackSelectedItem = null
+                                                validationError = null
+                                                templatesMenuExpanded = false
+                                            },
+                                            modifier = Modifier.testTag("group_notice_template_item_${tpl.id}"),
+                                        )
+                                        if (onDeleteTemplate != null) {
+                                            ThemedDropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        stringResource(R.string.group_notice_template_delete, tpl.name),
+                                                        color = cs.error,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    onDeleteTemplate(tpl.id)
+                                                    templatesMenuExpanded = false
+                                                },
+                                                modifier = Modifier.testTag("group_notice_template_delete_${tpl.id}"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        ThemedButton(
+                            onClick = {
+                                if (subject.trim().isEmpty()) {
+                                    validationError = emptySubjectMsg
+                                } else {
+                                    onSaveTemplate(
+                                        subject.trim(),
+                                        subject,
+                                        body,
+                                        selectedItemId,
+                                        selectedItem?.name ?: persistedAttachmentName,
+                                    )
+                                    templateSavedNotice = true
+                                    validationError = null
+                                }
+                            },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_post_notice_save_template"),
+                        ) {
+                            Text(stringResource(R.string.group_notice_save_template))
+                        }
+                    }
+                    if (onClearDraft != null && hasUnsavedDraft) {
+                        ThemedButton(
+                            onClick = {
+                                subject = ""
+                                body = ""
+                                selectedItemId = null
+                                persistedAttachmentName = null
+                                fallbackSelectedItem = null
+                                validationError = null
+                                templateSavedNotice = false
+                                onClearDraft()
+                            },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_post_notice_clear_draft"),
+                        ) {
+                            Text(stringResource(R.string.group_notice_clear_draft))
+                        }
+                    }
+                }
+            }
+            if (templateSavedNotice) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.group_notice_template_saved),
+                    tone = StatusBadgeTone.PRIMARY,
+                    textStyle = MaterialTheme.typography.labelSmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("group_post_notice_template_saved"),
+                )
             }
             ThemedTextField(
                 value = subject,
                 onValueChange = {
                     subject = it
                     validationError = null
+                    templateSavedNotice = false
                 },
                 label = { Text(stringResource(R.string.group_post_notice_subject)) },
                 singleLine = true,
@@ -830,6 +1266,7 @@ internal fun PostGroupNoticeDialogContent(
                 onValueChange = {
                     body = it
                     validationError = null
+                    templateSavedNotice = false
                 },
                 label = { Text(stringResource(R.string.group_post_notice_body)) },
                 minLines = 3,
@@ -839,6 +1276,48 @@ internal fun PostGroupNoticeDialogContent(
                     .then(inputModifier)
                     .testTag("group_post_notice_body"),
             )
+            if (onScheduleNotice != null) {
+                ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                    ThemedChip(
+                        selected = !scheduleEnabled,
+                        onClick = {
+                            scheduleEnabled = false
+                            validationError = null
+                        },
+                        label = { Text(stringResource(R.string.group_notice_delivery_now)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_post_notice_mode_now"),
+                    )
+                    ThemedChip(
+                        selected = scheduleEnabled,
+                        onClick = {
+                            scheduleEnabled = true
+                            validationError = null
+                        },
+                        label = { Text(stringResource(R.string.group_notice_delivery_schedule)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_post_notice_mode_schedule"),
+                    )
+                }
+                if (scheduleEnabled) {
+                    ThemedDateTimePickerRow(
+                        dateTime = scheduledDateTime,
+                        onDateTimeChange = {
+                            scheduledDateTime = it
+                            validationError = null
+                        },
+                        dateTestTag = "group_post_notice_schedule_date",
+                        timeTestTag = "group_post_notice_schedule_time",
+                    )
+                    Text(
+                        text = stringResource(R.string.group_notice_schedule_offline_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
             Text(
                 text = stringResource(R.string.group_post_notice_attachment_label),
                 style = MaterialTheme.typography.labelMedium,
@@ -860,7 +1339,9 @@ internal fun PostGroupNoticeDialogContent(
                             )
                         }
                         Text(
-                            text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
+                            text = selectedItem?.name
+                                ?: persistedAttachmentName
+                                ?: stringResource(R.string.group_post_notice_attachment_none),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -870,10 +1351,11 @@ internal fun PostGroupNoticeDialogContent(
                     }
                 },
                 actions = {
-                    if (selectedItem != null) {
+                    if (selectedItem != null || !selectedItemId.isNullOrBlank()) {
                         ThemedButton(
                             onClick = {
                                 selectedItemId = null
+                                persistedAttachmentName = null
                                 fallbackSelectedItem = null
                                 validationError = null
                             },
@@ -894,16 +1376,16 @@ internal fun PostGroupNoticeDialogContent(
                             .testTag("group_post_notice_pick_attachment"),
                     ) {
                         Icon(LinkpointIcons.Comms.Attach, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(stringResource(R.string.group_post_notice_pick_attachment))
                     }
                 },
             )
             if (!rlvaAllowsShare) {
-                ThemedInlineStatusText(
-                    text = rlvaShareBlockedMsg,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = rlvaShareBlockedMsg,
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_rlva_share_notice"),
                 )
@@ -915,10 +1397,10 @@ internal fun PostGroupNoticeDialogContent(
                 )
             }
             if (validationError != null) {
-                ThemedInlineStatusText(
-                    text = validationError.orEmpty(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.error,
+                ThemedInlineStatusBanner(
+                    message = validationError.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    textStyle = MaterialTheme.typography.labelSmall,
                     liveRegionMode = LiveRegionMode.Polite,
                     modifier = Modifier.testTag("group_post_notice_error"),
                 )
@@ -930,6 +1412,7 @@ internal fun PostGroupNoticeDialogContent(
         attachmentPickerSheet(
             { item ->
                 selectedItemId = item.id.toString()
+                persistedAttachmentName = item.name
                 fallbackSelectedItem = item
                 validationError = null
                 pickerExpanded = false
@@ -959,7 +1442,7 @@ internal fun InviteGroupMemberDialog(
     onDismiss: () -> Unit,
 ) {
     val friends by host.session.friends.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -1043,7 +1526,7 @@ internal fun InviteGroupMemberDialog(
         },
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!isConnected) {
@@ -1134,10 +1617,11 @@ internal fun InviteGroupMemberDialog(
             } else {
                 Column(
                     modifier = Modifier.selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 ) {
                     candidates.forEach { (id, name) ->
                         val isSelected = selectedInvitee?.first == id
+                        val candidateInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
                             shape = MaterialTheme.shapes.small,
@@ -1147,8 +1631,14 @@ internal fun InviteGroupMemberDialog(
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("group_invite_candidate_$id")
+                                .themedInteractiveState(
+                                    interactionSource = candidateInteractionSource,
+                                    shape = MaterialTheme.shapes.small,
+                                )
                                 .audioSelectable(
                                     selected = isSelected,
+                                    interactionSource = candidateInteractionSource,
+                                    indication = LocalIndication.current,
                                     role = Role.RadioButton,
                                     onClick = {
                                         selectedInvitee = id to name

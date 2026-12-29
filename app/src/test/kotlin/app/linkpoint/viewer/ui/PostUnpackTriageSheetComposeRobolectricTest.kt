@@ -27,10 +27,12 @@ import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.BoxUnpackCoordinator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.TryOnPostSessionHandoff
 import app.linkpoint.viewer.TryOnSandboxController
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -76,6 +78,20 @@ class PostUnpackTriageSheetComposeRobolectricTest {
         @Suppress("UNCHECKED_CAST")
         val flow = handoffField.get(controller) as MutableStateFlow<TryOnPostSessionHandoff?>
         flow.value = handoff
+    }
+
+    private fun setUnpackProgress(host: ViewerHost, state: UnpackProgressState) {
+        val domainField = ViewerHost::class.java.getDeclaredField("inventoryAppearanceDomain")
+        domainField.isAccessible = true
+        val domain = domainField.get(host)
+        val coordField = domain.javaClass.getDeclaredField("boxUnpackCoordinator")
+        coordField.isAccessible = true
+        val coordinator = coordField.get(domain) as BoxUnpackCoordinator
+        val progressField = BoxUnpackCoordinator::class.java.getDeclaredField("_unpackProgress")
+        progressField.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = progressField.get(coordinator) as MutableStateFlow<UnpackProgressState>
+        flow.value = state
     }
 
     private fun item(
@@ -420,6 +436,67 @@ class PostUnpackTriageSheetComposeRobolectricTest {
             )
         } finally {
             org.robolectric.RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    @Test
+    fun inventoryUnpackStatusBannerShowsWearWarningWhileKeepingTriageActionable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val jacketId = UUID.fromString("10000000-0000-4000-8000-000000000601")
+        val noteId = UUID.fromString("10000000-0000-4000-8000-000000000602")
+        val sourceBoxId = UUID.fromString("10000000-0000-4000-8000-000000000603")
+        setInventory(
+            host.session,
+            baseInventory(
+                unpackedItems = listOf(
+                    item(jacketId, "Cyber Jacket", assetType = 5),
+                    item(noteId, "README Notecard", assetType = 7),
+                ),
+                receivedItems = listOf(
+                    item(sourceBoxId, "Cyber Jacket Box", assetType = 6, parentId = receivedId),
+                ),
+            ),
+        )
+        val summaryText = "Copied 2 items into \"Cyber Jacket Box\" and returned the box to Inventory."
+        val warningText = "Outfit changes are restricted by RLVa"
+        setUnpackProgress(
+            host,
+            UnpackProgressState.Done(
+                itemName = "Cyber Jacket Box",
+                summary = UiText.DynamicString(summaryText),
+                destFolderId = unpackedFolderId,
+                unpackedItemCount = 2,
+                sourceBoxItemId = sourceBoxId,
+                wearWarning = UiText.DynamicString(warningText),
+            ),
+        )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                    InventoryUnpackStatusBanner(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("inventory_unpack_banner").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(
+                app.getString(R.string.unpack_banner_done_title, "Cyber Jacket Box"),
+            ).assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(summaryText).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("inventory_unpack_banner_wear_warning").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(warningText).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("inventory_unpack_banner_triage_file")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
+                .performScrollTo()
+                .assertIsDisplayed()
+        } finally {
+            host.dismissUnpackProgress()
         }
     }
 }

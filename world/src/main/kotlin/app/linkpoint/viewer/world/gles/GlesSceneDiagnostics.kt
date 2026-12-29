@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.world.gles
 
-import androidx.tracing.Trace
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.diagnostics.CoreTrace
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
@@ -646,18 +646,11 @@ internal fun runGlesRegionChangeCacheEviction(
 }
 
 /**
- * Wraps [block] in an Android Perfetto `Trace.beginSection` / `Trace.endSection` pair guaranteed
- * to close in `finally`, keeping OpenGL ES render-phase trace sections in parity with Filament.
+ * Wraps [block] in a [CoreTrace.section] span, keeping OpenGL ES render-phase trace sections in
+ * parity with Filament and `WorldFrameTrace` with `Trace.isEnabled()` gating and test-bridge
+ * observability.
  */
-internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
-    if (!Trace.isEnabled()) return block()
-    Trace.beginSection(name)
-    return try {
-        block()
-    } finally {
-        Trace.endSection()
-    }
-}
+internal inline fun <T> glesTraceSection(name: String, block: () -> T): T = CoreTrace.section(name, block)
 
 /**
  * Pure-Kotlin 1 Hz [WorldStats] builder for [GlesWorldRenderer.publishFrameTelemetryStats].
@@ -691,6 +684,9 @@ fun buildGles1HzWorldStats(
     skipFrameSpuriousCount: Long = 0L,
     skipFrameDisplayStuffedCount: Long = 0L,
     skipFrameReclaimMemoryCount: Long = 0L,
+    pboStagingBytes: Long = 0L,
+    pboUploadCount: Long = 0L,
+    pboCpuFallbackCount: Long = 0L,
 ): WorldStats {
     val snap = frameTelemetry.snapshot(nowNanos)
     val sim = session.simTelemetry.value
@@ -768,5 +764,8 @@ fun buildGles1HzWorldStats(
         skipFrameSpuriousCount = skipFrameSpuriousCount,
         skipFrameDisplayStuffedCount = skipFrameDisplayStuffedCount,
         skipFrameReclaimMemoryCount = skipFrameReclaimMemoryCount,
+        pboStagingBytes = pboStagingBytes.coerceAtLeast(0L),
+        pboUploadCount = pboUploadCount.coerceAtLeast(0L),
+        pboCpuFallbackCount = pboCpuFallbackCount.coerceAtLeast(0L),
     )
 }

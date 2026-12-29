@@ -20,6 +20,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -104,6 +106,7 @@ class AppearanceBakeCoordinator(
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
     private val awaitCofBeforeLegacySync: () -> Boolean = { true },
     private val onCancelLegacyBake: () -> Unit = {},
+    private val onInvalidateLegacyBakeCache: (regionGeneration: Long) -> Unit = {},
     private val regionResolutionTimeoutMs: Long = DEFAULT_REGION_RESOLUTION_TIMEOUT_MS,
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
@@ -151,6 +154,8 @@ class AppearanceBakeCoordinator(
     )
 
     private val regionGeneration = AtomicLong(0L)
+    private val _regionGenerationFlow = MutableStateFlow(0L)
+    internal val regionGenerationFlow: StateFlow<Long> = _regionGenerationFlow.asStateFlow()
     private val bakeGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
     private val cofVersionStale = AtomicBoolean(false)
@@ -256,8 +261,10 @@ class AppearanceBakeCoordinator(
             nextGen
         }
         explicitSsaJobToCancel?.cancel()
+        onInvalidateLegacyBakeCache(gen)
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.REGION_CHANGING)
         onCancelLegacyBake()
+        _regionGenerationFlow.update { current -> maxOf(current, gen) }
         onBakeState(AppearanceSyncState.Idle)
         return gen
     }
@@ -374,6 +381,7 @@ class AppearanceBakeCoordinator(
         }
         explicitSsaJobToCancel?.cancel()
         if (shouldCancelLegacyBake) {
+            onInvalidateLegacyBakeCache(gen)
             onCancelLegacyBake()
         }
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.CONFIGURED)
@@ -446,8 +454,8 @@ class AppearanceBakeCoordinator(
     fun onDisconnected() {
         var waitersToWake: List<CompletableDeferred<RegionWaitSignal>> = emptyList()
         var explicitSsaJobToCancel: Job? = null
-        synchronized(scheduleLock) {
-            val _ = regionGeneration.incrementAndGet()
+        val gen = synchronized(scheduleLock) {
+            val nextGen = regionGeneration.incrementAndGet()
             val _ = bakeGeneration.incrementAndGet()
             regionConfigured.set(false)
             _regionConfig.value = RegionSsaConfig()
@@ -465,10 +473,13 @@ class AppearanceBakeCoordinator(
             pendingDeferredLegacyIndices.clear()
             clearDeferredGeneralSyncLocked()
             ssaFallbackLegacySync = null
+            nextGen
         }
         explicitSsaJobToCancel?.cancel()
+        onInvalidateLegacyBakeCache(gen)
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.DISCONNECTED)
         onCancelLegacyBake()
+        _regionGenerationFlow.update { current -> maxOf(current, gen) }
         onBakeState(AppearanceSyncState.Idle)
     }
 
@@ -591,17 +602,18 @@ class AppearanceBakeCoordinator(
 
     /**
      * Run a COF mutation inside the coordinator's serialization mutex (used by `suspend` callers
-     * like `wearOutfitFolder`) and schedule appearance sync strictly after it completes.
+     * like `wearOutfitFolder`) and schedule appearance sync strictly after it completes when
+     * [triggerSync] is `true` and [shouldSync] returns `true` for the mutation result.
      */
     suspend fun <T> runCofMutationAndSync(
         triggerSync: Boolean = true,
+        shouldSync: (T) -> Boolean = { true },
         mutation: suspend () -> T,
     ): T {
         var cancelLegacyBake = false
         val epochAtEnqueue = synchronized(scheduleLock) {
             pendingMutations++
             if (triggerSync) {
-                pendingSyncNeeded = true
                 if (bakeJob != null) {
                     val _ = bakeGeneration.incrementAndGet()
                     bakeJob?.cancel()
@@ -614,14 +626,22 @@ class AppearanceBakeCoordinator(
         if (cancelLegacyBake) {
             onCancelLegacyBake()
         }
+        var shouldTriggerAfterMutation = false
         return try {
-            mutationMutex.withLock {
+            val result = mutationMutex.withLock {
                 mutation()
             }
+            if (triggerSync && shouldSync(result)) {
+                shouldTriggerAfterMutation = true
+            }
+            result
         } finally {
             val shouldSchedule =
                 synchronized(scheduleLock) {
                     pendingMutations--
+                    if (shouldTriggerAfterMutation) {
+                        pendingSyncNeeded = true
+                    }
                     val needed = pendingSyncNeeded && pendingMutations == 0
                     if (needed) pendingSyncNeeded = false
                     needed

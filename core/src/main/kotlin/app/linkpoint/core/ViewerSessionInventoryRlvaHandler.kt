@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaMutationOrigin
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -379,7 +380,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
     val prepared = prepareRlvaSharedFolderLocked(
         subPath = eff.subPath,
         recursive = eff.recursive,
-        isFolderAllowed = rlva::canAttachSharedFolder,
+        isFolderAllowed = { path -> rlva.canAttachSharedFolder(path, RlvaMutationOrigin.SCRIPT) },
     ) ?: return
     val c = circuit ?: return
     val inv = prepared.inventory
@@ -397,7 +398,13 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
     val replacedItemIds = LinkedHashSet<UUID>()
     val clearedWearableSlots = HashSet<WearableType>()
 
-    val wearableCandidates = ArrayList<Triple<WearableType, InventoryItem, InventoryItem>>()
+    data class SharedWearableCandidate(
+        val folderPath: String,
+        val slot: WearableType,
+        val rawItem: InventoryItem,
+        val resolved: InventoryItem,
+    )
+    val wearableCandidates = ArrayList<SharedWearableCandidate>()
     val attachmentCandidates = ArrayList<Pair<String, InventoryItem>>()
     for ((folderPath, rawItem) in allowedEntries) {
         val slot = resolveWearableSlot(rawItem, inv)
@@ -405,7 +412,12 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             slot != null -> {
                 if (wearablesReady) {
                     val resolved = inv.resolveItem(rawItem)
-                    wearableCandidates += Triple(slot, rawItem, resolved)
+                    wearableCandidates += SharedWearableCandidate(
+                        folderPath = folderPath,
+                        slot = slot,
+                        rawItem = rawItem,
+                        resolved = resolved,
+                    )
                 }
             }
 
@@ -422,13 +434,13 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
 
     val orderedWearableCandidates = WearableLayerOrderCodec.sortBySlotOrder(
         entries = wearableCandidates,
-        slotOf = { it.first },
-        descriptionOf = { (slot, rawItem, resolved) ->
-            rawItem.description.takeIf { WearableLayerOrderCodec.parseForSlot(it, slot) != null }
-                ?: resolved.description
+        slotOf = { it.slot },
+        descriptionOf = { candidate ->
+            candidate.rawItem.description.takeIf { WearableLayerOrderCodec.parseForSlot(it, candidate.slot) != null }
+                ?: candidate.resolved.description
         },
     )
-    for ((slot, rawItem, resolved) in orderedWearableCandidates) {
+    for ((folderPath, slot, rawItem, resolved) in orderedWearableCandidates) {
         val targetId = inv.linkTargetId(rawItem)
         if (targetId == Messages.NULL_UUID) continue
         val existingList = updatedWearables[slot].orEmpty()
@@ -442,7 +454,6 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             ?: matchingExisting?.assetId?.takeUnless { it == Messages.NULL_UUID }
             ?: continue
 
-        val layerName = slot.rlvaName
         val shouldClearSlot = if (slot.allowsMultipleLayers) {
             eff.replaceExisting && slot !in clearedWearableSlots
         } else {
@@ -453,13 +464,13 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
         } else {
             emptyList()
         }
-        if (!rlva.canAddOutfitLayer(layerName) ||
-            (
-                replacedIds.isNotEmpty() && (
-                    !rlva.canRemoveOutfitLayer(layerName) ||
-                        !attachmentRlvaGate.canDetachSharedFolderItem(replacedIds).isAllowed
-                    )
-                )
+        if (!attachmentRlvaGate.canAttachSharedWearable(
+                folderPath = folderPath,
+                slot = slot,
+                incomingItemIds = listOf(targetId, rawItem.id, resolved.id),
+                replacedItemIds = replacedIds,
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed
         ) {
             continue
         }
@@ -524,7 +535,16 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
         val targetId = inv.linkTargetId(item)
         val itemIds = setOf(targetId, rawItem.id, item.id)
         val folderPointId = RlvaEngine.parseAttachPointFromFolderPath(folderPath)
-        if (!attachmentRlvaGate.canAttachSharedItem(folderPath, itemIds, replaceExisting = eff.replaceExisting, explicitAttachmentPt = folderPointId).isAllowed) continue
+        if (!attachmentRlvaGate.canAttachSharedItem(
+                folderPath = folderPath,
+                itemIds = itemIds,
+                replaceExisting = eff.replaceExisting,
+                explicitAttachmentPt = folderPointId,
+                origin = RlvaMutationOrigin.SCRIPT,
+            ).isAllowed
+        ) {
+            continue
+        }
         val resolvedKnownPt = folderPointId ?: attachmentStateReconciler.resolveKnownPointId(itemIds, scene, selfId)
         if (resolvedKnownPt != null) {
             batchIdsByPoint.getOrPut(resolvedKnownPt) { LinkedHashSet() } += itemIds
@@ -671,17 +691,16 @@ internal suspend fun ViewerSession.dispatchRlvaSharedAttachLocked(eff: RlvaEffec
             },
             shouldRunCofSync = { itemsToLink.isNotEmpty() || replacedItemIds.isNotEmpty() },
             onSkippedCofSync = {
-                if (wearablesChanged) {
+                if (wearablesChanged && !appearanceBakeCoordinator.isSsaEnabled) {
                     syncAppearanceToGrid()
                 }
             },
             cofMutation = {
-                val added = cofCoordinator.syncAddItems(
+                cofCoordinator.syncAddItems(
                     itemsToLink = itemsToLink,
                     replacedItemIds = replacedItemIds,
                     wearableOrderDescriptions = stackableOrderDescriptions,
                 )
-                added && wearablesChanged
             },
             resolveStackableOrderAfterMutation = { committedStackableOrder },
         )
@@ -721,7 +740,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
     val prepared = prepareRlvaSharedFolderLocked(
         subPath = eff.subPath,
         recursive = eff.recursive,
-        isFolderAllowed = rlva::canDetachSharedFolder,
+        isFolderAllowed = { path -> rlva.canDetachSharedFolder(path, RlvaMutationOrigin.SCRIPT) },
         skipNostripDescendants = eff.recursive,
     ) ?: return
     val c = circuit ?: return
@@ -737,6 +756,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
     }
     var wearablesChanged = false
     var rlvaReleased = false
+    val detachedAttachmentIds = LinkedHashSet<UUID>()
     val detachedTargetIds = LinkedHashSet<UUID>()
     val modifiedStackableSlots = LinkedHashSet<WearableType>()
 
@@ -749,8 +769,24 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
             }
             if (matchedSlot != null) {
                 val slot = matchedSlot.key
-                if (slot.isBodyPart || !rlva.canRemoveOutfitLayer(slot.rlvaName)) continue
                 val removedLayers = matchedSlot.value.filter { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
+                val wearableAliases = LinkedHashSet<UUID>().apply {
+                    add(targetId)
+                    add(rawItem.id)
+                    add(item.id)
+                    for (removed in removedLayers) {
+                        add(removed.itemId)
+                    }
+                }
+                if (slot.isBodyPart || !attachmentRlvaGate.canDetachSharedWearable(
+                        folderPath = folderPath,
+                        slot = slot,
+                        itemIds = wearableAliases,
+                        origin = RlvaMutationOrigin.SCRIPT,
+                    ).isAllowed
+                ) {
+                    continue
+                }
                 matchedSlot.value.removeAll { it.itemId == item.id || it.itemId == targetId || it.itemId == rawItem.id }
                 if (matchedSlot.value.isEmpty()) {
                     updatedWearables.remove(slot)
@@ -758,25 +794,21 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
                     modifiedStackableSlots += slot
                 }
                 wearablesChanged = true
-                for (removed in removedLayers) {
-                    detachedTargetIds += removed.itemId
-                }
-                detachedTargetIds += targetId
-                detachedTargetIds += rawItem.id
-                detachedTargetIds += item.id
+                detachedTargetIds += wearableAliases
                 continue
             }
         }
         val effType = inv.effectiveAssetType(item)
         if (effType == 6 || effType == 49) {
-            if (!attachmentRlvaGate.canDetachSharedItem(folderPath, rawItem.id, targetId).isAllowed) {
+            if (!attachmentRlvaGate.canDetachSharedItem(folderPath, rawItem.id, targetId, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
                 continue
             }
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
             val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
             attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
-            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = true)
+            attachmentStateReconciler.recordDetach(idsToClear, recordOptimisticCofRemoval = false)
             rlvaReleased = true
+            detachedAttachmentIds += idsToClear
             detachedTargetIds += idsToClear
         } else if (wearablesReady) {
             if (inv.isUnresolvedAmbiguousWearableLink(rawItem)) {
@@ -785,16 +817,22 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
                 continue
             }
             val slot = resolveWearableSlot(item, inv)
-            if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfitLayer(slot.rlvaName)) {
-                detachedTargetIds += targetId
-                detachedTargetIds += rawItem.id
-                detachedTargetIds += item.id
+            val wearableAliases = setOf(targetId, rawItem.id, item.id)
+            if (slot != null &&
+                !slot.isBodyPart &&
+                attachmentRlvaGate.canDetachSharedWearable(
+                    folderPath = folderPath,
+                    slot = slot,
+                    itemIds = wearableAliases,
+                    origin = RlvaMutationOrigin.SCRIPT,
+                ).isAllowed
+            ) {
+                detachedTargetIds += wearableAliases
             }
         }
     }
     if (rlvaReleased && rlva.enabled) {
-        _rlvaRestrictions.value = rlva.activeRestrictions()
-        _rlvaVisionSphere.value = rlva.visionSphereState()
+        publishRlvaRestrictionsState()
     }
     val initialSnapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
     var committedStackableOrder = if (wearablesChanged) {
@@ -802,8 +840,7 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
     } else {
         emptyMap()
     }
-    val cofId = if (detachedTargetIds.isNotEmpty()) currentOutfitFolderId() else null
-    val staleLinks = findStaleCofLinkIds(cofId, detachedTargetIds)
+    var cofLinksRemoved = false
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = committedStackableOrder,
         guardLayerOrder = wearablesChanged && committedStackableOrder.isNotEmpty(),
@@ -832,15 +869,27 @@ internal suspend fun ViewerSession.dispatchRlvaSharedDetachLocked(eff: RlvaEffec
                 committedStackableOrder = buildStackableOrderBySlot(snapshot, modifiedStackableSlots)
             }
         },
-        shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
+        shouldRunCofSync = { detachedTargetIds.isNotEmpty() },
         onSkippedCofSync = {
-            if (wearablesChanged) {
+            if (wearablesChanged && !appearanceBakeCoordinator.isSsaEnabled) {
                 syncAppearanceToGrid()
             }
         },
-        cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
+        cofMutation = {
+            val removed = cofCoordinator.removeLinksMatching(detachedTargetIds)
+            if (removed) {
+                cofLinksRemoved = true
+                for (id in detachedAttachmentIds) {
+                    attachmentStateReconciler.recordOptimisticCofRemoval(id)
+                }
+            }
+            removed
+        },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
+    if (detachedAttachmentIds.isNotEmpty() && !cofLinksRemoved) {
+        attachmentStateReconciler.enqueueDeferredCofRemovals(detachedAttachmentIds)
+    }
 }
 
 private suspend fun ViewerSession.dispatchRlvaForceDetach(eff: RlvaEffect.ForceDetachAttachments) {
@@ -879,7 +928,7 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachLocked(eff: RlvaEffect.
             (root.fullId != null && attachmentStateReconciler.isRecentlyDetached(root.fullId)) ||
                 (root.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(root.attachItemId))
         if (isOptimisticallyDetached) return
-        if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
+        if (!attachmentRlvaGate.canDetachSceneObject(root.localId, eff.pointName, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
             root.attachItemId?.let { lockedItemIds += it }
             root.fullId?.let { lockedItemIds += it }
             return
@@ -952,7 +1001,7 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachLocked(eff: RlvaEffect.
             return
         }
 
-        if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName, ignoreGlobalRemAttach = true).isAllowed) {
+        if (!attachmentRlvaGate.canDetachInventoryItem(rawId, targetId, eff.pointName, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
             lockedItemIds += rawId
             lockedItemIds += targetId
             return
@@ -1021,7 +1070,6 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachLocked(eff: RlvaEffect.
     val nonCofDetachIds = LinkedHashSet<UUID>(tempSceneItemIds)
     nonCofDetachIds.addAll(optimisticSceneFullIds)
     reconcileRlvaForceDetachLocked(
-        cofId = cofId,
         detachedTargetIds = detachedTargetIds,
         nonCofDetachIds = nonCofDetachIds,
         rlvaReleaseIds = rlvaReleaseIds,
@@ -1043,8 +1091,6 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
 
     var removedItemIds: Set<UUID> = emptySet()
     var committedStackableOrder: Map<WearableType, List<UUID>> = emptyMap()
-    var cofId: UUID? = null
-    var staleLinks: List<UUID> = emptyList()
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = emptyMap(),
         guardLayerOrder = true,
@@ -1092,7 +1138,7 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                 val modifiedStackableSlots = LinkedHashSet<WearableType>()
                 for (slot in slotsToRemove) {
                     val layers = updatedWearables[slot].orEmpty()
-                    val part = attachmentRlvaGate.partitionDetachableWearables(layers, checkUnshared = false)
+                    val part = attachmentRlvaGate.partitionDetachableWearables(layers, origin = RlvaMutationOrigin.SCRIPT)
                     if (part.removable.isEmpty()) continue
                     if (part.locked.isEmpty()) {
                         val _ = updatedWearables.remove(slot)
@@ -1123,18 +1169,9 @@ private suspend fun ViewerSession.dispatchRlvaForceRemoveOutfitLocked(eff: RlvaE
                     transmit = true,
                 )
             }
-            if (removedItemIds.isNotEmpty()) {
-                cofId = currentOutfitFolderId()
-                staleLinks = findStaleCofLinkIds(cofId, removedItemIds)
-            }
         },
-        shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
-        onSkippedCofSync = {
-            if (removedItemIds.isNotEmpty()) {
-                syncAppearanceToGrid()
-            }
-        },
-        cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
+        shouldRunCofSync = { removedItemIds.isNotEmpty() },
+        cofMutation = { cofCoordinator.removeLinksMatching(removedItemIds) },
         resolveStackableOrderAfterMutation = { committedStackableOrder },
     )
 }
@@ -1170,7 +1207,7 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachSelfLocked(eff: RlvaEff
             (rootObj.fullId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.fullId)) ||
                 (rootObj.attachItemId != null && attachmentStateReconciler.isRecentlyDetached(rootObj.attachItemId))
         if (isOptimisticallyDetached) return
-        if (!attachmentRlvaGate.canForceDetachSelf(issuingId, sceneObj = sceneObj, rootObj = rootObj).isAllowed) {
+        if (!attachmentRlvaGate.canForceDetachSelf(issuingId, sceneObj = sceneObj, rootObj = rootObj, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
             return
         }
         c.send(Messages.objectDetach(agentId, sessionId, listOf(rootObj.localId)))
@@ -1193,7 +1230,7 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachSelfLocked(eff: RlvaEff
         val attachedIds = attachmentStateReconciler.snapshotAttachedItemIds()
         val isTrackedAttached = issuingId in attachedIds || targetId in attachedIds
         if ((isInCof || isTrackedAttached) && targetId != Messages.NULL_UUID) {
-            if (!attachmentRlvaGate.canForceDetachSelf(issuingId, itemId = invItem?.id ?: issuingId, targetId = targetId).isAllowed) {
+            if (!attachmentRlvaGate.canForceDetachSelf(issuingId, itemId = invItem?.id ?: issuingId, targetId = targetId, origin = RlvaMutationOrigin.SCRIPT).isAllowed) {
                 return
             }
             c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
@@ -1207,36 +1244,13 @@ private suspend fun ViewerSession.dispatchRlvaForceDetachSelfLocked(eff: RlvaEff
     if (!detached) return
 
     reconcileRlvaForceDetachLocked(
-        cofId = cofId,
         detachedTargetIds = detachedTargetIds,
         nonCofDetachIds = nonCofDetachIds,
         rlvaReleaseIds = releaseIds,
     )
 }
 
-private fun ViewerSession.findStaleCofLinkIds(
-    cofId: UUID?,
-    targetIds: Set<UUID>,
-): List<UUID> {
-    if (cofId == null || targetIds.isEmpty()) return emptyList()
-    return _inventory.value.items[cofId].orEmpty()
-        .filter { cofEntry ->
-            cofEntry.id in targetIds ||
-                (cofEntry.assetType == AT_LINK && cofEntry.assetId in targetIds)
-        }
-        .map { it.id }
-}
-
-private suspend fun ViewerSession.removeStaleCofLinks(
-    cofId: UUID?,
-    staleLinkIds: List<UUID>,
-): Boolean {
-    val targetCofId = cofId ?: return false
-    return cofCoordinator.removeLinksByIds(targetCofId, staleLinkIds)
-}
-
 private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
-    cofId: UUID?,
     detachedTargetIds: Set<UUID>,
     nonCofDetachIds: Set<UUID>,
     rlvaReleaseIds: Set<UUID>,
@@ -1247,7 +1261,7 @@ private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
         emptySet()
     }
     if (expandedDetachedIds.isNotEmpty()) {
-        attachmentStateReconciler.recordDetach(expandedDetachedIds, recordOptimisticCofRemoval = cofId != null)
+        attachmentStateReconciler.recordDetach(expandedDetachedIds, recordOptimisticCofRemoval = false)
     }
     val remainingNonCofDetachIds = LinkedHashSet<UUID>(nonCofDetachIds)
     remainingNonCofDetachIds.removeAll(expandedDetachedIds)
@@ -1258,23 +1272,36 @@ private suspend fun ViewerSession.reconcileRlvaForceDetachLocked(
         rlva.releaseObject(id)
     }
     if (rlva.enabled) {
-        _rlvaRestrictions.value = rlva.activeRestrictions()
-        _rlvaVisionSphere.value = rlva.visionSphereState()
+        publishRlvaRestrictionsState()
     }
 
-    val staleLinks = findStaleCofLinkIds(cofId, expandedDetachedIds)
+    var cofLinksRemoved = false
     val _ = runGuardedWearableLayerOrderMutation(
         stackableOrderBySlot = emptyMap(),
         triggerSync = true,
         timeoutMs = rlvaCofSyncTimeoutMs,
         swallowCofErrors = true,
         mutateLocalState = {},
-        shouldRunCofSync = { cofId != null && staleLinks.isNotEmpty() },
+        shouldRunCofSync = { expandedDetachedIds.isNotEmpty() },
         onSkippedCofSync = {
-            syncAppearanceToGrid()
+            if (!appearanceBakeCoordinator.isSsaEnabled) {
+                syncAppearanceToGrid()
+            }
         },
-        cofMutation = { removeStaleCofLinks(cofId, staleLinks) },
+        cofMutation = {
+            val removed = cofCoordinator.removeLinksMatching(expandedDetachedIds)
+            if (removed) {
+                cofLinksRemoved = true
+                for (id in expandedDetachedIds) {
+                    attachmentStateReconciler.recordOptimisticCofRemoval(id)
+                }
+            }
+            removed
+        },
     )
+    if (expandedDetachedIds.isNotEmpty() && !cofLinksRemoved) {
+        attachmentStateReconciler.enqueueDeferredCofRemovals(expandedDetachedIds)
+    }
 }
 
 private suspend fun ViewerSession.dispatchRlvaQueryAttachments(

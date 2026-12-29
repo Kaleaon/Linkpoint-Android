@@ -21,6 +21,7 @@ import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.sim.IarImportSummary
 import app.linkpoint.core.sim.IarInspectResult
 import app.linkpoint.core.sim.IarReadLimits
@@ -211,7 +212,7 @@ object LocalGridRuntime {
                     path = "assets/${id}_$suffix",
                     data = payload,
                 )
-                for (texId in mat.textures.values) {
+                for (texId in mat.referencedTextureIds()) {
                     val texAsset = currentAssets[texId] ?: continue
                     if (texAsset.bytes.isNotEmpty() && texId !in out) {
                         out[texId] = texAsset.toOarArchiveAsset(LocalGridOarCodec.ASSET_TYPE_TEXTURE)
@@ -232,6 +233,8 @@ object LocalGridRuntime {
             PfsAssetKind.TEXTURE, PfsAssetKind.SCULPT -> LocalGridOarCodec.ASSET_TYPE_TEXTURE
             PfsAssetKind.MESH -> LocalGridOarCodec.ASSET_TYPE_MESH
             PfsAssetKind.GLTF_MATERIAL -> LocalGridOarCodec.ASSET_TYPE_MATERIAL
+            PfsAssetKind.SCRIPT -> LocalGridOarCodec.ASSET_TYPE_LSL
+            PfsAssetKind.NOTECARD -> LocalGridOarCodec.ASSET_TYPE_NOTECARD
             PfsAssetKind.BINARY -> fallbackAssetType
         }
         val suffix = when {
@@ -239,6 +242,8 @@ object LocalGridRuntime {
             extension.equals("png", ignoreCase = true) -> "texture.png"
             extension.equals("llmesh", ignoreCase = true) -> "mesh.llmesh"
             extension.equals("gltf", ignoreCase = true) -> "prmat.dat"
+            extension.equals("lsl", ignoreCase = true) || extension.equals("slua", ignoreCase = true) -> "lsltext.lsl"
+            extension.equals("txt", ignoreCase = true) || extension.equals("notecard", ignoreCase = true) -> "notecard.txt"
             extension.isNotBlank() -> extension
             else -> LocalGridOarCodec.assetFileSuffixForType(assetType)
         }
@@ -431,7 +436,7 @@ object LocalGridRuntime {
         val result = if (running != null) {
             running.importPfs(input = input, limits = limits)
         } else {
-            PrimforgeProjectCodec.read(input = input, limits = limits)
+            StudioPlanCodec.readProjectResult(input = input, limits = limits)
         }
         retainProjectResources(result.project)
         return result

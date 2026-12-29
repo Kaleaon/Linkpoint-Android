@@ -32,7 +32,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
-import app.linkpoint.viewer.ui.LiveDesignPreviewCardForTest
+import app.linkpoint.viewer.ui.LiveDesignPreviewCard
 import app.linkpoint.viewer.ui.MoreScreen
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import org.junit.Assert.assertEquals
@@ -255,7 +255,7 @@ class XmbSilkWaveBackdropComposeRobolectricTest {
                     LocalGlassEffectsEnabled provides true,
                     LocalDecorativeMotionAllowed provides true,
                 ) {
-                    LiveDesignPreviewCardForTest(
+                    LiveDesignPreviewCard(
                         activeLayout = LayoutPacks.PSP_XMB,
                         activePalette = Palettes.ALL.first(),
                         crtEffectsEnabled = false,

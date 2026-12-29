@@ -478,7 +478,7 @@ class ProjectorGoboAtlasPass(
         res.materialInstance.setParameter("uDecodeSrgb0", if (decodeSrgb0) 1f else 0f)
         res.materialInstance.setParameter("uDecodeSrgb1", if (decodeSrgb1) 1f else 0f)
         res.materialInstance.setParameter("uGutterFrac", ProjectorGoboAtlas.GUTTER_FRAC)
-        renderer.renderStandaloneView(res.view)
+        renderer.render(res.view)
         res.atlasTexture.generateMipmaps(engine)
         return res.atlasTexture
     }
@@ -618,6 +618,7 @@ internal fun shouldForceSyncOnOptionalMaterialAttachImpl(materialName: String): 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
     -> true

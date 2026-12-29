@@ -610,4 +610,56 @@ class ViewportCanvasLiquidGlassContrastTest {
         composeRule.onNodeWithTag("world_projected_label_overlay").assertIsDisplayed()
         composeRule.onNodeWithTag(SOUND_RADAR_CAPTION_PILLS_CANVAS_TEST_TAG).assertIsDisplayed()
     }
+
+    @Test
+    fun projectedWorldLabelFrameStyleUsesControlBorderWidthInHighContrastForFrostedPacks() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = listOf(LayoutPacks.POLISHED, LayoutPacks.LIQUID_GLASS)
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = true)
+                val highContrastLook = LookResolver.resolve(pack, cs, extra, highContrast = true)
+
+                for (glassEnabled in listOf(true, false)) {
+                    val frameStyle = resolveProjectedWorldLabelFrameStyle(
+                        layout = pack,
+                        look = highContrastLook,
+                        colorScheme = cs,
+                        extraColors = extra,
+                        glassEnabled = glassEnabled,
+                    )
+                    assertEquals(
+                        "${palette.key}/${pack.key}(glass=$glassEnabled) should use controlBorderWidth in High Contrast",
+                        highContrastLook.controlBorderWidth,
+                        frameStyle.borderWidthDp,
+                    )
+                    assertTrue(
+                        "${palette.key}/${pack.key}(glass=$glassEnabled) High Contrast borderWidthDp should be >= 2.dp",
+                        frameStyle.borderWidthDp >= 2.dp,
+                    )
+                    assertFalse(
+                        "${palette.key}/${pack.key}(glass=$glassEnabled) High Contrast should disable frosted glass",
+                        frameStyle.useFrostedGlass,
+                    )
+                }
+
+                val standardCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+                val standardExtra = buildLinkpointExtraColors(palette, pack, standardCs, highContrast = false)
+                val standardLook = LookResolver.resolve(pack, standardCs, standardExtra, highContrast = false)
+                val standardFrameStyle = resolveProjectedWorldLabelFrameStyle(
+                    layout = pack,
+                    look = standardLook,
+                    colorScheme = standardCs,
+                    extraColors = standardExtra,
+                    glassEnabled = true,
+                )
+                assertEquals(
+                    "${palette.key}/${pack.key} standard mode should preserve 1.dp borderWidthDp",
+                    1.dp,
+                    standardFrameStyle.borderWidthDp,
+                )
+            }
+        }
+    }
 }

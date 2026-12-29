@@ -119,6 +119,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             } else {
                 inventorySoundPreview.stop()
                 spokenReadout.clearQueue()
+                documentAudioReader.stop()
             }
         }
     }
@@ -215,8 +216,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     syncFavoriteLandmarkOrderFromPrefs()
     syncUserProtectedFoldersFromPrefs()
     session.voice.engine = voiceEngine
-    voiceEngine.setTelecomRouteSelector { deviceType ->
-        voiceTelecomCoordinator.requestEndpointChange(deviceType)
+    voiceEngine.setTelecomRouteSelector { deviceType, endpointId ->
+        voiceTelecomCoordinator.requestEndpointChange(deviceType, endpointId)
     }
     voiceEngine.setTelecomResumeRequester {
         voiceTelecomCoordinator.requestResumeCall()
@@ -629,7 +630,20 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             parcelVenueProfileController.onLocationChanged(location)
         }
     }
-    hapticsController.attachObservers(scope, session, displayPowerMonitor)
+    hapticsController.attachObservers(
+        scope = scope,
+        session = session,
+        displayPowerMonitor = displayPowerMonitor,
+        activeBeacon = activeBeacon,
+        trackedMiniMapAvatarIdProvider = { miniMapState.value.trackedAvatarId },
+        hopItineraryState = hopItineraryController.state,
+        hideLocationProvider = {
+            privacyShieldState.value.effectiveHideLocation(
+                rlvaHidesLocation = rlvaEnabled.value && !session.rlva.canShowLocation(),
+            )
+        },
+        locationGuardFlows = listOf(privacyShieldState, rlvaEnabled, session.rlvaRestrictions, miniMapState),
+    )
     danceDeckController.attachObservers(scope, session)
     scope.launch {
         parcelAudio.state.collect { audioState ->
@@ -862,6 +876,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     hopItineraryController.bindAccount(accountKey)
                     shoppingWishlistController.bindAccount(accountKey)
                     landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
+                    landWatchdog.scheduleLocaleReconciliation()
                     parcelAudio.bindAccountScope(accountKey)
                     pinnedOutfitIds.value = outfitLookbookStore.loadPinnedIds(accountKey)
                     outfitTagsByFolder.value = outfitLookbookStore.loadOutfitTags(accountKey)
@@ -871,7 +886,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val loadedVipIds = prefs.loadVipFriendIds(accountKey)
                     vipFriendIds.value = loadedVipIds
                     session.setVipFriendIds(loadedVipIds)
-                    hydrateRecentPeopleForAccount(accountKey)
+                    bindRecentPeopleAccount(accountKey)
                     aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
                     assetBlacklistStore.loadPermanent(
                         entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),

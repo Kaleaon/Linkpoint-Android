@@ -261,22 +261,6 @@ internal fun ViewerSession.containsLibraryItems(
         gestureItems.any { item -> inv.isLibraryItem(inv.resolveItem(item)) }
 }
 
-internal fun ViewerSession.hasResolvedLibraryOutfitItems(folderId: UUID, inv: InventoryState): Boolean {
-    val rawItems = inv.items[folderId].orEmpty()
-    for (rawItem in rawItems) {
-        if (inv.isItemInTrash(rawItem)) continue
-        val resolved = inv.resolveItem(rawItem)
-        if (inv.isItemInTrash(resolved)) continue
-        if (!inv.isLibraryItem(resolved)) continue
-        val slot = resolveWearableSlot(rawItem, inv)
-        val effType = inv.effectiveAssetTypeForResolved(resolved)
-        if (slot != null || effType == 5 || effType == 13 || effType == 6 || effType == 49) {
-            return true
-        }
-    }
-    return false
-}
-
 internal suspend fun ViewerSession.materializeLibraryOutfitItems(
     sourceName: String,
     fixedDestinationFolderId: UUID?,
@@ -1102,8 +1086,7 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                 rlva.releaseObject(id)
             }
             if (rlva.enabled) {
-                _rlvaRestrictions.value = rlva.activeRestrictions()
-                _rlvaVisionSphere.value = rlva.visionSphereState()
+                publishRlvaRestrictionsState()
             }
         }
         for (detachTargetId in attachmentsToDetach) {
@@ -1242,7 +1225,8 @@ private suspend fun ViewerSession.applyWearOutfitPlan(
                                         val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
                                             (cofSlot == null && !rlva.canRemoveOutfit()) ||
                                             cofTargetId in lockedWearableTargetIds ||
-                                            !attachmentRlvaGate.canDetachSharedFolderItem(listOf(cofEntry.id, cofTargetId)).isAllowed
+                                            !attachmentRlvaGate.canDetachSharedFolderItem(listOf(cofEntry.id, cofTargetId)).isAllowed ||
+                                            !attachmentRlvaGate.canDetachUnsharedItem(listOf(cofEntry.id, cofTargetId), slot = cofSlot).isAllowed
                                         if (!slotLocked) {
                                             add(cofEntry.id)
                                         }
@@ -1396,6 +1380,8 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
         createInventoryFolderAsync(parentId, cleanName, folderType = 47)
     } catch (e: CancellationException) {
         throw e
+    } catch (e: InventoryGuardException) {
+        return SaveOutfitResult.Failed(failureReason = e.noticeReason, rolledBack = false)
     } catch (e: Exception) {
         val detail = e.message?.takeIf { it.isNotBlank() }
         val msg = detail ?: "Could not create outfit folder \"$cleanName\"."
@@ -1404,7 +1390,29 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
         return SaveOutfitResult.Failed(failureReason = typedReason, rolledBack = false)
     }
 
-    val linkOutcome = createInventoryLinksBatched(newFolderId, linkRequests)
+    val linkOutcome = try {
+        createInventoryLinksBatched(newFolderId, linkRequests)
+    } catch (e: InventoryGuardException) {
+        val rolledBack = try {
+            try {
+                purgeInventoryFolderAsync(newFolderId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                // Best-effort purge; still attempt folder removal below.
+            }
+            removeInventoryFolderAsync(newFolderId)
+            true
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            false
+        }
+        val msg = e.message?.takeIf { it.isNotBlank() }
+            ?: "Could not save outfit \"$cleanName\" due to RLVa restrictions."
+        system("Failed to save outfit \"$cleanName\": $msg")
+        return SaveOutfitResult.Failed(failureReason = e.noticeReason, rolledBack = rolledBack)
+    }
 
     if (linkRequests.isNotEmpty() && linkOutcome.savedCount == 0) {
         val rolledBack = try {
@@ -1566,6 +1574,16 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
         _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.LibraryFolderReadOnly()))
         return OutfitActionResult.Failed(msg)
     }
+    val preFetchDestinationDecision = inventoryRlvaGuard.canUseDestinationFolder(invBefore, targetFolderId)
+    if (preFetchDestinationDecision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = preFetchDestinationDecision.reason,
+                typedReason = preFetchDestinationDecision.typedReason,
+            ),
+        )
+        return OutfitActionResult.Failed(preFetchDestinationDecision.reason)
+    }
     try {
         if (cofId != null) {
             val cofLoaded = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
@@ -1610,13 +1628,64 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
         desiredDescriptions = desiredWearableDescriptions,
     )
     val staleLinkIdsToDelete = diff.staleLinkIds.filter { it in existingLinkIds }
+    val postFetchDestinationDecision = inventoryRlvaGuard.canUseDestinationFolder(inv, targetFolderId)
+    if (postFetchDestinationDecision is InventoryRlvaGuard.Decision.Blocked) {
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = postFetchDestinationDecision.reason,
+                typedReason = postFetchDestinationDecision.typedReason,
+            ),
+        )
+        return OutfitActionResult.Failed(postFetchDestinationDecision.reason)
+    }
+    for (targetId in diff.missingTargetIds) {
+        val linkDecision = inventoryRlvaGuard.canCreateLink(
+            inv = inv,
+            targetId = targetId,
+            source = inv.findItem(targetId),
+            targetFolderId = targetFolderId,
+        )
+        if (linkDecision is InventoryRlvaGuard.Decision.Blocked) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = linkDecision.reason,
+                    typedReason = linkDecision.typedReason,
+                ),
+            )
+            return OutfitActionResult.Failed(linkDecision.reason)
+        }
+    }
+    val existingItemsById = existingItems.associateBy { it.id }
+    for (staleLinkId in staleLinkIdsToDelete) {
+        val deleteDecision = inventoryRlvaGuard.canMutateItem(
+            inv = inv,
+            itemId = staleLinkId,
+            item = existingItemsById[staleLinkId] ?: inv.findItem(staleLinkId),
+            action = InventoryRlvaGuard.ItemMutationAction.DELETE,
+            parentFolderId = targetFolderId,
+        )
+        if (deleteDecision is InventoryRlvaGuard.Decision.Blocked) {
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = deleteDecision.reason,
+                    typedReason = deleteDecision.typedReason,
+                ),
+            )
+            return OutfitActionResult.Failed(deleteDecision.reason)
+        }
+    }
     val repo = inventoryRepository()
 
     // Create missing links BEFORE deleting stale links so a network failure never strips
     // the existing outfit folder.
     if (diff.missingTargetIds.isNotEmpty()) {
         val missingRequests = diff.missingTargetIds.mapNotNull { desiredLinksByTarget[it] }
-        val linkOutcome = createInventoryLinksBatched(targetFolderId, missingRequests)
+        val linkOutcome = try {
+            createInventoryLinksBatched(targetFolderId, missingRequests)
+        } catch (e: InventoryGuardException) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not update outfit due to RLVa restrictions."
+            return OutfitActionResult.Failed(msg)
+        }
         if (linkOutcome.failedCount > 0) {
             updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
             val baseError = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
@@ -1650,6 +1719,10 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
                 repo.updateItemsPropertiesWithVersions(batchUpdates)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: InventoryGuardException) {
+                updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not update wearable layer order in outfit."
+                return OutfitActionResult.Failed(msg)
             } catch (e: PartialBatchUpdateItemPropertiesException) {
                 if (e.partialResult.updatedCategoryVersions.isNotEmpty()) {
                     applyCategoryVersions(parseCategoryVersionUuids(e.partialResult.updatedCategoryVersions))
@@ -1680,6 +1753,10 @@ private suspend fun ViewerSession.updateCurrentOutfitInPlaceLocked(targetFolderI
                 )
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: InventoryGuardException) {
+                updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not remove stale outfit links."
+                return OutfitActionResult.Failed(msg)
             } catch (e: PartialBatchDeleteException) {
                 if (e.partialResult.updatedCategoryVersions.isNotEmpty()) {
                     applyCategoryVersions(parseCategoryVersionUuids(e.partialResult.updatedCategoryVersions))

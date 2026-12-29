@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
@@ -30,12 +31,12 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.GraphicsPreset
-import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
+import app.linkpoint.viewer.world.resolveGlesTerrainTriplanarEnabled
 import app.linkpoint.viewer.world.resolveTerrainPbrEnabled
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
@@ -125,15 +126,20 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     )
     val nextCamAvDist = session.rlva.maxAvatarVisibleDistanceMeters()
     val nextCamTextures = session.rlva.cameraTextureOverride()
+    var rlvaVisualChanged = false
     if (nextCamAvDist != rlvaMaxAvatarDistanceMeters) {
         rlvaMaxAvatarDistanceMeters = nextCamAvDist
-        forceSync = true
-        retainedDrawCache.invalidate()
+        rlvaVisualChanged = true
     }
     if (nextCamTextures != rlvaCameraTextureOverride) {
         rlvaCameraTextureOverride = nextCamTextures
+        rlvaVisualChanged = true
+    }
+    if (rlvaVisualChanged) {
+        rlvaVisualEpoch++
         forceSync = true
         retainedDrawCache.invalidate()
+        invalidateReflectionCachesForRlvaEpochChange()
     }
     val seatTransform = cameraRig.updateSitFrame(
         scene = session.scene,
@@ -145,6 +151,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     val avatarPos = Vec3(targetX, targetY, targetZ)
     val eyeHeight = avatarTracker.eyeOffsetZ(selfAv, session.scene, session.isSeated.value)
     lastAvatarEyeHeight = eyeHeight
+    lastAvatarHeadWorld = Vec3(avatarPos.x, avatarPos.y, avatarPos.z + eyeHeight)
     val avatarHeadingRad = if (seatTransform != null) {
         CameraRig.yawFromRotation(selfTransform?.second ?: seatTransform.second, session.bodyYawRadians)
     } else {
@@ -246,7 +253,26 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         )
     val drawDistSync = effectiveDrawDistanceMeters()
     val safeAspectSync = aspect.coerceAtLeast(0.1f)
-    val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(useEs3Pipeline, postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true, allowPostSync, pictureInPictureMode, stereoActiveForFrame, activeCubemapPose != null, syncFilter.showWater, syncFilter.isolatedLocalId, camPos[2], waterHeight)
+    val reflEligible = GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
+        isEs3 = useEs3Pipeline,
+        fboBroken = postBloomPass?.isFboBroken == true || waterReflectionPass?.isBroken == true,
+        optionalPostAllowed = allowPostSync,
+        pictureInPictureMode = pictureInPictureMode,
+        stereoPreviewEnabled = stereoActiveForFrame,
+        cubemapOverrideActive = activeCubemapPose != null,
+        showWater = syncFilter.showWater,
+        isolatedLocalId = syncFilter.isolatedLocalId,
+        cameraZ = camPos[2],
+        waterHeight = waterHeight,
+        allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+    ) && FilamentRenderPolicy.isWaterVisibleInFrustum(
+        pose = pose,
+        aspect = safeAspectSync.coerceAtLeast(0.2f),
+        fovDegrees = fovDegrees,
+        drawDistanceMeters = drawDistSync,
+        waterHeight = waterHeight,
+        near = CAMERA_NEAR,
+    )
     reflectionCulling.updateFrustum(reflEligible, pose, fovDegrees, safeAspectSync, CAMERA_NEAR, drawDistSync, waterHeight)
     val localProbePass = localProbeCapturePass
     val localProbeEligible = localProbePass != null && GlesLocalProbeCapturePass.shouldRunLocalProbeCapture(
@@ -264,7 +290,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     val localProbeWillCaptureFace = localProbeEligible && localProbePass.willCaptureFace(
         probeLocalId = enclosingProbe?.localId,
         probe = enclosingProbe?.reflectionProbe,
-        structuralVersion = session.scene.structuralVersion,
+        structuralVersion = reflectionCacheVersion(),
         moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
         allowCapture = true,
         allowDynamicRecapture = !effectiveBatterySaver,
@@ -432,13 +458,24 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             gpuOverloaded = framePacing.isGpuOverloaded,
         )
         val activePreset = currentGraphicsPreset()
-        val terrainTriplanar = es3Pipeline &&
-            softwareRendererCaps.allowOffscreenPostProcessing &&
-            !effectiveBatterySaver &&
-            currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.FULL &&
-            activePreset.level >= GraphicsPreset.HIGH.level
-        val triplanarFadeStart = if (terrainTriplanar) activePreset.terrainTriplanarFadeStartMeters else 0f
-        val triplanarFadeEnd = if (terrainTriplanar) activePreset.terrainTriplanarFadeEndMeters else 0f
+        val terrainTriplanar = resolveGlesTerrainTriplanarEnabled(
+            es3Pipeline = es3Pipeline,
+            allowOffscreenPostProcessing = softwareRendererCaps.allowOffscreenPostProcessing,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = currentBudget.tier,
+            preset = activePreset,
+            deviceTier = deviceTier,
+            thermalThrottling = terrainThermalThrottling,
+            gpuOverloaded = framePacing.isGpuOverloaded,
+            terrainTriplanarRequested = terrainTriplanarEnabled,
+        )
+        val triplanarBoundsPreset = if (activePreset.terrainTriplanarFadeEndMeters > 0f) {
+            activePreset
+        } else {
+            GraphicsPreset.HIGH
+        }
+        val triplanarFadeStart = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeStartMeters else 0f
+        val triplanarFadeEnd = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeEndMeters else 0f
         envPasses?.updateTerrain(
             session.heightmap,
             region.terrain,
@@ -460,6 +497,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
             budgetTier = currentBudget.tier,
             minStep = minTerrainStep,
+            rlvaCameraTextureOverride = rlvaCameraTextureOverride,
         )
     }
 
@@ -545,15 +583,22 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         forceSync = true
         retainedDrawCache.invalidate()
     }
-    val shouldRunSceneSync =
-        forceSync ||
-            cubemapCapture.needsSceneSync(activeFrameCubemapToken) ||
-            structuralVer != lastStructuralVersion ||
-            nowNanos - lastSyncNanos > 200_000_000L
+    val jellyDollStateVer = avatarTracker.jellyDollStateVersion
+    val shouldRunSceneSync = shouldRunGlesSceneSync(
+        forceSync = forceSync,
+        cubemapNeedsSync = cubemapCapture.needsSceneSync(activeFrameCubemapToken),
+        structuralVersion = structuralVer,
+        lastStructuralVersion = lastStructuralVersion,
+        jellyDollStateVersion = jellyDollStateVer,
+        lastJellyDollStateVersion = lastJellyDollStateVersion,
+        nowNanos = nowNanos,
+        lastSyncNanos = lastSyncNanos,
+    )
     hudStreamPollAllowed = shouldRunSceneSync
     glesTraceSection("Linkpoint.SceneSync") {
         if (shouldRunSceneSync) {
             lastStructuralVersion = structuralVer
+            lastJellyDollStateVersion = jellyDollStateVer
             lastSyncNanos = nowNanos
             forceSync = false
             syncSceneObjects(selfAv?.localId, nowNanos)
@@ -642,9 +687,10 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             positionChangeThresholdPx = labelEffectsBudget.worldLabelPositionThresholdPx,
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             avatarComplexityProvider = { avatarTracker.complexityReportForLocalId(it) },
-            maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
+            maxAvatarComplexity = effectiveMaxAvatarComplexity(),
             isRiggedProvider = pickingSupport::isRiggedMeshObject,
             riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
+            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         )
         gizmoController.updateFrame(
             pose = pose,
@@ -675,6 +721,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
     var resortTransparentDrawCache = false
     var anyDrawnMoved = false
     val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val avatarQuality = resolveAvatarQualityPolicy()
     for (i in movedIds.indices) {
         val localId = movedIds[i]
         if (skipIds != null && skipIds.isNotEmpty() && localId in skipIds) continue
@@ -716,7 +763,8 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
             val dist = sqrt(dx * dx + dy * dy + dz * dz)
             val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
             val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
-            val desiredLod = MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = d.meshLod)
+            val objectLodFactor = if (ownerAv != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
+            val desiredLod = MeshLod.selectLodName(dist, rad, objectLodFactor, currentLod = d.meshLod)
             if (desiredLod != d.meshLod) {
                 forceSync = true
                 invalidateDrawCache = true
@@ -739,37 +787,12 @@ internal fun GlesWorldRenderer.patchActiveMovingTransforms(nowNanos: Long, skipI
     return false
 }
 
-internal fun GlesWorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(
-    WorldRenderOptimization.nearestPresetLevel(
-        GraphicsQualitySnapshot(
-            drawDistanceMeters = drawDistanceMeters,
-            maxDrawnObjects = maxDrawnObjects,
-            lodFactor = lodFactor,
-            dynamicResolutionEnabled = dynamicResolutionEnabled,
-            shadowDetail = shadowDetail,
-            shadowResolutionScale = shadowResolutionScale,
-            glowOn = glowOn,
-            bounceLightLevel = bounceLightLevel,
-            adaptiveExposure = adaptiveExposureEnabled,
-            dynamicSkyIbl = dynamicSkyIbl,
-            gpuSkinningEnabled = gpuSkinningEnabled,
-            vramBudgetMb = lastResolvedBudget.vramBudgetMb,
-            maxAvatarComplexity = avatarTracker.maxAvatarComplexity,
-            avatarPhysicsDetail = avatarTracker.avatarPhysicsDetail,
-            maxNonImpostorAvatars = maxNonImpostorAvatars,
-            antiAliasingMode = antiAliasingMode,
-            ssaoQuality = ssaoQuality,
-            ssrEnabled = ssrEnabled,
-            maxTextureDimension = textureFetcher.maxDimension.takeIf { it > 0 }
-                ?: WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
-        ),
-    ),
-)
+internal fun GlesWorldRenderer.currentGraphicsPreset(): GraphicsPreset = GraphicsPreset.byLevel(basePresetLevel)
 
 internal fun GlesWorldRenderer.syncAnisotropy(tex: GlesTextureCache) {
     val powerState = displayPowerMonitor.telemetry.value.powerState
     val targetAnisotropy = WorldRenderOptimization.resolveAnisotropyLevel(
-        preset = currentGraphicsPreset(),
+        requestedAnisotropyLevel = anisotropyLevel,
         batterySaverEnabled = effectiveBatterySaver,
         thermalTier = powerState.thermalTier,
         thermalThrottling = powerState.thermalThrottling,
@@ -790,6 +813,7 @@ internal fun GlesWorldRenderer.resolveEffectsBudget(): ResolvedEffectsBudget = S
     batterySaverEnabled = effectiveBatterySaver,
     thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
     baseWeatherShelterCheckIntervalNs = WEATHER_SHELTER_CHECK_INTERVAL_NS,
+    effectsBudgetTier = effectsBudgetTier,
 )
 
 internal fun GlesWorldRenderer.evaluateWeatherForFrame(
@@ -856,6 +880,7 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
     )
     if (cullingParams.bypassBackgroundPrepCache) return
     val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
+    val avatarQuality = resolveAvatarQualityPolicy()
     bgPrepWorker.scheduleIfStale(
         cullingParams = cullingParams,
         scene = session.scene,
@@ -893,7 +918,10 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         occlusionConfig = buildOcclusionConfig(filter),
         friendAvatarIds = friendAvatarIds,
         friendIdsVersion = friendIdsVersion.get(),
-        maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+        maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+        isRiggedMesh = meshes::peekIsRigged,
+        alwaysShowFriends = avatarTracker.alwaysShowFriends,
     )
 }
 
@@ -951,6 +979,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         budget = budget,
         userMaxNonImpostorAvatars = maxNonImpostorAvatars,
     )
+    val avatarQuality = resolveAvatarQualityPolicy(budget)
     val jellyStateVer = avatarTracker.jellyDollStateVersion
     val reflCuller = reflectionCulling.reflectionFrustumCuller
     val reflWaterHeight = session.region.value?.waterHeight ?: lighting.waterHeight
@@ -985,7 +1014,9 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     localProbeLocalId = localProbeVol?.probeLocalId,
                     planarMirrorLocalId = mirrorLocalId,
                     friendIdsVersion = friendIdsVersion.get(),
-                    maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                    maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+                    alwaysShowFriends = avatarTracker.alwaysShowFriends,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -1016,7 +1047,10 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             scratch = sceneCullerScratch,
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
-            maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+            maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            isRiggedMesh = meshes::peekIsRigged,
+            alwaysShowFriends = avatarTracker.alwaysShowFriends,
         )
     cubemapCapture.markSceneSynced(activeFrameCubemapToken)
     val candidates = culling.candidates
@@ -1062,9 +1096,10 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         val dist = sqrt(c.distSq)
         val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
         val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
+        val objectLodFactor = if (ownerAv != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
         val lod =
             if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
-                MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = drawn[o.localId]?.meshLod)
+                MeshLod.selectLodName(dist, rad, objectLodFactor, currentLod = drawn[o.localId]?.meshLod)
             } else {
                 null
             }
@@ -1319,7 +1354,7 @@ internal fun GlesWorldRenderer.buildOcclusionConfig(filter: RenderDebugFilter): 
 }
 
 internal fun GlesWorldRenderer.resolvePbrAlphaModeNoFetch(o: SimObject, faceIndex: Int): AlphaMode? {
-    if (!pbrMaterialsEnabled) return null
+    if (!isPbrEnabledForObject(o)) return null
     val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
     val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
     if (id == null && override == null) return null
@@ -1329,7 +1364,7 @@ internal fun GlesWorldRenderer.resolvePbrAlphaModeNoFetch(o: SimObject, faceInde
 }
 
 internal fun GlesWorldRenderer.resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
-    if (!pbrMaterialsEnabled) return null
+    if (!isPbrEnabledForObject(o)) return null
     val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
     matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)?.let { return it }
     val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID } ?: return null
@@ -1337,7 +1372,7 @@ internal fun GlesWorldRenderer.resolveBaseColorNoFetch(o: SimObject, faceIndex: 
 }
 
 internal fun GlesWorldRenderer.isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean {
-    if (!pbrMaterialsEnabled) return true
+    if (!isPbrEnabledForObject(o)) return true
     val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
     val matId = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
     if (matOverride == null && matId == null) return true
@@ -1403,6 +1438,15 @@ internal fun GlesWorldRenderer.syncLights(
                     (pose.up.z.toRawBits().toLong() and 0xFFFFFFFFL)
                 ),
         )
+        dynamicLightRevision = SharedWorldLightResolver.mix64(
+            dynamicLightRevision xor (
+                (pose.center.x.toRawBits().toLong() shl 32) xor
+                    (pose.center.y.toRawBits().toLong() and 0xFFFFFFFFL)
+                ),
+        )
+        dynamicLightRevision = SharedWorldLightResolver.mix64(
+            dynamicLightRevision xor (pose.center.z.toRawBits().toLong() and 0xFFFFFFFFL),
+        )
     }
     val es3Detail = if (useEs3Pipeline) 1 else 0
     if (!lightSyncGate.shouldSync(
@@ -1449,23 +1493,25 @@ internal fun GlesWorldRenderer.syncLights(
             lightImage = o.lightImage,
         )
     }
-    // Client-only studio portrait light, resolved exactly as the
-    // Filament renderer resolves it (same placement, color
-    // temperature and thermal cap); it reserves one point-light
-    // slot ahead of prim lights. A zero light budget emits no
-    // studio light and must not claim a thermal cap.
-    val resolvedStudio = if (maxLights > 0) {
-        StudioLight.resolve(
-            state = studioState,
-            eye = pose.eye,
-            forward = pose.center - pose.eye,
-            up = pose.up,
-            thermalThrottling = thermalThrottling,
+    // Client-only 3-point studio portrait rig, resolved identically to the
+    // Filament renderer (same spherical orbit, Kelvin + RGB gel mixing, and
+    // thermal cap). Prioritizes Key, Rim, then Fill when maxLights < 3, and
+    // emits nothing (and claims no thermal cap) when maxLights == 0.
+    val resolvedStudioLights = if (maxLights > 0) {
+        prioritizeGlesStudioLights(
+            studioLights = StudioLight.resolveAll(
+                state = studioState,
+                eye = pose.eye,
+                target = pose.center,
+                up = pose.up,
+                thermalThrottling = thermalThrottling,
+            ),
+            maxLights = maxLights,
         )
     } else {
-        null
+        emptyList()
     }
-    _studioLightThermalCapActive.value = resolvedStudio?.thermallyCapped == true
+    _studioLightThermalCapActive.value = resolvedStudioLights.any { it.thermallyCapped }
     val texCache = textures
     val resolvedProjectors =
         resolveGlesSpotProjectors(
@@ -1489,6 +1535,7 @@ internal fun GlesWorldRenderer.syncLights(
             cameraForward = cameraForward,
             previousActiveIds = lastActiveProjectorIds,
             previousActiveCount = lastActiveProjectorCount,
+            rlvaCameraTextureOverride = rlvaCameraTextureOverride,
         )
     if (resolvedProjectors.projectors.size > lastActiveProjectorIds.size) {
         lastActiveProjectorIds = LongArray(resolvedProjectors.projectors.size)
@@ -1525,7 +1572,7 @@ internal fun GlesWorldRenderer.syncLights(
         LocalLightBudgeter.selectTopLights(
             candidates = candidates,
             cameraPos = eye,
-            maxLights = if (resolvedStudio != null) (maxLights - 1).coerceAtLeast(0) else maxLights,
+            maxLights = (maxLights - resolvedStudioLights.size).coerceAtLeast(0),
             maxRangeMeters = effectsBudget.maxLightRangeMeters,
             idOf = { it.first },
             posOf = { Vec3(it.second.x, it.second.y, it.second.z) },
@@ -1546,7 +1593,7 @@ internal fun GlesWorldRenderer.syncLights(
     activeLights.clear()
     activeLights += mergeGlesStudioLight(
         selected = selected.map { it.second },
-        studio = resolvedStudio?.let { glesStudioLightUniform(it) },
+        studioLights = resolvedStudioLights,
         maxLights = maxLights,
     )
     val _ = packGlesPointLightUniforms(
@@ -1704,4 +1751,47 @@ internal fun GlesWorldRenderer.stepParticles(dt: Float) {
         textures?.drainPriorityQueueAndCollectUploaded(maxItems = 4)
     }
     stats = stats.copy(particles = result.totalSprites)
+}
+
+internal const val GLES_SCENE_SYNC_INTERVAL_NANOS: Long = 200_000_000L
+
+internal fun shouldRunGlesSceneSync(
+    forceSync: Boolean,
+    cubemapNeedsSync: Boolean,
+    structuralVersion: Long,
+    lastStructuralVersion: Long,
+    jellyDollStateVersion: Long,
+    lastJellyDollStateVersion: Long,
+    nowNanos: Long,
+    lastSyncNanos: Long,
+    syncIntervalNanos: Long = GLES_SCENE_SYNC_INTERVAL_NANOS,
+): Boolean = forceSync ||
+    cubemapNeedsSync ||
+    structuralVersion != lastStructuralVersion ||
+    jellyDollStateVersion != lastJellyDollStateVersion ||
+    nowNanos - lastSyncNanos > syncIntervalNanos
+
+internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
+    val currentHighlightTransparent = renderDebugFilter.highlightTransparent
+    if (currentHighlightTransparent != lastHighlightTransparent) {
+        lastHighlightTransparent = currentHighlightTransparent
+        retainedDrawCache.invalidate()
+    }
+    val currentSecondaryMapsAllowed = currentBudget.allowSecondaryMaterialMaps
+    if (currentSecondaryMapsAllowed != lastSecondaryMapsAllowed) {
+        lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
+        retainedDrawCache.invalidate()
+    }
+    val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+    if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
+        lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
+        retainedDrawCache.invalidate()
+        hudPass?.pbrMaterialsEnabled = currentPbrMaterialsEnabled
+        hudPass?.markTexturesDirty()
+    }
+    val currentAvatarPbrMaterialsMode = avatarPbrMaterialsMode
+    if (currentAvatarPbrMaterialsMode != lastAvatarPbrMaterialsMode) {
+        lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
+        retainedDrawCache.invalidate()
+    }
 }

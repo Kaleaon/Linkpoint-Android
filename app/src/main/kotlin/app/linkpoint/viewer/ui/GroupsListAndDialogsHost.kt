@@ -12,9 +12,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
@@ -34,7 +34,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -68,6 +67,7 @@ internal fun GroupsListAndNoticesView(
     modals: GroupsModalState,
 ) {
     val cs = MaterialTheme.colorScheme
+    val canSetGroup = rememberRlvaCanSetGroup(host)
     val filteredGroups = remember(
         groups,
         groupSearchQuery,
@@ -109,7 +109,8 @@ internal fun GroupsListAndNoticesView(
                     profiles = profiles,
                     titlesMap = titlesMap,
                     onCreateGroup = { modals.showCreateGroup = true },
-                    onClearActiveGroup = { host.session.activateGroup(null) },
+                    onClearActiveGroup = { val _ = host.session.activateGroup(null) },
+                    canSetGroup = canSetGroup,
                 )
             }
             item(key = "groups_search_and_sort") {
@@ -148,7 +149,7 @@ internal fun GroupsListAndNoticesView(
                         groupNoticeCount = groupNoticeCount,
                         onSelectGroup = { onSelectGroup(g) },
                         onOpenChat = { host.groupTarget.value = g.id to g.name },
-                        onToggleActiveTag = { host.session.activateGroup(if (isTagActive) null else g.id) },
+                        onToggleActiveTag = { val _ = host.session.activateGroup(if (isTagActive) null else g.id) },
                         onOpenRoles = { onOpenGroupRoles(g) },
                         onToggleNotices = {
                             runGroupInlineSessionAction(prefUpdateFailedMsg) {
@@ -159,6 +160,7 @@ internal fun GroupsListAndNoticesView(
                                 )
                             }
                         },
+                        canSetGroup = canSetGroup,
                     )
                 }
             }
@@ -166,10 +168,10 @@ internal fun GroupsListAndNoticesView(
 
         item(key = "notices_digest_banner") {
             ThemedCard(
+                onClick = onOpenNoticesDigest,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("groups_notices_digest_banner")
-                    .audioClickable(role = Role.Button, onClick = onOpenNoticesDigest),
+                    .testTag("groups_notices_digest_banner"),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -238,24 +240,52 @@ internal fun GroupsDialogsHost(
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
+    val canSetGroup = rememberRlvaCanSetGroup(host)
+    val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
     modals.confirmLeave?.let { grp ->
+        val leaveBlockedByRlva = !canSetGroup && grp.id == activeGroupId
         ThemedDialog(
             title = stringResource(R.string.social_info_leave_group, LocaleFormatters.isolateBidi(grp.name)),
             onDismissRequest = { modals.confirmLeave = null },
             confirmButton = {
                 ThemedButton(
+                    enabled = !leaveBlockedByRlva,
                     onClick = {
                         host.session.leaveGroup(grp.id)
                         modals.confirmLeave = null
                         onClearSelectedGroup()
                     },
+                    modifier = Modifier.testTag("group_leave_confirm_button"),
                 ) { Text(stringResource(R.string.social_chat_leave)) }
             },
             dismissButton = {
                 ThemedButton(onClick = { modals.confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
         ) {
-            Text(stringResource(R.string.social_info_you_will_forfeit_your_group))
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
+                Text(stringResource(R.string.social_info_you_will_forfeit_your_group))
+                if (leaveBlockedByRlva) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("group_leave_dialog_rlva_lock"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.social_rlva_leave_active_group_locked),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.tertiary,
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -479,6 +509,142 @@ internal fun GroupsDialogsHost(
                 }
             },
             onDismiss = { modals.confirmBanTarget = null },
+        )
+    }
+
+    modals.confirmBulkEject?.let { req ->
+        val ejectFailedCopy = stringResource(R.string.group_eject_failed)
+        val ownerIds = membersMap[req.group.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        BulkMemberSafetyConfirmDialog(
+            actionKind = BulkMemberActionKind.EJECT,
+            groupName = req.group.name.ifBlank { "—" },
+            selectedCount = req.memberIds.size,
+            skippedProtectedCount = req.skippedProtectedCount,
+            onConfirm = {
+                modals.confirmBulkEject = null
+                modals.ejectError = null
+                val _ = uiScope.launch {
+                    val result = try {
+                        host.session.ejectGroupMembers(
+                            groupId = req.group.id,
+                            ejecteeIds = req.memberIds,
+                            protectedOwnerIds = ownerIds,
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (result == null) {
+                        modals.ejectError = ejectFailedCopy
+                    } else if (result.failedIds.isNotEmpty()) {
+                        modals.ejectError = ctx.resources.getQuantityString(
+                            R.plurals.group_bulk_eject_partial_failure,
+                            result.failedIds.size,
+                            result.failedIds.size,
+                            result.ejectedIds.size,
+                        )
+                    }
+                    req.onCompleted()
+                }
+            },
+            onDismiss = { modals.confirmBulkEject = null },
+        )
+    }
+
+    modals.confirmBulkBan?.let { req ->
+        val banFailedCopy = stringResource(R.string.group_ban_failed)
+        val ownerIds = membersMap[req.group.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        BulkMemberSafetyConfirmDialog(
+            actionKind = BulkMemberActionKind.BAN,
+            groupName = req.group.name.ifBlank { "—" },
+            selectedCount = req.memberIds.size,
+            skippedProtectedCount = req.skippedProtectedCount,
+            onConfirm = {
+                modals.confirmBulkBan = null
+                modals.banActionError = null
+                val _ = uiScope.launch {
+                    val ok = try {
+                        host.session.banGroupMembers(
+                            groupId = req.group.id,
+                            agentIds = req.memberIds,
+                            protectedOwnerIds = ownerIds,
+                        )
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                        false
+                    }
+                    if (!ok) {
+                        modals.banActionError = banFailedCopy
+                    }
+                    req.onCompleted()
+                }
+            },
+            onDismiss = { modals.confirmBulkBan = null },
+        )
+    }
+
+    modals.bulkAssignRolesTarget?.let { req ->
+        val grpProfile = profiles[req.group.id]
+        val grpPowers = req.group.groupPowers or (grpProfile?.powersMask ?: 0L)
+        val grpOwnerRole = grpProfile?.ownerRole ?: Messages.NULL_UUID
+        val ownerIds = membersMap[req.group.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        val assignRolesRejectedMsg = stringResource(R.string.group_assign_roles_rejected)
+        val assignRolesFailedMsg = stringResource(R.string.group_assign_roles_failed)
+        BulkAssignRolesDialog(
+            memberCount = req.memberIds.size,
+            roles = rolesMap[req.group.id].orEmpty(),
+            ownerRoleId = grpOwnerRole,
+            effectivePowers = grpPowers,
+            isConnected = isConnected,
+            onApply = { addIds, removeIds ->
+                var errorMsg: String? = null
+                var updatedCount = 0
+                var failedCount = 0
+                val dispatched = try {
+                    runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { errorMsg = it },
+                    ) {
+                        val result = host.session.updateMembersRoles(
+                            groupId = req.group.id,
+                            memberIds = req.memberIds,
+                            addRoleIds = addIds,
+                            removeRoleIds = removeIds,
+                            ownerRoleId = grpOwnerRole,
+                            protectedOwnerIds = ownerIds,
+                        )
+                        updatedCount = result.appliedMemberCount
+                        failedCount = (result.requestedMemberCount - result.appliedMemberCount - result.skippedOwnerRoleProtectionCount)
+                            .coerceAtLeast(0)
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    errorMsg = e.toUserFacingError(ctx, fallbackMessage = assignRolesFailedMsg)
+                    false
+                }
+                when {
+                    !dispatched -> errorMsg ?: disconnectedMsg
+
+                    failedCount > 0 -> ctx.resources.getQuantityString(
+                        R.plurals.group_bulk_roles_partial_failure,
+                        failedCount,
+                        failedCount,
+                        updatedCount,
+                    )
+
+                    updatedCount == 0 -> assignRolesRejectedMsg
+
+                    else -> {
+                        req.onCompleted()
+                        null
+                    }
+                }
+            },
+            onDismiss = { modals.bulkAssignRolesTarget = null },
         )
     }
 }

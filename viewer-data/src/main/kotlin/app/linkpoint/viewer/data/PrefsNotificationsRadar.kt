@@ -66,10 +66,73 @@ var Prefs.notifyLindenSales: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_LINDEN_SALES, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_LINDEN_SALES, v) }
 
-/** Minimum L$ amount required to post an incoming L$ Sales & Tips background notification (`0` = all sales). */
+/**
+ * Resolves the unified L$ minimum threshold shared by foreground payment chimes
+ * ([Prefs.KEY_UI_SOUND_MONEY_THRESHOLD]) and background L$ Sales & Tips notifications
+ * ([Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD]).
+ *
+ * When upgrading from older builds where both keys were stored independently, selects the
+ * non-default value if only one key was customized.
+ */
+fun Prefs.resolveUnifiedLindenSalesThreshold(): Int {
+    val hasAudioKey = sp.contains(Prefs.KEY_UI_SOUND_MONEY_THRESHOLD)
+    val hasSalesKey = sp.contains(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD)
+    if (!hasAudioKey && !hasSalesKey) {
+        return Prefs.DEFAULT_UI_SOUND_MONEY_THRESHOLD
+    }
+    if (hasAudioKey && !hasSalesKey) {
+        return sp.getInt(Prefs.KEY_UI_SOUND_MONEY_THRESHOLD, Prefs.DEFAULT_UI_SOUND_MONEY_THRESHOLD)
+            .coerceAtLeast(0)
+    }
+    if (!hasAudioKey && hasSalesKey) {
+        return sp.getInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, Prefs.LEGACY_DEFAULT_LINDEN_SALES_MIN_THRESHOLD)
+            .coerceAtLeast(0)
+    }
+    val audioVal = sp.getInt(Prefs.KEY_UI_SOUND_MONEY_THRESHOLD, Prefs.DEFAULT_UI_SOUND_MONEY_THRESHOLD)
+        .coerceAtLeast(0)
+    val salesVal = sp.getInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, Prefs.LEGACY_DEFAULT_LINDEN_SALES_MIN_THRESHOLD)
+        .coerceAtLeast(0)
+    if (audioVal == salesVal) return audioVal
+    val audioCustomized = audioVal != Prefs.DEFAULT_UI_SOUND_MONEY_THRESHOLD
+    val salesCustomized = salesVal != Prefs.LEGACY_DEFAULT_LINDEN_SALES_MIN_THRESHOLD
+    return when {
+        salesCustomized && !audioCustomized -> salesVal
+        audioCustomized && !salesCustomized -> audioVal
+        !audioCustomized && !salesCustomized -> Prefs.DEFAULT_UI_SOUND_MONEY_THRESHOLD
+        else -> salesVal
+    }
+}
+
+/**
+ * Synchronizes [Prefs.KEY_UI_SOUND_MONEY_THRESHOLD] and [Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD]
+ * on startup or after backup restore when only one key exists or their values diverge.
+ */
+fun Prefs.migrateUnifiedLindenSalesThresholdIfNeeded(): Int {
+    val hasAudioKey = sp.contains(Prefs.KEY_UI_SOUND_MONEY_THRESHOLD)
+    val hasSalesKey = sp.contains(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD)
+    val resolved = resolveUnifiedLindenSalesThreshold()
+    if (!hasAudioKey && !hasSalesKey) return resolved
+    val needsWrite = !hasAudioKey || !hasSalesKey ||
+        sp.getInt(Prefs.KEY_UI_SOUND_MONEY_THRESHOLD, -1) != resolved ||
+        sp.getInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, -1) != resolved
+    if (needsWrite) {
+        writeUnifiedLindenSalesThreshold(resolved)
+    }
+    return resolved
+}
+
+internal fun Prefs.writeUnifiedLindenSalesThreshold(value: Int) {
+    val normalized = value.coerceAtLeast(0)
+    editPrefs {
+        putInt(Prefs.KEY_UI_SOUND_MONEY_THRESHOLD, normalized)
+        putInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, normalized)
+    }
+}
+
+/** Minimum L$ amount required for incoming L$ Sales & Tips alerts and payment chimes (`0` = all sales). */
 var Prefs.lindenSalesMinThreshold: Int
-    get() = sp.getInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, 0).coerceAtLeast(0)
-    set(v) = editPrefs { putInt(Prefs.KEY_LINDEN_SALES_MIN_THRESHOLD, v.coerceAtLeast(0)) }
+    get() = resolveUnifiedLindenSalesThreshold()
+    set(v) = writeUnifiedLindenSalesThreshold(v)
 
 /** Post notifications for world alerts (lures, friend requests, script dialogs, alerts) while backgrounded. */
 var Prefs.notifyWorldAlerts: Boolean
@@ -377,6 +440,11 @@ var Prefs.keywordAlertsList: String
     get() = sp.getString(Prefs.KEY_KEYWORD_ALERTS_LIST, "").orEmpty()
     set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_LIST, v) }
 
+/** Comma- or newline-separated global negative spam keywords that suppress group alerts. */
+var Prefs.keywordAlertsNegativeList: String
+    get() = sp.getString(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST, "").orEmpty()
+    set(v) = editPrefs { putString(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST, v) }
+
 /** Automatically match the signed-in resident's avatar name in watched chat channels. */
 var Prefs.keywordAlertsIncludeAvatarName: Boolean
     get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, true)
@@ -417,6 +485,7 @@ fun Prefs.loadKeywordAlertConfig(): KeywordAlertConfig = KeywordAlertConfig(
     watchPrivateIm = keywordAlertsWatchPrivateIm,
     watchGroupChat = keywordAlertsWatchGroup,
     highlightStyle = keywordAlertsHighlightStyle,
+    rawNegativeKeywords = keywordAlertsNegativeList,
 )
 
 private fun Prefs.migrateLegacyNotificationPrefsIfNeeded() {

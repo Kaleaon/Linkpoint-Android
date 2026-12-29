@@ -73,15 +73,18 @@ object SwissVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "SwissVisualSnapshotTest",
     testMethodNames = listOf(
         "compactLandscape640dpSwissRailDark",
+        "compactLandscape640dpSwissRailDarkHighContrast",
         "compactLandscape640dpSwissRailLight",
         "compactPhone360dpSwissBottomSheetOverlayDark",
         "compactPhone360dpSwissDialogOverlayLight",
         "compactPhone360dpSwissLoginScreenLight",
         "compactPhone360dpSwissMoreScreenDark",
         "compactPhone360dpSwissNativeControlsLight",
+        "compactPhone360dpSwissNativeControlsLightHighContrast",
         "compactPhone360dpSwissNoticesScreenLight",
         "compactPhone360dpSwissShellDark",
         "compactPhone360dpSwissShellLight",
+        "compactPhone360dpSwissShellLightHighContrast",
         "tablet1024dpSwissWideRailDark",
         "tablet1024dpSwissWideRailLight",
     ),
@@ -253,6 +256,7 @@ class SwissVisualSnapshotTest {
     @Composable
     private fun SwissThemeFixture(
         light: Boolean,
+        highContrast: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         val palette = if (light) lightPalette else darkPalette
@@ -262,7 +266,11 @@ class SwissVisualSnapshotTest {
             LocalDecorativeMotionAllowed provides false,
             LocalReduceMotionPreference provides true,
         ) {
-            LinkpointTheme(palette = palette, layout = swissPack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = swissPack,
+                highContrastOverride = highContrast,
+            ) {
                 content()
             }
         }
@@ -275,12 +283,13 @@ class SwissVisualSnapshotTest {
         isCompactHeight: Boolean,
         light: Boolean,
         selected: NavDestination,
+        highContrast: Boolean = false,
         title: String = "Ahern",
         subtitle: String = "Ahern · 128,128",
         balance: String = "L$2,450",
         content: @Composable () -> Unit,
     ) {
-        SwissThemeFixture(light = light) {
+        SwissThemeFixture(light = light, highContrast = highContrast) {
             val state = ShellChromeState(
                 title = title,
                 subtitle = subtitle,
@@ -702,5 +711,127 @@ class SwissVisualSnapshotTest {
             }
         }
         captureDialogOrRootSnapshot(settleTimeMs = 1000L)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpSwissShellLightHighContrast() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        host.networkMonitor.setOnlineStatus(true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            SwissShellFixture(
+                host = host,
+                isWide = false,
+                isCompactHeight = false,
+                light = true,
+                selected = NavDestination.WORLD,
+                highContrast = true,
+            ) {
+                SwissShellSampleContent(
+                    heading = "Swiss Grid High Contrast",
+                    body = "Compact phone chrome in High Contrast with 2.dp structural rules and 3.dp active indicator.",
+                )
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun compactLandscape640dpSwissRailDarkHighContrast() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        host.networkMonitor.setOnlineStatus(true)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            SwissShellFixture(
+                host = host,
+                isWide = false,
+                isCompactHeight = true,
+                light = false,
+                selected = NavDestination.CHAT,
+                highContrast = true,
+                title = "Chat",
+            ) {
+                SwissShellSampleContent(
+                    heading = "Compact Landscape High Contrast",
+                    body = "Compact-height landscape rail with 2.dp High Contrast dividers and preserved vertical budget.",
+                )
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpSwissNativeControlsLightHighContrast() {
+        val subViews = listOf(
+            SubViewEntry(id = "grid", label = "Grid", shortLabel = "GRID"),
+            SubViewEntry(id = "type", label = "Typography", shortLabel = "TYPE"),
+            SubViewEntry(id = "rules", label = "Rules", shortLabel = "RULE"),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            SwissThemeFixture(light = true, highContrast = true) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ThemedSegmentedSubViewBar(
+                        entries = subViews,
+                        selectedId = "grid",
+                        onSelect = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    ThemedToolPanel(
+                        title = "Swiss Native Controls (HC)",
+                        subtitle = "2.dp HAIRLINE · 3.dp ACTIVE UNDERLINE",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ThemedSwitch(checked = true, onCheckedChange = {})
+                                ThemedSwitch(checked = false, onCheckedChange = {})
+                                ThemedCheckbox(checked = true, onCheckedChange = {})
+                                ThemedCheckbox(checked = false, onCheckedChange = {})
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectableGroup(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                ThemedRadioRow(
+                                    title = "Strict 16.dp baseline grid",
+                                    selected = true,
+                                    onClick = {},
+                                )
+                                ThemedRadioRow(
+                                    title = "Compact 8.dp modular grid",
+                                    selected = false,
+                                    onClick = {},
+                                )
+                            }
+                            SkinSlider(
+                                value = 0.65f,
+                                onValueChange = {},
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
     }
 }

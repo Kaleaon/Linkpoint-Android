@@ -185,6 +185,7 @@ interface ViewerHostNotificationsDomain {
     fun setNotifyChatBubbles(on: Boolean)
     fun setKeywordAlertsEnabled(enabled: Boolean)
     fun setKeywordAlertsList(rawKeywords: String)
+    fun setKeywordAlertsNegativeList(rawKeywords: String)
     fun setKeywordAlertsIncludeAvatarName(include: Boolean)
     fun setKeywordAlertsWholeWords(wholeWords: Boolean)
     fun setKeywordAlertsWatchLocal(watch: Boolean)
@@ -514,7 +515,7 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     override val notifyLindenSales = MutableStateFlow(prefs.notifyLindenSales)
-    override val lindenSalesMinThreshold = MutableStateFlow(prefs.lindenSalesMinThreshold)
+    override val lindenSalesMinThreshold = MutableStateFlow(prefs.migrateUnifiedLindenSalesThresholdIfNeeded())
 
     override val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
 
@@ -793,6 +794,7 @@ internal class ViewerHostNotificationsDomainImpl(
             privacyShieldActive = privacyShieldState.value.isActive,
             canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
             canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
+            canShowNearby = canShowNearby.value,
         )
     }
 
@@ -976,7 +978,7 @@ internal class ViewerHostNotificationsDomainImpl(
 
     internal fun refreshRentRemindersLocale(refreshContext: Context) {
         with(host) {
-            landWatchdog.refreshLocale(refreshContext)
+            landWatchdog.scheduleLocaleReconciliation(refreshContext)
         }
     }
 
@@ -1256,6 +1258,13 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.keywordAlertsList = rawKeywords
             keywordAlertConfig.update { it.copy(rawKeywords = rawKeywords) }
+        }
+    }
+
+    override fun setKeywordAlertsNegativeList(rawKeywords: String) {
+        with(host) {
+            prefs.keywordAlertsNegativeList = rawKeywords
+            keywordAlertConfig.update { it.copy(rawNegativeKeywords = rawKeywords) }
         }
     }
 

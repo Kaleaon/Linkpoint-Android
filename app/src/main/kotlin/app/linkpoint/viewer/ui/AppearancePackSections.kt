@@ -6,7 +6,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
@@ -23,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -57,6 +60,7 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 
 @Composable
 internal fun rememberMaterialYouPreviewSwatches(): List<Color> {
@@ -131,6 +135,10 @@ internal fun FeaturedDesignCombosStrip(
                 }
                 val comboAccent = comboSwatches[1]
                 ThemedSurface(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onSelectCombo(combo)
+                    },
                     role = ThemedSurfaceRole.TILE,
                     shape = shape,
                     containerColor = chipColors.containerColor,
@@ -158,15 +166,13 @@ internal fun FeaturedDesignCombosStrip(
                                     stepOuterLength = 7.dp,
                                     stepInnerLength = 3.5.dp,
                                     stepInset = 2.dp,
+                                    surfaceBackground = chipColors.containerColor.takeIf { it.alpha > 0f } ?: cs.background,
                                 )
                             } else {
                                 Modifier
                             },
                         )
-                        .audioClickable(role = Role.Button) {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onSelectCombo(combo)
-                        }
+                        .semantics { role = Role.Button }
                         .testTag("featured_combo_${combo.id}"),
                 ) {
                     Row(
@@ -186,7 +192,11 @@ internal fun FeaturedDesignCombosStrip(
                             }
                         }
                         Text(
-                            text = SettingsThemeStyle.formatTitle(combo.localizedLabel(), layout),
+                            text = SettingsThemeStyle.formatTitle(
+                                combo.localizedLabel(),
+                                layout,
+                                preserveProperNoun = true,
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = chipColors.labelColor,
@@ -316,9 +326,20 @@ internal fun AppearanceLayoutPackSection(
         }
         val activeLayout = LayoutPacks.byKey(currentLayoutKey)
         val gridPad = (activeLayout.spacingUnit * 0.65f).coerceIn(6.dp, 12.dp)
+        val pickerContainerColor = resolveLayoutPackPickerContainerColor(
+            activeLayout = activeLayout,
+            colorScheme = MaterialTheme.colorScheme,
+        )
+        val pickerContainerBorder = resolveLayoutPackPickerContainerBorder(
+            activeLayout = activeLayout,
+            look = LocalLinkpointLook.current,
+            colorScheme = MaterialTheme.colorScheme,
+            containerColor = pickerContainerColor,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            containerColor = MaterialTheme.colorScheme.surfaceDim.copy(alpha = 0.45f),
+            containerColor = pickerContainerColor,
+            border = pickerContainerBorder,
             useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
@@ -449,7 +470,11 @@ internal fun AppearanceColourPackSection(
                     Text(
                         text = stringResource(
                             R.string.settings_appearance_picker_active,
-                            SettingsThemeStyle.formatTitle(activePalette.localizedName(), layout),
+                            SettingsThemeStyle.formatTitle(
+                                activePalette.localizedName(),
+                                layout,
+                                preserveProperNoun = true,
+                            ),
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurface,
@@ -630,7 +655,7 @@ internal fun resolveLayoutPackTileTypography(
     baseSubtitleStyle: TextStyle,
     displayName: String = pack.name,
 ): LayoutPackTileTypography = LayoutPackTileTypography(
-    formattedTitle = SettingsThemeStyle.formatTitle(displayName, pack),
+    formattedTitle = SettingsThemeStyle.formatTitle(displayName, pack, preserveProperNoun = true),
     titleStyle = baseTitleStyle.copy(
         fontFamily = pack.displayFontFamily,
         letterSpacing = pack.headerLetterSpacing.sp,
@@ -639,6 +664,30 @@ internal fun resolveLayoutPackTileTypography(
         fontFamily = pack.bodyFontFamily,
     ),
 )
+
+internal fun resolveLayoutPackPickerContainerColor(
+    activeLayout: LayoutPack,
+    colorScheme: ColorScheme,
+): Color = if (activeLayout.navChrome == NavChrome.BRUTALIST) {
+    colorScheme.surfaceContainer
+} else {
+    colorScheme.surfaceDim.copy(alpha = 0.45f)
+}
+
+internal fun resolveLayoutPackPickerContainerBorder(
+    activeLayout: LayoutPack,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    containerColor: Color = resolveLayoutPackPickerContainerColor(activeLayout, colorScheme),
+): BorderStroke? = if (activeLayout.navChrome == NavChrome.BRUTALIST) {
+    look.borderStroke(
+        color = colorScheme.outlineVariant,
+        width = activeLayout.borderWidth,
+        containerColor = containerColor,
+    )
+} else {
+    null
+}
 
 internal fun layoutPackTileBorderWidth(
     activeLayout: LayoutPack,
@@ -661,7 +710,7 @@ internal fun resolvePresetGroupCardBorder(
     null
 } else {
     look.borderStroke(
-        color = groupAccent.copy(alpha = 0.72f),
+        color = look.brutalistAwareBorderColor(groupAccent, alpha = 0.72f),
         width = look.emphasisBorderWidth(1.5.dp),
     )
 }
@@ -722,13 +771,20 @@ private fun LayoutPackTile(
     }
 
     val tileLook = LocalLinkpointLook.current
+    val tileInteractionSource = remember { MutableInteractionSource() }
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         modifier = modifier
             .defaultMinSize(minHeight = 96.dp)
             .clip(tileLook.tileShape)
+            .themedInteractiveState(
+                interactionSource = tileInteractionSource,
+                shape = tileLook.tileShape,
+            )
             .audioSelectable(
                 selected = selected,
+                interactionSource = tileInteractionSource,
+                indication = LocalIndication.current,
                 onClick = onClick,
                 role = Role.RadioButton,
                 sound = null,
