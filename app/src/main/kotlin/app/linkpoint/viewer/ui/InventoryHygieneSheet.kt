@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -238,6 +239,7 @@ internal fun InventoryHygieneSheetContent(
     applyHorizontalPadding: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val density = LocalLinkpointDensity.current
     val scope = rememberCoroutineScope()
 
@@ -289,22 +291,19 @@ internal fun InventoryHygieneSheetContent(
         isScanning = false
 
         // Sync selectable IDs with the latest report, auto-selecting default surplus for newly seen groups.
-        val validSelectableDupIds = HashSet<UUID>()
         val nextDupSelection = LinkedHashSet(selectedDuplicateIds)
         val nextSeenAssets = LinkedHashSet(initializedDuplicateGroupAssets)
         for (group in scanned.duplicateGroups) {
             val isNewGroup = nextSeenAssets.add(group.assetId)
-            for (copy in group.copies) {
-                if (!copy.isLockedFromTrash) {
-                    val _ = validSelectableDupIds.add(copy.item.id)
-                    if (isNewGroup && copy.isAutoSelectedForTrash) {
+            if (isNewGroup) {
+                for (copy in group.copies) {
+                    if (!copy.isLockedFromTrash && copy.isAutoSelectedForTrash) {
                         val _ = nextDupSelection.add(copy.item.id)
                     }
                 }
             }
         }
-        nextDupSelection.retainAll(validSelectableDupIds)
-        selectedDuplicateIds = nextDupSelection
+        selectedDuplicateIds = sanitizeDuplicateSelection(scanned.duplicateGroups, nextDupSelection)
         initializedDuplicateGroupAssets = nextSeenAssets
 
         val validEmptyIds = scanned.emptyFolders.mapTo(LinkedHashSet()) { it.folder.id }
@@ -328,7 +327,6 @@ internal fun InventoryHygieneSheetContent(
 
     val currentReport = report
     val isBusy = isMutationBusy || isExecutingAction
-    val brokenDeletedPlural = currentReport?.brokenLinks?.size ?: 0
     val actionFailedText = stringResource(R.string.inventory_hygiene_action_failed)
     val showActionFooter = currentReport != null &&
         activeTab != InventoryHygieneTab.FOLDER_BLOAT &&
@@ -360,11 +358,16 @@ internal fun InventoryHygieneSheetContent(
                         val selectedCount = selectedDuplicateIds.size
                         ThemedButton(
                             onClick = {
-                                val chosenIds = selectedDuplicateIds.toList()
+                                val safeSelectedIds = filterDuplicateSelectionWithSurvivingCopies(
+                                    groups = currentReport.duplicateGroups,
+                                    selectedIds = selectedDuplicateIds,
+                                )
+                                if (safeSelectedIds.isEmpty()) return@ThemedButton
+                                val chosenIds = safeSelectedIds.toList()
                                 val retargetBatches = buildDuplicateRetargetBatches(
                                     inv = inv,
                                     groups = currentReport.duplicateGroups,
-                                    selectedIds = selectedDuplicateIds,
+                                    selectedIds = safeSelectedIds,
                                 )
                                 retargetLinksOnTrash = retargetBatches.isNotEmpty()
                                 pendingAction = PendingHygieneAction.TrashDuplicates(
@@ -658,7 +661,14 @@ internal fun InventoryHygieneSheetContent(
                                             selectedDuplicateIds = if (itemId in selectedDuplicateIds) {
                                                 selectedDuplicateIds - itemId
                                             } else {
-                                                selectedDuplicateIds + itemId
+                                                val remainingUnselected = group.copies.count { copy ->
+                                                    copy.item.id != itemId && copy.item.id !in selectedDuplicateIds
+                                                }
+                                                if (remainingUnselected > 0) {
+                                                    selectedDuplicateIds + itemId
+                                                } else {
+                                                    selectedDuplicateIds
+                                                }
                                             }
                                         },
                                     )
@@ -804,11 +814,6 @@ internal fun InventoryHygieneSheetContent(
 
     // Confirmation dialog for destructive hygiene actions
     pendingAction?.let { action ->
-        val brokenDeletedSuccessTemplate = pluralStringResource(
-            R.plurals.inventory_hygiene_broken_deleted_notice,
-            brokenDeletedPlural.coerceAtLeast(1),
-            brokenDeletedPlural.coerceAtLeast(1),
-        )
         ThemedDialog(
             title = stringResource(R.string.inventory_hygiene_confirm_title),
             onDismissRequest = { pendingAction = null },
@@ -839,8 +844,13 @@ internal fun InventoryHygieneSheetContent(
                                                     replacementTarget = batch.replacementTarget,
                                                 )
                                             }
-                                            val _ = onReplaceLinkBatches(batches)
-                                            onTrashTargetsWithUndo(emptyList(), action.itemIds)
+                                            val res = onReplaceLinkBatches(batches)
+                                            if (res.failedCount > 0 || res.cancelled) {
+                                                actionStatusIsError = true
+                                                actionStatusMessage = actionFailedText
+                                            } else {
+                                                onTrashTargetsWithUndo(emptyList(), action.itemIds)
+                                            }
                                         } catch (e: CancellationException) {
                                             throw e
                                         } catch (_: Exception) {
@@ -864,9 +874,14 @@ internal fun InventoryHygieneSheetContent(
                                 scope.launch {
                                     try {
                                         val res = onDeleteLinks(action.links)
-                                        if (res.failedCount == 0) {
+                                        if (res.failedCount == 0 && !res.cancelled) {
+                                            val deletedCount = res.succeededCount
                                             actionStatusIsError = false
-                                            actionStatusMessage = brokenDeletedSuccessTemplate
+                                            actionStatusMessage = context.resources.getQuantityString(
+                                                R.plurals.inventory_hygiene_broken_deleted_notice,
+                                                deletedCount,
+                                                deletedCount,
+                                            )
                                         } else {
                                             actionStatusIsError = true
                                             actionStatusMessage = actionFailedText
@@ -962,6 +977,57 @@ internal fun InventoryHygieneSheetContent(
     }
 }
 
+internal fun sanitizeDuplicateSelection(
+    groups: List<DuplicateAssetGroup>,
+    selectedIds: Set<UUID>,
+): Set<UUID> {
+    if (selectedIds.isEmpty()) return emptySet()
+    val sanitized = LinkedHashSet<UUID>(selectedIds.size)
+    for (group in groups) {
+        val groupSelected = ArrayList<UUID>()
+        var hasUnselectedCopy = false
+        for (copy in group.copies) {
+            val isSelected = !copy.isLockedFromTrash && copy.item.id in selectedIds
+            if (isSelected) {
+                val _ = groupSelected.add(copy.item.id)
+            } else {
+                hasUnselectedCopy = true
+            }
+        }
+        if (groupSelected.isEmpty()) continue
+        if (!hasUnselectedCopy) {
+            val keepId = group.copies.firstOrNull { it.item.id == group.recommendedKeepItemId }?.item?.id
+                ?: group.copies.first().item.id
+            for (id in groupSelected) {
+                if (id != keepId) {
+                    val _ = sanitized.add(id)
+                }
+            }
+        } else {
+            val _ = sanitized.addAll(groupSelected)
+        }
+    }
+    return sanitized
+}
+
+internal fun filterDuplicateSelectionWithSurvivingCopies(
+    groups: List<DuplicateAssetGroup>,
+    selectedIds: Set<UUID>,
+): Set<UUID> {
+    if (selectedIds.isEmpty()) return emptySet()
+    val filtered = LinkedHashSet<UUID>(selectedIds.size)
+    for (group in groups) {
+        val hasSurvivingCopy = group.copies.any { it.item.id !in selectedIds }
+        if (!hasSurvivingCopy) continue
+        for (copy in group.copies) {
+            if (!copy.isLockedFromTrash && copy.item.id in selectedIds) {
+                val _ = filtered.add(copy.item.id)
+            }
+        }
+    }
+    return filtered
+}
+
 internal fun buildDuplicateRetargetBatches(
     inv: InventoryState,
     groups: List<DuplicateAssetGroup>,
@@ -972,8 +1038,9 @@ internal fun buildDuplicateRetargetBatches(
     for (group in groups) {
         val selectedCopies = group.copies.filter { it.item.id in selectedIds && it.retargetableLinks.isNotEmpty() }
         if (selectedCopies.isEmpty()) continue
-        val keepCopy = group.copies.firstOrNull { it.item.id !in selectedIds && !it.item.isLink }?.item
-            ?: inv.findItem(group.recommendedKeepItemId)?.takeUnless { it.isLink }
+        val unselectedCopies = group.copies.filter { it.item.id !in selectedIds && !it.item.isLink }
+        val keepCopy = unselectedCopies.firstOrNull { it.item.id == group.recommendedKeepItemId }?.item
+            ?: unselectedCopies.firstOrNull()?.item
             ?: continue
         val linksToRetarget = ArrayList<InventoryItem>()
         for (copy in selectedCopies) {
@@ -1134,6 +1201,7 @@ private fun DuplicateAssetGroupCard(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val selectedInGroup = group.copies.count { it.item.id in selectedIds }
+    val unselectedInGroup = group.copies.size - selectedInGroup
 
     ThemedCard(
         modifier = Modifier
@@ -1189,9 +1257,12 @@ private fun DuplicateAssetGroupCard(
             }
             group.copies.forEach { copy ->
                 ThemedHorizontalDivider()
+                val isSelected = copy.item.id in selectedIds
+                val isLastUnselected = !isSelected && unselectedInGroup <= 1
                 DuplicateCopyRow(
                     copy = copy,
-                    selected = copy.item.id in selectedIds,
+                    selected = isSelected,
+                    canSelect = !isLastUnselected,
                     onToggle = { onToggleCopy(copy.item.id) },
                 )
             }
@@ -1203,6 +1274,7 @@ private fun DuplicateAssetGroupCard(
 private fun DuplicateCopyRow(
     copy: DuplicateAssetCopy,
     selected: Boolean,
+    canSelect: Boolean,
     onToggle: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1221,6 +1293,7 @@ private fun DuplicateCopyRow(
             .defaultMinSize(minHeight = 56.dp)
             .audioToggleable(
                 value = selected,
+                enabled = canSelect,
                 role = Role.Checkbox,
                 onValueChange = { onToggle() },
             )
@@ -1244,6 +1317,7 @@ private fun DuplicateCopyRow(
             ThemedCheckbox(
                 checked = selected,
                 onCheckedChange = null,
+                enabled = canSelect,
             )
         }
         Column(
