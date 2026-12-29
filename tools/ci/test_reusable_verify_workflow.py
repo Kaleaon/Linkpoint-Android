@@ -2727,6 +2727,16 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             helper_job.get("if"),
             "needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request'",
         )
+        strategy = helper_job.get("strategy", {})
+        self.assertIs(strategy.get("fail-fast"), False)
+        matrix = strategy.get("matrix", {})
+        shard_indices = matrix.get("shard_index", [])
+        self.assertEqual(
+            shard_indices,
+            [0, 1, 2, 3],
+            "ci-helper-tests must shard across 4 parallel matrix runners [0, 1, 2, 3]",
+        )
+        self.assertIn("Shard ${{ matrix.shard_index }}/4", str(helper_job.get("name") or ""))
 
         helper_steps = helper_job.get("steps", [])
         checkout_steps = [
@@ -2736,12 +2746,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             and str(step.get("uses") or "").startswith("actions/checkout@")
         ]
         self.assertEqual(len(checkout_steps), 1, "ci-helper-tests must check out the repository")
-        helper_runs = "\n".join(
-            str(step.get("run") or "")
+        run_steps = [
+            step
             for step in helper_steps
             if isinstance(step, dict)
-        )
+            and "python3 tools/ci/run_helper_tests.py" in str(step.get("run") or "")
+        ]
+        self.assertEqual(len(run_steps), 1, "ci-helper-tests must invoke run_helper_tests.py once")
+        run_step = run_steps[0]
+        run_env = run_step.get("env", {})
+        self.assertEqual(run_env.get("SHARD_INDEX"), "${{ matrix.shard_index }}")
+        self.assertEqual(str(run_env.get("SHARD_COUNT")), str(len(shard_indices)))
+        helper_runs = str(run_step.get("run") or "")
         self.assertIn("python3 tools/ci/run_helper_tests.py", helper_runs)
+        self.assertIn('--shard-index "${SHARD_INDEX}"', helper_runs)
+        self.assertIn('--shard-count "${SHARD_COUNT}"', helper_runs)
+        self.assertNotIn("${{", helper_runs, "ci-helper-tests run block must not interpolate expressions directly")
         self.assertIn("::stop-commands::", helper_runs)
         self.assertIn("trap cleanup EXIT", helper_runs)
         self.assertIn("::(error|warning|notice)", helper_runs)
