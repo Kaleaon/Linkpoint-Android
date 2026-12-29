@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -58,10 +59,12 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -670,39 +673,40 @@ fun TeleportModalSheetContent(
                     val maturityErrorReason = accountMaturity.lastErrorReason
                     if (isMaturityRestricted && maturityErrorReason != null) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = maturityErrorReason.formatLocalized(),
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                        ThemedInlineStatusBanner(
+                            message = maturityErrorReason.formatLocalized(),
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
                             modifier = Modifier.testTag("teleport_maturity_update_error"),
                         )
                     }
                     val autoRetry = teleport.autoRetry
                     if (autoRetry != null) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(
+                        ThemedInlineStatusBanner(
+                            message = stringResource(
                                 R.string.teleport_auto_retry_countdown,
                                 autoRetry.remainingSeconds,
                                 autoRetry.attempt,
                                 autoRetry.maxAttempts,
                             ),
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onErrorContainer,
                             ),
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("teleport_auto_retry_countdown"),
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("teleport_auto_retry_countdown"),
                         )
                     }
                     if (!disconnectedNotice.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = disconnectedNotice,
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("teleport_banner_disconnected_notice"),
+                        ThemedInlineStatusBanner(
+                            message = disconnectedNotice,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("teleport_banner_disconnected_notice"),
                         )
                     }
                     Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))

@@ -10,9 +10,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.RezDayReminderSupport
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -32,6 +35,14 @@ internal fun ProfileAboutHeader(
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val p = profile
+    val activeGridScope by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val reminders by remember(context, activeGridScope) {
+        EventReminderStore.observe(context, gridScope = activeGridScope)
+    }.collectAsStateWithLifecycle()
+    val parsedRezDay = remember(p?.bornOn) { RezDayReminderSupport.parseBornOn(p?.bornOn) }
+    val isRezDayReminderScheduled = remember(reminders, residentId, activeGridScope) {
+        hasScheduledRezDayReminder(reminders, residentId, activeGridScope)
+    }
     // Portrait & metadata header
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -57,6 +68,25 @@ internal fun ProfileAboutHeader(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
             )
+            if (parsedRezDay != null) {
+                RezDayReminderControls(
+                    rezDay = parsedRezDay,
+                    isReminderScheduled = isRezDayReminderScheduled,
+                    onToggleReminder = {
+                        val feedback = toggleRezDayReminder(
+                            context = context,
+                            residentId = residentId,
+                            residentName = resolvedTitle,
+                            rezDay = parsedRezDay,
+                            gridScope = activeGridScope,
+                            currentlyScheduled = isRezDayReminderScheduled,
+                        )
+                        onStatus(feedback, false)
+                    },
+                    countdownTestTag = "profile_about_rez_day_countdown",
+                    toggleTestTag = "profile_about_rez_day_remind_toggle",
+                )
+            }
             p?.partnerId?.let { pid ->
                 val pName = partnerName ?: pid.toString()
                 ThemedButton(

@@ -35,6 +35,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1726,15 +1727,16 @@ class OutfitsSearchSaveAndQuickStripTest {
                 assertEquals(listOf(shirtLockedId), session.wornWearables.value[WearableType.SHIRT]?.map { it.itemId })
                 assertEquals(listOf(pantsLockedId), session.wornWearables.value[WearableType.PANTS]?.map { it.itemId })
 
-                val patchReceived = withTimeoutOrNull(5_000) {
-                    while (calls.none { it.method == "PATCH" && it.url.endsWith("/$shirtLockedLinkId") } ||
-                        session.pendingLayerOrderMutations.isNotEmpty()
-                    ) {
-                        kotlinx.coroutines.delay(25)
-                    }
-                    true
+                val cofSyncDone = CompletableDeferred<Unit>()
+                session.appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                    val _ = cofSyncDone.complete(Unit)
                 }
-                assertTrue("Expected AIS PATCH for surviving locked shirt link and released guard, calls=$calls", patchReceived == true)
+                withTimeout(5_000L) { cofSyncDone.await() }
+                assertTrue(
+                    "Expected AIS PATCH for surviving locked shirt link and released guard, calls=$calls",
+                    calls.any { it.method == "PATCH" && it.url.endsWith("/$shirtLockedLinkId") } &&
+                        session.pendingLayerOrderMutations.isEmpty(),
+                )
 
                 val delIdx = calls.indexOfFirst { it.method == "DELETE" && it.url.endsWith("/$shirtUnlockedLinkId") }
                 val patchIdx = calls.indexOfFirst { it.method == "PATCH" && it.url.endsWith("/$shirtLockedLinkId") }

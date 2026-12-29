@@ -1,0 +1,421 @@
+package app.linkpoint.viewer.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.subtleContainerTint
+
+@Immutable
+data class ThemedInlineStatusBannerColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val contentColor: Color,
+)
+
+private const val TONAL_SEMANTIC_BANNER_BLEND_FRACTION = 0.16f
+
+private fun resolveTonalInlineStatusBannerBaseSurface(
+    cs: ColorScheme,
+): Color = if (cs.surfaceContainerHigh.copy(alpha = 1f) != cs.surfaceContainerLow.copy(alpha = 1f)) {
+    cs.surfaceContainerHigh.copy(alpha = 1f)
+} else {
+    cs.surfaceContainerHighest.copy(alpha = 1f)
+}
+
+private fun resolveTonalInlineStatusBannerSemanticFill(
+    baseSurface: Color,
+    accent: Color,
+    rawText: Color,
+    highContrast: Boolean,
+): Color = AccessibleControlsDefaults.resolveTintedSurfaceColors(
+    parentSurface = baseSurface,
+    tintSource = accent,
+    blendFraction = TONAL_SEMANTIC_BANNER_BLEND_FRACTION,
+    rawText = rawText,
+    rawIcon = accent,
+    rawBorder = accent,
+    highContrast = highContrast,
+).effectiveBackground.copy(alpha = 1f)
+
+fun resolveThemedInlineStatusBannerColors(
+    tone: StatusBadgeTone,
+    cs: ColorScheme,
+    lp: LinkpointColors,
+    highContrast: Boolean = false,
+    cardStyle: CardStyle? = null,
+): ThemedInlineStatusBannerColors {
+    val isTonal = cardStyle == CardStyle.TONAL
+    val tonalBase = if (isTonal) {
+        resolveTonalInlineStatusBannerBaseSurface(cs = cs)
+    } else {
+        cs.surfaceContainerLow
+    }
+    return when (tone) {
+        StatusBadgeTone.ERROR -> ThemedInlineStatusBannerColors(
+            containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+            borderColor = cs.error,
+            contentColor = cs.error,
+        )
+
+        StatusBadgeTone.WARNING -> ThemedInlineStatusBannerColors(
+            containerColor = if (isTonal) {
+                resolveTonalInlineStatusBannerSemanticFill(
+                    baseSurface = tonalBase,
+                    accent = lp.warn,
+                    rawText = cs.onSurface,
+                    highContrast = highContrast,
+                )
+            } else {
+                cs.surfaceContainerLow
+            },
+            borderColor = lp.warn,
+            contentColor = cs.onSurface,
+        )
+
+        StatusBadgeTone.POSITIVE -> ThemedInlineStatusBannerColors(
+            containerColor = if (isTonal) {
+                resolveTonalInlineStatusBannerSemanticFill(
+                    baseSurface = tonalBase,
+                    accent = lp.ok,
+                    rawText = cs.onSurface,
+                    highContrast = highContrast,
+                )
+            } else {
+                cs.surfaceContainerLow
+            },
+            borderColor = lp.ok,
+            contentColor = cs.onSurface,
+        )
+
+        StatusBadgeTone.PRIMARY -> ThemedInlineStatusBannerColors(
+            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, highContrast = highContrast),
+            borderColor = cs.primary,
+            contentColor = cs.primary,
+        )
+
+        StatusBadgeTone.NEUTRAL -> ThemedInlineStatusBannerColors(
+            containerColor = if (isTonal) tonalBase else cs.surfaceContainerLow,
+            borderColor = cs.outlineVariant,
+            contentColor = cs.onSurfaceVariant,
+        )
+    }
+}
+
+@Immutable
+data class ThemedInlineStatusBannerSurfaceStyle(
+    val role: ThemedSurfaceRole,
+    val shape: Shape,
+    val containerColor: Color,
+    val borderColor: Color?,
+)
+
+@Immutable
+data class ThemedInlineStatusBannerForegroundColors(
+    val contentColor: Color,
+    val iconTint: Color,
+)
+
+@Immutable
+data class ThemedInlineStatusBannerStyle(
+    val role: ThemedSurfaceRole,
+    val shape: Shape,
+    val containerColor: Color,
+    val borderColor: Color?,
+    val contentColor: Color,
+    val iconTint: Color,
+)
+
+fun resolveThemedInlineStatusBannerSurfaceStyle(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+): ThemedInlineStatusBannerSurfaceStyle {
+    val colors = resolveThemedInlineStatusBannerColors(
+        tone = tone,
+        cs = colorScheme,
+        lp = linkpointColors,
+        highContrast = look.highContrast,
+        cardStyle = look.look.card,
+    )
+    val usesCardRule = look.look.card == CardStyle.RULE || look.look.card == CardStyle.QUIET
+    val borderColor = if (look.look.card == CardStyle.TONAL && !look.highContrast) null else colors.borderColor
+    return ThemedInlineStatusBannerSurfaceStyle(
+        role = if (usesCardRule) ThemedSurfaceRole.CARD else ThemedSurfaceRole.TILE,
+        shape = if (usesCardRule) look.cardShape else look.tileShape,
+        containerColor = colors.containerColor,
+        borderColor = borderColor,
+    )
+}
+
+fun resolveThemedInlineStatusBannerForegroundColors(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+    inFrostedHost: Boolean = false,
+    containerColor: Color = Color.Unspecified,
+): ThemedInlineStatusBannerForegroundColors {
+    val rawContentColor = when (tone) {
+        StatusBadgeTone.ERROR -> colorScheme.error
+        StatusBadgeTone.WARNING -> colorScheme.onSurface
+        StatusBadgeTone.POSITIVE -> colorScheme.onSurface
+        StatusBadgeTone.PRIMARY -> colorScheme.primary
+        StatusBadgeTone.NEUTRAL -> colorScheme.onSurfaceVariant
+    }
+    val hasFrostedEnvelope = inFrostedHost && look.frostedCardEnvelope.isNotEmpty()
+    val isTonalOpaqueTone = look.look.card == CardStyle.TONAL &&
+        !hasFrostedEnvelope &&
+        containerColor != Color.Unspecified &&
+        (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE || tone == StatusBadgeTone.NEUTRAL)
+    val effectiveEnvelope = if (
+        hasFrostedEnvelope &&
+        containerColor != Color.Unspecified &&
+        containerColor.alpha < 1f
+    ) {
+        look.frostedCardEnvelope + look.frostedCardEnvelope.map { bg ->
+            ColorContrast.compositeOver(containerColor, bg)
+        }
+    } else {
+        look.frostedCardEnvelope
+    }
+    val contentColor = when {
+        hasFrostedEnvelope &&
+            (tone == StatusBadgeTone.ERROR || tone == StatusBadgeTone.PRIMARY) &&
+            containerColor != Color.Unspecified &&
+            containerColor.alpha < 1f -> {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = rawContentColor,
+                backgrounds = effectiveEnvelope,
+                minRatio = look.textFloor,
+            )
+        }
+
+        isTonalOpaqueTone -> {
+            ColorContrast.ensureMinContrast(
+                fg = rawContentColor,
+                bg = containerColor.copy(alpha = 1f),
+                minRatio = look.textFloor,
+            )
+        }
+
+        else -> rawContentColor
+    }
+    val rawIconTint = when (tone) {
+        StatusBadgeTone.WARNING -> linkpointColors.warn
+        StatusBadgeTone.POSITIVE -> linkpointColors.ok
+        else -> contentColor
+    }
+    val iconTint = when {
+        hasFrostedEnvelope &&
+            (tone == StatusBadgeTone.WARNING || tone == StatusBadgeTone.POSITIVE) -> {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = rawIconTint,
+                backgrounds = effectiveEnvelope,
+                minRatio = look.chromeFloor,
+            )
+        }
+
+        isTonalOpaqueTone -> {
+            ColorContrast.ensureMinContrast(
+                fg = rawIconTint,
+                bg = containerColor.copy(alpha = 1f),
+                minRatio = look.chromeFloor,
+            )
+        }
+
+        else -> rawIconTint
+    }
+    return ThemedInlineStatusBannerForegroundColors(
+        contentColor = contentColor,
+        iconTint = iconTint,
+    )
+}
+
+fun resolveThemedInlineStatusBannerHorizontalPadding(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    surfaceStyle: ThemedInlineStatusBannerSurfaceStyle,
+): Dp {
+    val effectiveContainer = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = colorScheme,
+        role = surfaceStyle.role,
+        containerColor = surfaceStyle.containerColor,
+    )
+    return resolveThemedCardHorizontalPadding(
+        look = look,
+        defaultHorizontal = look.densityTokens.screenPadding,
+        containerColor = effectiveContainer,
+    )
+}
+
+fun resolveThemedInlineStatusBannerStyle(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    linkpointColors: LinkpointColors,
+    inFrostedHost: Boolean = false,
+): ThemedInlineStatusBannerStyle {
+    val surface = resolveThemedInlineStatusBannerSurfaceStyle(
+        tone = tone,
+        look = look,
+        colorScheme = colorScheme,
+        linkpointColors = linkpointColors,
+    )
+    val foreground = resolveThemedInlineStatusBannerForegroundColors(
+        tone = tone,
+        look = look,
+        colorScheme = colorScheme,
+        linkpointColors = linkpointColors,
+        inFrostedHost = inFrostedHost,
+        containerColor = surface.containerColor,
+    )
+    return ThemedInlineStatusBannerStyle(
+        role = surface.role,
+        shape = surface.shape,
+        containerColor = surface.containerColor,
+        borderColor = surface.borderColor,
+        contentColor = foreground.contentColor,
+        iconTint = foreground.iconTint,
+    )
+}
+
+/**
+ * Shared theme-aware inline status banner applying [Modifier.linkpointAssertiveAlert]
+ * (`LiveRegionMode.Assertive`, default when [tone] is [StatusBadgeTone.ERROR]) or
+ * [Modifier.linkpointPoliteStatus] (`LiveRegionMode.Polite`, default for non-error tones) per
+ * WCAG 2.2 SC 4.1.3 & SC 3.3.1 (Techniques ARIA19 & ARIA22), with optional [leadingContent]
+ * (replacing [icon] for inline progress loaders), [trailingAction] (for inline refresh buttons),
+ * and [bottomAction] (for full-width retry or override buttons) slots.
+ */
+@Composable
+fun ThemedInlineStatusBanner(
+    message: String,
+    modifier: Modifier = Modifier,
+    tone: StatusBadgeTone = StatusBadgeTone.ERROR,
+    icon: ImageVector? = LinkpointIcons.Status.BadgeAlert,
+    leadingContent: (@Composable () -> Unit)? = null,
+    textStyle: TextStyle = MaterialTheme.typography.bodySmall,
+    liveRegionMode: LiveRegionMode? = if (tone == StatusBadgeTone.ERROR) {
+        LiveRegionMode.Assertive
+    } else {
+        LiveRegionMode.Polite
+    },
+    liveRegionAnnouncement: String? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
+    bottomAction: (@Composable () -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val surfaceStyle = resolveThemedInlineStatusBannerSurfaceStyle(
+        tone = tone,
+        look = look,
+        colorScheme = cs,
+        linkpointColors = lp,
+    )
+    val verticalPad = if (trailingAction != null && bottomAction == null) 6.dp else 10.dp
+    val liveRegionModifier = when (liveRegionMode) {
+        LiveRegionMode.Assertive -> Modifier.linkpointAssertiveAlert(
+            announcement = liveRegionAnnouncement,
+            mergeDescendants = true,
+        )
+
+        LiveRegionMode.Polite -> Modifier.linkpointPoliteStatus(
+            announcement = liveRegionAnnouncement,
+            mergeDescendants = true,
+        )
+
+        else -> Modifier
+    }
+
+    ThemedSurface(
+        role = surfaceStyle.role,
+        shape = surfaceStyle.shape,
+        containerColor = surfaceStyle.containerColor,
+        borderColor = surfaceStyle.borderColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(liveRegionModifier),
+    ) {
+        val innerCs = MaterialTheme.colorScheme
+        val innerLp = LocalLinkpoint.current
+        val innerLook = LocalLinkpointLook.current
+        val foreground = resolveThemedInlineStatusBannerForegroundColors(
+            tone = tone,
+            look = innerLook,
+            colorScheme = innerCs,
+            linkpointColors = innerLp,
+            inFrostedHost = LocalFrostedBackdropHost.current,
+            containerColor = surfaceStyle.containerColor,
+        )
+        val horizontalPad = resolveThemedInlineStatusBannerHorizontalPadding(
+            look = innerLook,
+            colorScheme = innerCs,
+            surfaceStyle = surfaceStyle,
+        )
+        CompositionLocalProvider(LocalContentColor provides foreground.contentColor) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = horizontalPad, vertical = verticalPad),
+                verticalArrangement = Arrangement.spacedBy(innerLook.densityTokens.listSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(innerLook.densityTokens.listSpacing),
+                ) {
+                    if (leadingContent != null) {
+                        leadingContent()
+                    } else if (icon != null) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = foreground.iconTint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Text(
+                        text = message,
+                        style = textStyle,
+                        color = foreground.contentColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                    trailingAction?.invoke()
+                }
+                bottomAction?.invoke()
+            }
+        }
+    }
+}

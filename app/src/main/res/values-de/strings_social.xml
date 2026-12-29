@@ -425,7 +425,18 @@
     </plurals>
     <string name="inventory_action_new_notecard">Neue Notizkarte</string>
     <string name="inventory_action_sheet_close_cd">%1$s schließen</string>
+    <string name="inventory_action_tags_and_label">Tags &amp; Farblabel</string>
+    <string name="inventory_action_tags_and_label_subtitle">Lokale Tags oder Farblabel hinzufügen</string>
     <string name="inventory_action_upload_local_asset">Lokale Datei hochladen</string>
+    <string name="inventory_color_label_blue">Blau</string>
+    <string name="inventory_color_label_gray">Grau</string>
+    <string name="inventory_color_label_green">Grün</string>
+    <string name="inventory_color_label_none">Keines</string>
+    <string name="inventory_color_label_orange">Orangefarben</string>
+    <string name="inventory_color_label_pink">Rosa</string>
+    <string name="inventory_color_label_purple">Lila</string>
+    <string name="inventory_color_label_red">Rot</string>
+    <string name="inventory_color_label_yellow">Gelb</string>
     <string name="inventory_create_bulk_upload_assets">Assets im Stapel hochladen</string>
     <string name="inventory_create_menu">Erstellen</string>
     <string name="inventory_create_menu_title">In %1$s erstellen</string>
@@ -477,6 +488,7 @@
     <string name="inventory_filter_section_more_types">Weitere Typen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_permissions">Berechtigungen (Mehrfachauswahl)</string>
     <string name="inventory_filter_section_scope">Bereich</string>
+    <string name="inventory_filter_section_tags_and_labels">Schlagwörter &amp; Farblabels</string>
     <string name="inventory_filter_since_logoff">Seit Abmeldung</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Noch keine vorherige Abmeldung; aktuelle Anmeldezeit wird verwendet.</string>
     <string name="inventory_filter_since_logoff_summary">Seit Ende der vorherigen Sitzung</string>
@@ -548,6 +560,39 @@
     <string name="inventory_sheet_edit_script">Skript bearbeiten</string>
     <string name="inventory_sheet_view_material">Material anzeigen</string>
     <string name="inventory_sheet_view_script">Skript anzeigen</string>
+    <string name="inventory_smart_collection_apply_action">Intelligente Sammlung anwenden oder leeren</string>
+    <string name="inventory_smart_collection_delete_button">Vorlage löschen</string>
+    <string name="inventory_smart_collection_deleted_notice">Intelligente Sammlung „%1$s“ gelöscht.</string>
+    <string name="inventory_smart_collection_limit_reached">Du kannst bis zu %1$d intelligente Sammlungen pro Konto speichern.</string>
+    <string name="inventory_smart_collection_manage_action">Vorlage umbenennen oder löschen</string>
+    <string name="inventory_smart_collection_manage_title">Intelligente Sammlung verwalten</string>
+    <string name="inventory_smart_collection_name_label">Vorlagenname</string>
+    <string name="inventory_smart_collection_name_placeholder">z. B. Rollenspiel-Outfits</string>
+    <string name="inventory_smart_collection_rename_button">Umbenennen</string>
+    <string name="inventory_smart_collection_renamed_notice">Intelligente Sammlung in „%1$s“ umbenannt.</string>
+    <string name="inventory_smart_collection_save_button">Speichern</string>
+    <string name="inventory_smart_collection_save_helper">Speichert aktuelle Filter und Sortierung lokal für dieses Konto.</string>
+    <string name="inventory_smart_collection_save_preset_button">Vorlage speichern</string>
+    <string name="inventory_smart_collection_save_title">Intelligente Sammlung speichern</string>
+    <string name="inventory_smart_collection_saved_notice">Intelligente Sammlung „%1$s“ gespeichert.</string>
+    <string name="inventory_smart_collection_starter_demos">Demos aufräumen</string>
+    <string name="inventory_smart_collection_starter_gifts">Übertragbare Geschenke</string>
+    <string name="inventory_smart_collection_starter_unpacked">Kürzlich ausgepackt</string>
+    <string name="inventory_smart_collections_helper">Tippen zum Anwenden oder Aufheben. Eigene Vorlage gedrückt halten zum Umbenennen oder Löschen.</string>
+    <string name="inventory_smart_collections_section_title">Intelligente Sammlungen</string>
+    <string name="inventory_tags_add_button">Hinzufügen</string>
+    <plurals name="inventory_tags_count_summary">
+        <item quantity="one">%1$d von %2$d Tag</item>
+        <item quantity="other">%1$d von %2$d Tags</item>
+    </plurals>
+    <string name="inventory_tags_editor_title">Schlagwörter &amp; Label: %1$s</string>
+    <string name="inventory_tags_input_label">Neuer Tag</string>
+    <string name="inventory_tags_input_placeholder">z. B. formell, cyber, mesh</string>
+    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_remove_cd">Tag %1$s entfernen</string>
+    <string name="inventory_tags_section_color_label">Farblabel</string>
+    <string name="inventory_tags_section_tags">Schlagwörter</string>
+    <string name="inventory_tags_suggestions_label">Vorhandene Tags</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="one">%1$d Element im Papierkorb dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.</item>
         <item quantity="other">%1$d Elemente im Papierkorb dauerhaft löschen? Dies kann nicht rückgängig gemacht werden.</item>
@@ -1406,6 +1451,11 @@
     <string name="social_people_detail_section_social">Sozial</string>
     <string name="social_people_detail_section_utilities">Werkzeuge</string>
     <string name="social_people_follow">Folgen</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Rez-Tag in %1$d Tag</item>
+        <item quantity="other">Rez-Tag in %1$d Tagen</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Rez-Tag heute</string>
     <string name="social_people_friends_list_empty">Das Grid hat keine Freundesliste gesendet.</string>
     <string name="social_people_friends_offline_empty">Keine Freunde offline.</string>
     <string name="social_people_friends_online_empty">Derzeit sind keine Freunde online.</string>
@@ -1582,6 +1632,14 @@
     <string name="social_profile_edit_classified_listing">Kleinanzeige bearbeiten</string>
     <string name="social_profile_edit_display_name">Bearbeiten des Anzeigenamens</string>
     <string name="social_profile_edit_pick">Favorit bearbeiten</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">%1$d Mal gesehen · %2$s · %3$s</item>
+        <item quantity="other">%1$d Mal gesehen · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">%1$d Mal gesehen · %2$s</item>
+        <item quantity="other">%1$d Mal gesehen · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Gib eine gültige Real-Life-Foto-UUID ein oder lass das Feld leer.</string>
     <string name="social_profile_err_sl_portrait_uuid">Gib eine gültige SL-Porträt-UUID ein oder lass das Feld leer.</string>
     <string name="social_profile_error_delete_classified">Kleinanzeige konnte nicht gelöscht werden.</string>
@@ -1655,6 +1713,7 @@
         <item quantity="one">%1$d Rolle</item>
         <item quantity="other">%1$d Rollen</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Gemeinsam</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Gruppenprofil nicht verfügbar für %1$s.</string>
     <string name="social_profile_groups_empty">Keine öffentlichen Gruppen aufgeführt.</string>
@@ -1697,8 +1756,25 @@
     <string name="social_profile_request_tp_sent">Teleport-Anfrage an %1$s gesendet.</string>
     <string name="social_profile_resident_profile">Bewohnerprofil</string>
     <string name="social_profile_resident_uuid_clip_label">Bewohner-UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Nächster Rez-Tag in %1$d Tag</item>
+        <item quantity="other">Nächster Rez-Tag in %1$d Tagen</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">An Rez-Tag erinnern</string>
+    <string name="social_profile_rez_day_remind_active">Rez-Tag-Erinnerung aktiv</string>
+    <string name="social_profile_rez_day_remind_state_off">Rez-Tag-Erinnerung aus</string>
+    <string name="social_profile_rez_day_remind_state_on">Rez-Tag-Erinnerung geplant</string>
+    <string name="social_profile_rez_day_reminder_canceled">Rez-Tag-Erinnerung für %1$s entfernt</string>
+    <string name="social_profile_rez_day_reminder_description">Wünsche %1$s einen schönen Rez-Tag.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Jährliche Rez-Tag-Erinnerung für %1$s eingerichtet</string>
+    <string name="social_profile_rez_day_reminder_title">Rez-Tag von %1$s</string>
+    <string name="social_profile_rez_day_today">Heute ist Rez-Tag!</string>
     <string name="social_profile_save_pick">Favorit speichern</string>
     <string name="social_profile_share_profile">Profil teilen</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d gemeinsame Gruppe</item>
+        <item quantity="other">%1$d gemeinsame Gruppen</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s gesperrt.</string>
     <string name="social_profile_status_clipboard_unavailable">Zugriff auf die Zwischenablage nicht möglich.</string>
     <string name="social_profile_status_copied_uuid">Bewohner-UUID in die Zwischenablage kopiert.</string>

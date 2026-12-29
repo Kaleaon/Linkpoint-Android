@@ -1,11 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -13,6 +15,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.InventoryColorLabel
+import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -50,6 +54,14 @@ internal fun InventoryFilterSheet(
     onHoursAgoChange: (Int) -> Unit = {},
     onDaysAgoChange: (Int) -> Unit = {},
     onSelectLinkFilter: (InventoryLinkFilter) -> Unit = {},
+    smartCollections: List<InventorySmartCollection> = emptyList(),
+    activeSmartCollectionId: String? = null,
+    availableTags: List<String> = emptyList(),
+    onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
+    onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
+    onRequestSavePreset: (() -> Unit)? = null,
+    onSelectTagFilter: (String?) -> Unit = {},
+    onSelectColorLabelFilter: (InventoryColorLabel?) -> Unit = {},
     onReset: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -120,6 +132,18 @@ internal fun InventoryFilterSheet(
                 horizontalArrangement = Arrangement.End,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onRequestSavePreset != null && activeFilterCount > 0) {
+                    ThemedButton(
+                        onClick = onRequestSavePreset,
+                        enabled = enabled,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("inventory_filter_sheet_save_preset"),
+                    ) {
+                        Text(stringResource(R.string.inventory_smart_collection_save_preset_button))
+                    }
+                }
                 ThemedButton(
                     onClick = onReset,
                     enabled = enabled && activeFilterCount > 0,
@@ -148,6 +172,99 @@ internal fun InventoryFilterSheet(
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
+            if (smartCollections.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.inventory_smart_collections_section_title),
+                        fillMaxWidth = true,
+                    )
+                    Text(
+                        text = stringResource(R.string.inventory_smart_collections_helper),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    InventorySmartCollectionsStrip(
+                        presets = smartCollections,
+                        activePresetId = activeSmartCollectionId,
+                        enabled = enabled,
+                        horizontalPadding = 0.dp,
+                        onTogglePreset = onToggleSmartCollection,
+                        onManagePreset = onManageSmartCollection,
+                    )
+                }
+                ThemedHorizontalDivider()
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                val cs = MaterialTheme.colorScheme
+                ThemedSectionTitle(
+                    title = stringResource(R.string.inventory_filter_section_tags_and_labels),
+                    fillMaxWidth = true,
+                )
+                ThemedFlowActionRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                ) {
+                    InventoryColorLabel.entries.forEach { label ->
+                        val selected = filterState.colorLabelFilter == label
+                        val swatch = label.swatchColor(cs)
+                        ThemedChip(
+                            selected = selected,
+                            enabled = enabled,
+                            onClick = { onSelectColorLabelFilter(label) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
+                                        .background(swatch),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(label.labelRes()),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_filter_color_${label.name.lowercase()}"),
+                        )
+                    }
+                }
+                if (availableTags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        availableTags.forEach { tag ->
+                            val selected = filterState.normalizedTagFilter == tag
+                            ThemedChip(
+                                selected = selected,
+                                enabled = enabled,
+                                onClick = { onSelectTagFilter(tag) },
+                                label = {
+                                    Text(
+                                        text = "#$tag",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingIcon = if (selected) {
+                                    { Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("inventory_filter_tag_$tag"),
+                            )
+                        }
+                    }
+                }
+            }
+            ThemedHorizontalDivider()
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedSectionTitle(
                     title = stringResource(R.string.inventory_filter_section_folder_sorting),

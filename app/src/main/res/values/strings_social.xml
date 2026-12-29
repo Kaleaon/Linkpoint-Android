@@ -426,7 +426,18 @@
     </plurals>
     <string name="inventory_action_new_notecard">New Notecard</string>
     <string name="inventory_action_sheet_close_cd">Close %1$s</string>
+    <string name="inventory_action_tags_and_label">Tags &amp; Label</string>
+    <string name="inventory_action_tags_and_label_subtitle">Add local tags or a color label</string>
     <string name="inventory_action_upload_local_asset">Upload local asset</string>
+    <string name="inventory_color_label_blue">Blue</string>
+    <string name="inventory_color_label_gray">Gray</string>
+    <string name="inventory_color_label_green">Green</string>
+    <string name="inventory_color_label_none">None</string>
+    <string name="inventory_color_label_orange">Orange</string>
+    <string name="inventory_color_label_pink">Pink</string>
+    <string name="inventory_color_label_purple">Purple</string>
+    <string name="inventory_color_label_red">Red</string>
+    <string name="inventory_color_label_yellow">Yellow</string>
     <string name="inventory_create_bulk_upload_assets">Bulk Upload Assets</string>
     <string name="inventory_create_menu">Create</string>
     <string name="inventory_create_menu_title">Create in %1$s</string>
@@ -478,6 +489,7 @@
     <string name="inventory_filter_section_more_types">More types (multi-select)</string>
     <string name="inventory_filter_section_permissions">Permissions (multi-select)</string>
     <string name="inventory_filter_section_scope">Scope</string>
+    <string name="inventory_filter_section_tags_and_labels">Tags &amp; Labels</string>
     <string name="inventory_filter_since_logoff">Since logoff</string>
     <string name="inventory_filter_since_logoff_fallback_summary">No prior logoff yet; using current login time.</string>
     <string name="inventory_filter_since_logoff_summary">Since previous session ended</string>
@@ -549,6 +561,39 @@
     <string name="inventory_sheet_edit_script">Edit Script</string>
     <string name="inventory_sheet_view_material">View Material</string>
     <string name="inventory_sheet_view_script">View Script</string>
+    <string name="inventory_smart_collection_apply_action">Apply or clear smart collection</string>
+    <string name="inventory_smart_collection_delete_button">Delete preset</string>
+    <string name="inventory_smart_collection_deleted_notice">Deleted smart collection \"%1$s\".</string>
+    <string name="inventory_smart_collection_limit_reached">You can save up to %1$d smart collections per account.</string>
+    <string name="inventory_smart_collection_manage_action">Rename or delete preset</string>
+    <string name="inventory_smart_collection_manage_title">Manage Smart Collection</string>
+    <string name="inventory_smart_collection_name_label">Preset name</string>
+    <string name="inventory_smart_collection_name_placeholder">e.g., Roleplay Outfits</string>
+    <string name="inventory_smart_collection_rename_button">Rename</string>
+    <string name="inventory_smart_collection_renamed_notice">Renamed smart collection to \"%1$s\".</string>
+    <string name="inventory_smart_collection_save_button">Save</string>
+    <string name="inventory_smart_collection_save_helper">Saves your current filters and sort order locally for this account.</string>
+    <string name="inventory_smart_collection_save_preset_button">Save Preset</string>
+    <string name="inventory_smart_collection_save_title">Save Smart Collection</string>
+    <string name="inventory_smart_collection_saved_notice">Saved smart collection \"%1$s\".</string>
+    <string name="inventory_smart_collection_starter_demos">Demos to Clean</string>
+    <string name="inventory_smart_collection_starter_gifts">Transferable Gifts</string>
+    <string name="inventory_smart_collection_starter_unpacked">Unpacked Recently</string>
+    <string name="inventory_smart_collections_helper">Tap to apply or clear. Long-press a custom preset to rename or delete.</string>
+    <string name="inventory_smart_collections_section_title">Smart Collections</string>
+    <string name="inventory_tags_add_button">Add</string>
+    <plurals name="inventory_tags_count_summary">
+        <item quantity="one">%1$d of %2$d tag</item>
+        <item quantity="other">%1$d of %2$d tags</item>
+    </plurals>
+    <string name="inventory_tags_editor_title">Tags &amp; Label: %1$s</string>
+    <string name="inventory_tags_input_label">New tag</string>
+    <string name="inventory_tags_input_placeholder">e.g., formal, cyber, mesh</string>
+    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_remove_cd">Remove tag %1$s</string>
+    <string name="inventory_tags_section_color_label">Color Label</string>
+    <string name="inventory_tags_section_tags">Tags</string>
+    <string name="inventory_tags_suggestions_label">Existing tags</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="one">Permanently delete %1$d item in Trash? This cannot be undone.</item>
         <item quantity="other">Permanently delete %1$d items in Trash? This cannot be undone.</item>
@@ -1410,6 +1455,11 @@
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilities</string>
     <string name="social_people_follow">Follow</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Rez day in %1$d day</item>
+        <item quantity="other">Rez day in %1$d days</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Rez day today</string>
     <string name="social_people_friends_list_empty">The grid sent no friends list.</string>
     <string name="social_people_friends_offline_empty">No offline friends.</string>
     <string name="social_people_friends_online_empty">No friends online right now.</string>
@@ -1586,6 +1636,14 @@
     <string name="social_profile_edit_classified_listing">Edit Classified Listing</string>
     <string name="social_profile_edit_display_name">Edit Display Name</string>
     <string name="social_profile_edit_pick">Edit Pick</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">Seen %1$d time · %2$s · %3$s</item>
+        <item quantity="other">Seen %1$d times · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">Seen %1$d time · %2$s</item>
+        <item quantity="other">Seen %1$d times · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Enter a valid First Life photo UUID or leave blank.</string>
     <string name="social_profile_err_sl_portrait_uuid">Enter a valid SL portrait UUID or leave blank.</string>
     <string name="social_profile_error_delete_classified">Could not delete classified.</string>
@@ -1659,6 +1717,7 @@
         <item quantity="one">%1$d role</item>
         <item quantity="other">%1$d roles</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Shared</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Group profile unavailable for %1$s.</string>
     <string name="social_profile_groups_empty">No public groups listed.</string>
@@ -1701,8 +1760,25 @@
     <string name="social_profile_request_tp_sent">Sent teleport request to %1$s.</string>
     <string name="social_profile_resident_profile">Resident Profile</string>
     <string name="social_profile_resident_uuid_clip_label">Resident UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Next rez day in %1$d day</item>
+        <item quantity="other">Next rez day in %1$d days</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">Remind on rez day</string>
+    <string name="social_profile_rez_day_remind_active">Rez day reminder set</string>
+    <string name="social_profile_rez_day_remind_state_off">Rez day reminder off</string>
+    <string name="social_profile_rez_day_remind_state_on">Rez day reminder scheduled</string>
+    <string name="social_profile_rez_day_reminder_canceled">Canceled rez day reminder for %1$s</string>
+    <string name="social_profile_rez_day_reminder_description">Wish %1$s a happy rez day.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Annual rez day reminder set for %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">%1$s’s Rez Day</string>
+    <string name="social_profile_rez_day_today">Rez day today!</string>
     <string name="social_profile_save_pick">Save Pick</string>
     <string name="social_profile_share_profile">Share Profile</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d shared group</item>
+        <item quantity="other">%1$d shared groups</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">Blocked %1$s.</string>
     <string name="social_profile_status_clipboard_unavailable">Could not access clipboard.</string>
     <string name="social_profile_status_copied_uuid">Copied resident UUID to clipboard.</string>

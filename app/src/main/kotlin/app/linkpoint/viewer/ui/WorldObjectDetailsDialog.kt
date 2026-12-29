@@ -45,7 +45,6 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -74,69 +73,6 @@ internal fun rememberLinksetInspectorParts(
                 knownGroupNames = knownGroupNames,
                 unnamedLabel = unnamedLabel,
             )
-        }
-    }
-}
-
-/** Reject a delayed batch's stale local-ID mapping before selecting the simulator object. */
-internal fun currentLinksetPartRequestIdentity(
-    part: LinksetPartInspectorItem,
-    currentFullId: UUID?,
-): Pair<Long, UUID>? {
-    val expected = part.fullId ?: return null
-    if (expected != currentFullId || expected == UUID(0L, 0L)) return null
-    return part.localId to expected
-}
-
-@Composable
-internal fun rememberLinksetPartsPropertyLoader(
-    session: ViewerSession,
-    isConnected: Boolean,
-    objectKey: Any,
-): suspend (List<LinksetPartInspectorItem>) -> Unit {
-    val requestedParts = remember(session, isConnected, objectKey) { mutableSetOf<Pair<Long, UUID>>() }
-    val requestedAgentIds = remember(session, isConnected, objectKey) { mutableSetOf<UUID>() }
-    return remember(session, isConnected, objectKey) {
-        { parts ->
-            if (isConnected) {
-                val pending = parts.filter { part ->
-                    val identity = currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId)
-                    (!part.propertiesLoaded || part.creationDate == 0L) && identity != null && identity !in requestedParts
-                }
-                val batches = pending.chunked(LINKSET_PARTS_PROPS_BATCH_SIZE)
-                for ((batchIndex, batch) in batches.withIndex()) {
-                    for (part in batch) {
-                        // A child can disappear or recycle its local ID during the inter-batch delay.
-                        val identity = currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId)
-                            ?: continue
-                        if (identity in requestedParts) continue
-                        val sent = runConnectedSessionAction(session) {
-                            session.requestObjectProperties(identity.first, identity.second, force = true)
-                        }
-                        if (sent) {
-                            val _ = requestedParts.add(identity)
-                        }
-                    }
-                    if (batchIndex < batches.lastIndex) {
-                        delay(LINKSET_PARTS_PROPS_BATCH_DELAY_MS)
-                    }
-                }
-                for (part in parts) {
-                    if (currentLinksetPartRequestIdentity(part, session.scene.get(part.localId)?.fullId) == null) continue
-                    val cid = part.creatorId
-                    if (cid != null && part.creatorName == "—" && requestedAgentIds.add(cid)) {
-                        val _ = runConnectedSessionAction(session) {
-                            session.requestAgentName(cid)
-                        }
-                    }
-                    val oid = part.ownerId
-                    if (oid != null && part.ownerName == "—" && requestedAgentIds.add(oid)) {
-                        val _ = runConnectedSessionAction(session) {
-                            session.requestAgentName(oid)
-                        }
-                    }
-                }
-            }
         }
     }
 }

@@ -914,6 +914,13 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier
                                     .weight(1f)
                                     .linkpointHeading()
+                                    .then(
+                                        if (renderedTitle != displayTitle) {
+                                            Modifier.semantics { contentDescription = displayTitle }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
                                     .testTag("floater_title_$panelId"),
                             )
                         }

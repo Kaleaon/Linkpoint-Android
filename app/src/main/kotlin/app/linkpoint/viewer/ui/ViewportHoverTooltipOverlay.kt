@@ -240,12 +240,6 @@ fun ViewportHoverTooltipOverlay(
     }
 }
 
-internal enum class HudOverlayCornerStyle {
-    CHAMFER,
-    SHARP,
-    ROUNDED,
-}
-
 internal data class ViewportHoverTooltipFrameStyle(
     val cornerStyle: HudOverlayCornerStyle,
     val fillColor: Color,
@@ -430,35 +424,6 @@ internal fun resolveViewportHoverTooltipFrameStyle(
         cornerSizeDp = resolveHud2dEditorCornerRadius(layout.cornerSmall, 8.dp),
         textColor = colorScheme.onSurface,
     )
-}
-
-/**
- * Resets [path] and builds a closed 45-degree chamfered octagon within `[left, left + width]` by
- * `[top, top + height]` so callers can reuse a remembered [Path] instance per Canvas draw frame.
- */
-internal fun buildChamferedRectPath(
-    path: Path,
-    left: Float,
-    top: Float,
-    width: Float,
-    height: Float,
-    cutPx: Float,
-) {
-    path.reset()
-    val safeW = width.coerceAtLeast(0f)
-    val safeH = height.coerceAtLeast(0f)
-    val cut = cutPx.coerceIn(0f, minOf(safeW, safeH) * 0.25f)
-    val right = left + safeW
-    val bottom = top + safeH
-    path.moveTo(left + cut, top)
-    path.lineTo(right - cut, top)
-    path.lineTo(right, top + cut)
-    path.lineTo(right, bottom - cut)
-    path.lineTo(right - cut, bottom)
-    path.lineTo(left + cut, bottom)
-    path.lineTo(left, bottom - cut)
-    path.lineTo(left, top + cut)
-    path.close()
 }
 
 internal data class MinimapResidentCalloutChrome(
