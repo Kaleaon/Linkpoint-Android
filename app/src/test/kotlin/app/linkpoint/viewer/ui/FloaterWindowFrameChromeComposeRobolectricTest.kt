@@ -1508,7 +1508,9 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     @Test
     fun floaterEscapeCloseAndTitlebarDoubleTapEmitExpectedAudioCues() {
         var canClose by mutableStateOf(true)
+        var canMinimise by mutableStateOf(true)
         var shadeCalls = 0
+        var minimiseCalls = 0
         var closeCalls = 0
         val sounds = mutableListOf<UiInteractionSound>()
 
@@ -1527,12 +1529,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                             stackIndex = 1,
                             isFocused = true,
                             shaded = false,
-                            canMinimise = true,
+                            canMinimise = canMinimise,
                             canClose = canClose,
                             onFocus = {},
                             onRectChange = {},
                             onToggleShade = { shadeCalls++ },
-                            onMinimise = {},
+                            onMinimise = { minimiseCalls++ },
                             onClose = { closeCalls++ },
                         ) {
                             Text(text = "Body", modifier = Modifier.testTag("audio_body_text"))
@@ -1550,15 +1552,27 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
         assertEquals(1, closeCalls)
+        assertEquals(0, minimiseCalls)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
 
-        // Escape stays silent when canClose is false.
+        // Escape falls back to minimise and emits DRAWER_CLOSE when !canClose && canMinimise.
         sounds.clear()
         composeRule.runOnIdle { canClose = false }
         composeRule.waitForIdle()
         val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
         assertEquals(1, closeCalls)
+        assertEquals(1, minimiseCalls)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+
+        // Escape stays silent and performs no action when both canClose and canMinimise are false.
+        sounds.clear()
+        composeRule.runOnIdle { canMinimise = false }
+        composeRule.waitForIdle()
+        val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+        assertEquals(1, minimiseCalls)
         assertTrue(sounds.isEmpty())
 
         // Titlebar double-tap emits SELECTION_TICK and toggles shade.
