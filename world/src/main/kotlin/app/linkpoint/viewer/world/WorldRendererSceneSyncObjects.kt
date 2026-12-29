@@ -916,6 +916,14 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             }
         }
         sceneAddBatch.flush { entities -> scene.addEntities(entities) }
+        syncNeighborObjects(
+            nowNanos = now,
+            camVec = camVec,
+            drawDist = drawDist,
+            filter = filter,
+            derenderedIds = derenderedIds,
+        )
+        sceneAddBatch.flush { entities -> scene.addEntities(entities) }
         val maxBatchCreations = StaticInstancingPolicy.resolveMaxBatchCreations(
             maxCreatePerSync = budget.maxCreatePerSync,
             created = created,
@@ -1023,6 +1031,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         )
         if (uploadedForDrawnRefresh.isNotEmpty()) {
             refreshDrawnTexturesForUploads(uploadedForDrawnRefresh)
+            refreshNeighborDrawnTexturesForUploads(uploadedForDrawnRefresh)
         }
         if (TextureUploadPropagationPolicy.shouldForceSyncAfterPostSyncUpload(
                 newlyUploaded = newlyUploaded,
@@ -1099,7 +1108,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         reclaimRetiredGeometry()
         stats = stats.copy(
             objectsInRegion = session.scene.size,
-            drawn = drawn.size + staticInstancePool.totalInstanceCount,
+            drawn = drawn.size + neighborDrawn.size + staticInstancePool.totalInstanceCount,
             meshesPending = pending,
             meshesFailed = failed,
             sculptsSkipped = skippedSculpts,

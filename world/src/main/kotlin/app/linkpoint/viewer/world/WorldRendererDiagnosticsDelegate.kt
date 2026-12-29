@@ -119,6 +119,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 ormRepackGpuCache.trimMemory(aggressive)
             }
             terrain.trimMemory(tier)
+            for (nt in neighborTerrains.values) nt.trimMemory(tier)
             materials.trimCaches(aggressive)
             preparedStaticCandidateCache.clear()
             geometryWorker.trimMemory(aggressive)
@@ -605,6 +606,7 @@ internal class WorldRendererDiagnosticsDelegate(
             preparedStaticCandidateCache.clear()
             materials.trimCaches(aggressive = true)
             terrain.trimMemory(aggressive = true)
+            for (nt in neighborTerrains.values) nt.trimMemory(aggressive = true)
             reclaimUnusedRetiredMaterials()
             gpuTextures.evictInactiveOnRegionChange()
             if (splitSpecularGpuCacheLazy.isInitialized()) {
@@ -637,6 +639,9 @@ internal class WorldRendererDiagnosticsDelegate(
         with(host) {
             val active: MutableSet<GpuFace> = Collections.newSetFromMap(IdentityHashMap())
             for (d in drawn.values) {
+                active.addAll(d.faces)
+            }
+            for (d in neighborDrawn.values) {
                 active.addAll(d.faces)
             }
             staticInstancePool.collectActiveFaces(active)
@@ -683,6 +688,10 @@ internal class WorldRendererDiagnosticsDelegate(
             staticInstancePool.collectActiveTextures(active)
             hudRenderer.collectActiveTextures(active)
             terrain.collectActiveTextures(active)
+            for (nt in neighborTerrains.values) nt.collectActiveTextures(active)
+            for (d in neighborDrawn.values) {
+                for (id in d.applied) if (id != null) active += id
+            }
             environmentRenderer.collectActiveTextures(active)
             waterPrimRenderer.collectActiveTextures(active)
             for (i in 0 until particleBatches.size) {
@@ -736,6 +745,18 @@ internal class WorldRendererDiagnosticsDelegate(
             }
             hudRenderer.collectActiveMaterialInstances(activeNativeObjects, rm)
             terrain.collectActiveMaterialInstances(activeNativeObjects, rm)
+            for (nt in neighborTerrains.values) nt.collectActiveMaterialInstances(activeNativeObjects, rm)
+            for (d in neighborDrawn.values) {
+                WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+                    val ri = rm.getInstance(ent)
+                    if (ri == 0) return@forEachEntity
+                    val primCount = rm.getPrimitiveCount(ri)
+                    for (i in 0 until primCount) {
+                        val handle = safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, i))
+                        if (handle != 0L) activeNativeObjects.add(handle)
+                    }
+                }
+            }
             staticInstancePool.collectActiveMaterialInstances(activeNativeObjects, rm)
             preparedStaticCandidateCache.forEachValue { cached ->
                 for (mi in cached.materialInstances) {

@@ -392,6 +392,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
 internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     pendingGpuCacheFlush.clear()
     drawn.clear()
+    neighborDrawn.clear()
     ownedDrawnGeometryTracker.clear()
     frameCounters.reset()
     lastPostPassTelemetry.reset()
@@ -1361,6 +1362,9 @@ internal fun GlesWorldRenderer.collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
     for (d in drawn.values) {
         active.addAll(d.faces)
     }
+    for (d in neighborDrawn.values) {
+        active.addAll(d.faces)
+    }
     waterPrimRenderer.collectActiveMeshBuffers(active)
     return active
 }
@@ -1375,6 +1379,9 @@ internal fun GlesWorldRenderer.collectActiveTextureIds(): Set<UUID> {
         for (id in d.appliedOcclusionIds) if (id != null) active += id
         for (id in d.appliedSpecularIds) if (id != null) active += id
         for (id in d.appliedSpecularColorIds) if (id != null) active += id
+    }
+    for (d in neighborDrawn.values) {
+        for (id in d.appliedTextureIds) if (id != null) active += id
     }
     envPasses?.collectActiveTextures(active)
     hudPass?.collectActiveTextures(active)
@@ -1543,6 +1550,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         pendingTextureIndex.clear()
         for (d in drawn.values) d.destroy()
         drawn.clear()
+        destroyAllNeighborDrawnObjects()
         ownedDrawnGeometryTracker.clear()
         frameCounters.reset()
         lastPostPassTelemetry.reset()

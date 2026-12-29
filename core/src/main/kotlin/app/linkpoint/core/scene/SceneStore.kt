@@ -760,6 +760,38 @@ class SceneStore(
     fun putForTest(obj: SimObject) = putObject(obj)
 
     /**
+     * Copy all non-self, non-HUD world objects and remote avatars from this store into [target]
+     * (used when demoting a departed root region into a neighbor slot on region crossing).
+     */
+    fun copyNonSelfWorldObjectsTo(target: SceneStore, excludeSelfId: java.util.UUID?) {
+        if (this === target) return
+        val selfLocal = excludeSelfId?.let { fullIdToLocalId[it] }
+        target.clear()
+        for (obj in objects.values) {
+            if (excludeSelfId != null && isSelfAvatarOrDescendant(obj, excludeSelfId, selfLocal)) continue
+            if (AttachmentPoint.isHud(obj.attachmentPoint)) continue
+            target.putObject(obj)
+        }
+    }
+
+    /**
+     * Replace this store's objects with the pre-loaded non-self world objects from [source]
+     * (used when promoting a pre-populated neighbor region into the active root slot on region
+     * crossing). The destination simulator assigns fresh localIds for the self avatar and
+     * attachments upon CompleteAgentMovement, so old-region self objects are not carried over.
+     */
+    fun replaceWorldObjectsFrom(source: SceneStore) {
+        if (this === source) return
+        val selfId = currentSelfAvatarId()
+        val incoming = source.snapshot()
+        clear()
+        for (obj in incoming) {
+            if (selfId != null && obj.fullId == selfId) continue
+            putObject(obj)
+        }
+    }
+
+    /**
      * Per-avatar appearance and animation state, keyed by avatar full UUID.
      * Kept separate from [objects] because `AvatarAppearance` / `AvatarAnimation`
      * can arrive before or after the avatar's `ObjectUpdate`.

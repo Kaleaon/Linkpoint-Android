@@ -476,6 +476,21 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         }
         val triplanarFadeStart = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeStartMeters else 0f
         val triplanarFadeEnd = if (terrainTriplanar) triplanarBoundsPreset.terrainTriplanarFadeEndMeters else 0f
+        val regionSnapshots = app.linkpoint.viewer.world.TerrainEdgeStitcher.buildRegionSnapshots(
+            rootHandle = region.handle,
+            rootRegion = region,
+            rootHeightmap = session.heightmap,
+            neighbors = session.worldRegions.neighborEntries(excludeHandle = region.handle),
+        )
+        val rootNeighbors = app.linkpoint.viewer.world.TerrainEdgeStitcher.resolveAdjacentHeights(
+            targetHandle = region.handle,
+            targetSizeX = region.regionSizeX,
+            targetSizeY = region.regionSizeY,
+            candidates = regionSnapshots,
+        )
+        val rootScaleX = (region.regionSizeX.coerceAtLeast(256f)) / 256f
+        val rootScaleY = (region.regionSizeY.coerceAtLeast(256f)) / 256f
+        val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier)
         envPasses?.updateTerrain(
             session.heightmap,
             region.terrain,
@@ -494,10 +509,28 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             camX = camPos[0],
             camY = camPos[1],
             camZ = camPos[2],
-            effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
+            effectiveLodFactor = effectiveLod,
             budgetTier = currentBudget.tier,
             minStep = minTerrainStep,
             rlvaCameraTextureOverride = rlvaCameraTextureOverride,
+            offsetX = 0f,
+            offsetY = 0f,
+            scaleX = rootScaleX,
+            scaleY = rootScaleY,
+            neighbors = rootNeighbors,
+        )
+        envPasses?.updateNeighborTerrains(
+            rootRegion = region,
+            rootHeightmap = session.heightmap,
+            worldRegions = session.worldRegions,
+            nowNanos = nowNanos,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
+            effectiveLodFactor = effectiveLod,
+            budgetTier = currentBudget.tier,
+            maxChunksPerFrame = maxTerrainChunksPerFrame,
         )
     }
 
@@ -1195,6 +1228,17 @@ internal fun GlesWorldRenderer.syncSceneObjects(
         keep += o.localId
         if (d.isGpuSkinned) gpuSkinnedCount++
         updateObjectTransform(d, o, c.pos, c.rot, ownerAv, attachRoot, nowNanos = nowNanos)
+    }
+
+    if (syncNeighborObjects(
+            nowNanos = nowNanos,
+            camVec = camVec,
+            drawDist = drawDist,
+            filter = filter,
+            derenderedIds = derenderedIds,
+        )
+    ) {
+        drawSetMutated = true
     }
 
     val toRemove = ArrayList<Long>()

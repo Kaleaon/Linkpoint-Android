@@ -636,6 +636,13 @@ class ViewerSession private constructor(
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
 
+    /**
+     * Multi-region world container indexed by 64-bit region handle, holding pre-loaded neighbor
+     * terrain, scene objects/avatars, terrain metadata, water height, region size, and coarse
+     * locations from child simulators (and demoted departed regions until `DisableSimulator`).
+     */
+    val worldRegions = RegionWorldStore(selfIdProvider = { agentIdBacking })
+
     internal val gestureHandler = ViewerSessionGestureHandler(this)
 
     internal val materialHandler = ViewerSessionMaterialHandler(this)

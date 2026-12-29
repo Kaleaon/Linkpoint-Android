@@ -356,23 +356,6 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 batterySaverEnabled = effectiveBatterySaver,
                 shadowsEnabled = shadowsSupported && sunShadowsEnabled(effectiveShadowDetail),
             )
-            val terrainUpdate = terrain.update(
-                h = session.heightmap,
-                info = region.terrain,
-                gridX = region.gridX,
-                gridY = region.gridY,
-                nowNanos = now,
-                camX = camPos[0],
-                camY = camPos[1],
-                camZ = camPos[2],
-                effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
-                budgetTier = currentBudget.tier,
-                maxChunksPerFrame = maxTerrainChunksPerFrame,
-                shadowRadiusMeters = terrainShadowRadiusMeters,
-            )
-            if (terrainUpdate.shadowDirty) {
-                projectorShadowSceneMotionDirty = true
-            }
             val terrainPowerPolicy = currentPowerLoadPolicy()
             val terrainPbrEnabled = resolveTerrainPbrEnabled(
                 pbrMaterialsEnabled = pbrMaterialsEnabled,
@@ -381,13 +364,15 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 thermalThrottling = terrainPowerPolicy.thermalThrottling,
                 gpuOverloaded = terrainPowerPolicy.gpuOverloaded,
             )
-            terrain.updateDetail(
-                region.terrain,
-                textureCapabilityUrl = session.capabilities.value["GetTexture"],
-                pbrEnabled = terrainPbrEnabled,
+            syncMultiRegionTerrain(
+                region = region,
                 nowNanos = now,
-                rlvaCameraTextureOverride = rlvaCameraTextureOverride,
+                maxTerrainChunksPerFrame = maxTerrainChunksPerFrame,
+                terrainShadowRadiusMeters = terrainShadowRadiusMeters,
+                terrainPbrEnabled = terrainPbrEnabled,
             )
+        } else if (neighborTerrains.isNotEmpty()) {
+            destroyAllNeighborTerrains()
         }
         val enclosingProbe = enclosingLocalProbeObj
         if (localProbeAmbiance.update(enclosingProbe, dt) && effectiveDynamicSkyIbl) {
@@ -459,6 +444,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 colorB = causticsTintScratch[2],
                 frozen = frozen,
             )
+            updateNeighborTerrainsUnderwaterCaustics(
+                strength = if (renderDebugFilter.showTerrain) effectiveStrength else 0f,
+                timeSeconds = causticsTime,
+                colorR = causticsTintScratch[0],
+                colorG = causticsTintScratch[1],
+                colorB = causticsTintScratch[2],
+                frozen = frozen,
+            )
             materials.updateUnderwaterCaustics(
                 strength = effectiveStrength,
                 timeSeconds = causticsTime,
@@ -469,6 +462,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
         } else {
             terrain.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
+            updateNeighborTerrainsUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
             materials.updateUnderwaterCaustics(0f, UnderwaterCausticsStateCache.LIVE_TIME_SENTINEL, 0f, 0f, 0f)
         }
         if (!frozen) {
