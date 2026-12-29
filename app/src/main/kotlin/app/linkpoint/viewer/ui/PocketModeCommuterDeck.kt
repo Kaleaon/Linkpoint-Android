@@ -161,7 +161,7 @@ internal fun PocketModeCommuterDeck(
     val voiceMicMuted by host.session.voice.microphoneMuted.collectAsStateWithLifecycle()
     val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
     val voiceRouting by host.voiceEngine.audioRoutingState.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
 
     val regionName = if (privacyShield.isActive) {

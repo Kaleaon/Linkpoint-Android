@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -67,6 +68,30 @@ internal fun resolveTerrainPbrEnabled(
     !batterySaverEnabled &&
     !thermalThrottling &&
     !gpuOverloaded
+
+/**
+ * Resolve effective OpenGL ES terrain triplanar shading enablement by gating ES3 + offscreen
+ * post-processing + `BudgetTier.FULL` + `GraphicsPreset.HIGH`+ against Battery Saver, thermal
+ * throttling (including `ThermalHeadroomTier.PRE_THROTTLE`), GPU overload, and the active
+ * [DeviceTier]'s [RenderTierPolicy.allowHeavyPostAndAa] policy.
+ */
+internal fun resolveGlesTerrainTriplanarEnabled(
+    es3Pipeline: Boolean,
+    allowOffscreenPostProcessing: Boolean,
+    batterySaverEnabled: Boolean,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier,
+    preset: GraphicsPreset,
+    deviceTier: DeviceTier,
+    thermalThrottling: Boolean = false,
+    gpuOverloaded: Boolean = false,
+): Boolean = es3Pipeline &&
+    allowOffscreenPostProcessing &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    !gpuOverloaded &&
+    RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa &&
+    budgetTier == AdaptiveFrameGovernor.BudgetTier.FULL &&
+    preset.level >= GraphicsPreset.HIGH.level
 
 internal fun resolveTerrainPbrArrayDimension(
     deviceTier: DeviceTier,
@@ -1207,9 +1232,12 @@ internal inline fun reconcileTerrainPbrLayers(
     updateEmissiveOffsets: (Array<TerrainAffineTransform>) -> Unit = {},
     pbrEnabled: Boolean = true,
     allowSecondaryMaps: Boolean = true,
+    rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null,
     hasMrCompanionSlice: (slot: Int) -> Boolean = { true },
     hasOcclusionCompanionSlice: (slot: Int) -> Boolean = { true },
 ) {
+    val effectiveAllowSecondaryMaps =
+        allowSecondaryMaps && !shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false)
     var detailUseChanged = false
     var normalUseChanged = false
     var mrUseChanged = false
@@ -1296,22 +1324,22 @@ internal inline fun reconcileTerrainPbrLayers(
             desiredRoughness = mat.roughnessFactor
             desiredMetallic = mat.metallicFactor
             desiredNormalScale = mat.normalScale
-            desiredNormalId = if (allowSecondaryMaps) {
+            desiredNormalId = if (effectiveAllowSecondaryMaps) {
                 resolveTerrainTextureId(mat.textures[TextureSlot.NORMAL])
             } else {
                 null
             }
-            desiredMrId = if (allowSecondaryMaps) {
+            desiredMrId = if (effectiveAllowSecondaryMaps) {
                 resolveTerrainTextureId(mat.textures[TextureSlot.METALLIC_ROUGHNESS])
             } else {
                 null
             }
-            desiredOccId = if (allowSecondaryMaps) {
+            desiredOccId = if (effectiveAllowSecondaryMaps) {
                 resolveTerrainTextureId(mat.textures[TextureSlot.OCCLUSION])
             } else {
                 null
             }
-            desiredEmissiveId = if (allowSecondaryMaps) {
+            desiredEmissiveId = if (effectiveAllowSecondaryMaps) {
                 resolveTerrainTextureId(mat.textures[TextureSlot.EMISSIVE])
             } else {
                 null
@@ -1415,7 +1443,8 @@ internal inline fun reconcileTerrainPbrLayers(
         }
 
         // Reconcile sRGB detail / baseColor slice for layer i.
-        if (reconcileTerrainSlice(i, desiredDetailId, state.detailApplied, state.detailIds, resolveDetailSlice, uploadDetailSlice, onUnbindTexture)) {
+        val effectiveDetailId = resolveRlvaTerrainDetailTextureId(desiredDetailId, rlvaCameraTextureOverride)
+        if (reconcileTerrainSlice(i, effectiveDetailId, state.detailApplied, state.detailIds, resolveDetailSlice, uploadDetailSlice, onUnbindTexture)) {
             detailUseChanged = true
         }
 

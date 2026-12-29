@@ -12,7 +12,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -564,10 +566,99 @@ class ShoppingWishlistControllerTest {
         }
     }
 
+    @Test
+    fun `clearAccountAndAwait and clearGridAndAwait wait for in-flight saves and leave zero files on disk`() {
+        val gridKey = "custom-grid-abcdef1234567890"
+        val customScope = "${gridKey}_${"b".repeat(64)}"
+
+        val saveStarted = CountDownLatch(1)
+        val allowSaveFinish = CountDownLatch(1)
+        val accountStore = CountingShoppingWishlistStore(
+            storageDir = tempFolder.newFolder("wishlist_clear_account_await"),
+            onSave = {
+                saveStarted.countDown()
+                val _ = allowSaveFinish.await(5, TimeUnit.SECONDS)
+            },
+        )
+        val hopController = HopItineraryController(
+            store = HopItineraryStore(tempFolder.newFolder("wishlist_hop_dummy")),
+            activeGridScopeProvider = { gridKey },
+            launchTeleport = {},
+            cancelActiveTeleport = {},
+        )
+
+        val executor = Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "wishlist-clear-await-io") }
+        val dispatcher = executor.asCoroutineDispatcher()
+        val ioScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val controller = ShoppingWishlistController(
+                store = accountStore,
+                hopItineraryController = hopController,
+                scope = ioScope,
+                ioDispatcher = dispatcher,
+            )
+            controller.bindAccount(customScope)
+            val _ = controller.pinVendor("In-Flight Hair", "Studio", 250, "secondlife://Shop/10/20/30", "Shop")
+            assertTrue(saveStarted.await(5, TimeUnit.SECONDS))
+
+            runBlocking {
+                val clearDeferred = async {
+                    controller.clearAccountAndAwait(customScope)
+                }
+                allowSaveFinish.countDown()
+                clearDeferred.await()
+            }
+
+            assertFalse(controller.isAccountBound)
+            assertTrue(controller.state.value.items.isEmpty())
+            assertEquals(1, accountStore.saveCount.get())
+            assertEquals(1, accountStore.clearAccountCount.get())
+            assertTrue(accountStore.load(customScope).items.isEmpty())
+
+            val gridSaveStarted = CountDownLatch(1)
+            val allowGridSaveFinish = CountDownLatch(1)
+            val gridStore = CountingShoppingWishlistStore(
+                storageDir = tempFolder.newFolder("wishlist_clear_grid_await"),
+                onSave = {
+                    gridSaveStarted.countDown()
+                    val _ = allowGridSaveFinish.await(5, TimeUnit.SECONDS)
+                },
+            )
+            val gridController = ShoppingWishlistController(
+                store = gridStore,
+                hopItineraryController = hopController,
+                scope = ioScope,
+                ioDispatcher = dispatcher,
+            )
+            gridController.bindAccount(customScope)
+            val _ = gridController.pinVendor("In-Flight Boots", "Studio", 300, "secondlife://Shop/10/20/30", "Shop")
+            assertTrue(gridSaveStarted.await(5, TimeUnit.SECONDS))
+
+            runBlocking {
+                val clearDeferred = async {
+                    gridController.clearGridAndAwait(gridKey)
+                }
+                allowGridSaveFinish.countDown()
+                clearDeferred.await()
+            }
+
+            assertFalse(gridController.isAccountBound)
+            assertTrue(gridController.state.value.items.isEmpty())
+            assertEquals(1, gridStore.saveCount.get())
+            assertEquals(1, gridStore.clearGridCount.get())
+            assertTrue(gridStore.load(customScope).items.isEmpty())
+        } finally {
+            ioScope.cancel()
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
     private class CountingShoppingWishlistStore(
         storageDir: File,
         private val onLoad: (String) -> Unit = {},
         private val onLoadFinished: (String) -> Unit = {},
+        private val onSave: () -> Unit = {},
     ) : ShoppingWishlistStore(storageDir) {
         val loadCount = AtomicInteger(0)
         val saveCount = AtomicInteger(0)
@@ -597,6 +688,7 @@ class ShoppingWishlistControllerTest {
         override fun save(accountScope: String, snapshot: ShoppingWishlistSnapshot) {
             val _ = saveCount.incrementAndGet()
             val _ = ioThreads.add(Thread.currentThread().name)
+            onSave()
             super.save(accountScope, snapshot)
         }
 

@@ -26,41 +26,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Filament `ColorGrading.Builder` LUT precision tier selected for 3D post-processing.
- *
- * - [MEDIUM]: 32³ 10-bit integer LUT — fallback under Battery Saver or thermal throttling.
- * - [HIGH]: 32³ 16-bit floating-point LUT — default precision to prevent EEP twilight banding.
- * - [ULTRA]: 64³ 16-bit floating-point LUT — highest precision when Phototools grading is active.
- */
-enum class ColorGradingLutQuality {
-    MEDIUM,
-    HIGH,
-    ULTRA,
-}
-
-/**
- * Target display output color space for the Android window and Filament color grading pipeline.
- */
-enum class DisplayOutputColorSpace {
-    SRGB,
-    DISPLAY_P3,
-}
-
-/**
- * Tier-gated cloud shading mode bound to `materials/clouds.mat` via `uCloudQuality`.
- *
- * - [LEGACY_SINGLE_TAP]: 1-tap self-shadow lookup with dual-lobe Henyey-Greenstein scattering
- *   and no cirrus parallax deck (Low through Mid-High presets, [DeviceTier.CONSTRAINED],
- *   Battery Saver, or thermal throttling).
- * - [VOLUMETRIC_CIRRUS]: 3-tap Beer-powder sun-direction optical depth march plus high-altitude
- *   cirrus parallax deck (unconstrained High, High-Ultra, and Ultra presets).
- */
-enum class CloudShadingTier(val shaderParamValue: Float) {
-    LEGACY_SINGLE_TAP(0f),
-    VOLUMETRIC_CIRRUS(1f),
-}
-
-/**
  * Pure, JVM-testable heuristics for mobile Filament 3D rendering optimization:
  * shadow-caster filtering, SL-standard bounds clamping, preset matching, and dynamic resolution scale.
  */
@@ -894,6 +859,20 @@ object WorldRenderOptimization {
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
 
     /**
+     * Apply a governor [lodScaleMultiplier] to the user's configured [userLodFactor] without
+     * mutating saved preferences, clamping to the same `0.25f` runtime floor used by renderers.
+     */
+    fun resolveEffectiveLodFactor(
+        userLodFactor: Float,
+        lodScaleMultiplier: Float,
+    ): Float {
+        val clampedUser = clampLodFactor(userLodFactor)
+        val safeScale = if (lodScaleMultiplier.isNaN()) 1.0f else lodScaleMultiplier.coerceIn(0.1f, 1.0f)
+        if (safeScale >= 0.999f) return clampedUser
+        return (clampedUser * safeScale).coerceAtLeast(0.25f)
+    }
+
+    /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
      *
      * Skips shadow casting for:
@@ -1534,12 +1513,20 @@ object WorldRenderOptimization {
 
     /**
      * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
-     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy] and material readiness.
+     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy], power mode,
+     * [AdaptiveFrameGovernor.BudgetTier], thermal state, and material readiness.
      */
     fun isAvatarSkinSubsurfaceAllowed(
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         materialReady: Boolean = true,
-    ): Boolean = tierPolicy.allowAvatarSkinSubsurface && materialReady
+        batterySaverActive: Boolean = false,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        thermalThrottling: Boolean = false,
+    ): Boolean = tierPolicy.allowAvatarSkinSubsurface &&
+        materialReady &&
+        !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        !thermalThrottling
 
     /**
      * Whether attaching the optional or tier-deferred material [materialName] via

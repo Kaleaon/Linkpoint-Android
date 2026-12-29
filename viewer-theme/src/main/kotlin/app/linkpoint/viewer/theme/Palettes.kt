@@ -97,13 +97,30 @@ data class PaletteEffects(
 )
 
 /**
+ * Optional canonical Material 3 [androidx.compose.material3.ColorScheme] role overrides
+ * exported from `linkpoint-design/docs/<palette>.json` (`colorScheme` block).
+ */
+@Immutable
+data class PaletteColorSchemeOverrides(
+    val secondaryContainer: Long? = null,
+    val onSecondaryContainer: Long? = null,
+    val tertiaryContainer: Long? = null,
+    val onTertiaryContainer: Long? = null,
+    val errorContainer: Long? = null,
+    val onErrorContainer: Long? = null,
+    val surfaceVariant: Long? = null,
+    val outline: Long? = null,
+)
+
+/**
  * Immutable colour palette definition.
  *
  * All 64 built-in palettes are generated at build time in [CanonicalPalettes] from
- * `app/src/main/design-tokens/canonical-tokens.json` (schema v4) and carry explicit
- * Material 3 tonal surface container tokens ([surfaceDim] through [surfaceBright])
- * and [PaletteEffects] metadata. Custom user palettes may omit explicit surface
- * tokens so [buildLinkpointColorScheme] falls back to [ColorContrast.blend].
+ * `app/src/main/design-tokens/canonical-tokens.json` (schema v6) and carry explicit
+ * Material 3 tonal surface container tokens ([surfaceDim] through [surfaceBright]),
+ * optional canonical [PaletteColorSchemeOverrides], and [PaletteEffects] metadata.
+ * Custom user palettes may omit explicit surface and [colorScheme] tokens so
+ * [buildLinkpointColorScheme] falls back to [ColorContrast.blend].
  */
 @Immutable
 class PaletteDef(
@@ -121,6 +138,7 @@ class PaletteDef(
     val surfaceBright: Long? = null,
     val effects: PaletteEffects? = null,
     val desktopAdaptation: DesktopAdaptation? = null,
+    val colorScheme: PaletteColorSchemeOverrides? = null,
 )
 
 object Palettes {
@@ -162,6 +180,7 @@ object Palettes {
         surfaceBright = materialDesignDarkBaseline.surfaceBright,
         effects = materialDesignDarkBaseline.effects,
         desktopAdaptation = materialDesignDarkBaseline.desktopAdaptation,
+        colorScheme = materialDesignDarkBaseline.colorScheme,
     )
 
     private val byKeyMap: Map<String, PaletteDef> = (ALL + MATERIAL_YOU).associateBy { it.key }

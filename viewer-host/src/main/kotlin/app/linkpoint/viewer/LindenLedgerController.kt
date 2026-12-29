@@ -305,11 +305,8 @@ class LindenLedgerController(
         }
     }
 
-    /**
-     * Evicts matching in-memory ledger state synchronously and deletes persisted ledger files for
-     * a removed account asynchronously off the calling thread.
-     */
-    fun clearAccount(accountKey: String) {
+    /** Evicts matching in-memory ledger state synchronously without performing disk I/O. */
+    internal fun evictAccountInMemory(accountKey: String) {
         val normalizedKey = accountKey.trim()
         if (normalizedKey.isEmpty()) return
         synchronized(lock) {
@@ -317,7 +314,30 @@ class LindenLedgerController(
                 resetLocked()
             }
         }
+    }
+
+    /**
+     * Evicts matching in-memory ledger state synchronously and deletes persisted ledger files for
+     * a removed account asynchronously off the calling thread.
+     */
+    fun clearAccount(accountKey: String) {
+        val normalizedKey = accountKey.trim()
+        if (normalizedKey.isEmpty()) return
+        evictAccountInMemory(normalizedKey)
         val _ = scope.launch(ioDispatcher) {
+            store.clear(normalizedKey)
+        }
+    }
+
+    /**
+     * Evicts matching in-memory ledger state synchronously and awaits deletion of persisted ledger
+     * files for a removed account on [ioDispatcher].
+     */
+    suspend fun clearAccountAndAwait(accountKey: String) {
+        val normalizedKey = accountKey.trim()
+        if (normalizedKey.isEmpty()) return
+        evictAccountInMemory(normalizedKey)
+        withContext(ioDispatcher) {
             store.clear(normalizedKey)
         }
     }
@@ -336,6 +356,23 @@ class LindenLedgerController(
             }
         }
         store.clearGrid(gridCacheKey)
+    }
+
+    /**
+     * Evicts matching in-memory ledger state for a deleted custom grid and awaits purging of all
+     * persisted ledger directories belonging to that grid on [ioDispatcher].
+     */
+    suspend fun clearGridAndAwait(gridCacheKey: String) {
+        if (gridCacheKey.isBlank()) return
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        synchronized(lock) {
+            if (accountMatchesGrid(activeAccountKey, safeGrid)) {
+                resetLocked()
+            }
+        }
+        withContext(ioDispatcher) {
+            store.clearGrid(gridCacheKey)
+        }
     }
 
     private fun resetLocked() {

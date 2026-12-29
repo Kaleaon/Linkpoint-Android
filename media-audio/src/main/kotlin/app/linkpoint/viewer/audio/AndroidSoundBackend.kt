@@ -82,6 +82,7 @@ class AndroidSoundBackend private constructor(
         fun unload(sampleId: Int)
         fun play(sampleId: Int, left: Float, right: Float, loop: Boolean): Int
         fun setVolume(streamId: Int, left: Float, right: Float)
+        fun setRate(streamId: Int, rate: Float) = Unit
         fun stop(streamId: Int)
         fun release()
     }
@@ -284,6 +285,8 @@ class AndroidSoundBackend private constructor(
 
     @Volatile internal var onRenderThreadIdleParked: (() -> Unit)? = null
 
+    @Volatile internal var onSinkRecoveryBackoff: ((Long) -> Unit)? = null
+
     @Volatile internal var binauralEnabled = pcmDecoder != null && audioSinkFactory != null
 
     @Volatile internal var pool: PoolHandle? = null
@@ -454,6 +457,11 @@ class AndroidSoundBackend private constructor(
         }
     }
 
+    /**
+     * Attach a non-blocking PCM tap sink receiving each mixed 44.1 kHz stereo block from
+     * [BinauralRenderLoop]. Closing the returned handle detaches this sink without affecting
+     * any newer tap that may have replaced it.
+     */
     fun attachPcmTap(sink: PcmTapSink): AutoCloseable {
         pcmTapSink.set(sink)
         ensureBinauralEngineStarted()
@@ -531,16 +539,29 @@ class AndroidSoundBackend private constructor(
     }
 
     override fun setSourcePose(channel: Int, pose: SpatialSourcePose) {
-        if (!binauralEnabled) return
-        val updateMixer = synchronized(lock) {
+        val safeRate = if (pose.pitchRatio.isFinite()) {
+            pose.pitchRatio.coerceIn(
+                app.linkpoint.core.audio.SpatialAudio.MIN_PITCH_RATIO,
+                app.linkpoint.core.audio.SpatialAudio.MAX_PITCH_RATIO,
+            )
+        } else {
+            1f
+        }
+        var updateMixer = false
+        var legacyStream = 0
+        synchronized(lock) {
             if (released || suspended) return
             val c = channels[channel] ?: return
             if (c.nonSpatial) return
             c.pose = pose
-            c.binauralActive
+            updateMixer = binauralEnabled && c.binauralActive
+            legacyStream = c.stream
         }
         if (updateMixer) {
             mixer?.updateSourcePose(channel, pose)
+        }
+        if (legacyStream != 0) {
+            pool?.let { activePool -> val _ = runCatching { activePool.setRate(legacyStream, safeRate) } }
         }
     }
 
@@ -752,7 +773,6 @@ class AndroidSoundBackend private constructor(
      * Stop all active channels, unload cached PCM/SoundPool samples, recenter head tracking, and
      * optionally switch the Ogg staging directory (for per-grid isolation) or wipe staged `.ogg` files.
      */
-
     fun resetForGridSwitch(
         newDir: File? = null,
         clearOldDir: Boolean = false,
@@ -778,11 +798,11 @@ class AndroidSoundBackend private constructor(
      * Reclaim oldest inactive staged `.ogg` files in the active staging directory until at least
      * [bytesToFree] bytes have been freed (or no inactive staged files remain).
      */
-
     fun reclaimStagedBytes(bytesToFree: Long): PurgeResult = reclaimStagedBytesInternal(bytesToFree)
 
     fun purgeStagedOlderThan(cutoffEpochMs: Long): PurgeResult = purgeStagedOlderThanInternal(cutoffEpochMs)
 
+    /** Stops everything and gives all native audio memory back; the backend cannot be used afterwards. */
     fun release() {
         val detached = DetachedResources()
         val activePool: PoolHandle?
@@ -1002,6 +1022,7 @@ class AndroidSoundBackend private constructor(
         var updatedLeft = left
         var updatedRight = right
         var volumeChanged = false
+        var initialRate = 1f
         synchronized(lock) {
             if (released || suspended || channels[req.channel] !== req.chan) {
                 stopOrphanStream = true
@@ -1011,6 +1032,15 @@ class AndroidSoundBackend private constructor(
                     updatedLeft = req.chan.left
                     updatedRight = req.chan.right
                     volumeChanged = true
+                }
+                if (!req.chan.nonSpatial) {
+                    val posePitch = req.chan.pose?.pitchRatio
+                    if (posePitch != null && posePitch.isFinite()) {
+                        initialRate = posePitch.coerceIn(
+                            app.linkpoint.core.audio.SpatialAudio.MIN_PITCH_RATIO,
+                            app.linkpoint.core.audio.SpatialAudio.MAX_PITCH_RATIO,
+                        )
+                    }
                 }
                 if (finishRunnable != null) {
                     req.chan.finish = finishRunnable
@@ -1024,6 +1054,9 @@ class AndroidSoundBackend private constructor(
         }
         if (volumeChanged) {
             activePool?.let { val _ = runCatching { it.setVolume(stream, updatedLeft, updatedRight) } }
+        }
+        if (initialRate != 1f) {
+            activePool?.let { val _ = runCatching { it.setRate(stream, initialRate) } }
         }
         if (finishRunnable != null) {
             callbackScheduler.postDelayed(finishRunnable, finishDelayMs)
@@ -1299,13 +1332,6 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    /**
-     * Ensures [soundId].ogg exists on disk using atomic `.tmp` -> `.ogg` rename.
-     * If [bytes] is null (e.g. after [SoundFetcher.trimMemory]), reuses an existing non-empty `.ogg` file.
-     * Tracks staged `.ogg` files across spatial, SoundPool, and MediaPlayer paths and evicts LRU
-     * inactive files when the total exceeds [maxStagedBytes].
-     */
-
     internal fun cleanupDetached(detached: DetachedResources) {
         if (detached.binauralStops.isNotEmpty()) {
             val activeMixer = mixer
@@ -1414,6 +1440,9 @@ class AndroidSoundBackend private constructor(
 
         internal const val IDLE_PAUSE_NS = 200_000_000L
         private const val RENDER_JOIN_TIMEOUT_MS = 500L
+        internal const val SINK_RECOVERY_INITIAL_BACKOFF_NS = 50_000_000L
+        internal const val SINK_RECOVERY_MAX_BACKOFF_NS = 1_000_000_000L
+        internal const val WRITE_ERROR_RETRY_DELAY_NS = 10_000_000L
 
         /**
          * Derive the legacy `SoundPool` sample cache cap from [totalMaxPcmCacheBytes] using
