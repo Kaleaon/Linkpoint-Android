@@ -1338,6 +1338,9 @@ class SharedReportJunitTest(unittest.TestCase):
             rc = report_junit.main([
                 "--validate-latency-baseline", committed_path,
                 "--check-refresh-workflow", workflow_path,
+                "--check-instrumentation-root", repo_root,
+                "--allow-pending-calibration",
+                "--require-run-provenance",
             ])
         self.assertEqual(rc, 0, err.getvalue())
         self.assertIn("83 metric(s)", out.getvalue())

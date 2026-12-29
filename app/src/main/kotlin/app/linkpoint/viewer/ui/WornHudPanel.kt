@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlipToFront
-import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -638,7 +635,7 @@ internal fun WornHudPanel(
                                             .testTag("world_hud_front_${option.localId}"),
                                     ) {
                                         Icon(
-                                            Icons.Filled.FlipToFront,
+                                            LinkpointIcons.Layout.BringToFront,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -656,7 +653,7 @@ internal fun WornHudPanel(
                                             .testTag("world_hud_media_${option.localId}"),
                                     ) {
                                         Icon(
-                                            Icons.Filled.OndemandVideo,
+                                            LinkpointIcons.Media.OndemandVideo,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )

@@ -134,4 +134,156 @@ class LayoutPackShadedPersistenceTest {
         val dockedProps = props.toMutableMap().apply { put("layout.pack.polished.panel.inventory.slot", LpDockSlot.RIGHT.name) }
         assertFalse(LpLayoutModel.fromPropertiesForPackUnclamped(dockedProps, "polished", desktop).panels.getValue("inventory").shaded)
     }
+
+    @Test
+    fun resetPanelFloatRectClearsShadedAcrossRestartAndKeepsSecondaryWindowsUnpersisted() {
+        var stored = emptyMap<String, String>()
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { stored },
+            saveOverrides = { stored = it },
+            initialViewport = desktop,
+        )
+        val _ = controller.floatPanel("inventory", LpRect(120, 760, 420, 360))
+        assertTrue(controller.setPanelShaded("inventory", true))
+        val secondaryId = requireNotNull(controller.openNewInventoryFloater())
+        assertEquals("inventory#2", secondaryId)
+        assertTrue(controller.setPanelShaded(secondaryId, true))
+
+        val _ = controller.resetPanelFloatRect("inventory")
+        assertFalse(controller.isPanelShaded("inventory"))
+        assertFalse(controller.layoutState.value.panels["inventory"]?.shaded == true)
+        assertNull(controller.layoutState.value.panels["inventory"]?.floatRectDp)
+        assertEquals("false", stored["layout.pack.polished.panel.inventory.shaded"])
+
+        val _ = controller.resetPanelFloatRect(secondaryId)
+        assertFalse(controller.isPanelShaded(secondaryId))
+        assertFalse(controller.layoutState.value.panels[secondaryId]?.shaded == true)
+        assertNull(controller.layoutState.value.panels[secondaryId]?.floatRectDp)
+        assertNull(stored["layout.pack.polished.panel.$secondaryId.shaded"])
+
+        val restarted = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { stored },
+            saveOverrides = { stored = it },
+            initialViewport = desktop,
+        )
+        assertFalse(restarted.isPanelShaded("inventory"))
+        assertFalse(restarted.layoutState.value.panels["inventory"]?.shaded == true)
+        assertNull(restarted.layoutState.value.panels["inventory"]?.floatRectDp)
+    }
+
+    @Test
+    fun openNewInventoryFloaterReopensUnshadedAndClampedToFullHeight() {
+        val viewport = LpViewport(1280, 836)
+        var stored = emptyMap<String, String>()
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { stored },
+            saveOverrides = { stored = it },
+            initialViewport = viewport,
+        )
+        val _ = controller.updateViewport(viewport, headerHeightDp = 48)
+        val _ = controller.floatPanel("inventory", LpRect(120, 780, 420, 440), headerHeightDp = 48)
+        assertTrue(controller.setPanelShaded("inventory", true))
+        val _ = controller.floatPanel("inventory", LpRect(120, 780, 420, 440), headerHeightDp = 48)
+        assertEquals(780, controller.layoutState.value.panels["inventory"]?.floatRectDp?.yDp)
+
+        val _ = controller.closePanel("inventory")
+        val reopenedId = controller.openNewInventoryFloater()
+        assertEquals("inventory", reopenedId)
+        assertFalse(controller.isPanelShaded("inventory"))
+        assertFalse(controller.layoutState.value.panels["inventory"]?.shaded == true)
+        assertEquals(
+            LpRect(120, viewport.height - 440, 420, 440),
+            controller.layoutState.value.panels["inventory"]?.floatRectDp,
+        )
+        assertEquals("false", stored["layout.pack.polished.panel.inventory.shaded"])
+
+        val secondaryId = requireNotNull(controller.openNewInventoryFloater())
+        assertEquals("inventory#2", secondaryId)
+        assertFalse(controller.isPanelShaded(secondaryId))
+        assertNull(stored["layout.pack.polished.panel.$secondaryId.shaded"])
+    }
+
+    @Test
+    fun applyPackMovePanelAndFromPropertiesPreserveBottomParkedShadedY() {
+        val viewport = LpViewport(1280, 836)
+        val headerHeightDp = 48
+        val parkedRect = LpRect(120, 780, 420, 440)
+        val base = LpLayoutModel.defaultState("polished", viewport)
+        val shadedFloated = LpLayoutModel.floatPanel(
+            state = base,
+            id = "inventory",
+            rect = parkedRect,
+            effectiveHeightDp = headerHeightDp,
+        ).let { state ->
+            state.copy(
+                panels = state.panels + ("inventory" to state.panels.getValue("inventory").copy(shaded = true)),
+            )
+        }
+
+        val moved = LpLayoutModel.movePanel(
+            state = shadedFloated,
+            id = "inventory",
+            slot = LpDockSlot.FLOATING,
+            stackIndex = 5,
+            headerHeightDp = headerHeightDp,
+        )
+        assertTrue(moved.panels.getValue("inventory").shaded)
+        assertEquals(parkedRect, moved.panels.getValue("inventory").floatRectDp)
+
+        val applied = LpLayoutModel.applyPack(
+            state = shadedFloated,
+            packKey = "lcars",
+            headerHeightDp = headerHeightDp,
+        )
+        assertTrue(applied.panels.getValue("inventory").shaded)
+        assertEquals(parkedRect, applied.panels.getValue("inventory").floatRectDp)
+
+        val props = LpLayoutModel.toProperties(shadedFloated)
+        val loadedFromProps = LpLayoutModel.fromProperties(
+            map = props,
+            viewport = viewport,
+            headerHeightDp = headerHeightDp,
+        )
+        assertTrue(loadedFromProps.panels.getValue("inventory").shaded)
+        assertEquals(parkedRect, loadedFromProps.panels.getValue("inventory").floatRectDp)
+
+        val loadedForPack = LpLayoutModel.fromPropertiesForPack(
+            map = props,
+            packKey = "polished",
+            viewport = viewport,
+            headerHeightDp = headerHeightDp,
+        )
+        assertTrue(loadedForPack.panels.getValue("inventory").shaded)
+        assertEquals(parkedRect, loadedForPack.panels.getValue("inventory").floatRectDp)
+
+        // Guard non-positive headerHeightDp values via coerceAtLeast(1) without throwing.
+        val nonPositiveHeader = LpLayoutModel.applyPack(
+            state = shadedFloated,
+            packKey = "win95",
+            headerHeightDp = 0,
+        )
+        assertEquals(parkedRect, nonPositiveHeader.panels.getValue("inventory").floatRectDp)
+
+        // Unshaded panels continue clamping against full heightDp.
+        val unshadedProps = props.toMutableMap().apply {
+            put("layout.pack.polished.panel.inventory.shaded", "false")
+        }
+        val loadedUnshaded = LpLayoutModel.fromPropertiesForPack(
+            map = unshadedProps,
+            packKey = "polished",
+            viewport = viewport,
+            headerHeightDp = headerHeightDp,
+        )
+        assertFalse(loadedUnshaded.panels.getValue("inventory").shaded)
+        assertEquals(
+            LpRect(120, viewport.height - 440, 420, 440),
+            loadedUnshaded.panels.getValue("inventory").floatRectDp,
+        )
+    }
 }

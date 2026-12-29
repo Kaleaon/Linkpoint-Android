@@ -8,10 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
-import androidx.compose.material.icons.filled.AlignHorizontalCenter
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -285,7 +281,7 @@ internal fun BuildStudioAlignTab(
                 ) {
                     AlignEdgeActionButton(
                         label = stringResource(R.string.world_build_align_edge_min),
-                        icon = Icons.AutoMirrored.Filled.AlignHorizontalLeft,
+                        icon = LinkpointIcons.Layout.AlignHorizontalLeft,
                         highlighted = lastEdge == AlignEdge.MIN,
                         enabled = canExecuteEdgeAction,
                         onClick = {
@@ -296,7 +292,7 @@ internal fun BuildStudioAlignTab(
                     )
                     AlignEdgeActionButton(
                         label = stringResource(R.string.world_build_align_edge_center),
-                        icon = Icons.Filled.AlignHorizontalCenter,
+                        icon = LinkpointIcons.Layout.AlignHorizontalCenter,
                         highlighted = lastEdge == AlignEdge.CENTER,
                         enabled = canExecuteEdgeAction,
                         onClick = {
@@ -307,7 +303,7 @@ internal fun BuildStudioAlignTab(
                     )
                     AlignEdgeActionButton(
                         label = stringResource(R.string.world_build_align_edge_max),
-                        icon = Icons.AutoMirrored.Filled.AlignHorizontalRight,
+                        icon = LinkpointIcons.Layout.AlignHorizontalRight,
                         highlighted = lastEdge == AlignEdge.MAX,
                         enabled = canExecuteEdgeAction,
                         onClick = {

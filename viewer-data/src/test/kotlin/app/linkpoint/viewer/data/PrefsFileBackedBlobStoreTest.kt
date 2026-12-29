@@ -1,7 +1,12 @@
 package app.linkpoint.viewer.data
 
 import android.content.SharedPreferences
+import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.DiskSpacePolicy
+import app.linkpoint.core.cache.ExternalStorageClearLifecycle
+import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.scene.AssetBlacklistCodec
@@ -21,22 +26,25 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private class BlobStoreTestSharedPreferences : SharedPreferences {
     val data = LinkedHashMap<String, Any?>()
     var editApplyCount = 0
 
-    override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
-    override fun getString(key: String?, defValue: String?): String? = (data[key] as? String) ?: defValue
+    override fun getAll(): MutableMap<String, *> = synchronized(this) { LinkedHashMap(data) }
+    override fun getString(key: String?, defValue: String?): String? = synchronized(this) { (data[key] as? String) ?: defValue }
 
     @Suppress("UNCHECKED_CAST")
-    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = synchronized(this) { (data[key] as? Set<String>)?.toMutableSet() ?: defValues }
 
-    override fun getInt(key: String?, defValue: Int): Int = (data[key] as? Int) ?: defValue
-    override fun getLong(key: String?, defValue: Long): Long = (data[key] as? Long) ?: defValue
-    override fun getFloat(key: String?, defValue: Float): Float = (data[key] as? Float) ?: defValue
-    override fun getBoolean(key: String?, defValue: Boolean): Boolean = (data[key] as? Boolean) ?: defValue
-    override fun contains(key: String?): Boolean = data.containsKey(key)
+    override fun getInt(key: String?, defValue: Int): Int = synchronized(this) { (data[key] as? Int) ?: defValue }
+    override fun getLong(key: String?, defValue: Long): Long = synchronized(this) { (data[key] as? Long) ?: defValue }
+    override fun getFloat(key: String?, defValue: Float): Float = synchronized(this) { (data[key] as? Float) ?: defValue }
+    override fun getBoolean(key: String?, defValue: Boolean): Boolean = synchronized(this) { (data[key] as? Boolean) ?: defValue }
+    override fun contains(key: String?): Boolean = synchronized(this) { data.containsKey(key) }
 
     override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
         private val staged = LinkedHashMap<String, Any?>()
@@ -98,10 +106,12 @@ private class BlobStoreTestSharedPreferences : SharedPreferences {
         }
 
         override fun apply() {
-            editApplyCount++
-            if (clearAll) data.clear()
-            for (k in removals) data.remove(k)
-            data.putAll(staged)
+            synchronized(this@BlobStoreTestSharedPreferences) {
+                editApplyCount++
+                if (clearAll) data.clear()
+                for (k in removals) data.remove(k)
+                data.putAll(staged)
+            }
         }
     }
 
@@ -492,5 +502,326 @@ class PrefsFileBackedBlobStoreTest {
         assertEquals(contacts, targetPrefs.loadContacts(agniScope))
         assertEquals("Backed Up Club", ParcelVenueProfileStore(targetPrefs).findMatch(agniScope, parcelId = peerId)?.parcelName)
         assertFalse(targetSp.contains("asset_blacklist_v1_$accountScope"))
+    }
+
+    @Test
+    fun diskUsageAccountingAndOldestFirstMuteReclamationPreserveUserBlobs() {
+        val sp = BlobStoreTestSharedPreferences()
+        val rootDir = tempFolder.newFolder("accounting_blobs")
+        val blobStore = FileBackedPrefsBlobStore(rootDir)
+        val prefs = Prefs(sp = sp, blobStore = blobStore)
+
+        val agent1 = UUID.fromString("10000000-0000-0000-0000-000000000001")
+        val agent2 = UUID.fromString("10000000-0000-0000-0000-000000000002")
+        val peerId = UUID.fromString("20000000-0000-0000-0000-000000000002")
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val agniAccount = prefs.canonicalAccountScope(Grid.AGNI.key, "Alice Resident")
+        val osgridAccount = prefs.canonicalAccountScope(Grid.OSGRID.key, "Bob Resident")
+
+        val oldMuteRaw = "1 $peerId OldMute ${"a".repeat(200)}|0\n"
+        val newMuteRaw = "1 $peerId NewMute ${"b".repeat(200)}|0\n"
+        prefs.saveCachedMuteList(agent1, oldMuteRaw, MuteListCodec.crc32(oldMuteRaw), osgridScope)
+        prefs.saveCachedMuteList(agent2, newMuteRaw, MuteListCodec.crc32(newMuteRaw), agniScope)
+
+        val oldMuteFile = File(File(File(rootDir, "mutes"), osgridScope), "$agent1.json")
+        val newMuteFile = File(File(File(rootDir, "mutes"), agniScope), "$agent2.json")
+        assertTrue(oldMuteFile.isFile)
+        assertTrue(newMuteFile.isFile)
+        assertTrue(oldMuteFile.setLastModified(1_000_000L))
+        assertTrue(newMuteFile.setLastModified(2_000_000L))
+
+        // Write user-authored blobs across grids/, accounts/, and legacy_accounts/.
+        prefs.saveContacts(
+            listOf(Contact(id = peerId.toString(), name = "Agni Friend", note = "Note", savedAt = 1L, updatedAt = 2L)),
+            agniScope,
+        )
+        prefs.saveAssetBlacklist(
+            agniAccount,
+            listOf(AssetBlacklistEntry(peerId, "Bad Prim", AssetBlacklistType.OBJECT, "Reg", 1L)),
+        )
+        prefs.saveContactSets(
+            osgridAccount,
+            ContactSets.setAlias(ContactSetState.EMPTY, peerId, "OSGrid Alias"),
+        )
+        val _ = ParcelVenueProfileStore(prefs).upsert(
+            ParcelVenueProfile(
+                key = ParcelVenueKey(gridScope = osgridScope, parcelId = peerId.toString()),
+                parcelName = "OSGrid Club",
+                snapshot = ParcelVenueSnapshot(),
+            ),
+        )
+        assertTrue(blobStore.write(PrefsBlobNamespace.ASSET_BLACKLIST, "legacy_unscoped_acct", """[{"id":"1"}]"""))
+
+        val oldMuteBytes = oldMuteFile.length()
+        val muteMap = blobStore.perGridMuteListBytesOnDisk()
+        assertEquals(oldMuteBytes, muteMap[osgridScope])
+        assertEquals(newMuteFile.length(), muteMap[agniScope])
+
+        val userMap = blobStore.perGridUserBlobBytesOnDisk()
+        val expectedAgniUserBytes =
+            AccountGridStorageHelper.directoryBytes(File(File(rootDir, "grids"), agniScope)) +
+                AccountGridStorageHelper.directoryBytes(File(File(rootDir, "accounts"), agniScope))
+        val expectedOsgridUserBytes =
+            AccountGridStorageHelper.directoryBytes(File(File(rootDir, "grids"), osgridScope)) +
+                AccountGridStorageHelper.directoryBytes(File(File(rootDir, "accounts"), osgridScope))
+        assertEquals(expectedAgniUserBytes, userMap[agniScope])
+        assertEquals(expectedOsgridUserBytes, userMap[osgridScope])
+
+        val expectedLegacyBytes = AccountGridStorageHelper.directoryBytes(File(rootDir, "legacy_accounts"))
+        assertTrue(expectedLegacyBytes > 0L)
+        assertEquals(expectedLegacyBytes, blobStore.sharedLegacyUserBlobBytesOnDisk())
+
+        // Reclaiming 1 byte should evict only the oldest mute file (osgrid) and prune its empty dir.
+        val firstPurge = blobStore.reclaimMuteListBytes(1L)
+        assertEquals(1, firstPurge.filesRemoved)
+        assertEquals(oldMuteBytes, firstPurge.bytesFreed)
+        assertFalse(oldMuteFile.exists())
+        assertFalse("Empty osgrid mute dir should be pruned", File(File(rootDir, "mutes"), osgridScope).exists())
+        assertNull("Reclaimed mute list must be evicted from memory cache too", prefs.loadCachedMuteList(agent1, osgridScope))
+        assertTrue("Newer mute list must remain intact", newMuteFile.isFile)
+
+        // Reclaiming remaining bytes evicts the newer mute file and prunes mutes/ root while preserving all user blobs.
+        val secondPurge = blobStore.reclaimMuteListBytes(10_000_000L)
+        assertEquals(1, secondPurge.filesRemoved)
+        assertFalse(File(rootDir, "mutes").exists())
+        assertTrue(blobStore.perGridMuteListBytesOnDisk().isEmpty())
+        assertEquals(expectedAgniUserBytes, blobStore.perGridUserBlobBytesOnDisk()[agniScope])
+        assertEquals(expectedOsgridUserBytes, blobStore.perGridUserBlobBytesOnDisk()[osgridScope])
+        assertEquals(expectedLegacyBytes, blobStore.sharedLegacyUserBlobBytesOnDisk())
+
+        // SharedPreferencesPrefsBlobStore pure-JVM fallback returns empty/zero accounting defaults.
+        val spFallback = SharedPreferencesPrefsBlobStore(sp)
+        assertTrue(spFallback.perGridMuteListBytesOnDisk().isEmpty())
+        assertTrue(spFallback.perGridUserBlobBytesOnDisk().isEmpty())
+        assertEquals(0L, spFallback.sharedLegacyUserBlobBytesOnDisk())
+        assertEquals(PurgeResult(), spFallback.reclaimMuteListBytes(1024L))
+    }
+
+    @Test
+    fun assetCacheManagerOverviewAndTier2aEvictionSplitMuteAndUserPrefsBlobs() {
+        val sp = BlobStoreTestSharedPreferences()
+        val blobRoot = tempFolder.newFolder("cache_mgr_blobs")
+        val cacheRoot = tempFolder.newFolder("cache_mgr_root")
+        val blobStore = FileBackedPrefsBlobStore(blobRoot)
+        val prefs = Prefs(sp = sp, blobStore = blobStore)
+
+        val agentId = UUID.fromString("30000000-0000-0000-0000-000000000003")
+        val peerId = UUID.fromString("40000000-0000-0000-0000-000000000004")
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val osgridAccount = prefs.canonicalAccountScope(Grid.OSGRID.key, "Inactive Resident")
+
+        // Seed only preference blobs on inactive OSGrid (no asset cache files at all).
+        val muteRaw = "1 $peerId InactiveMute ${"m".repeat(512)}|0\n"
+        prefs.saveCachedMuteList(agentId, muteRaw, MuteListCodec.crc32(muteRaw), osgridScope)
+        prefs.saveAssetBlacklist(
+            osgridAccount,
+            listOf(AssetBlacklistEntry(peerId, "Preserved Prim", AssetBlacklistType.OBJECT, "Reg", 1L)),
+        )
+        assertTrue(blobStore.write(PrefsBlobNamespace.CONTACT_SETS, "legacy_scope_only", """{"aliases":{}}"""))
+
+        val expectedMuteBytes = blobStore.perGridMuteListBytesOnDisk()[osgridScope] ?: 0L
+        val expectedUserBytes = blobStore.perGridUserBlobBytesOnDisk()[osgridScope] ?: 0L
+        val expectedLegacyBytes = blobStore.sharedLegacyUserBlobBytesOnDisk()
+        assertTrue(expectedMuteBytes > 0L)
+        assertTrue(expectedUserBytes > 0L)
+        assertTrue(expectedLegacyBytes > 0L)
+
+        val manager = AssetCacheManager(
+            initialRootDir = cacheRoot,
+            initialTotalLimitBytes = 64L * 1024L * 1024L,
+            initialPolicy = DiskSpacePolicy(minFreeDiskBytes = 1L, autoPurgeEnabled = true),
+            initialGridKey = agniScope,
+            eagerScan = false,
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE,
+                    purgePriority = 23,
+                    perGridBytesProvider = { blobStore.perGridMuteListBytesOnDisk() },
+                    reclaimer = { bytesToFree -> blobStore.reclaimMuteListBytes(bytesToFree) },
+                    clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS,
+                    purgePriority = 24,
+                    bytesUsedProvider = { blobStore.sharedLegacyUserBlobBytesOnDisk() },
+                    perGridBytesProvider = { blobStore.perGridUserBlobBytesOnDisk() },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+
+        val overview = manager.overview()
+        val osgridEntry = overview.gridEntries.firstOrNull { it.gridKey == osgridScope }
+        assertNotNull("Blob-only inactive grid must surface in CacheOverview.gridEntries", osgridEntry)
+        assertEquals(expectedMuteBytes, osgridEntry!!.reclaimableBytes)
+        assertEquals(expectedUserBytes, osgridEntry.preservedBytes)
+        assertEquals(expectedMuteBytes + expectedUserBytes, osgridEntry.bytesUsed)
+        assertEquals(expectedLegacyBytes, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS])
+        assertEquals(expectedLegacyBytes, overview.sharedPreservedExternalBytes)
+        assertEquals(0L, overview.sharedReclaimableExternalBytes)
+
+        // Tier 2a reclamation reclaims MUTE_LIST and never touches user-authored blobs.
+        val reclaimed = manager.reclaimBytes(expectedMuteBytes + expectedUserBytes + expectedLegacyBytes)
+        assertEquals(1, reclaimed.filesRemoved)
+        assertEquals(expectedMuteBytes, reclaimed.bytesFreed)
+        assertTrue(blobStore.perGridMuteListBytesOnDisk().isEmpty())
+        assertEquals(expectedUserBytes, blobStore.perGridUserBlobBytesOnDisk()[osgridScope])
+        assertEquals(expectedLegacyBytes, blobStore.sharedLegacyUserBlobBytesOnDisk())
+        assertEquals(1, prefs.loadAssetBlacklist(osgridAccount).size)
+    }
+
+    @Test
+    fun migrateLegacyBlobsSkipsKeysRemovedBeforeWrite() {
+        val sp = BlobStoreTestSharedPreferences()
+        val rootDir = tempFolder.newFolder("recheck_migrate")
+        val realStore = FileBackedPrefsBlobStore(rootDir)
+        val agentId = UUID.fromString("50000000-0000-0000-0000-000000000005")
+        val peerId = UUID.fromString("60000000-0000-0000-0000-000000000006")
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        val contactsKey = "${Prefs.KEY_CONTACTS_V2_PREFIX}$osgridScope"
+
+        // Hook write of the first entry to remove a subsequent key from SharedPreferences directly,
+        // verifying migrateLegacyBlobsToFiles() re-checks live sp.contains(key) before writing.
+        val hookedStore = object : PrefsBlobStore by realStore {
+            override fun write(
+                namespace: PrefsBlobNamespace,
+                scopeKey: String,
+                payload: String,
+                populateCache: Boolean,
+            ): Boolean {
+                if (namespace == PrefsBlobNamespace.MUTE_LIST) {
+                    sp.edit().remove(contactsKey).apply()
+                }
+                return realStore.write(namespace, scopeKey, payload, populateCache)
+            }
+        }
+        val prefs = Prefs(sp = sp, blobStore = hookedStore)
+        sp.data["mute_raw_${agniScope}_$agentId"] = "1 $peerId Hooked|0\n"
+        sp.data["mute_crc_${agniScope}_$agentId"] = 77L
+        sp.data[contactsKey] = Contacts.encode(
+            listOf(Contact(id = peerId.toString(), name = "Deleted Mid-Migration", note = "", savedAt = 1L, updatedAt = 1L)),
+        )
+
+        val migrated = prefs.migrateLegacyBlobsToFiles()
+        assertEquals(1, migrated)
+        assertTrue(realStore.hasEntry(PrefsBlobNamespace.MUTE_LIST, "${agniScope}_$agentId"))
+        assertFalse(
+            "Key removed before write must not be resurrected on disk",
+            realStore.hasEntry(PrefsBlobNamespace.CONTACTS, osgridScope),
+        )
+    }
+
+    @Test
+    fun concurrentMigrationAndDeletionMethodsNeverResurrectDeletedBlobs() {
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val agentId = UUID.fromString("70000000-0000-0000-0000-000000000007")
+            val peerId = UUID.fromString("80000000-0000-0000-0000-000000000008")
+            val customGrid = Grid(
+                key = "race_grid",
+                label = "Race Grid",
+                loginUrl = "http://race.example:8002/",
+            )
+            val customScope = GridCacheKey.fromGrid(customGrid)
+            val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+
+            // Exercise all four deletion methods racing against migrateLegacyBlobsToFiles().
+            repeat(12) { iteration ->
+                val sp = BlobStoreTestSharedPreferences()
+                val rootDir = tempFolder.newFolder("race_$iteration")
+                val blobStore = FileBackedPrefsBlobStore(rootDir)
+                val prefs = Prefs(sp = sp, blobStore = blobStore)
+                val _ = prefs.addCustomGrid(customGrid)
+                val accountScope = prefs.canonicalAccountScope(Grid.AGNI.key, "Race Resident")
+                val _ = prefs.upsertSavedAccount(SavedAccountProfile(Grid.AGNI.key, Grid.AGNI.label, "Race Resident"))
+
+                sp.data["mute_raw_${customScope}_$agentId"] = "1 $peerId CustomMute|0\n"
+                sp.data["mute_crc_${customScope}_$agentId"] = 11L
+                sp.data["mute_raw_${agniScope}_$agentId"] = "1 $peerId AgniMute|0\n"
+                sp.data["mute_crc_${agniScope}_$agentId"] = 22L
+                sp.data["${Prefs.KEY_CONTACTS_V2_PREFIX}$customScope"] = Contacts.encode(
+                    listOf(Contact(id = peerId.toString(), name = "Custom Contact", note = "", savedAt = 1L, updatedAt = 1L)),
+                )
+                sp.data["asset_blacklist_v1_$accountScope"] = AssetBlacklistCodec.encode(
+                    listOf(AssetBlacklistEntry(peerId, "Race Prim", AssetBlacklistType.OBJECT, "Reg", 1L)),
+                )
+                sp.data["${Prefs.KEY_CONTACT_SETS_V1_PREFIX}$accountScope"] = ContactSets.encode(
+                    ContactSets.setAlias(ContactSetState.EMPTY, peerId, "Race Alias"),
+                )
+
+                val ready = CountDownLatch(2)
+                val start = CountDownLatch(1)
+                val migrationFuture = executor.submit {
+                    ready.countDown()
+                    assertTrue(start.await(5_000L, TimeUnit.MILLISECONDS))
+                    val _ = prefs.migrateLegacyBlobsToFiles()
+                }
+                val deleteFuture = executor.submit {
+                    ready.countDown()
+                    assertTrue(start.await(5_000L, TimeUnit.MILLISECONDS))
+                    when (iteration % 4) {
+                        0 -> prefs.clearGridSessionCaches(customScope)
+
+                        1 -> prefs.clearAllGridSessionCaches()
+
+                        2 -> {
+                            val _ = prefs.removeCustomGrid(customGrid.key)
+                        }
+
+                        else -> {
+                            val _ = prefs.removeSavedAccount(Grid.AGNI.key, "Race Resident")
+                        }
+                    }
+                }
+                assertTrue(ready.await(5_000L, TimeUnit.MILLISECONDS))
+                start.countDown()
+                migrationFuture.get(10_000L, TimeUnit.MILLISECONDS)
+                deleteFuture.get(10_000L, TimeUnit.MILLISECONDS)
+
+                when (iteration % 4) {
+                    0 -> {
+                        assertFalse(
+                            "clearGridSessionCaches must not have custom mute resurrected",
+                            blobStore.hasEntry(PrefsBlobNamespace.MUTE_LIST, "${customScope}_$agentId"),
+                        )
+                        assertNull(prefs.loadCachedMuteList(agentId, customScope))
+                    }
+
+                    1 -> {
+                        assertTrue(
+                            "clearAllGridSessionCaches must leave zero mute files on disk",
+                            blobStore.perGridMuteListBytesOnDisk().isEmpty(),
+                        )
+                    }
+
+                    2 -> {
+                        assertFalse(
+                            "removeCustomGrid must not resurrect custom mute list",
+                            blobStore.hasEntry(PrefsBlobNamespace.MUTE_LIST, "${customScope}_$agentId"),
+                        )
+                        assertFalse(
+                            "removeCustomGrid must not resurrect custom contacts",
+                            blobStore.hasEntry(PrefsBlobNamespace.CONTACTS, customScope),
+                        )
+                    }
+
+                    else -> {
+                        assertFalse(
+                            "removeSavedAccount must not resurrect account blacklist",
+                            blobStore.hasEntry(PrefsBlobNamespace.ASSET_BLACKLIST, accountScope),
+                        )
+                        assertFalse(
+                            "removeSavedAccount must not resurrect account contact sets",
+                            blobStore.hasEntry(PrefsBlobNamespace.CONTACT_SETS, accountScope),
+                        )
+                    }
+                }
+            }
+        } finally {
+            val _ = executor.shutdownNow()
+        }
     }
 }

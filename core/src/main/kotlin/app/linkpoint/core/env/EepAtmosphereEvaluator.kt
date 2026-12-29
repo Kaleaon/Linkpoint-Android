@@ -33,7 +33,6 @@ object EepAtmosphereEvaluator {
 
     // 8 KiB L1-resident LUT for exp(-x) on x in [0, 16] with step 1/128 and linear interpolation
     // (max error < 8e-6, orders of magnitude tighter than R11F_G11F_B10F's 5-bit B10 mantissa).
-    private const val EXP_LUT_MAX = 16.0f
     private const val EXP_LUT_SCALE = 128.0f
     private const val EXP_LUT_STEPS = 2048
     private val expNegLut = FloatArray(EXP_LUT_STEPS + 2) { i ->

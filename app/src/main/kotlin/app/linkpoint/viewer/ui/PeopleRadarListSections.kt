@@ -7,8 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -985,7 +983,7 @@ private fun RadarAvatarCard(
                                     imageVector = if (isConferenceSelected) {
                                         LinkpointIcons.Status.CheckCircle
                                     } else {
-                                        Icons.Filled.RadioButtonUnchecked
+                                        LinkpointIcons.Status.RadioUnchecked
                                     },
                                     contentDescription = null,
                                     tint = if (isConferenceSelected) cs.primary else cs.onSurfaceVariant,
