@@ -1,7 +1,7 @@
 package app.linkpoint.viewer.data
 
-import app.linkpoint.core.Grid
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.CachedMuteList
 import app.linkpoint.core.model.MuteListCodec
 import java.util.Locale
