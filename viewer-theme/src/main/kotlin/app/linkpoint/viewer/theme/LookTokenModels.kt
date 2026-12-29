@@ -965,6 +965,7 @@ data class ResolvedLook(
     val panelSurface: Color,
     val viewportOverlaySurface: Color,
     val cardContentColor: Color,
+    val rawBorderColor: Color,
     val cardBorder: BorderStroke?,
     val panelBorder: BorderStroke?,
     val viewportOverlayBorder: BorderStroke?,

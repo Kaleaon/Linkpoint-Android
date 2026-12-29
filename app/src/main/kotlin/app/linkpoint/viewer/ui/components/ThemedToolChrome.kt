@@ -1961,7 +1961,10 @@ fun ThemedSectionTitle(
 
             SectionTitleDividerKind.SINGLE -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(style = ThemedDividerStyle.SINGLE)
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("section_title_single_divider"),
+                    style = ThemedDividerStyle.SINGLE,
+                )
             }
 
             SectionTitleDividerKind.NONE -> Unit

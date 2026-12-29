@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +61,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -333,6 +333,7 @@ fun AttachmentPointPickerDialog(
         title = stringResource(R.string.social_outfit_attach_item_title, itemName),
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 190.dp,
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -484,89 +485,90 @@ fun AttachmentPointPickerDialog(
                     .testTag("attach_picker_empty_filter"),
             )
         } else {
-            LazyColumn(
+            CompactChromeAdaptiveList(
+                items = filteredPoints,
+                key = { it.first },
                 modifier = Modifier
                     .fillMaxWidth()
                     .adaptiveDialogListHeight(
                         columnScope = this,
                         unifiedScrollMaxHeight = 300.dp,
+                        boundHeightInUnifiedScroll = false,
                     ),
-            ) {
-                items(filteredPoints, key = { it.first }) { (ptId, ptName) ->
-                    val slot = if (ptId > 0) occupancySnapshot?.slotsByPointId?.get(ptId) else null
-                    val occupiedItems = slot?.items ?: defaultDisplacedItems.takeIf { ptId == 0 && it.isNotEmpty() }
-                    val isOccupied = occupiedItems?.isNotEmpty() == true
-                    val isStacked = (occupiedItems?.size ?: 0) > 1
-                    val hasReplaceConflict = if (ptId > 0) {
-                        slot?.isOccupied == true
-                    } else {
-                        defaultDisplacedItems.isNotEmpty()
-                    }
-                    val blockReason = pointBlockReason?.invoke(ptId, addMode)
-                    val pointEnabled = selectionEnabled && blockReason == null
-                    val occupiedNamesSummary = occupiedItems?.joinToString(", ") { it.name }.orEmpty()
-                    val supportingText: String? = when {
-                        blockReason != null -> blockReason
-                        occupiedItems == null -> null
-                        !isOccupied -> stringResource(R.string.attach_picker_point_free)
-                        occupiedItems.size == 1 -> stringResource(R.string.attach_picker_point_occupied_single, occupiedNamesSummary)
-                        else -> stringResource(R.string.attach_picker_point_occupied_multiple, occupiedItems.size, occupiedNamesSummary)
-                    }
-                    SafeListItem(
-                        headlineContent = { Text(ptName) },
-                        supportingContent = supportingText?.let { text ->
-                            {
-                                Text(
-                                    text = text,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    color = when {
-                                        blockReason != null -> cs.error
-                                        isStacked -> cs.tertiary
-                                        isOccupied -> cs.primary
-                                        else -> cs.onSurfaceVariant
-                                    },
-                                )
-                            }
-                        },
-                        trailingContent = occupiedItems?.let { itemsOnPoint ->
-                            {
-                                val count = itemsOnPoint.size
-                                val badgeColor = when {
-                                    count > 1 -> cs.tertiary
-                                    count > 0 -> cs.primary
-                                    else -> cs.outline
-                                }
-                                val badgeText = when {
-                                    count > 1 -> stringResource(R.string.outfits_hud_anchor_stacked, count)
-                                    count > 0 -> stringResource(R.string.outfits_hud_anchor_count, count)
-                                    else -> stringResource(R.string.attach_picker_point_free)
-                                }
-                                Text(
-                                    text = badgeText,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    fontWeight = if (count > 0) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = badgeColor,
-                                    modifier = Modifier.testTag("attach_picker_badge_$ptId"),
-                                )
-                            }
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                            .themedEnabledState(pointEnabled)
-                            .testTag("attach_picker_point_$ptId"),
-                        enabled = pointEnabled,
-                        role = Role.Button,
-                        onClick = {
-                            if (!pointEnabled) return@SafeListItem
-                            if (!addMode && hasReplaceConflict && pendingReplacePoint?.first != ptId) {
-                                pendingReplacePoint = ptId to ptName
-                            } else {
-                                val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
-                                onSelect(encoded, ptName, addMode)
-                            }
-                        },
-                    )
+            ) { (ptId, ptName) ->
+                val slot = if (ptId > 0) occupancySnapshot?.slotsByPointId?.get(ptId) else null
+                val occupiedItems = slot?.items ?: defaultDisplacedItems.takeIf { ptId == 0 && it.isNotEmpty() }
+                val isOccupied = occupiedItems?.isNotEmpty() == true
+                val isStacked = (occupiedItems?.size ?: 0) > 1
+                val hasReplaceConflict = if (ptId > 0) {
+                    slot?.isOccupied == true
+                } else {
+                    defaultDisplacedItems.isNotEmpty()
                 }
+                val blockReason = pointBlockReason?.invoke(ptId, addMode)
+                val pointEnabled = selectionEnabled && blockReason == null
+                val occupiedNamesSummary = occupiedItems?.joinToString(", ") { it.name }.orEmpty()
+                val supportingText: String? = when {
+                    blockReason != null -> blockReason
+                    occupiedItems == null -> null
+                    !isOccupied -> stringResource(R.string.attach_picker_point_free)
+                    occupiedItems.size == 1 -> stringResource(R.string.attach_picker_point_occupied_single, occupiedNamesSummary)
+                    else -> stringResource(R.string.attach_picker_point_occupied_multiple, occupiedItems.size, occupiedNamesSummary)
+                }
+                SafeListItem(
+                    headlineContent = { Text(ptName) },
+                    supportingContent = supportingText?.let { text ->
+                        {
+                            Text(
+                                text = text,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = when {
+                                    blockReason != null -> cs.error
+                                    isStacked -> cs.tertiary
+                                    isOccupied -> cs.primary
+                                    else -> cs.onSurfaceVariant
+                                },
+                            )
+                        }
+                    },
+                    trailingContent = occupiedItems?.let { itemsOnPoint ->
+                        {
+                            val count = itemsOnPoint.size
+                            val badgeColor = when {
+                                count > 1 -> cs.tertiary
+                                count > 0 -> cs.primary
+                                else -> cs.outline
+                            }
+                            val badgeText = when {
+                                count > 1 -> stringResource(R.string.outfits_hud_anchor_stacked, count)
+                                count > 0 -> stringResource(R.string.outfits_hud_anchor_count, count)
+                                else -> stringResource(R.string.attach_picker_point_free)
+                            }
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = if (count > 0) FontWeight.SemiBold else FontWeight.Normal,
+                                color = badgeColor,
+                                modifier = Modifier.testTag("attach_picker_badge_$ptId"),
+                            )
+                        }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .themedEnabledState(pointEnabled)
+                        .testTag("attach_picker_point_$ptId"),
+                    enabled = pointEnabled,
+                    role = Role.Button,
+                    onClick = {
+                        if (!pointEnabled) return@SafeListItem
+                        if (!addMode && hasReplaceConflict && pendingReplacePoint?.first != ptId) {
+                            pendingReplacePoint = ptId to ptName
+                        } else {
+                            val encoded = InventoryActionLogic.encodeAttachmentPoint(ptId, add = addMode)
+                            onSelect(encoded, ptName, addMode)
+                        }
+                    },
+                )
             }
         }
     }

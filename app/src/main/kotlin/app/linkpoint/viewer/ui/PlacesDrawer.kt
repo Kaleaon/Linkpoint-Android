@@ -558,6 +558,7 @@ fun PlacesDrawer(
             accentColor = cs.primary,
             onClose = onCloseAction,
             closeTestTag = "places_drawer_close",
+            compactBodyHeaderReserve = 220.dp,
             closeContentDescription = stringResource(R.string.world_places_close_cd),
             playCloseSound = false,
             showBody = if (showCollapseToggle) !collapsed else true,
@@ -585,7 +586,7 @@ fun PlacesDrawer(
                 )
             },
             scrollableBody = false,
-            compactHeightScrollAdaptive = effectiveTab == PlacesTab.DESTINATIONS,
+            compactHeightScrollAdaptive = true,
             compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP +
                 if (rememberIsCompactViewport()) 460.dp else 160.dp,
             embeddedInSheet = true,

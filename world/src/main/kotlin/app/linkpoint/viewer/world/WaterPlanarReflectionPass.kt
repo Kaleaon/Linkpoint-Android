@@ -7,6 +7,7 @@ import com.google.android.filament.Engine
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
+import com.google.android.filament.View
 
 /**
  * Dedicated offscreen planar reflection pass for the region water surface (`z = waterHeight`).
@@ -34,7 +35,7 @@ class WaterPlanarReflectionPass(
         textureDestroyer = textureDestroyer,
         gpuMipmapsSupported = gpuMipmapsSupported,
         renderWaterLayer = false,
-        shadowType = null,
+        shadowType = View.ShadowType.PCF,
     )
 
     /** Sampleable offscreen linear water reflection texture, or `null` before first [render]. */
@@ -51,6 +52,17 @@ class WaterPlanarReflectionPass(
 
     /** True when [texture] has a hardware-generated mipmap chain (`mipLevels > 1`). */
     val isMipmapped: Boolean get() = delegate.isMipmapped
+
+    /** True when PCF directional shadowing is currently enabled on the offscreen water reflection [View]. */
+    val isShadowingEnabled: Boolean get() = delegate.isShadowingEnabled
+
+    /**
+     * Enable or disable PCF directional shadowing on the offscreen water planar reflection [View].
+     * Always pins [View.ShadowType.PCF] so secondary passes never pay VSM or PCSS blur overhead.
+     * Returns `true` when the shadowing state changed so callers can mark the cached reflection
+     * target dirty for redraw on the next visible frame.
+     */
+    fun setShadowingEnabled(enabled: Boolean): Boolean = delegate.setShadowingEnabled(enabled)
 
     /**
      * Record the half-resolution (capped at 512 px) target size without allocating GPU textures.

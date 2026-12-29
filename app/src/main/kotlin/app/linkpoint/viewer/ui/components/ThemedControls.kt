@@ -396,25 +396,14 @@ fun ThemedButton(
         null
     }
     val treatmentModifier = when {
-        applySkeuomorphBevel -> {
-            val buttonCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
-            val buttonCornerRadius = buttonCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
-                ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)
-                ?: layout.cornerSmall.coerceAtLeast(8.dp)
-            val buttonBottomCornerRadius = buttonCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
-                ?: buttonCornerRadius
-            Modifier
-                .clip(resolvedShape)
-                .roundedTactileBevel(
-                    cornerRadius = buttonCornerRadius,
-                    bottomCornerRadius = buttonBottomCornerRadius,
-                    raised = !isPressed,
-                    drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
-                    omitBottomEdgeWhenFlat = false,
-                    cornerRadii = buttonCornerRadii,
-                    enabled = enabled,
-                )
-        }
+        applySkeuomorphBevel -> Modifier.skeuomorphRoundedBevelForShape(
+            shape = resolvedShape,
+            fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+            raised = !isPressed,
+            drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+            omitBottomEdgeWhenFlat = false,
+            enabled = enabled,
+        )
 
         !applySurfaceTreatment -> Modifier
 
@@ -1360,14 +1349,14 @@ fun ThemedFilledTonalIconButton(
         .then(retroBevelModifier)
         .then(
             if (isSkeuomorphBevel && baseContainer != Color.Transparent) {
-                Modifier
-                    .clip(shape)
-                    .roundedTactileBevel(
-                        cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !active && !isPressed,
-                        drawRim = drawBevelRim,
-                        enabled = enabled,
-                    )
+                Modifier.skeuomorphRoundedBevelForShape(
+                    shape = shape,
+                    fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    raised = !active && !isPressed,
+                    drawRim = drawBevelRim,
+                    omitBottomEdgeWhenFlat = false,
+                    enabled = enabled,
+                )
             } else {
                 Modifier
             },
@@ -1449,6 +1438,15 @@ fun ThemedLinearProgressIndicator(
             )
         }
 
+        look.usesSkeuomorphTactileBevel() -> {
+            SkinSkeuomorphLinearProgressIndicator(
+                progress = progress,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+            )
+        }
+
         else -> {
             val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
             val gapSize = progressStyle.gapSize
@@ -1483,7 +1481,9 @@ fun ThemedLinearProgressIndicator(
  * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). When
  * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
  * [SkinMacAquaLinearProgressIndicator] for a recessed capsule track with diagonal-stripe Aqua gel
- * fill. Otherwise delegates to Material 3 [LinearProgressIndicator] styled with
+ * fill. When [ResolvedLook.usesSkeuomorphTactileBevel] is `true`, delegates to
+ * [SkinSkeuomorphLinearProgressIndicator] for a recessed tactile groove with beveled fill sheen.
+ * Otherwise delegates to Material 3 [LinearProgressIndicator] styled with
  * [ResolvedLook.progressTrackShape] and semantic color tokens, using [StrokeCap.Butt] and `0.dp`
  * gap on sharp [RectangleShape] and chamfered [CutCornerShape] tracks.
  */
@@ -1506,6 +1506,15 @@ fun ThemedLinearProgressIndicator(
 
         look.usesMacAquaControls -> {
             SkinMacAquaLinearProgressIndicator(
+                progress = null,
+                modifier = modifier,
+                color = color,
+                trackColor = trackColor,
+            )
+        }
+
+        look.usesSkeuomorphTactileBevel() -> {
+            SkinSkeuomorphLinearProgressIndicator(
                 progress = null,
                 modifier = modifier,
                 color = color,

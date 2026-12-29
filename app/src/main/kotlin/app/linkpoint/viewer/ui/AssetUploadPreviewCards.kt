@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -132,7 +133,7 @@ internal fun ColladaToGltfPipelineCard(
             .fillMaxWidth()
             .testTag("collada_gltf_pipeline_card"),
         shape = MaterialTheme.shapes.medium,
-        borderColor = accent.copy(alpha = 0.55f),
+        borderColor = MaterialTheme.colorScheme.themedBorderTint(accent, alpha = 0.55f),
     ) {
         Column(
             modifier = Modifier

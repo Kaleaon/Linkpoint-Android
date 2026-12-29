@@ -179,7 +179,7 @@ fun resolveSurfaceAndBorderTokens(
         rawCardSurface
     }
     val cardContrastSurface = if (cardSurface == Color.Transparent) colorScheme.surface else cardSurface
-    val tileSurface = when (look.card) {
+    val rawTileSurface = when (look.card) {
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp || !layout.uppercaseHeaders) colorScheme.surfaceContainer else colorScheme.background
         CardStyle.CRT -> colorScheme.background
         CardStyle.FLAT -> colorScheme.surfaceContainerLow
@@ -187,10 +187,16 @@ fun resolveSurfaceAndBorderTokens(
         CardStyle.BEVEL -> colorScheme.surfaceContainer
         CardStyle.GLOSS -> colorScheme.surfaceContainerLow
         CardStyle.FROSTED -> colorScheme.surfaceContainerLow
-        CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainerLow
+        CardStyle.RULE -> Color.Transparent
+        CardStyle.QUIET -> colorScheme.surfaceContainerLow
         CardStyle.CAP -> colorScheme.surfaceContainer
         CardStyle.TONAL -> colorScheme.surfaceContainer
         CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
+    }
+    val tileSurface = if (highContrast && rawTileSurface == Color.Transparent) {
+        colorScheme.surface.copy(alpha = 1f)
+    } else {
+        rawTileSurface
     }
     val sectionSurface = when (look.card) {
         CardStyle.BOX -> when {

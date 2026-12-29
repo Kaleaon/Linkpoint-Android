@@ -2,11 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,14 +33,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioLight
@@ -56,10 +61,16 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
+import app.linkpoint.viewer.ui.components.linkpointFocusRing
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -106,13 +117,12 @@ internal fun PhototoolsStudioLightRigSection(
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         // 1. One-tap portrait lighting preset chips
-        Row(
+        ThemedFlowActionRow(
             modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .selectableGroup()
                 .testTag("phototools_studio_presets_row"),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
+            horizontalSpacing = spacing,
+            verticalSpacing = spacing,
         ) {
             for (preset in StudioLightPreset.entries) {
                 ThemedChip(
@@ -251,55 +261,59 @@ internal fun PhototoolsStudioLightRigSection(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Text(
+                text = stringResource(R.string.world_phototools_studio_light_gel_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.testTag("phototools_studio_gel_swatches"),
+                horizontalSpacing = density.listSpacing / 2,
+                verticalSpacing = density.listSpacing / 2,
             ) {
-                Text(
-                    text = stringResource(R.string.world_phototools_studio_light_gel_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
-                    modifier = Modifier.testTag("phototools_studio_gel_swatches"),
-                ) {
-                    for (swatch in StudioLightGelSwatch.entries) {
-                        val isSwatchSelected = isGelSwatchActive(activeSlotState, swatch)
-                        val swatchLabel = stringResource(studioLightGelSwatchLabelRes(swatch))
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(look.badgeShape)
-                                .semantics {
-                                    contentDescription = swatchLabel
-                                    selected = isSwatchSelected
-                                }
-                                .clickable(role = Role.Button) {
-                                    onStudioLightChange(
-                                        studioLight.withSlot(
-                                            selectedSlot,
-                                            activeSlotState.copy(
-                                                gelR = swatch.r,
-                                                gelG = swatch.g,
-                                                gelB = swatch.b,
-                                                gelBlend = swatch.blend,
-                                            ),
-                                        ),
-                                    )
-                                }
-                                .testTag("phototools_studio_gel_${swatch.id}"),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            ThemedSurface(
-                                modifier = Modifier.size(if (isSwatchSelected) 30.dp else 26.dp),
-                                role = ThemedSurfaceRole.TILE,
+                for (swatch in StudioLightGelSwatch.entries) {
+                    val isSwatchSelected = isGelSwatchActive(activeSlotState, swatch)
+                    val swatchLabel = stringResource(studioLightGelSwatchLabelRes(swatch))
+                    val interactionSource = remember(swatch) { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .linkpointFocusRing(
+                                interactionSource = interactionSource,
                                 shape = look.badgeShape,
-                                containerColor = Color(swatch.r, swatch.g, swatch.b),
-                                borderColor = if (isSwatchSelected) cs.onSurface else cs.outlineVariant,
-                            ) {}
-                        }
+                            )
+                            .clip(look.badgeShape)
+                            .semantics {
+                                contentDescription = swatchLabel
+                                selected = isSwatchSelected
+                            }
+                            .audioClickable(
+                                interactionSource = interactionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Button,
+                            ) {
+                                onStudioLightChange(
+                                    studioLight.withSlot(
+                                        selectedSlot,
+                                        activeSlotState.copy(
+                                            gelR = swatch.r,
+                                            gelG = swatch.g,
+                                            gelB = swatch.b,
+                                            gelBlend = swatch.blend,
+                                        ),
+                                    ),
+                                )
+                            }
+                            .testTag("phototools_studio_gel_${swatch.id}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ThemedSurface(
+                            modifier = Modifier.size(if (isSwatchSelected) 30.dp else 26.dp),
+                            role = ThemedSurfaceRole.TILE,
+                            shape = look.badgeShape,
+                            containerColor = Color(swatch.r, swatch.g, swatch.b),
+                            borderColor = if (isSwatchSelected) cs.onSurface else cs.outlineVariant,
+                        ) {}
                     }
                 }
             }
@@ -413,6 +427,9 @@ internal fun PhototoolsStudioLightRigSection(
     }
 }
 
+private const val ORBIT_PAD_AZIMUTH_STEP_DEGREES = 15f
+private const val ORBIT_PAD_ELEVATION_STEP_DEGREES = 10f
+
 @Composable
 private fun StudioLightOrbitPad(
     studioLight: StudioLightState,
@@ -421,13 +438,83 @@ private fun StudioLightOrbitPad(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val activeSlotState = studioLight.slot(selectedSlot)
     val orbitPadCd = stringResource(R.string.world_phototools_studio_light_orbit_pad_cd)
+    val orbitReadout = stringResource(
+        R.string.world_phototools_studio_light_orbit_readout,
+        activeSlotState.azimuthDegrees.roundToInt(),
+        activeSlotState.elevationDegrees.roundToInt(),
+    )
+    val orbitLeftLabel = stringResource(R.string.world_touch_cockpit_orbit_left)
+    val orbitRightLabel = stringResource(R.string.world_touch_cockpit_orbit_right)
+    val orbitUpLabel = stringResource(R.string.world_touch_cockpit_orbit_up)
+    val orbitDownLabel = stringResource(R.string.world_touch_cockpit_orbit_down)
+    val performUiAudio = rememberUiAudioPerformer()
+    val latestSlotState by rememberUpdatedState(activeSlotState)
     val latestOnOrbitChange by rememberUpdatedState(onOrbitChange)
+    val stepOrbit: (Float, Float) -> Unit = { deltaAzimuth, deltaElevation ->
+        val nextAzimuth = (latestSlotState.azimuthDegrees + deltaAzimuth)
+            .coerceIn(StudioLightState.MIN_AZIMUTH_DEGREES, StudioLightState.MAX_AZIMUTH_DEGREES)
+        val nextElevation = (latestSlotState.elevationDegrees + deltaElevation)
+            .coerceIn(StudioLightState.MIN_ELEVATION_DEGREES, StudioLightState.MAX_ELEVATION_DEGREES)
+        latestOnOrbitChange(nextAzimuth, nextElevation)
+    }
 
     ThemedSurface(
         modifier = Modifier
             .size(164.dp)
-            .semantics { contentDescription = orbitPadCd }
+            .linkpointDpadCapture(
+                shape = look.badgeShape,
+                baseStateDescription = orbitReadout,
+                onCapturedKeyEvent = { event ->
+                    if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            stepOrbit(-ORBIT_PAD_AZIMUTH_STEP_DEGREES, 0f)
+                            true
+                        }
+
+                        Key.DirectionRight -> {
+                            stepOrbit(ORBIT_PAD_AZIMUTH_STEP_DEGREES, 0f)
+                            true
+                        }
+
+                        Key.DirectionUp -> {
+                            stepOrbit(0f, ORBIT_PAD_ELEVATION_STEP_DEGREES)
+                            true
+                        }
+
+                        Key.DirectionDown -> {
+                            stepOrbit(0f, -ORBIT_PAD_ELEVATION_STEP_DEGREES)
+                            true
+                        }
+
+                        else -> false
+                    }
+                },
+            )
+            .semantics {
+                contentDescription = orbitPadCd
+                stateDescription = orbitReadout
+                customActions = listOf(
+                    audioCustomAccessibilityAction(orbitLeftLabel, performUiAudio) {
+                        stepOrbit(-ORBIT_PAD_AZIMUTH_STEP_DEGREES, 0f)
+                        true
+                    },
+                    audioCustomAccessibilityAction(orbitRightLabel, performUiAudio) {
+                        stepOrbit(ORBIT_PAD_AZIMUTH_STEP_DEGREES, 0f)
+                        true
+                    },
+                    audioCustomAccessibilityAction(orbitUpLabel, performUiAudio) {
+                        stepOrbit(0f, ORBIT_PAD_ELEVATION_STEP_DEGREES)
+                        true
+                    },
+                    audioCustomAccessibilityAction(orbitDownLabel, performUiAudio) {
+                        stepOrbit(0f, -ORBIT_PAD_ELEVATION_STEP_DEGREES)
+                        true
+                    },
+                )
+            }
             .pointerInput(selectedSlot) {
                 detectTapGestures { offset ->
                     val (az, el) = orbitPadOffsetToSpherical(

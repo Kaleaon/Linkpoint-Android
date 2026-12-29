@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,14 +77,20 @@ internal fun MoreSubscreenInlineHeader(
             ) {
                 Icon(LinkpointIcons.Nav.Back, stringResource(R.string.shell_more_back_cd))
             }
+            val formattedTitle = panelChrome.formatTitle(title)
             Text(
-                text = panelChrome.formatTitle(title),
+                text = formattedTitle,
                 style = titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { heading() }
+                    .semantics {
+                        heading()
+                        if (formattedTitle != title) {
+                            contentDescription = title
+                        }
+                    }
                     .testTag(titleTestTag),
             )
             trailingContent?.let { Box(modifier = Modifier.widthIn(max = 176.dp)) { it() } }

@@ -1,0 +1,141 @@
+name: Set up external debug signing keystore
+description: >-
+  Optionally decodes an external debug keystore outside the repository tree
+  ($RUNNER_TEMP/debug-signing/debug.keystore, mode 600) and exports
+  DEBUG_KEYSTORE_PATH, DEBUG_KEYSTORE_PASSWORD, DEBUG_KEY_ALIAS, and
+  DEBUG_KEY_PASSWORD to GITHUB_ENV for AndroidSigningPlugin. Remains a no-op
+  when all four inputs are absent (such as on fork pull requests) so Gradle
+  falls back cleanly to ~/.android/debug.keystore, and fails fast if only a
+  subset of inputs is provided. Provisioned CI debug keystores should use the
+  standard CN=Android Debug,O=Android,C=US subject DN to satisfy emulator smoke
+  APK signer checks.
+
+inputs:
+  keystore_base64:
+    description: 'Optional base64-encoded external debug keystore (kept separate from RELEASE_KEYSTORE_* secrets)'
+    required: false
+    default: ''
+  store_password:
+    description: 'Optional store password for the external debug keystore'
+    required: false
+    default: ''
+  key_alias:
+    description: 'Optional key alias for the external debug keystore'
+    required: false
+    default: ''
+  key_password:
+    description: 'Optional key password for the external debug keystore'
+    required: false
+    default: ''
+
+outputs:
+  configured:
+    description: 'true when external debug signing was configured, false when falling back to ~/.android/debug.keystore'
+    value: ${{ steps.setup.outputs.configured }}
+
+runs:
+  using: composite
+  steps:
+    - name: Decode external debug keystore and export signing environment
+      id: setup
+      shell: bash
+      env:
+        INPUT_KEYSTORE_BASE64: ${{ inputs.keystore_base64 }}
+        INPUT_STORE_PASSWORD: ${{ inputs.store_password }}
+        INPUT_KEY_ALIAS: ${{ inputs.key_alias }}
+        INPUT_KEY_PASSWORD: ${{ inputs.key_password }}
+      run: |
+        set -euo pipefail
+
+        is_non_blank() {
+          local trimmed
+          trimmed="$(printf '%s' "$1" | tr -d '[:space:]')"
+          [ -n "${trimmed}" ]
+        }
+
+        provided=()
+        missing=()
+
+        if is_non_blank "${INPUT_KEYSTORE_BASE64}"; then
+          provided+=("keystore_base64")
+        else
+          missing+=("keystore_base64")
+        fi
+
+        if is_non_blank "${INPUT_STORE_PASSWORD}"; then
+          provided+=("store_password")
+        else
+          missing+=("store_password")
+        fi
+
+        if is_non_blank "${INPUT_KEY_ALIAS}"; then
+          provided+=("key_alias")
+        else
+          missing+=("key_alias")
+        fi
+
+        if is_non_blank "${INPUT_KEY_PASSWORD}"; then
+          provided+=("key_password")
+        else
+          missing+=("key_password")
+        fi
+
+        if [ "${#provided[@]}" -eq 0 ]; then
+          echo "No external debug keystore secrets configured; falling back to ~/.android/debug.keystore."
+          echo "configured=false" >> "${GITHUB_OUTPUT}"
+          exit 0
+        fi
+
+        if [ "${#missing[@]}" -gt 0 ]; then
+          provided_csv="$(IFS=', '; echo "${provided[*]}")"
+          missing_csv="$(IFS=', '; echo "${missing[*]}")"
+          echo "::error::Partial external debug signing configuration (${provided_csv} provided, but missing: ${missing_csv}). Provide all four DEBUG_KEYSTORE_* inputs or leave all four unset." >&2
+          exit 1
+        fi
+
+        if [ -z "${RUNNER_TEMP:-}" ]; then
+          echo "::error::RUNNER_TEMP is unset; cannot place external debug keystore outside the repository tree." >&2
+          exit 1
+        fi
+
+        KEYSTORE_DIR="${RUNNER_TEMP}/debug-signing"
+        KEYSTORE_PATH="${KEYSTORE_DIR}/debug.keystore"
+
+        umask 077
+        mkdir -p "${KEYSTORE_DIR}"
+        chmod 700 "${KEYSTORE_DIR}"
+
+        if [ -n "${GITHUB_WORKSPACE:-}" ] && [ -d "${GITHUB_WORKSPACE}" ]; then
+          RESOLVED_WORKSPACE="$(cd "${GITHUB_WORKSPACE}" && pwd -P)"
+          RESOLVED_KEYSTORE_DIR="$(cd "${KEYSTORE_DIR}" && pwd -P)"
+          case "${RESOLVED_KEYSTORE_DIR}/" in
+            "${RESOLVED_WORKSPACE}/"*)
+              echo "::error::External debug keystore directory (${RESOLVED_KEYSTORE_DIR}) must reside outside GITHUB_WORKSPACE (${RESOLVED_WORKSPACE})." >&2
+              exit 1
+              ;;
+          esac
+        fi
+
+        if ! printf '%s' "${INPUT_KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_PATH}"; then
+          rm -f "${KEYSTORE_PATH}"
+          echo "::error::Failed to base64-decode keystore_base64." >&2
+          exit 1
+        fi
+
+        chmod 600 "${KEYSTORE_PATH}"
+        if [ ! -s "${KEYSTORE_PATH}" ]; then
+          rm -f "${KEYSTORE_PATH}"
+          echo "::error::Decoded external debug keystore is empty." >&2
+          exit 1
+        fi
+
+        EOF_MARKER="__SETUP_DEBUG_KEYSTORE_$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')__"
+        {
+          printf 'DEBUG_KEYSTORE_PATH=%s\n' "${KEYSTORE_PATH}"
+          printf 'DEBUG_KEYSTORE_PASSWORD<<%s\n%s\n%s\n' "${EOF_MARKER}" "${INPUT_STORE_PASSWORD}" "${EOF_MARKER}"
+          printf 'DEBUG_KEY_ALIAS<<%s\n%s\n%s\n' "${EOF_MARKER}" "${INPUT_KEY_ALIAS}" "${EOF_MARKER}"
+          printf 'DEBUG_KEY_PASSWORD<<%s\n%s\n%s\n' "${EOF_MARKER}" "${INPUT_KEY_PASSWORD}" "${EOF_MARKER}"
+        } >> "${GITHUB_ENV}"
+
+        echo "configured=true" >> "${GITHUB_OUTPUT}"
+        echo "Configured external debug signing keystore outside the repository tree."
