@@ -35,6 +35,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.RetroBevelPolarity
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -44,6 +45,20 @@ import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.themedInteractiveState
+
+internal const val WIN95_LARGE_FONT_COMPACT_HEADER_THRESHOLD: Float = 1.5f
+internal val WIN95_SINGLE_LINE_HEADER_RESERVED_LEADING_WIDTH_DP: Dp = 120.dp
+internal val WIN95_MENU_BAR_MIN_RESERVED_LEADING_WIDTH_DP: Dp = 204.dp
+
+/**
+ * Returns `true` when [Win95ClassicShell]'s two-row portrait header should compact its titlebar
+ * (hiding the subtitle and tightening vertical padding) to preserve vertical viewport space at
+ * large font scales (`>= 1.5x`) while keeping all four 48dp menu triggers unobstructed.
+ */
+internal fun shouldCompactWin95TwoRowHeader(
+    effectiveFontScale: Float,
+    isWide: Boolean,
+): Boolean = !isWide && effectiveFontScale.isFinite() && effectiveFontScale >= WIN95_LARGE_FONT_COMPACT_HEADER_THRESHOLD
 
 /**
  * 14. Windows 95 / 98 Classic: authentic chiseled 3D beveled desktop window frame,
@@ -199,7 +214,10 @@ internal fun Win95ClassicShell(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     CompositionLocalProvider(LocalContentColor provides cs.onSurface) {
-                                        HeaderActionIcons(state)
+                                        HeaderActionIcons(
+                                            state = state,
+                                            reservedLeadingWidthDp = WIN95_SINGLE_LINE_HEADER_RESERVED_LEADING_WIDTH_DP,
+                                        )
                                     }
                                 }
                             },
@@ -209,14 +227,48 @@ internal fun Win95ClassicShell(
                                 .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                         )
                     } else {
-                        Column(modifier = Modifier.fillMaxWidth().heightIn(min = packGeometry.toolbarHeightDp.dp)) {
+                        val compactLargeFontHeader = shouldCompactWin95TwoRowHeader(
+                            effectiveFontScale = currentEffectiveFontScale(),
+                            isWide = state.isWide,
+                        )
+                        val menuBarItemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+                        val menuBarHorizontalPadding = if (!state.isWide) {
+                            LocalLinkpointDensity.current.microSpacing
+                        } else {
+                            LocalLinkpointDensity.current.compactSpacing
+                        }
+                        val menuBarReservedLeadingWidthDp = maxOf(
+                            WIN95_MENU_BAR_MIN_RESERVED_LEADING_WIDTH_DP,
+                            48.dp * Win95MenuSection.entries.size +
+                                menuBarItemSpacing * (Win95MenuSection.entries.size - 1) +
+                                menuBarHorizontalPadding * 2,
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (compactLargeFontHeader) {
+                                        Modifier
+                                    } else {
+                                        Modifier.heightIn(min = packGeometry.toolbarHeightDp.dp)
+                                    },
+                                ),
+                        ) {
                             // Iconic Win95 vibrant titlebar
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(3.dp)
+                                    .padding(
+                                        horizontal = 3.dp,
+                                        vertical = if (compactLargeFontHeader) 1.dp else 3.dp,
+                                    )
                                     .background(Brush.horizontalGradient(listOf(cs.primary, cs.primary.copy(alpha = 0.85f))))
-                                    .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing, top = 3.dp, bottom = 3.dp),
+                                    .padding(
+                                        start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        end = LocalLinkpointDensity.current.microSpacing,
+                                        top = if (compactLargeFontHeader) 1.dp else 3.dp,
+                                        bottom = if (compactLargeFontHeader) 1.dp else 3.dp,
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             ) {
@@ -233,11 +285,11 @@ internal fun Win95ClassicShell(
                                 Column(Modifier.weight(1f)) {
                                     ShellTitleHeading(
                                         text = stringResource(R.string.shell_classic_app_linkpoint, state.title),
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = if (compactLargeFontHeader) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = cs.onPrimary,
                                     )
-                                    if (state.subtitle.isNotBlank()) {
+                                    if (!compactLargeFontHeader && state.subtitle.isNotBlank()) {
                                         Text(
                                             text = state.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
@@ -253,16 +305,22 @@ internal fun Win95ClassicShell(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(cs.surface)
-                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
+                                    .padding(
+                                        horizontal = menuBarHorizontalPadding,
+                                        vertical = if (compactLargeFontHeader) 1.dp else 2.dp,
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Win95MenuBarStrip(
                                     state = state,
-                                    itemSpacing = (panelGap * 0.5f).coerceIn(2.dp, 6.dp),
+                                    itemSpacing = menuBarItemSpacing,
                                     modifier = Modifier.weight(1f),
                                 )
-                                HeaderActionIcons(state)
+                                HeaderActionIcons(
+                                    state = state,
+                                    reservedLeadingWidthDp = menuBarReservedLeadingWidthDp,
+                                )
                             }
                         }
                     }

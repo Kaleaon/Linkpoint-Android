@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -58,10 +59,12 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -697,12 +700,12 @@ fun TeleportModalSheetContent(
                     }
                     if (!disconnectedNotice.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = disconnectedNotice,
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("teleport_banner_disconnected_notice"),
+                        ThemedInlineStatusBanner(
+                            message = disconnectedNotice,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("teleport_banner_disconnected_notice"),
                         )
                     }
                     Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))

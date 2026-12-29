@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -246,7 +247,8 @@ internal fun OutfitsSavedSubView(
                 onTakeOffOrDetachItem = onTakeOffOrDetachSavedOutfitItem,
                 onRemoveItemFromOutfit = onRemoveSavedOutfitItem,
                 onToggleExpand = {
-                    if (splitSelection?.isSplitDetailPaneActive == true) {
+                    val splitDetailActive = splitSelection?.isSplitDetailPaneActive == true
+                    if (splitDetailActive) {
                         splitSelection.selectOutfitFolder(folder.id)
                     }
                     if (folder.id in expandedOutfitIds) {
@@ -255,7 +257,12 @@ internal fun OutfitsSavedSubView(
                     } else {
                         onExpandedOutfitIdsChange { it + folder.id }
                         onFailedOutfitIdsChange { it - folder.id }
-                        if (isConnected && folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
+                        if (
+                            !splitDetailActive &&
+                            isConnected &&
+                            folder.id !in outfitsSnapshot.loadedOutfitFolderIds &&
+                            folder.id !in loadingOutfitIds
+                        ) {
                             onLoadingOutfitIdsChange { it + folder.id }
                             actionScope.launch {
                                 try {
@@ -277,6 +284,9 @@ internal fun OutfitsSavedSubView(
                 onTogglePin = { val _ = host.togglePinnedOutfit(folder.id) },
                 onRefreshThumbnail = { changeThumbnailTargetFolderId = folder.id.toString() },
                 onWear = {
+                    if (splitSelection?.isSplitDetailPaneActive == true) {
+                        splitSelection.selectOutfitFolder(folder.id)
+                    }
                     if (!isConnected || isOutfitMutationBusy) return@OutfitsSavedLookbookCardItem
                     actionScope.launch {
                         onStatus(
@@ -291,6 +301,9 @@ internal fun OutfitsSavedSubView(
                     }
                 },
                 onAdd = {
+                    if (splitSelection?.isSplitDetailPaneActive == true) {
+                        splitSelection.selectOutfitFolder(folder.id)
+                    }
                     if (!isConnected || isOutfitMutationBusy) return@OutfitsSavedLookbookCardItem
                     actionScope.launch {
                         onStatus(
@@ -339,10 +352,15 @@ internal fun OutfitsSavedSubView(
 
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
+    val contentWidthPolicy = if (gridViewMode) {
+        PanelContentWidthPolicy.WIDE_GRID
+    } else {
+        PanelContentWidthPolicy.READING
+    }
     val effectiveMaxWidth = effectiveResponsiveMaxWidth(
-        maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+        maxWidth = contentWidthPolicy.defaultMaxWidth,
         lookMeasure = look.measure,
-        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+        widthPolicy = contentWidthPolicy,
     )
     PredictiveBackContentHost(
         enabled = currentCategoryId != null,
@@ -351,7 +369,7 @@ internal fun OutfitsSavedSubView(
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             ResponsiveLazyTileGrid(
-                minColumnWidth = 156.dp,
+                minColumnWidth = adaptiveGridMinCellSize(156.dp),
                 maxColumns = 4,
                 modifier = Modifier
                     .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)

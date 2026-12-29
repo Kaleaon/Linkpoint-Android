@@ -124,6 +124,7 @@ internal fun LinkManagerItemPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = title,
+        compactHeightScrollAdaptive = true,
         modifier = Modifier.testTag("link_manager_item_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {

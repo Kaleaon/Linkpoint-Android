@@ -106,6 +106,7 @@ fun LanguagePickerSheet(
         sheetState = sheetState,
         paneTitleText = sheetTitle,
         scrollableBody = false,
+        compactHeightScrollAdaptive = true,
         compactBodyHeaderReserve = 96.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -125,7 +126,13 @@ fun LanguagePickerSheet(
             modifier = Modifier
                 .widthIn(max = effectiveMaxWidth)
                 .fillMaxWidth()
-                .adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier.adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
+                    },
+                )
                 .testTag("language_picker_sheet"),
         ) {
             ThemedTextField(

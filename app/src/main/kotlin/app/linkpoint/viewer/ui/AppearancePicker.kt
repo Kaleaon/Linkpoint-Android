@@ -10,6 +10,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +23,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.scrollToIndex
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,6 +44,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -572,132 +577,108 @@ fun AppearanceBottomSheet(
                     }
 
                     ThemeStudioTab.PALETTES -> {
-                        val palettesPreview: @Composable () -> Unit = {
-                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                                LiveDesignPreviewCard(
-                                    activeLayout = activeLayout,
-                                    activePalette = activePalette,
-                                    crtEffectsEnabled = uiEffects.crtEffectsEnabled,
-                                    glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
-                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                    largeTypeEnabled = largeTypeEnabled,
-                                )
-                                FeaturedDesignCombosStrip(
-                                    currentLayoutKey = layoutKey,
-                                    currentPaletteKey = paletteKey,
-                                    onSelectCombo = { combo ->
-                                        applyPaletteSelection(
-                                            nextPaletteKey = combo.paletteKey,
-                                            nextLayoutKey = combo.layoutKey,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                        val palettesSection: @Composable () -> Unit = {
-                            AppearanceColourPackSection(
-                                currentPaletteKey = paletteKey,
-                                selectedFamily = family,
-                                onSelectFamily = { family = it },
-                                onSelectPalette = { nextKey ->
-                                    applyPaletteSelection(nextPaletteKey = nextKey)
-                                },
-                            )
-                        }
-                        if (unifiedScroll) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(sheetPad)
-                                    .testTag("appearance_palettes_list"),
-                                verticalArrangement = Arrangement.spacedBy(sheetGap),
-                            ) {
-                                palettesPreview()
-                                palettesSection()
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .testTag("appearance_palettes_list"),
-                                contentPadding = PaddingValues(sheetPad),
-                                verticalArrangement = Arrangement.spacedBy(sheetGap),
-                            ) {
-                                item(key = "palettes_live_preview") {
-                                    palettesPreview()
+                        AppearanceStudioTwoPaneTab(
+                            twoColumn = adaptiveSpec.twoColumn,
+                            sheetPad = sheetPad,
+                            sheetGap = sheetGap,
+                            twoColumnRowTag = "appearance_palettes_two_column_row",
+                            previewPaneTag = "appearance_palettes_preview_pane",
+                            listTag = "appearance_palettes_list",
+                            unifiedScroll = unifiedScroll,
+                            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
+                            previewContent = { paneModifier ->
+                                Column(
+                                    modifier = paneModifier,
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    LiveDesignPreviewCard(
+                                        activeLayout = activeLayout,
+                                        activePalette = activePalette,
+                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                        glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
+                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                        glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                        largeTypeEnabled = largeTypeEnabled,
+                                    )
+                                    FeaturedDesignCombosStrip(
+                                        currentLayoutKey = layoutKey,
+                                        currentPaletteKey = paletteKey,
+                                        onSelectCombo = { combo ->
+                                            applyPaletteSelection(
+                                                nextPaletteKey = combo.paletteKey,
+                                                nextLayoutKey = combo.layoutKey,
+                                            )
+                                        },
+                                    )
                                 }
-                                item(key = "section_colour_packs") {
-                                    palettesSection()
+                            },
+                            packsContent = { paneModifier ->
+                                Box(modifier = paneModifier) {
+                                    AppearanceColourPackSection(
+                                        currentPaletteKey = paletteKey,
+                                        selectedFamily = family,
+                                        onSelectFamily = { family = it },
+                                        onSelectPalette = { nextKey ->
+                                            applyPaletteSelection(nextPaletteKey = nextKey)
+                                        },
+                                    )
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
 
                     ThemeStudioTab.LAYOUTS -> {
-                        val layoutsPreview: @Composable () -> Unit = {
-                            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                                LiveDesignPreviewCard(
-                                    activeLayout = activeLayout,
-                                    activePalette = activePalette,
-                                    crtEffectsEnabled = uiEffects.crtEffectsEnabled,
-                                    glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
-                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                    largeTypeEnabled = largeTypeEnabled,
-                                )
-                                AppearanceLayoutsDisplayToggles(
-                                    compactDensityEnabled = compactDensityEnabled,
-                                    largeTypeEnabled = largeTypeEnabled,
-                                    desktopFloatersEnabled = desktopFloatersEnabled,
-                                    reduceMotionEnabled = reduceMotionEnabled,
-                                    onToggleCompactDensity = host::setCompactDensityEnabled,
-                                    onToggleLargeType = host::setLargeTypeEnabled,
-                                    onToggleDesktopFloaters = host::setDesktopFloatersEnabled,
-                                    onToggleReduceMotion = host::setReduceMotionEnabled,
-                                    performHaptic = performHaptic,
-                                )
-                            }
-                        }
-                        val layoutsSection: @Composable () -> Unit = {
-                            AppearanceLayoutPackSection(
-                                currentLayoutKey = layoutKey,
-                                crtEffectsEnabled = crtEffectsEnabled,
-                                glassEffectsEnabled = glassEffectsEnabled,
-                                crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
-                                glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
-                                onSelectLayout = host::setLayout,
-                                onToggleCrtEffects = host::setCrtEffectsEnabled,
-                                onToggleGlassEffects = host::setGlassEffectsEnabled,
-                            )
-                        }
-                        if (unifiedScroll) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(sheetPad),
-                                verticalArrangement = Arrangement.spacedBy(sheetGap),
-                            ) {
-                                layoutsPreview()
-                                layoutsSection()
-                            }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentPadding = PaddingValues(sheetPad),
-                                verticalArrangement = Arrangement.spacedBy(sheetGap),
-                            ) {
-                                item(key = "layouts_live_preview") {
-                                    layoutsPreview()
+                        AppearanceStudioTwoPaneTab(
+                            twoColumn = adaptiveSpec.twoColumn,
+                            sheetPad = sheetPad,
+                            sheetGap = sheetGap,
+                            twoColumnRowTag = "appearance_layouts_two_column_row",
+                            previewPaneTag = "appearance_layouts_preview_pane",
+                            listTag = "appearance_layouts_list",
+                            unifiedScroll = unifiedScroll,
+                            modifier = if (unifiedScroll) Modifier else Modifier.weight(1f),
+                            previewContent = { paneModifier ->
+                                Column(
+                                    modifier = paneModifier,
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    LiveDesignPreviewCard(
+                                        activeLayout = activeLayout,
+                                        activePalette = activePalette,
+                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                        glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
+                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                        glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                        largeTypeEnabled = largeTypeEnabled,
+                                    )
+                                    AppearanceLayoutsDisplayToggles(
+                                        compactDensityEnabled = compactDensityEnabled,
+                                        largeTypeEnabled = largeTypeEnabled,
+                                        desktopFloatersEnabled = desktopFloatersEnabled,
+                                        reduceMotionEnabled = reduceMotionEnabled,
+                                        onToggleCompactDensity = host::setCompactDensityEnabled,
+                                        onToggleLargeType = host::setLargeTypeEnabled,
+                                        onToggleDesktopFloaters = host::setDesktopFloatersEnabled,
+                                        onToggleReduceMotion = host::setReduceMotionEnabled,
+                                        performHaptic = performHaptic,
+                                    )
                                 }
-                                item(key = "section_layout_packs") {
-                                    layoutsSection()
+                            },
+                            packsContent = { paneModifier ->
+                                Box(modifier = paneModifier) {
+                                    AppearanceLayoutPackSection(
+                                        currentLayoutKey = layoutKey,
+                                        crtEffectsEnabled = crtEffectsEnabled,
+                                        glassEffectsEnabled = glassEffectsEnabled,
+                                        crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                        glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                        onSelectLayout = host::setLayout,
+                                        onToggleCrtEffects = host::setCrtEffectsEnabled,
+                                        onToggleGlassEffects = host::setGlassEffectsEnabled,
+                                    )
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -857,6 +838,133 @@ fun AppearanceBottomSheet(
                 editingTokenPreEditLiveTheme = null
             },
         )
+    }
+}
+
+@Composable
+private fun AppearanceStudioTwoPaneTab(
+    twoColumn: Boolean,
+    sheetPad: Dp,
+    sheetGap: Dp,
+    twoColumnRowTag: String,
+    previewPaneTag: String,
+    listTag: String,
+    unifiedScroll: Boolean = false,
+    modifier: Modifier = Modifier,
+    previewContent: @Composable (Modifier) -> Unit,
+    packsContent: @Composable (Modifier) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val previewScrollState = rememberScrollState()
+    val packsScrollState = rememberScrollState()
+    val singleColumnScrollState = rememberScrollState()
+    MovableTwoPaneLayout(
+        primaryContent = previewContent,
+        secondaryContent = packsContent,
+        layoutKey = twoColumn,
+    ) { movablePreview, movablePacks ->
+        if (unifiedScroll) {
+            // Unified scroll: the sheet itself scrolls, so panes render
+            // non-lazily with no nested verticalScroll, weight, or fillMaxHeight.
+            if (twoColumn) {
+                Row(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = sheetPad)
+                        .testTag(twoColumnRowTag),
+                    horizontalArrangement = Arrangement.spacedBy(sheetGap),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    movablePreview(
+                        Modifier
+                            .weight(1f)
+                            .padding(vertical = sheetPad)
+                            .testTag(previewPaneTag),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = sheetPad)
+                            .testTag(listTag),
+                        verticalArrangement = Arrangement.spacedBy(sheetGap),
+                    ) {
+                        movablePacks(Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                Column(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .padding(sheetPad)
+                        .testTag(listTag),
+                    verticalArrangement = Arrangement.spacedBy(sheetGap),
+                ) {
+                    movablePreview(Modifier.fillMaxWidth())
+                    movablePacks(Modifier.fillMaxWidth())
+                }
+            }
+        } else if (twoColumn) {
+            Row(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = sheetPad)
+                    .testTag(twoColumnRowTag),
+                horizontalArrangement = Arrangement.spacedBy(sheetGap),
+                verticalAlignment = Alignment.Top,
+            ) {
+                movablePreview(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(previewScrollState)
+                        .padding(vertical = sheetPad)
+                        .testTag(previewPaneTag),
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(packsScrollState)
+                        .semantics {
+                            scrollToIndex { index ->
+                                if (index == 0) {
+                                    scope.launch { packsScrollState.scrollTo(0) }
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        }
+                        .padding(vertical = sheetPad)
+                        .testTag(listTag),
+                    verticalArrangement = Arrangement.spacedBy(sheetGap),
+                ) {
+                    movablePacks(Modifier.fillMaxWidth())
+                }
+            }
+        } else {
+            Column(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .verticalScroll(singleColumnScrollState)
+                    .semantics {
+                        scrollToIndex { index ->
+                            if (index == 0) {
+                                scope.launch { singleColumnScrollState.scrollTo(0) }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
+                    .padding(sheetPad)
+                    .testTag(listTag),
+                verticalArrangement = Arrangement.spacedBy(sheetGap),
+            ) {
+                movablePreview(Modifier.fillMaxWidth())
+                movablePacks(Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 

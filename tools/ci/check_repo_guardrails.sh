@@ -120,6 +120,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/audit_open_prs.py"
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
+    "tools/ci/check_ime_branch_swaps.py"
     "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
@@ -916,6 +917,7 @@ run_scanners_parallel(
         ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
         ("check_revyl_config.py", ["--repo-root", repo_root_str]),
         ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
+        ("check_ime_branch_swaps.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_file_size.py", kotlin_file_size_args),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
@@ -4627,15 +4629,25 @@ unless ruleset_only
           end
         end
 
-        check_pdl_no_secrets = lambda do |node, path_label|
+        allowed_build_debug_secrets = %w[
+          DEBUG_KEYSTORE_BASE64
+          DEBUG_KEYSTORE_PASSWORD
+          DEBUG_KEY_ALIAS
+          DEBUG_KEY_PASSWORD
+        ]
+
+        check_pdl_no_secrets = lambda do |node, path_label, allow_debug_signing_secrets|
           case node
           when Hash
-            node.each { |k, v| check_pdl_no_secrets.call(v, "#{path_label}.#{k}") }
+            node.each { |k, v| check_pdl_no_secrets.call(v, "#{path_label}.#{k}", allow_debug_signing_secrets) }
           when Array
-            node.each_with_index { |item, idx| check_pdl_no_secrets.call(item, "#{path_label}[#{idx}]") }
+            node.each_with_index { |item, idx| check_pdl_no_secrets.call(item, "#{path_label}[#{idx}]", allow_debug_signing_secrets) }
           when String
-            if node.match?(/\bsecrets\s*(?:\.|\[)/)
+            node.scan(/\bsecrets\s*(?:\.\s*([A-Za-z0-9_]+)|\[[^\]]*\])/) do |match|
+              secret_name = match[0]
+              next if allow_debug_signing_secrets && secret_name && allowed_build_debug_secrets.include?(secret_name)
               errors << "physical-device-lab.yml (#{path_label}): unprivileged job must not reference secrets.*"
+              break
             end
           end
         end
@@ -4817,7 +4829,7 @@ unless ruleset_only
             if job.key?("environment")
               errors << "physical-device-lab.yml (job #{job_id_s}): unprivileged job must not target an environment (got #{job["environment"].inspect})"
             end
-            check_pdl_no_secrets.call(job, "job #{job_id_s}")
+            check_pdl_no_secrets.call(job, "job #{job_id_s}", expected_build_jobs.key?(job_id_s))
 
             if expected_build_jobs.key?(job_id_s)
               expected_abi_flag = expected_build_jobs[job_id_s]

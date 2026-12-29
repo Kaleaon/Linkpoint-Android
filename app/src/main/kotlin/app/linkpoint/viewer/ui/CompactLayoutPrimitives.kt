@@ -277,8 +277,22 @@ internal fun Modifier.adaptiveSheetFillHeight(
         windowHeightDp = windowHeightDp,
         isImeVisible = isImeVisible,
     )
-    return this.fillMaxHeight(resolvedFraction)
+    // Main's compact-viewport floor: below COMPACT_VIEWPORT_HEIGHT_BREAKPOINT a
+    // bottom sheet grows to at least COMPACT_HEIGHT_SHEET_FRACTION even when the
+    // resolver above preserves the caller's (smaller) portrait fraction.
+    val effectiveFraction = if (
+        presentation == AdaptiveSheetPresentation.BOTTOM_SHEET &&
+        windowHeightDp > 0.dp && windowHeightDp < COMPACT_VIEWPORT_HEIGHT_BREAKPOINT
+    ) {
+        maxOf(resolvedFraction, COMPACT_HEIGHT_SHEET_FRACTION)
+    } else {
+        resolvedFraction
+    }
+    return this.fillMaxHeight(effectiveFraction)
 }
+
+/** Bottom-sheet height fraction floor on compact-height viewports. */
+internal const val COMPACT_HEIGHT_SHEET_FRACTION: Float = 0.92f
 
 /**
  * List-sizing mode resolved for scrollable lists inside `ThemedDialog` shells.

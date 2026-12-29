@@ -344,6 +344,7 @@ internal fun InventoryLinkManagerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.link_manager_title),
+        compactHeightScrollAdaptive = true,
         modifier = modifier.testTag("inventory_link_manager_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {

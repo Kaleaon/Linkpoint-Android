@@ -45,12 +45,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -354,7 +356,8 @@ internal fun resolveOrbitalWideCanopyMaxWidth(
     val primaryPaneWidth = when (splitMode) {
         SplitCockpitMode.BOOK -> viewportWidthDp * 0.5f
 
-        SplitCockpitMode.WIDE_HORIZONTAL -> viewportWidthDp * SPLIT_COCKPIT_WORLD_WEIGHT
+        SplitCockpitMode.WIDE_HORIZONTAL ->
+            startInset + (viewportWidthDp - startInset).coerceAtLeast(0.dp) * SPLIT_COCKPIT_WORLD_WEIGHT
 
         SplitCockpitMode.NONE,
         SplitCockpitMode.TABLETOP,
@@ -571,6 +574,7 @@ internal fun OrbitalHudShell(
     }
 
     val orbitalCanopy: @Composable (Modifier, Dp) -> Unit = { canopyModifier, reservedLeadingWidthDp ->
+        val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
         ShellTopBarFrame(
             host = state.host,
             modifier = canopyModifier,
@@ -587,7 +591,12 @@ internal fun OrbitalHudShell(
         ) {
             ShellHeaderRow(
                 state = state,
-                modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.compactSpacing),
+                modifier = Modifier.padding(
+                    start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                    end = LocalLinkpointDensity.current.compactSpacing,
+                    top = if (collapseHeader) 0.dp else 2.dp,
+                    bottom = if (collapseHeader) 0.dp else 2.dp,
+                ),
                 titleText = if (state.layout.uppercaseHeaders) state.title.uppercase() else state.title,
                 subtitleText = if (floatOverWorld && compactPolicy.useStartRail) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
@@ -616,7 +625,7 @@ internal fun OrbitalHudShell(
                         reservedLeadingWidthDp = reservedLeadingWidthDp.coerceAtLeast(0.dp),
                     )
                 },
-                collapseToSingleLine = rememberShouldCollapseShellHeader(compactPolicy, state),
+                collapseToSingleLine = collapseHeader,
             )
         }
     }
@@ -643,6 +652,7 @@ internal fun OrbitalHudShell(
                 )
                 .padding(horizontal = panelGap, vertical = canopyVerticalMargin),
         ) {
+            var dockSurfaceHeightPx by remember { mutableIntStateOf(0) }
             ShellBottomBarContainer(
                 minHeight = dockBarHeight,
                 color = cs.surfaceContainerHigh,
@@ -656,21 +666,42 @@ internal fun OrbitalHudShell(
                 verticalArrangement = Arrangement.Center,
                 clampToBookLeadingPane = false,
                 availableWidthDpOverride = dockAvailableWidthDp,
-                containerModifier = Modifier.testTag("shell_orbital_dock"),
+                containerModifier = Modifier
+                    .onSizeChanged { dockSurfaceHeightPx = it.height }
+                    .testTag("shell_orbital_dock"),
             ) {
+                val dockDensity = LocalLinkpointDensity.current
+                val dockVerticalPadding = dockDensity.microSpacing
+                val dockTabVerticalPadding = dockDensity.compactSpacing
+                val dockLabelStyle = MaterialTheme.typography.labelSmall
+                val dockLabelLineHeight = with(density) {
+                    (if (dockLabelStyle.lineHeight.isSpecified) dockLabelStyle.lineHeight else dockLabelStyle.fontSize).toDp()
+                }
+                val measuredDockSurfaceHeight = if (dockSurfaceHeightPx > 0) {
+                    with(density) { dockSurfaceHeightPx.toDp() }
+                } else {
+                    0.dp
+                }
+                val dockEndcapHorizontalInset = resolveOrbitalDockCapsuleHorizontalInset(
+                    dockBarHeight = maxOf(dockBarHeight, measuredDockSurfaceHeight),
+                    tabVerticalPadding = dockTabVerticalPadding,
+                    dockVerticalPadding = dockVerticalPadding,
+                    labelLineHeight = dockLabelLineHeight,
+                    minHorizontalPadding = dockDensity.compactSpacing,
+                )
                 AdaptiveCompactNavBar(
                     items = state.navLayout.compactItems,
                     selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                     contentPadding = PaddingValues(
-                        horizontal = LocalLinkpointDensity.current.compactSpacing,
-                        vertical = LocalLinkpointDensity.current.microSpacing,
+                        horizontal = dockEndcapHorizontalInset,
+                        vertical = dockVerticalPadding,
                     ),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     verticalAlignment = Alignment.CenterVertically,
                     forceScroll = forceScrollBookDock,
                     overflowFadeColor = cs.surfaceContainerHigh,
-                    overflowChevronInset = 8.dp,
+                    overflowChevronInset = dockEndcapHorizontalInset,
                     overflowLabelCasing = ShellTabLabelCasing.UPPERCASE,
                 ) { dest, itemModifier, isScrollable ->
                     val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
@@ -680,21 +711,21 @@ internal fun OrbitalHudShell(
                         itemModifier
                             .minimumInteractiveComponentSize()
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(tabShape)
+                            .clip(capsuleShape)
                             .orbitalNavPillBorder(
                                 active = active,
                                 chromeRuleWidth = chromeRuleWidth,
                                 activeColor = accentBorderColor,
                                 activeContainerColor = activePillContainerColor,
                                 inactiveColor = inactivePillBorderColor,
-                                shape = tabShape,
+                                shape = capsuleShape,
                             ).background(if (active) activePillContainerColor else Color.Transparent)
                             .shellTabSelectable(
                                 selected = active,
-                                shape = tabShape,
+                                shape = capsuleShape,
                                 onClick = { state.onSelectDestination(dest) },
-                            ).shellChatDropTarget(state, dest, tabShape)
-                            .padding(vertical = LocalLinkpointDensity.current.compactSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                            ).shellChatDropTarget(state, dest, capsuleShape)
+                            .padding(vertical = dockTabVerticalPadding, horizontal = if (isScrollable) dockDensity.listSpacing else 2.dp)
                             .testTag("nav_tab_${dest.testTagKey}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -866,6 +897,7 @@ internal fun OrbitalHudShell(
                     .align(Alignment.BottomCenter)
                     .padding(start = startInset, bottom = bottomInset),
                 windowInsets = snackbarWindowInsets,
+                applyWorldBottomClearance = true,
             )
         }
     } else {
@@ -938,6 +970,31 @@ internal fun OrbitalHudShell(
             )
         }
     }
+}
+
+/**
+ * Computes the radius-aware horizontal endcap padding and overflow chevron inset for the
+ * floating Orbital HUD `999.dp` capsule bottom dock so concentric pill tabs and `16.dp` overflow
+ * chevrons clear the semicircular endcaps across all density tiers and font scales.
+ */
+internal fun resolveOrbitalDockCapsuleHorizontalInset(
+    dockBarHeight: Dp,
+    tabVerticalPadding: Dp,
+    dockVerticalPadding: Dp,
+    labelLineHeight: Dp,
+    minHorizontalPadding: Dp,
+    iconSize: Dp = 18.dp,
+    minTabHeight: Dp = 48.dp,
+): Dp {
+    val effectiveTabHeight = maxOf(minTabHeight, iconSize + labelLineHeight + tabVerticalPadding * 2)
+    val effectiveBarHeight = maxOf(dockBarHeight, effectiveTabHeight + dockVerticalPadding * 2)
+    return maxOf(
+        minHorizontalPadding,
+        LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = effectiveBarHeight,
+            verticalPadding = dockVerticalPadding,
+        ),
+    )
 }
 
 @Composable

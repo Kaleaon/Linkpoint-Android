@@ -25,6 +25,11 @@ import java.io.File
  * 4. Lazy tile grids (`LazyVerticalGrid`) must not use raw `GridCells.Adaptive(...)` (use
  *    `ResponsiveLazyTileGrid` so large font scales collapse to 1 column and tablets cap at 4
  *    columns) unless opted out with `// guardrail-allow-unbounded-adaptive-grid: <reason>`.
+ * 5. Single-column containers (`ResponsiveScreenContainer`, `ResponsiveLazyColumn`,
+ *    `ThemedToolPanel`, or `effectiveResponsiveMaxWidth`) must not unconditionally apply
+ *    `PanelContentWidthPolicy.WIDE_GRID` or `PanelContentWidthPolicy.FULL_WORKSPACE` to
+ *    single-column `LazyColumn` or full-span-only `LazyVerticalGrid` content without a
+ *    multi-column grid, two-pane split, or `// guardrail-allow-wide-single-column: <reason>`.
  *
  * Placed in `world/src/testFixtures` alongside [CompactChromeLazyScrollGuardrailScanner] so
  * guardrail tests remain fast, self-contained, and compliant with
@@ -37,6 +42,7 @@ object TabletAdaptiveSizingGuardrailScanner {
     const val ALLOW_PANEL_HEIGHT_COMMENT = "guardrail-allow-fixed-panel-height:"
     const val ALLOW_GRID_WIDTH_COMMENT = "guardrail-allow-grid-width-clamp:"
     const val ALLOW_UNBOUNDED_ADAPTIVE_GRID_COMMENT = "guardrail-allow-unbounded-adaptive-grid:"
+    const val ALLOW_WIDE_SINGLE_COLUMN_COMMENT = "guardrail-allow-wide-single-column:"
 
     data class ScanReport(
         val violations: List<String>,
@@ -89,6 +95,9 @@ object TabletAdaptiveSizingGuardrailScanner {
     private val MODAL_WINDOW_CALL_RE = Regex(
         """\b(ThemedModalDialog|ThemedDialog|ThemedAlertDialog|Dialog|ModalBottomSheet|ThemedBottomSheet|ThemedToolPanel)\s*\(""",
     )
+    private val MODAL_ONLY_WINDOW_CALL_RE = Regex(
+        """\b(ThemedModalDialog|ThemedDialog|ThemedAlertDialog|Dialog|ModalBottomSheet|ThemedBottomSheet)\s*\(""",
+    )
     private val SCROLLABLE_BODY_DISABLED_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val FRACTIONAL_FILL_MAX_HEIGHT_RE = Regex("""\.\s*fillMaxHeight\s*\(\s*([^)\s][^)]*)\)""")
     private val LIST_CALL_RE = Regex(
@@ -113,6 +122,19 @@ object TabletAdaptiveSizingGuardrailScanner {
     private val FIXED_NARROW_MAX_WIDTH_RE = Regex("""\bmaxWidth\s*=\s*(\d+(?:\.\d+)?)\.dp\b""")
     private val WIDE_GRID_OR_FULL_WORKSPACE_POLICY_RE = Regex(
         """\bPanelContentWidthPolicy\s*\.\s*(?:WIDE_GRID|FULL_WORKSPACE)\b""",
+    )
+    private val READING_POLICY_RE = Regex("""\bPanelContentWidthPolicy\s*\.\s*READING\b""")
+    private val WIDE_POLICY_CONTAINER_CALL_RE = Regex(
+        """\b(ResponsiveScreenContainer|ResponsiveLazyColumn|ThemedToolPanel|effectiveResponsiveMaxWidth)\s*\(""",
+    )
+    private val SINGLE_COLUMN_LIST_CALL_RE = Regex("""\b(LazyColumn|CompactChromeAdaptiveList)\s*[({]""")
+    private val MULTI_COLUMN_GRID_HELPER_CALL_RE = Regex(
+        """\b(ResponsiveLazyTileGrid|AdaptiveTileGrid|CompactChromeAdaptiveGrid)\s*\(""",
+    )
+    private val GRID_ITEM_CALL_RE = Regex("""\b(item|items|itemsIndexed|gridItems)\s*\(""")
+    private val FULL_SPAN_RE = Regex("""\bGridItemSpan\s*\(\s*maxLineSpan\s*\)""")
+    private val TWO_PANE_SPLIT_RE = Regex(
+        """\b(?:canUseInternalTwoPaneSplit\w*|isTwoPane\w*|useTwoPane\w*|isSplitDetailPaneActive|TwoPane\w*)\b""",
     )
     private val COMPOSABLE_FUN_RE = Regex(
         """(?:@Composable\s+)(?:(private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
@@ -184,6 +206,11 @@ object TabletAdaptiveSizingGuardrailScanner {
                 fileName = indexed.fileName,
                 masked = indexed.masked,
                 rawLines = indexed.rawLines,
+                violations = violations,
+            )
+            scanWideSingleColumnContainers(
+                indexed = indexed,
+                repoHelpers = repoHelpers,
                 violations = violations,
             )
         }
@@ -465,6 +492,125 @@ object TabletAdaptiveSizingGuardrailScanner {
         }
     }
 
+    private fun scanWideSingleColumnContainers(
+        indexed: IndexedFile,
+        repoHelpers: Map<String, List<HelperBody>>,
+        violations: MutableList<String>,
+    ) {
+        val masked = indexed.masked
+        for (callMatch in WIDE_POLICY_CONTAINER_CALL_RE.findAll(masked)) {
+            val containerName = callMatch.groupValues[1]
+            val (args, _, body) = extractCallArgsAndTrailingLambda(masked, callMatch.range.last)
+            if (args.isEmpty()) continue
+            val policyMatch = WIDE_GRID_OR_FULL_WORKSPACE_POLICY_RE.find(args) ?: continue
+            // Conditional gating that falls back to READING for single-column modes is allowed.
+            if (READING_POLICY_RE.containsMatchIn(args)) continue
+
+            val callLine = lineNumberAt(masked, callMatch.range.first)
+            val policyLine = lineNumberAt(masked, callMatch.range.last + policyMatch.range.first)
+            if (
+                hasAllowCommentNearLine(indexed.rawLines, callLine, ALLOW_WIDE_SINGLE_COLUMN_COMMENT) ||
+                hasAllowCommentNearLine(indexed.rawLines, policyLine, ALLOW_WIDE_SINGLE_COLUMN_COMMENT)
+            ) {
+                continue
+            }
+
+            val rootScope = if (containerName == "effectiveResponsiveMaxWidth" || body.isEmpty()) {
+                findEnclosingComposableBody(indexed, callMatch.range.first) ?: masked
+            } else {
+                maskSubtrees(body, MODAL_ONLY_WINDOW_CALL_RE)
+            }
+
+            val inspectedBodies = mutableListOf(rootScope)
+            val visited = mutableSetOf<String>()
+            var frontier = collectCalledUpperCamelNames(rootScope)
+            var depth = 0
+            while (frontier.isNotEmpty() && depth < 2) {
+                val nextFrontier = mutableSetOf<String>()
+                for (callee in frontier) {
+                    val candidates = resolveHelpers(callee, indexed, repoHelpers)
+                    for (helper in candidates) {
+                        val visitKey = "${helper.fileName}:$callee"
+                        if (!visited.add(visitKey)) continue
+                        val helperBody = maskSubtrees(helper.body, MODAL_ONLY_WINDOW_CALL_RE)
+                        inspectedBodies += helperBody
+                        nextFrontier += collectCalledUpperCamelNames(helperBody)
+                    }
+                }
+                frontier = nextFrontier
+                depth++
+            }
+
+            val hasMultiColumnGrid = inspectedBodies.any(::hasMultiColumnGridLayout)
+            val hasTwoPaneSplit = inspectedBodies.any { TWO_PANE_SPLIT_RE.containsMatchIn(it) }
+            if (hasMultiColumnGrid || hasTwoPaneSplit) continue
+
+            val hasSingleColumnContent = containerName == "ResponsiveLazyColumn" ||
+                inspectedBodies.any { scope ->
+                    SINGLE_COLUMN_LIST_CALL_RE.containsMatchIn(scope) || hasFullSpanOnlyLazyVerticalGrid(scope)
+                }
+            if (!hasSingleColumnContent) continue
+
+            val policyLabel = policyMatch.value.replace(Regex("""\s+"""), "")
+            violations += "${indexed.fileName}:$policyLine applies $policyLabel to single-column $containerName " +
+                "without a multi-column grid or two-pane split; use PanelContentWidthPolicy.READING " +
+                "or document an exception with // $ALLOW_WIDE_SINGLE_COLUMN_COMMENT <reason>."
+        }
+    }
+
+    private fun findEnclosingComposableBody(
+        indexed: IndexedFile,
+        offset: Int,
+    ): String? = indexed.localHelpers.values
+        .filter { offset in it.bodyStart until (it.bodyStart + it.body.length) }
+        .minByOrNull { it.body.length }
+        ?.body
+        ?.let { maskSubtrees(it, MODAL_ONLY_WINDOW_CALL_RE) }
+
+    private fun hasMultiColumnGridLayout(scope: String): Boolean {
+        if (MULTI_COLUMN_GRID_HELPER_CALL_RE.containsMatchIn(scope)) return true
+        for (gridMatch in LAZY_VERTICAL_GRID_CALL_RE.findAll(scope)) {
+            val (_, _, gridBody) = extractCallArgsAndTrailingLambda(scope, gridMatch.range.last)
+            if (gridBody.isEmpty() || !isFullSpanOnlyLazyVerticalGrid(gridBody)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun hasFullSpanOnlyLazyVerticalGrid(scope: String): Boolean {
+        for (gridMatch in LAZY_VERTICAL_GRID_CALL_RE.findAll(scope)) {
+            val (_, _, gridBody) = extractCallArgsAndTrailingLambda(scope, gridMatch.range.last)
+            if (gridBody.isNotEmpty() && isFullSpanOnlyLazyVerticalGrid(gridBody)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isFullSpanOnlyLazyVerticalGrid(gridBody: String): Boolean {
+        var foundItemCall = false
+        var cursor = 0
+        while (cursor < gridBody.length) {
+            val match = GRID_ITEM_CALL_RE.find(gridBody, cursor) ?: break
+            val (itemArgs, itemBodyStart, itemBody) = extractCallArgsAndTrailingLambda(gridBody, match.range.last)
+            if (itemArgs.isNotEmpty()) {
+                foundItemCall = true
+                if (!FULL_SPAN_RE.containsMatchIn(itemArgs)) {
+                    return false
+                }
+                cursor = if (itemBodyStart >= 0 && itemBody.isNotEmpty()) {
+                    itemBodyStart + itemBody.length
+                } else {
+                    match.range.last + itemArgs.length
+                }
+            } else {
+                cursor = match.range.last + 1
+            }
+        }
+        return foundItemCall
+    }
+
     private fun hasAllowCommentNearLine(
         rawLines: List<String>,
         oneBasedLine: Int,
@@ -580,8 +726,10 @@ object TabletAdaptiveSizingGuardrailScanner {
         return null
     }
 
-    private fun maskModalWindowSubtrees(body: String): String {
-        val matches = MODAL_WINDOW_CALL_RE.findAll(body).toList()
+    private fun maskModalWindowSubtrees(body: String): String = maskSubtrees(body, MODAL_WINDOW_CALL_RE)
+
+    private fun maskSubtrees(body: String, callRegex: Regex): String {
+        val matches = callRegex.findAll(body).toList()
         if (matches.isEmpty()) return body
         val chars = body.toCharArray()
         for (match in matches) {

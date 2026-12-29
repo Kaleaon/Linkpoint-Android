@@ -432,6 +432,10 @@ class OverlayMatrixCompletenessTest {
             "Expected 'DefaultCreationPermissionsDialog.kt' to be registered in OverlayRegistry.CONCRETE_ENTRIES",
             OverlayRegistry.CONCRETE_ENTRIES.any { it.relativeFilePath == "DefaultCreationPermissionsDialog.kt" },
         )
+        assertTrue(
+            "Expected 'ChatLogHistorySheet.kt' to be registered in OverlayRegistry.CONCRETE_ENTRIES",
+            OverlayRegistry.CONCRETE_ENTRIES.any { it.relativeFilePath == "ChatLogHistorySheet.kt" },
+        )
     }
 
     @Test
@@ -537,6 +541,77 @@ class OverlayMatrixCompletenessTest {
                 """.trimIndent(),
                 Charsets.UTF_8,
             )
+            File(tempRoot, "SampleThemePicker.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun SampleThemePickerSheet() {
+                    ThemedBottomSheet(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+            File(tempRoot, "SampleDatePickers.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun SampleDatePickerRow() {
+                    ThemedDialog(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+            File(tempRoot, "SampleEstateTabs.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun SampleEstateTabs() {
+                    ConfirmDestructiveDialog(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+            File(tempRoot, "SampleOutfitsSubView.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun SampleSubViewDialogs() {
+                    ThemedDialog(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+            File(tempRoot, "SampleRichContent.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun SampleRichActionSheet() {
+                    ThemedBottomSheet(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
+            File(tempRoot, "SampleCautionModals.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+
+                @Composable
+                internal fun FirstCautionModal() {
+                    ThemedDialog(onDismissRequest = {}) {}
+                }
+
+                @Composable
+                internal fun SecondCautionModal() {
+                    ThemedDialog(onDismissRequest = {}) {}
+                }
+                """.trimIndent(),
+                Charsets.UTF_8,
+            )
             File(tempRoot, "IgnoredHelper.kt").writeText(
                 """
                 package app.linkpoint.viewer.ui
@@ -552,17 +627,33 @@ class OverlayMatrixCompletenessTest {
             val discovered = EmbeddedOverlayScanner.scanDirectory(tempRoot)
             assertEquals(
                 listOf(
+                    "SampleDatePickers.kt#SampleDatePickerRow",
                     "SampleDetailSections.kt#SampleDetailConfirmDialog",
+                    "SampleEstateTabs.kt#SampleEstateTabs",
                     "SampleFeatureScreen.kt#SampleScreenConfirmSheet",
                     "SampleFeatureTab.kt#SampleTabEditDialog",
                     "SampleModalComponents.kt#SampleRecoveryModal",
+                    "SampleOutfitsSubView.kt#SampleSubViewDialogs",
                     "SamplePromoCards.kt#SampleCardFeeDialog",
+                    "SampleRichContent.kt#SampleRichActionSheet",
                     "SampleSearchPanel.kt#SampleSearchPanel",
                     "SampleSettingsSection.kt#SampleSectionResetControls",
                     "SampleShieldOverlays.kt#SampleShieldSheet",
+                    "SampleThemePicker.kt#SampleThemePickerSheet",
                     "SampleWorkspacePanels.kt#SamplePanelsQuickSheet",
                 ),
                 discovered.map { it.key },
+            )
+            val discoveredModals = EmbeddedOverlayScanner.scanDirectory(
+                uiRoot = tempRoot,
+                fileSuffixes = EmbeddedOverlayScanner.MULTI_OVERLAY_FILE_SUFFIXES,
+            )
+            assertEquals(
+                listOf(
+                    "SampleCautionModals.kt#FirstCautionModal",
+                    "SampleCautionModals.kt#SecondCautionModal",
+                ),
+                discoveredModals.map { it.key },
             )
             val sectionMatch = discovered.first { it.key == "SampleSettingsSection.kt#SampleSectionResetControls" }
             assertTrue(
@@ -774,7 +865,6 @@ class OverlayMatrixCompletenessTest {
 
         val REQUIRED_EMBEDDED_OVERLAY_KEYS: Set<String> = setOf(
             "RoleplayStudioUi.kt#PersonaStudioSheet",
-            "ChatLogHistorySheet.kt#ChatLogHistorySheet",
             "EstatePathfindingTab.kt#PathfindingLinksetEditDialog",
             "EstatePathfindingTab.kt#PathfindingTerrainWalkabilityDialog",
             "SpatialPinSheets.kt#SpatialPinDetailSheet",
@@ -937,12 +1027,8 @@ class OverlayMatrixCompletenessTest {
                 "Inline group resident ban dialog helper scoped to GroupRoleAndBanDialogs.",
             "GroupRoleAndBanDialogs.kt#DeleteRoleConfirmDialog" to
                 "Inline delete-role confirmation dialog helper scoped to GroupRoleAndBanDialogs.",
-            "GroupRoleAndBanDialogs.kt#RoleEditorDialog" to
-                "Inline group role editor dialog helper scoped to GroupRoleAndBanDialogs.",
             "GroupSettingsDialogs.kt#CreateGroupDialog" to
                 "Inline create-group dialog helper scoped to GroupSettingsDialogs.",
-            "GroupSettingsDialogs.kt#EditGroupInfoDialog" to
-                "Inline edit group info dialog helper scoped to GroupSettingsDialogs.",
             "InventoryShoppingToolsUi.kt#InventoryUnpackStatusBanner" to
                 "Inline inventory unpack status banner helper with ConfirmDestructiveDialog.",
             "McpControlCenterScreen.kt#McpControlCenterScreen" to
@@ -1043,6 +1129,34 @@ class OverlayMatrixCompletenessTest {
                 "Internal detach-all-HUDs confirmation dialog helper scoped to WornHudPanel.",
             "WornHudPanel.kt#DropHudConfirmDialog" to
                 "Internal drop-HUD confirmation dialog helper scoped to WornHudPanel.",
+            "AppearancePicker.kt#AppearanceBottomSheet" to
+                "Internal theme and appearance picker bottom sheet helper scoped to Settings and Login.",
+            "ChatRichContent.kt#ChatMessageActionSheet" to
+                "Inline chat message action sheet helper scoped to ChatScreen.",
+            "ChatRichContent.kt#ConferenceParticipantPickerSheet" to
+                "Inline conference participant picker sheet helper scoped to ChatScreen.",
+            "ChatRichContent.kt#ImComposeResidentSheet" to
+                "Inline IM compose resident picker sheet helper scoped to ChatScreen.",
+            "EstateAdminTabs.kt#EstateAdminTabs" to
+                "Tab coordinator composable hosting inline estate ConfirmDestructiveDialog prompts; covered via EstateManagementSheet.",
+            "EstateAdminTabs.kt#EstateObjectReturnConfirmDialog" to
+                "Inline estate object-return confirmation dialog helper scoped to EstateAdminTabs.",
+            "EstateAdminTabs.kt#EstateResidentPickerDialog" to
+                "Inline estate resident picker dialog helper scoped to EstateAdminTabs.",
+            "LanguagePicker.kt#LanguagePickerSheet" to
+                "Inline language picker sheet helper scoped to LoginScreen and SettingsScreen.",
+            "OutfitsSavedSubView.kt#OutfitsAndWornFolderActionDialogs" to
+                "Inline outfit folder action dialogs coordinator scoped to OutfitsAppearanceScreen.",
+            "ProfileInventoryTexturePicker.kt#EditDisplayNameDialog" to
+                "Inline display-name editor dialog helper scoped to ProfileScreen.",
+            "ProfileInventoryTexturePicker.kt#InventoryTexturePickerDialog" to
+                "Inline inventory texture picker dialog helper scoped to ProfileScreen.",
+            "ProfileInventoryTexturePicker.kt#ProfileGroupInspectorDialog" to
+                "Inline profile group inspector dialog helper scoped to ProfileScreen.",
+            "UriRoutineTriggerConfirmDialogContent.kt#UriRoutineTriggerConfirmDialogContent" to
+                "Internal dialog content helper rendered inside UriRoutineTriggerConfirmDialog.",
+            "components/ThemedDateTimePickers.kt#ThemedDateTimePickerRow" to
+                "Shared date/time picker row primitive hosting inline ThemedDialog pickers.",
         )
     }
 }

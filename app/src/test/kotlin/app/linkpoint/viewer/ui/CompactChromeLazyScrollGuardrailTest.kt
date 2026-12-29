@@ -901,4 +901,89 @@ class CompactChromeLazyScrollGuardrailTest {
             ifViolations.isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedLazyColumnInUnrelatedElseOrNegatedIfAfterUnifiedScrollRead() {
+        val unrelatedElseBranch =
+            """
+            @Composable
+            fun ConferencePickerLikeSheet(suggestions: List<String>, onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Conference",
+                    scrollableBody = false,
+                ) {
+                    val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    if (isUnifiedScroll) {
+                        Column { Text("Header") }
+                    }
+                    if (suggestions.isEmpty()) {
+                        Text("No suggestions")
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                            item { Text("Unguarded row") }
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val unrelatedNegatedIf =
+            """
+            @Composable
+            fun UnrelatedNegatedIfSheet(suggestions: List<String>, onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Conference",
+                    scrollableBody = false,
+                ) {
+                    val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    if (!suggestions.isEmpty()) {
+                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                            item { Text("Unguarded row") }
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val legitimateUnifiedElse =
+            """
+            @Composable
+            fun LegitimateUnifiedElseSheet(suggestions: List<String>, onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Conference",
+                    scrollableBody = false,
+                ) {
+                    val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    if (isUnifiedScroll) {
+                        Column { Text("Unified list") }
+                    } else {
+                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                            item { Text("Guarded row") }
+                        }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val elseViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("ConferencePickerLikeSheet.kt", unrelatedElseBranch)
+        assertFalse(
+            "Expected unguarded LazyColumn inside unrelated else branch to fail; got: $elseViolations",
+            elseViolations.isEmpty(),
+        )
+
+        val negatedIfViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("UnrelatedNegatedIfSheet.kt", unrelatedNegatedIf)
+        assertFalse(
+            "Expected unguarded LazyColumn inside unrelated negated if branch to fail; got: $negatedIfViolations",
+            negatedIfViolations.isEmpty(),
+        )
+
+        val legitimateViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("LegitimateUnifiedElseSheet.kt", legitimateUnifiedElse)
+        assertTrue(
+            "Expected legitimate if (isUnifiedScroll) ... else { LazyColumn } branch to pass; got: $legitimateViolations",
+            legitimateViolations.isEmpty(),
+        )
+    }
 }

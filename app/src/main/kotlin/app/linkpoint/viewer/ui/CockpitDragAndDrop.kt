@@ -37,6 +37,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -502,8 +504,8 @@ internal fun CockpitDropZoneOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(accentColor.copy(alpha = if (accepted) 0.10f else 0.08f))
-            .themedBorder(color = accentColor.copy(alpha = 0.85f), width = look.emphasisBorderWidth(), shape = look.panelShape)
+            .background(MaterialTheme.colorScheme.themedSurfaceTint(accentColor, alpha = if (accepted) 0.10f else 0.08f))
+            .themedBorder(color = MaterialTheme.colorScheme.themedBorderTint(accentColor, alpha = 0.85f), width = look.emphasisBorderWidth(), shape = look.panelShape)
             .testTag(testTag),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -512,7 +514,7 @@ internal fun CockpitDropZoneOverlay(
             shape = look.chipShape,
             containerColor = chipColors.container,
             contentColor = chipColors.content,
-            border = LocalLinkpointLook.current.borderStroke(color = accentColor.copy(alpha = 0.7f)),
+            border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(accentColor, alpha = 0.7f)),
             modifier = Modifier
                 .padding(top = LocalLinkpointDensity.current.sectionSpacing, start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.sectionSpacing)
                 .testTag("${testTag}_chip"),

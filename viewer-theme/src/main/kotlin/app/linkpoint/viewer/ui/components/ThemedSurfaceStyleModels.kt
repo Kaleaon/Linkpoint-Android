@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -117,7 +118,7 @@ fun resolveThemedDividerStyle(
         }
 
         ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = if (effectiveHighContrast) {
+            val subtleThickness = if (effectiveHighContrast || look.chromeProfile == ChromeProfile.BRUTALIST) {
                 baseThickness
             } else {
                 (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
@@ -251,6 +252,7 @@ fun resolveThemedSurfaceStyle(
     border: BorderStroke? = null,
     borderColor: Color? = null,
     useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
     elevation: Dp? = null,
     tonalElevation: Dp? = null,
     shadowElevation: Dp? = null,
@@ -349,7 +351,9 @@ fun resolveThemedSurfaceStyle(
             )
         }
     }
-    val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
+    val enforceDefaultBorder = useDefaultBorder ||
+        (look.chromeProfile == ChromeProfile.BRUTALIST && !allowBorderlessInBrutalist)
+    val resolvedBorder = effectiveBorder ?: if (enforceDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {

@@ -214,6 +214,7 @@ internal fun WorldCommandPaletteSheet(
         paneTitleText = commandPaletteTitle,
         sheetState = sheetState,
         scrollableBody = false,
+        compactHeightScrollAdaptive = true,
         compactBodyHeaderReserve = if (hasConditionalBanner) 240.dp else 160.dp,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,

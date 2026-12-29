@@ -343,4 +343,118 @@ class WaterPlanarReflectionPolicyTest {
         )
         assertNull("Grazing horizontal view must fall back to standard perspective projection", grazingOblique)
     }
+
+    @Test
+    fun shouldUseWaterPlanarReflectionShadowsEnforcesTierLoadAndShadowDetailGates() {
+        assertTrue(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = false,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaver = true,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+                powerPolicy = FilamentPowerLoadPolicy(gpuOverloaded = true),
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+                powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = true,
+                deviceTier = DeviceTier.HIGH_END,
+                powerPolicy = FilamentPowerLoadPolicy(conserveMode = true),
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                shadowDetail = 0,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                shadowDetail = 2,
+                deviceTier = DeviceTier.STANDARD,
+            ),
+        )
+        assertFalse(
+            FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                shadowDetail = 2,
+                deviceTier = DeviceTier.STANDARD,
+                gpuOverloaded = true,
+            ),
+        )
+    }
+
+    @Test
+    fun markingWaterPlanarReflectionTargetDirtyOnShadowToggleForcesImmediateRedraw() {
+        val stationaryPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 22f),
+            up = Vec3(0f, 0f, 1f),
+        )
+        var waterPlanarReflectionTargetValid = true
+
+        // Stationary frame with valid cached target does not churn.
+        assertFalse(
+            FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass(
+                hasValidTarget = waterPlanarReflectionTargetValid,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousWaterHeight = 20f,
+                currentWaterHeight = 20f,
+                previousPose = stationaryPose,
+                currentPose = stationaryPose,
+            ),
+        )
+
+        // Shadow state transition marks waterPlanarReflectionTargetValid = false.
+        waterPlanarReflectionTargetValid = false
+
+        // Next visible frame forces an immediate redraw even with identical camera pose and water height.
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass(
+                hasValidTarget = waterPlanarReflectionTargetValid,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousWaterHeight = 20f,
+                currentWaterHeight = 20f,
+                previousPose = stationaryPose,
+                currentPose = stationaryPose,
+            ),
+        )
+    }
 }

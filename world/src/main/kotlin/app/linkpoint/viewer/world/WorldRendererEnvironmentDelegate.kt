@@ -421,6 +421,15 @@ internal class WorldRendererEnvironmentDelegate(
             if (planarMirrorPass.setShadowingEnabled(mirrorShadows)) {
                 planarMirrorTargetValid = false
             }
+            val waterPlanarReflectionShadows = FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
+                sunShadowsActive = enabled,
+                deviceTier = deviceTier,
+                batterySaver = effectiveBatterySaver,
+                powerPolicy = effectiveSecondaryShadowPolicy,
+            )
+            if (waterPlanarReflectionPass.setShadowingEnabled(waterPlanarReflectionShadows)) {
+                waterPlanarReflectionTargetValid = false
+            }
             val l = FloatArray(3)
             val u = FloatArray(3)
             camera.getLeftVector(l)
