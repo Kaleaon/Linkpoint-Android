@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -1564,7 +1565,39 @@ object LayoutPacks {
     /** Upper bound on `labelSmall` letter-spacing (sp) so compact badges and buttons never clip on 360dp viewports. */
     const val MAX_LABEL_SMALL_LETTER_SPACING: Float = 1.0f
 
-    fun typographyFor(pack: LayoutPack, largeTypeEnabled: Boolean = false): Typography {
+    /** Expanded letter spacing (+0.09em, within +0.08em..+0.12em) for Dyslexia Reading Mode body text. */
+    const val DYSLEXIA_LETTER_SPACING_EM: Float = 0.09f
+
+    /** Minimum line-height multiplier (>= 1.5x) for Dyslexia Reading Mode body text. */
+    const val DYSLEXIA_MIN_LINE_HEIGHT_MULTIPLIER: Float = 1.55f
+
+    /**
+     * Applies Dyslexia Reading Mode overrides to a reading [TextStyle]: switches to the bundled
+     * OFL Atkinson Hyperlegible Next typeface, expands letter spacing by [DYSLEXIA_LETTER_SPACING_EM]
+     * relative to the style's font size, and ensures line height is at least
+     * [DYSLEXIA_MIN_LINE_HEIGHT_MULTIPLIER] times the font size.
+     */
+    fun applyDyslexiaReadingStyle(style: TextStyle): TextStyle {
+        val baseSizeSp = if (style.fontSize.isSpecified) style.fontSize.value else 14f
+        val expandedLetterSpacingSp = baseSizeSp * DYSLEXIA_LETTER_SPACING_EM
+        val minLineHeightSp = baseSizeSp * DYSLEXIA_MIN_LINE_HEIGHT_MULTIPLIER
+        val resolvedLineHeightSp = if (style.lineHeight.isSpecified) {
+            maxOf(style.lineHeight.value, minLineHeightSp)
+        } else {
+            minLineHeightSp
+        }
+        return style.copy(
+            fontFamily = PackFontRegistry.ATKINSON_HYPERLEGIBLE_NEXT,
+            letterSpacing = expandedLetterSpacingSp.sp,
+            lineHeight = resolvedLineHeightSp.sp,
+        )
+    }
+
+    fun typographyFor(
+        pack: LayoutPack,
+        largeTypeEnabled: Boolean = false,
+        dyslexiaReadingModeEnabled: Boolean = false,
+    ): Typography {
         val base = Typography()
         val df = pack.displayFontFamily
         val bf = pack.bodyFontFamily
@@ -1783,7 +1816,16 @@ object LayoutPacks {
                 ),
             )
         }
-        return resolved.clampToMinMetadataDp(minMetadataDp)
+        val clamped = resolved.clampToMinMetadataDp(minMetadataDp)
+        return if (dyslexiaReadingModeEnabled) {
+            clamped.copy(
+                bodyLarge = applyDyslexiaReadingStyle(clamped.bodyLarge),
+                bodyMedium = applyDyslexiaReadingStyle(clamped.bodyMedium),
+                bodySmall = applyDyslexiaReadingStyle(clamped.bodySmall),
+            )
+        } else {
+            clamped
+        }
     }
 
     /**

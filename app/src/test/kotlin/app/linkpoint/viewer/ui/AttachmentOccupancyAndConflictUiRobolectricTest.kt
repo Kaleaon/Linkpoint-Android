@@ -32,13 +32,20 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.AttachmentBodyRegion
 import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.AttachmentSlotOccupancy
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OccupiedAttachmentEntry
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -50,6 +57,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -309,6 +317,331 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
 
         assertEquals(RIGHT_HAND_ID, selectedResult?.first)
         assertFalse(selectedResult?.third ?: true)
+    }
+
+    @Test
+    fun attachmentPointPickerConfirmsOccupiedDefaultSlotInReplaceMode() {
+        val watchId = UUID.fromString("10000000-0000-4000-8000-000000000111")
+        val ringId = UUID.fromString("10000000-0000-4000-8000-000000000112")
+        val displaced = listOf(
+            OccupiedAttachmentEntry(itemId = watchId, name = "Gold Watch"),
+            OccupiedAttachmentEntry(itemId = ringId, name = "Diamond Ring"),
+        )
+        val snapshot = buildSnapshot(mapOf(RIGHT_HAND_ID to displaced))
+        val item = sampleItem()
+        val defaultPreview = AttachConflictPreview(
+            item = item,
+            resolvedTargetId = item.id,
+            targetPointId = RIGHT_HAND_ID,
+            targetPointName = "Right Hand",
+            add = false,
+            currentWornCount = 2,
+            projectedWornCount = 1,
+            alreadyWorn = false,
+            displacedItems = displaced,
+            exceedsAttachmentCap = false,
+        )
+
+        var selectedResult: Triple<Int, String, Boolean>? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentPointPickerDialog(
+                    itemName = item.name,
+                    onDismiss = {},
+                    occupancySnapshot = snapshot,
+                    defaultReplacePreview = defaultPreview,
+                    onSelect = { encodedPt, ptName, add ->
+                        selectedResult = Triple(encodedPt, ptName, add)
+                    },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0")
+            .assertIsDisplayed()
+            .assertTextContains("Gold Watch, Diamond Ring", substring = true)
+        val _ = composeRule.onNodeWithTag("attach_picker_badge_0", useUnmergedTree = true).assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("attach_picker_mode_replace").performClick()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").performClick()
+
+        assertNull(selectedResult)
+        val _ = composeRule.onNodeWithTag("attach_picker_displacement_preview").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Replacing on Right Hand will detach: Gold Watch, Diamond Ring")
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("attach_picker_confirm_replace")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(Triple(0, "Default", false), selectedResult)
+    }
+
+    @Test
+    fun attachmentPointPickerPassesThroughDefaultSlotWhenFreeSelfOccupiedOrAddMode() {
+        val item = sampleItem()
+        val selfEntry = OccupiedAttachmentEntry(itemId = item.id, name = item.name)
+        val watchEntry = OccupiedAttachmentEntry(
+            itemId = UUID.fromString("10000000-0000-4000-8000-000000000121"),
+            name = "Gold Watch",
+        )
+        var snapshot by mutableStateOf(buildSnapshot(emptyMap()))
+        var defaultPreview by mutableStateOf(
+            AttachConflictPreview(
+                item = item,
+                resolvedTargetId = item.id,
+                targetPointId = RIGHT_HAND_ID,
+                targetPointName = "Right Hand",
+                add = false,
+                currentWornCount = 0,
+                projectedWornCount = 1,
+                alreadyWorn = false,
+                displacedItems = emptyList(),
+                exceedsAttachmentCap = false,
+            ),
+        )
+        var selectedResult: Triple<Int, String, Boolean>? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentPointPickerDialog(
+                    itemName = item.name,
+                    onDismiss = {},
+                    occupancySnapshot = snapshot,
+                    defaultReplacePreview = defaultPreview,
+                    initialAddMode = false,
+                    onSelect = { encodedPt, ptName, add ->
+                        selectedResult = Triple(encodedPt, ptName, add)
+                    },
+                )
+            }
+        }
+
+        // Free default slot passes through immediately without displacement preview.
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").performClick()
+        composeRule.onNodeWithTag("attach_picker_displacement_preview").assertDoesNotExist()
+        assertEquals(Triple(0, "Default", false), selectedResult)
+
+        // Self-occupied default slot (displacedItems empty) passes through without false warning.
+        selectedResult = null
+        composeRule.runOnIdle {
+            snapshot = buildSnapshot(mapOf(RIGHT_HAND_ID to listOf(selfEntry)))
+            defaultPreview = defaultPreview.copy(
+                currentWornCount = 1,
+                projectedWornCount = 1,
+                alreadyWorn = true,
+                displacedItems = emptyList(),
+            )
+        }
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").performClick()
+        composeRule.onNodeWithTag("attach_picker_displacement_preview").assertDoesNotExist()
+        assertEquals(Triple(0, "Default", false), selectedResult)
+
+        // Unknown default slot (targetPointId == 0) passes through without false warning.
+        selectedResult = null
+        composeRule.runOnIdle {
+            snapshot = buildSnapshot(emptyMap())
+            defaultPreview = defaultPreview.copy(
+                targetPointId = 0,
+                targetPointName = null,
+                alreadyWorn = false,
+                displacedItems = emptyList(),
+            )
+        }
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").performClick()
+        composeRule.onNodeWithTag("attach_picker_displacement_preview").assertDoesNotExist()
+        assertEquals(Triple(0, "Default", false), selectedResult)
+
+        // Occupied default slot in Add mode passes through immediately with add flag (0x80).
+        selectedResult = null
+        composeRule.runOnIdle {
+            snapshot = buildSnapshot(mapOf(RIGHT_HAND_ID to listOf(watchEntry)))
+            defaultPreview = defaultPreview.copy(
+                targetPointId = RIGHT_HAND_ID,
+                targetPointName = "Right Hand",
+                currentWornCount = 1,
+                projectedWornCount = 1,
+                displacedItems = listOf(watchEntry),
+            )
+        }
+        val _ = composeRule.onNodeWithTag("attach_picker_mode_add").performClick()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").performClick()
+        composeRule.onNodeWithTag("attach_picker_displacement_preview").assertDoesNotExist()
+        assertEquals(Triple(0x80, "Default", true), selectedResult)
+    }
+
+    @Test
+    fun pickerConflictSheetGuardCoversFallbackAndAvoidsDoublePrompting() {
+        val item = sampleItem()
+        val displaced = listOf(
+            OccupiedAttachmentEntry(
+                itemId = UUID.fromString("10000000-0000-4000-8000-000000000131"),
+                name = "Gold Watch",
+            ),
+        )
+        val noConflictPreview = AttachConflictPreview(
+            item = item,
+            resolvedTargetId = item.id,
+            targetPointId = RIGHT_HAND_ID,
+            targetPointName = "Right Hand",
+            add = false,
+            currentWornCount = 1,
+            projectedWornCount = 1,
+            alreadyWorn = true,
+            displacedItems = emptyList(),
+            exceedsAttachmentCap = false,
+        )
+        val conflictPreview = noConflictPreview.copy(
+            alreadyWorn = false,
+            displacedItems = displaced,
+        )
+        val capExceededPreview = noConflictPreview.copy(
+            add = true,
+            currentWornCount = 38,
+            projectedWornCount = 39,
+            alreadyWorn = false,
+            exceedsAttachmentCap = true,
+        )
+
+        // Newly appeared point-0 replacement conflict opens fallback sheet.
+        assertTrue(shouldOpenPickerAttachConflictSheet(0, conflictPreview, noConflictPreview))
+        assertTrue(shouldOpenPickerAttachConflictSheet(0, conflictPreview, null))
+
+        // Already-confirmed point-0 replacement conflict does not double-prompt.
+        assertFalse(shouldOpenPickerAttachConflictSheet(0, conflictPreview, conflictPreview))
+
+        // Explicit non-zero point does not double-prompt on replacement conflict.
+        assertFalse(shouldOpenPickerAttachConflictSheet(RIGHT_HAND_ID, conflictPreview, noConflictPreview))
+
+        // 38-item cap always opens conflict sheet.
+        assertTrue(shouldOpenPickerAttachConflictSheet(0, capExceededPreview, conflictPreview))
+        assertTrue(shouldOpenPickerAttachConflictSheet(RIGHT_HAND_ID, capExceededPreview, noConflictPreview))
+    }
+
+    @Test
+    fun outfitsHostFallbackOpensConflictSheetWhenDefaultSlotBecomesOccupied() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val selfId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val selfAvatarLocalId = 7001L
+        val rootId = UUID.fromString("30000000-0000-4000-8000-000000000010")
+        val objectsId = UUID.fromString("30000000-0000-4000-8000-000000000011")
+        val torchItem = sampleItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000021"),
+            name = "Tactical Torch",
+        )
+        val watchItem = sampleItem(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000022"),
+            name = "Gold Watch",
+        )
+
+        val previousSelfId = session.selfId
+        val previousInventory = session.inventory.value
+        session.scene.clear()
+        try {
+            setSessionSelfId(session, selfId)
+            session.scene.putForTest(
+                SimObject(
+                    localId = selfAvatarLocalId,
+                    fullId = selfId,
+                    pcode = PCode.AVATAR,
+                ),
+            )
+            // Torch is initially worn alone on Right Hand, so defaultReplacePreview has no conflict.
+            session.scene.putForTest(
+                SimObject(
+                    localId = 7002L,
+                    fullId = UUID.fromString("30000000-0000-4000-8000-000000000102"),
+                    parentId = selfAvatarLocalId,
+                    attachmentPoint = RIGHT_HAND_ID,
+                    attachItemId = torchItem.id,
+                ),
+            )
+            setSessionInventory(
+                session = session,
+                inventory = InventoryState(
+                    rootId = rootId,
+                    folders = mapOf(
+                        rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                        objectsId to InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                    ),
+                    items = mapOf(objectsId to listOf(torchItem, watchItem)),
+                    loaded = setOf(rootId, objectsId),
+                ),
+            )
+
+            var attachPickerItem by mutableStateOf<InventoryItem?>(torchItem)
+            var pendingAttachConflict by mutableStateOf<AttachConflictPreview?>(null)
+            val initialSnapshot = buildSnapshot(
+                mapOf(
+                    RIGHT_HAND_ID to listOf(
+                        OccupiedAttachmentEntry(itemId = torchItem.id, name = torchItem.name, localId = 7002L),
+                    ),
+                ),
+            )
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsWornAttachPickerAndConflictHost(
+                        host = host,
+                        ctx = app,
+                        isConnected = true,
+                        isOutfitMutationBusy = false,
+                        rlvaEnabled = false,
+                        rlvaRestrictions = null,
+                        wornAttachmentIds = setOf(torchItem.id),
+                        selfAttachmentRevision = 1L,
+                        activeLocaleTags = "en-US",
+                        occupancySnapshot = initialSnapshot,
+                        attachPickerItem = attachPickerItem,
+                        attachPickerInitialFilter = AttachmentPointFilter.ALL,
+                        pendingAttachConflict = pendingAttachConflict,
+                        onDismissAttachPicker = { attachPickerItem = null },
+                        onShowAttachPickerForFreeSlot = {},
+                        onSetPendingAttachConflict = { pendingAttachConflict = it },
+                        onStatus = {},
+                    )
+                }
+            }
+
+            // Simulate another item attaching to Right Hand while the dialog is open before recomposition.
+            session.scene.putForTest(
+                SimObject(
+                    localId = 7003L,
+                    fullId = UUID.fromString("30000000-0000-4000-8000-000000000103"),
+                    parentId = selfAvatarLocalId,
+                    attachmentPoint = RIGHT_HAND_ID,
+                    attachItemId = watchItem.id,
+                ),
+            )
+
+            val _ = composeRule.onNodeWithTag("attach_picker_mode_replace").performClick()
+            val _ = composeRule.onNodeWithTag("attach_picker_point_0").performClick()
+
+            assertNull(attachPickerItem)
+            assertNotNull(pendingAttachConflict)
+            assertEquals(listOf(watchItem.id), pendingAttachConflict?.displacedItems?.map { it.itemId })
+            val _ = composeRule.onNodeWithTag("conflict_displaced_items_box").assertIsDisplayed()
+            val _ = composeRule.onNodeWithText("Gold Watch").assertIsDisplayed()
+        } finally {
+            session.scene.clear()
+            setSessionSelfId(session, previousSelfId)
+            setSessionInventory(session, previousInventory)
+        }
+    }
+
+    private fun setSessionSelfId(session: ViewerSession, selfId: UUID?) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+        field.isAccessible = true
+        field.set(session, selfId)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionInventory(session: ViewerSession, inventory: InventoryState) {
+        val field = ViewerSession::class.java.getDeclaredField("_inventory")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<InventoryState>).value = inventory
     }
 
     @Test

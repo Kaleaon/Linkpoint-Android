@@ -806,19 +806,35 @@ internal fun ShellScaffoldFrame(
             }
         },
         bottomBar = {
+            val docReaderState by state.host.documentAudioReader.state.collectAsStateWithLifecycle()
+            val showMiniPlayer = docReaderState.isActive && !imeVisible
             val showNavBottomBar = bottomBar != null &&
                 (!hideBottomBarOnWide || !compactPolicy.hideBottomBar) &&
                 (!hideBottomBarOnIme || !imeVisible)
             val showSoftKeyBar = keypadActive && !imeVisible
-            if (showNavBottomBar && showSoftKeyBar) {
+            if (showMiniPlayer || showNavBottomBar || showSoftKeyBar) {
                 Column(Modifier.fillMaxWidth()) {
-                    bottomBar()
-                    SoftKeyBar()
+                    if (showMiniPlayer) {
+                        DocumentAudioMiniPlayerBar(
+                            state = docReaderState,
+                            onPlayPause = {
+                                if (docReaderState.isPlaying) {
+                                    state.host.documentAudioReader.pause()
+                                } else {
+                                    state.host.documentAudioReader.resume()
+                                }
+                            },
+                            onNextParagraph = { state.host.documentAudioReader.nextParagraph() },
+                            onClose = { state.host.documentAudioReader.stop() },
+                        )
+                    }
+                    if (showNavBottomBar) {
+                        bottomBar()
+                    }
+                    if (showSoftKeyBar) {
+                        SoftKeyBar()
+                    }
                 }
-            } else if (showNavBottomBar) {
-                bottomBar()
-            } else if (showSoftKeyBar) {
-                SoftKeyBar()
             }
         },
     ) { pad ->

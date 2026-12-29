@@ -36,10 +36,11 @@ data class LinkMatch(
     val isInMyOutfits: Boolean,
     val preservesWearableLayerOrder: Boolean,
     val isInTrash: Boolean = false,
+    val isInUserProtectedFolder: Boolean = false,
 ) {
     /** True when this link can be safely replaced or deleted in bulk operations. */
     val isMutableInBulk: Boolean
-        get() = !isInCurrentOutfit && !isInLibrary && !isInTrash
+        get() = !isInCurrentOutfit && !isInLibrary && !isInTrash && !isInUserProtectedFolder
 }
 
 /** A confirmed dangling `AT_LINK` or `AT_LINK_FOLDER` entry. */
@@ -55,10 +56,11 @@ data class BrokenLinkEntry(
     val isInMyOutfits: Boolean,
     val reason: BrokenLinkReason,
     val isInTrash: Boolean = false,
+    val isInUserProtectedFolder: Boolean = false,
 ) {
     /** True when this broken link can be safely deleted in bulk operations. */
     val isDeletableInBulk: Boolean
-        get() = !isInCurrentOutfit && !isInLibrary && !isInTrash
+        get() = !isInCurrentOutfit && !isInLibrary && !isInTrash && !isInUserProtectedFolder
 }
 
 /** Incremental progress snapshot emitted between folder batch chunks. */
@@ -178,6 +180,7 @@ object InventoryLinkScanner {
                 val inCof = state.isItemInCurrentOutfit(item)
                 val inLib = state.isLibraryItem(item) || state.isLibraryFolder(parentId)
                 val inMyOutfits = myOutfitsId != null && state.isInSubtree(parentId, myOutfitsId)
+                val inUserProtected = isFolderInUserProtectedSubtree(state, parentId)
 
                 matches += LinkMatch(
                     linkItem = item,
@@ -188,13 +191,14 @@ object InventoryLinkScanner {
                     isInLibrary = inLib,
                     isInMyOutfits = inMyOutfits,
                     preservesWearableLayerOrder = hasStackableWearableLayerOrder(item),
+                    isInUserProtectedFolder = inUserProtected,
                 )
             }
         }
 
         matches.sortWith(
             compareBy<LinkMatch>(
-                { it.isInCurrentOutfit || it.isInLibrary },
+                { !it.isMutableInBulk },
                 { !it.isInMyOutfits },
                 { it.folderBreadcrumb.lowercase() },
                 { it.linkItem.name.lowercase() },
@@ -258,7 +262,7 @@ object InventoryLinkScanner {
 
         broken.sortWith(
             compareBy<BrokenLinkEntry>(
-                { it.isInCurrentOutfit },
+                { !it.isDeletableInBulk },
                 { !it.isInMyOutfits },
                 { it.folderBreadcrumb.lowercase() },
                 { it.linkItem.name.lowercase() },
@@ -323,6 +327,7 @@ object InventoryLinkScanner {
                 ?: "Inventory"
             val breadcrumb = breadcrumbCache.getOrPut(parentId) { folderBreadcrumb(state, parentId) }
             val inCof = state.isItemInCurrentOutfit(item)
+            val inUserProtected = isFolderInUserProtectedSubtree(state, parentId)
 
             out += BrokenLinkEntry(
                 linkItem = item,
@@ -335,6 +340,7 @@ object InventoryLinkScanner {
                 isInLibrary = false,
                 isInMyOutfits = inMyOutfits,
                 reason = reason,
+                isInUserProtectedFolder = inUserProtected,
             )
         }
     }
@@ -391,6 +397,24 @@ object InventoryLinkScanner {
             return existingLink.description.trim()
         }
         return replacementTarget.description
+    }
+
+    /**
+     * Cycle-safe check returning true when [folderId] is a user-protected folder or lies inside
+     * a user-protected ancestor folder's subtree.
+     */
+    internal fun isFolderInUserProtectedSubtree(
+        state: InventoryState,
+        folderId: UUID,
+    ): Boolean {
+        if (state.userProtectedFolderIds.isEmpty()) return false
+        var cur: UUID? = folderId
+        val visited = HashSet<UUID>()
+        while (cur != null && visited.add(cur)) {
+            if (state.isUserProtectedFolder(cur)) return true
+            cur = state.folders[cur]?.parentId
+        }
+        return false
     }
 
     /** Build a human-readable breadcrumb path (`Folder / Subfolder`) for [folderId]. */
@@ -527,7 +551,7 @@ class InventoryLinkManagerCoordinator(
     private fun validateReplacementTarget(
         state: InventoryState,
         replacementTarget: InventoryItem,
-    ) {
+    ): InventoryItem {
         val resolvedTarget = state.findItem(replacementTarget.id) ?: replacementTarget
         require(state.canCreateLinkTo(resolvedTarget)) {
             when {
@@ -538,6 +562,7 @@ class InventoryLinkManagerCoordinator(
                 else -> "Replacement target \"${resolvedTarget.name}\" cannot be linked."
             }
         }
+        return resolvedTarget
     }
 
     /**
@@ -579,22 +604,26 @@ class InventoryLinkManagerCoordinator(
                 affectedFolderIds = emptySet(),
             )
         }
-        val validatedTargetIds = HashSet<UUID>(batches.size)
+        val resolvedTargetsById = HashMap<UUID, InventoryItem>(batches.size)
         for (batch in batches) {
-            if (validatedTargetIds.add(batch.replacementTarget.id)) {
-                validateReplacementTarget(state, batch.replacementTarget)
+            if (batch.replacementTarget.id !in resolvedTargetsById) {
+                resolvedTargetsById[batch.replacementTarget.id] =
+                    validateReplacementTarget(state, batch.replacementTarget)
             }
         }
         val entries = ArrayList<LinkReplacementEntry>(batches.sumOf { it.links.size })
         for (batch in batches) {
+            val resolvedTarget = resolvedTargetsById[batch.replacementTarget.id]
+                ?: (state.findItem(batch.replacementTarget.id) ?: batch.replacementTarget)
             for (link in batch.links) {
-                entries += LinkReplacementEntry(link = link, replacementTarget = batch.replacementTarget)
+                entries += LinkReplacementEntry(link = link, replacementTarget = resolvedTarget)
             }
         }
         return runBulkByFolder(
             state = state,
             entries = entries,
             linkOf = LinkReplacementEntry::link,
+            withResolvedLink = { entry, resolvedLink -> entry.copy(link = resolvedLink) },
             onProgress = onProgress,
             shouldSkip = { st, entry ->
                 shouldSkipInReplace(st, entry.link) || !canReplaceLink(st, entry.link, entry.replacementTarget)
@@ -695,6 +724,7 @@ class InventoryLinkManagerCoordinator(
         state = state,
         entries = links,
         linkOf = { it },
+        withResolvedLink = { _, resolvedLink -> resolvedLink },
         onProgress = onProgress,
         shouldSkip = { st, link -> shouldSkipInBulk(st, link) || !canDeleteLink(st, link) },
     ) { folderId, folderName, folderLinks, maxDeleteConcurrency ->
@@ -712,6 +742,7 @@ class InventoryLinkManagerCoordinator(
         state: InventoryState,
         entries: List<T>,
         linkOf: (T) -> InventoryItem,
+        withResolvedLink: (T, InventoryItem) -> T,
         onProgress: (LinkBulkProgress) -> Unit,
         shouldSkip: (InventoryState, T) -> Boolean,
         processFolder: suspend BulkOperationAccumulator.(
@@ -725,12 +756,14 @@ class InventoryLinkManagerCoordinator(
         val mutableEntries = ArrayList<T>(entries.size)
         val seenIds = HashSet<UUID>()
         for (entry in entries) {
-            val link = linkOf(entry)
-            if (!seenIds.add(link.id)) continue
-            if (shouldSkip(state, entry)) {
+            val rawLink = linkOf(entry)
+            if (!seenIds.add(rawLink.id)) continue
+            val resolvedLink = state.findItem(rawLink.id) ?: rawLink
+            val resolvedEntry = if (resolvedLink === rawLink) entry else withResolvedLink(entry, resolvedLink)
+            if (shouldSkip(state, resolvedEntry)) {
                 skippedCount++
             } else {
-                mutableEntries += entry
+                mutableEntries += resolvedEntry
             }
         }
 
@@ -896,8 +929,10 @@ class InventoryLinkManagerCoordinator(
 
     private fun shouldSkipInReplace(state: InventoryState, link: InventoryItem): Boolean = link.assetType != InventoryLinkScanner.ASSET_LINK || shouldSkipInBulk(state, link)
 
-    private fun shouldSkipInBulk(state: InventoryState, link: InventoryItem): Boolean = state.isItemInCurrentOutfit(link) ||
+    private fun shouldSkipInBulk(state: InventoryState, link: InventoryItem): Boolean = !link.isLink ||
+        state.isItemInCurrentOutfit(link) ||
         state.isItemInTrash(link) ||
         state.isLibraryItem(link) ||
-        state.isLibraryFolder(link.parentId)
+        state.isLibraryFolder(link.parentId) ||
+        InventoryLinkScanner.isFolderInUserProtectedSubtree(state, link.parentId)
 }

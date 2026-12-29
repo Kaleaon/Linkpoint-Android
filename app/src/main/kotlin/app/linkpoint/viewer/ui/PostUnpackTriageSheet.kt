@@ -42,6 +42,7 @@ import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -49,9 +50,9 @@ import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -217,22 +218,12 @@ internal fun PostUnpackTriageSheet(
                     verticalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
                 ) {
                     if (!errorMessage.isNullOrBlank()) {
-                        val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
-                            containerColor = errorColors.container,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointAssertiveAlert()
-                                .testTag("post_unpack_triage_error"),
-                        ) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = errorColors.content,
-                                modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
-                            )
-                        }
+                        ThemedInlineStatusBanner(
+                            message = errorMessage.orEmpty(),
+                            tone = StatusBadgeTone.ERROR,
+                            icon = null,
+                            modifier = Modifier.testTag("post_unpack_triage_error"),
+                        )
                     }
 
                     // Section 1: Destination Wardrobe Folder
@@ -455,9 +446,12 @@ internal fun PostUnpackTriageSheet(
                                             )
                                             when {
                                                 result.scopeChanged -> onDismiss()
+
                                                 result.hasChanges || result.failedCount == 0 -> onCompleted(result)
+
                                                 result.folderMoveFailed && result.failureDetails.isEmpty() ->
                                                     errorMessage = host.app.getString(R.string.core_notice_inv_move_folder_failed)
+
                                                 else -> errorMessage = result.failureDetails.joinToString("\n").ifBlank {
                                                     host.app.getString(R.string.world_action_error_request_failed)
                                                 }

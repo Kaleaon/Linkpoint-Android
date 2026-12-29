@@ -56,6 +56,7 @@ fun ViewerHost.notifySystemAudioPolicyChanged() {
     notificationTonePreview.onSystemAudioPolicyChanged()
     inventorySoundPreview.onSystemAudioPolicyChanged()
     spokenReadout.onSystemAudioPolicyChanged()
+    documentAudioReader.onSystemAudioPolicyChanged()
 }
 
 internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {

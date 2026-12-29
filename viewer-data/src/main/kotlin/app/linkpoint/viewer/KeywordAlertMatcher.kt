@@ -24,11 +24,73 @@ data class KeywordAlertConfig(
     val watchPrivateIm: Boolean = true,
     val watchGroupChat: Boolean = true,
     val highlightStyle: KeywordHighlightStyle = KeywordHighlightStyle.AMBER,
+    val rawNegativeKeywords: String = "",
 ) {
     fun isScopeEnabled(scope: KeywordAlertScope): Boolean = when (scope) {
         KeywordAlertScope.LOCAL_CHAT -> watchLocalChat
         KeywordAlertScope.PRIVATE_IM -> watchPrivateIm
         KeywordAlertScope.GROUP_CHAT -> watchGroupChat
+    }
+}
+
+/**
+ * Lightweight precompiled literal-alternation matcher used for per-group positive/negative
+ * keyword filters and avatar mention detection.
+ */
+class KeywordTermMatcher private constructor(
+    val terms: List<String>,
+    val wholeWordsOnly: Boolean,
+    private val pattern: Pattern?,
+) {
+    val isEmpty: Boolean get() = pattern == null
+
+    fun matches(text: String): Boolean {
+        val compiled = pattern ?: return false
+        if (text.isEmpty()) return false
+        return compiled.matcher(text).find()
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is KeywordTermMatcher) return false
+        return terms == other.terms && wholeWordsOnly == other.wholeWordsOnly
+    }
+
+    override fun hashCode(): Int {
+        var result = terms.hashCode()
+        result = 31 * result + wholeWordsOnly.hashCode()
+        return result
+    }
+
+    companion object {
+        val EMPTY: KeywordTermMatcher = KeywordTermMatcher(
+            terms = emptyList(),
+            wholeWordsOnly = true,
+            pattern = null,
+        )
+
+        fun compile(
+            rawKeywords: String,
+            wholeWordsOnly: Boolean = true,
+        ): KeywordTermMatcher = compileList(
+            terms = KeywordAlertMatcher.parseKeywords(rawKeywords),
+            wholeWordsOnly = wholeWordsOnly,
+        )
+
+        fun compileList(
+            terms: List<String>,
+            wholeWordsOnly: Boolean = true,
+        ): KeywordTermMatcher {
+            if (terms.isEmpty()) {
+                return if (wholeWordsOnly) EMPTY else KeywordTermMatcher(emptyList(), false, null)
+            }
+            val compiled = KeywordAlertMatcher.compileAlternationPattern(terms, wholeWordsOnly)
+            return KeywordTermMatcher(
+                terms = terms,
+                wholeWordsOnly = wholeWordsOnly,
+                pattern = compiled,
+            )
+        }
     }
 }
 
@@ -53,11 +115,23 @@ class KeywordAlertMatcher private constructor(
     val config: KeywordAlertConfig,
     val effectiveKeywords: List<String>,
     private val pattern: Pattern?,
+    val effectiveNegativeKeywords: List<String> = emptyList(),
+    private val negativePattern: Pattern? = null,
 ) {
     /** Returns `true` if keyword alerts are enabled, [scope] is watched, and [text] matches. */
     fun matches(text: String, scope: KeywordAlertScope): Boolean {
         if (!config.enabled || !config.isScopeEnabled(scope)) return false
         return matchesCompiledPattern(text)
+    }
+
+    /**
+     * Returns `true` if [text] matches any global negative spam keyword.
+     * Negative spam keywords apply whenever configured, regardless of [KeywordAlertConfig.enabled].
+     */
+    fun matchesNegative(text: String): Boolean {
+        val compiled = negativePattern ?: return false
+        if (text.isEmpty()) return false
+        return compiled.matcher(text).find()
     }
 
     /** Returns non-overlapping matched spans in [text] when enabled and [scope] is watched. */
@@ -85,7 +159,7 @@ class KeywordAlertMatcher private constructor(
         if (!matcher.find()) return emptyList()
         val spans = ArrayList<KeywordMatchSpan>()
         do {
-            spans.add(
+            val _ = spans.add(
                 KeywordMatchSpan(
                     start = matcher.start(),
                     end = matcher.end(),
@@ -99,12 +173,15 @@ class KeywordAlertMatcher private constructor(
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is KeywordAlertMatcher) return false
-        return config == other.config && effectiveKeywords == other.effectiveKeywords
+        return config == other.config &&
+            effectiveKeywords == other.effectiveKeywords &&
+            effectiveNegativeKeywords == other.effectiveNegativeKeywords
     }
 
     override fun hashCode(): Int {
         var result = config.hashCode()
         result = 31 * result + effectiveKeywords.hashCode()
+        result = 31 * result + effectiveNegativeKeywords.hashCode()
         return result
     }
 
@@ -125,11 +202,43 @@ class KeywordAlertMatcher private constructor(
                 if (trimmed.isEmpty()) continue
                 val key = trimmed.lowercase(Locale.ROOT)
                 if (seen.add(key)) {
-                    result.add(trimmed)
+                    val _ = result.add(trimmed)
                 }
             }
             return result
         }
+
+        /** Extracts normalized avatar mention variants (full name and legacy "Resident"-stripped base). */
+        fun extractAvatarMentionTerms(avatarName: String?): List<String> {
+            val cleanAvatar = avatarName?.trim()?.takeIf { it.isNotEmpty() && it != "—" } ?: return emptyList()
+            val result = ArrayList<String>(2)
+            val _ = result.add(cleanAvatar)
+            if (cleanAvatar.lowercase(Locale.ROOT).endsWith(LEGACY_RESIDENT_SUFFIX)) {
+                val base = cleanAvatar.dropLast(LEGACY_RESIDENT_SUFFIX.length).trim()
+                if (base.isNotEmpty() && !base.equals(cleanAvatar, ignoreCase = true)) {
+                    val _ = result.add(base)
+                }
+            }
+            return result
+        }
+
+        /** Returns `true` if [text] mentions [avatarName] (case-insensitive, literal-escaped). */
+        fun matchesAvatarMention(
+            text: String,
+            avatarName: String?,
+            wholeWordsOnly: Boolean = true,
+        ): Boolean {
+            if (text.isEmpty()) return false
+            val terms = extractAvatarMentionTerms(avatarName)
+            if (terms.isEmpty()) return false
+            return KeywordTermMatcher.compileList(terms, wholeWordsOnly).matches(text)
+        }
+
+        /** Compiles a standalone literal-escaped term matcher for per-group positive/negative lists. */
+        fun compileTerms(
+            rawKeywords: String,
+            wholeWordsOnly: Boolean = true,
+        ): KeywordTermMatcher = KeywordTermMatcher.compile(rawKeywords, wholeWordsOnly)
 
         /**
          * Compiles a [KeywordAlertMatcher] for [config] and the optional signed-in [avatarName].
@@ -146,7 +255,7 @@ class KeywordAlertMatcher private constructor(
                 if (trimmed.isEmpty()) return
                 val key = trimmed.lowercase(Locale.ROOT)
                 if (seen.add(key)) {
-                    terms.add(trimmed)
+                    val _ = terms.add(trimmed)
                 }
             }
 
@@ -155,31 +264,40 @@ class KeywordAlertMatcher private constructor(
             }
 
             if (config.includeAvatarName) {
-                val cleanAvatar = avatarName?.trim()?.takeIf { it.isNotEmpty() && it != "—" }
-                if (cleanAvatar != null) {
-                    addTerm(cleanAvatar)
-                    if (cleanAvatar.lowercase(Locale.ROOT).endsWith(LEGACY_RESIDENT_SUFFIX)) {
-                        val base = cleanAvatar.dropLast(LEGACY_RESIDENT_SUFFIX.length).trim()
-                        if (base.isNotEmpty()) {
-                            addTerm(base)
-                        }
-                    }
+                for (variant in extractAvatarMentionTerms(avatarName)) {
+                    addTerm(variant)
                 }
             }
 
-            if (terms.isEmpty()) {
-                return KeywordAlertMatcher(
-                    config = config,
-                    effectiveKeywords = emptyList(),
-                    pattern = null,
-                )
+            val negativeTerms = parseKeywords(config.rawNegativeKeywords)
+            val positivePattern = if (terms.isEmpty()) {
+                null
+            } else {
+                compileAlternationPattern(terms, config.wholeWordsOnly)
             }
+            val negativePattern = if (negativeTerms.isEmpty()) {
+                null
+            } else {
+                compileAlternationPattern(negativeTerms, config.wholeWordsOnly)
+            }
+            return KeywordAlertMatcher(
+                config = config,
+                effectiveKeywords = terms,
+                pattern = positivePattern,
+                effectiveNegativeKeywords = negativeTerms,
+                negativePattern = negativePattern,
+            )
+        }
 
+        internal fun compileAlternationPattern(
+            terms: List<String>,
+            wholeWordsOnly: Boolean,
+        ): Pattern {
             // Sort longest-first so multi-word phrases win over shorter prefixes in alternation.
             val orderedForRegex = terms.sortedByDescending { it.length }
             val alternation = orderedForRegex.joinToString(separator = "|") { term ->
                 val quoted = Pattern.quote(term)
-                if (config.wholeWordsOnly) {
+                if (wholeWordsOnly) {
                     val startBoundary = if (isWordChar(term.first())) "(?<![\\p{L}\\p{N}_])" else ""
                     val endBoundary = if (isWordChar(term.last())) "(?![\\p{L}\\p{N}_])" else ""
                     "$startBoundary$quoted$endBoundary"
@@ -187,14 +305,9 @@ class KeywordAlertMatcher private constructor(
                     quoted
                 }
             }
-            val compiled = Pattern.compile(
+            return Pattern.compile(
                 alternation,
                 Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE,
-            )
-            return KeywordAlertMatcher(
-                config = config,
-                effectiveKeywords = terms,
-                pattern = compiled,
             )
         }
 

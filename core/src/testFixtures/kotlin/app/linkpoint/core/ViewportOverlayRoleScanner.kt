@@ -44,6 +44,7 @@ object ViewportOverlayRoleScanner {
         "SoundRadarOverlay.kt",
         "TerrainSculptStudio.kt",
         "VoiceActionCoordinator.kt",
+        "WorldMapCanvasAndTiles.kt",
         "WorldModeBanners.kt",
         "WorldStatusBanners.kt",
     )
@@ -62,6 +63,7 @@ object ViewportOverlayRoleScanner {
         "TerrainSculptStudio.kt" to 5,
         "ViewportGizmoOverlay.kt" to 0,
         "VoiceActionCoordinator.kt" to 1,
+        "WorldMapCanvasAndTiles.kt" to 4,
         "WorldModeBanners.kt" to 1,
         "WorldStatusBanners.kt" to 0,
         "lens/VisualLensCropOverlay.kt" to 0,

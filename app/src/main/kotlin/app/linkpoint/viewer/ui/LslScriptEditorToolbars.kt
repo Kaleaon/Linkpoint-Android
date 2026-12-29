@@ -35,6 +35,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -748,6 +750,7 @@ private fun SymbolAccessoryKey(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
+        onClick = onClick,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
         border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
@@ -755,12 +758,11 @@ private fun SymbolAccessoryKey(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = contentDesc,
-                onClick = onClick,
-            )
-            .semantics { contentDescription = contentDesc }
+            .semantics {
+                role = Role.Button
+                onClick(label = contentDesc, action = null)
+                contentDescription = contentDesc
+            }
             .testTag(testTag),
     ) {
         Box(

@@ -474,6 +474,8 @@ private fun HudAnchorsGridCard(
                                     else -> stringResource(R.string.outfits_hud_anchor_free)
                                 }
                                 ThemedSurface(
+                                    onClick = { onSelectHudPoint(pointId) },
+                                    enabled = isOccupied,
                                     role = ThemedSurfaceRole.TILE,
                                     containerColor = cellStyle.containerColor,
                                     borderColor = cellStyle.borderColor,
