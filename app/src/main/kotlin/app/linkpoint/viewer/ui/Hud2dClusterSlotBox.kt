@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +29,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
@@ -46,8 +46,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +63,7 @@ import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -334,21 +337,30 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                 }
                 .then(
                     if (editMode) {
-                        Modifier.drawBehind {
-                            val outlineStroke = Stroke(
-                                width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
-                            )
-                            drawHudOverlayFrame(
-                                cornerStyle = outlineStyle.cornerStyle,
-                                path = outlinePath,
-                                color = outlineColor,
-                                topLeft = Offset.Zero,
-                                size = size,
-                                cornerSizePx = outlineStyle.outlineCornerDp.toPx(),
-                                stroke = outlineStroke,
-                            )
-                        }
+                        Modifier
+                            .focusProperties {
+                                canFocus = false
+                                onEnter = { cancelFocusChange() }
+                            }
+                            .focusGroup()
+                            .clearAndSetSemantics {
+                                hideFromAccessibility()
+                            }
+                            .drawBehind {
+                                val outlineStroke = Stroke(
+                                    width = if (isDragging) 2.dp.toPx() else 1.25.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f),
+                                )
+                                drawHudOverlayFrame(
+                                    cornerStyle = outlineStyle.cornerStyle,
+                                    path = outlinePath,
+                                    color = outlineColor,
+                                    topLeft = Offset.Zero,
+                                    size = size,
+                                    cornerSizePx = outlineStyle.outlineCornerDp.toPx(),
+                                    stroke = outlineStroke,
+                                )
+                            }
                     } else {
                         Modifier
                     },
@@ -642,7 +654,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.DragIndicator,
+                            imageVector = LinkpointIcons.Layout.DragIndicator,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

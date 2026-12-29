@@ -8,7 +8,7 @@
 app/src/main/kotlin/app/linkpoint/viewer/ui/AssetUploadBulkQueue.kt 2033
 app/src/main/kotlin/app/linkpoint/viewer/ui/CameraTextureCaptureDialog.kt 2373
 app/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt 2052
-app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt 2359
+app/src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt 2073
 app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt 2306
 app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 2539
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt 2192

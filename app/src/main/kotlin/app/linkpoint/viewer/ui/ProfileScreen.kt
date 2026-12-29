@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FlightTakeoff
-import androidx.compose.material.icons.filled.GroupAdd
-import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -1032,7 +1028,7 @@ private fun ProfileActionBar(
             ),
             AdaptiveCardButtonAction(
                 label = stringResource(R.string.social_profile_extras_offer_tp),
-                icon = Icons.Filled.FlightTakeoff,
+                icon = LinkpointIcons.World.TeleportTakeoff,
                 enabled = canShareProfile,
                 variant = ThemedButtonVariant.OUTLINED,
                 border = if (offerTpUnavailable && canShareProfile) mutedOfferTpBorder else null,
@@ -1089,7 +1085,7 @@ private fun ProfileActionBar(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_profile_friend_controls)) },
                             leadingIcon = {
-                                Icon(Icons.Filled.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Avatar.ManageAccounts, contentDescription = null, modifier = Modifier.size(18.dp))
                             },
                             onClick = onOpenFriendControls,
                             modifier = Modifier
@@ -1145,7 +1141,7 @@ private fun ProfileActionBar(
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.social_profile_invite_to_group)) },
                             leadingIcon = {
-                                Icon(Icons.Filled.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Avatar.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                             },
                             enabled = isConnected,
                             onClick = onInviteToGroup,

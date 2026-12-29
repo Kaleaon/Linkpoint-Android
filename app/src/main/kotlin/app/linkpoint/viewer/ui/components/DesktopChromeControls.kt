@@ -1295,8 +1295,9 @@ internal fun resolveDesktopTaskbarControlBorderColors(
 }
 
 /**
- * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
- * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
+ * Resolves WCAG 2.2 content color for desktop taskbar controls against the base [containerColor]
+ * and, when [applyGlossTreatment] is `true`, the peak Frutiger Aero specular highlight surface,
+ * enforcing [minRatio] (callers should pass [ResolvedLook.textFloor]).
  */
 internal fun resolveDesktopTaskbarControlContentColor(
     containerColor: Color,
@@ -1305,15 +1306,23 @@ internal fun resolveDesktopTaskbarControlContentColor(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     applyGlossTreatment: Boolean,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
-    if (!applyGlossTreatment) return preferredContentColor
+    if (!applyGlossTreatment) {
+        return ColorContrast.bestOnColor(
+            container = containerColor.copy(alpha = 1f),
+            preferred = preferredContentColor,
+            alternate = alternateContentColor,
+            minRatio = minRatio,
+        )
+    }
     val highlight = resolveFrutigerAeroGlossColors(colorScheme, extra).highlight
     return ColorContrast.bestOnGlossedColor(
         base = containerColor,
         highlight = highlight,
         preferred = preferredContentColor,
         alternate = alternateContentColor,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minRatio,
     )
 }
 

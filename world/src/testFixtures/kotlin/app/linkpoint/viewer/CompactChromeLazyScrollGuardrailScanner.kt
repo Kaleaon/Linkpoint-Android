@@ -42,6 +42,15 @@ object CompactChromeLazyScrollGuardrailScanner {
     private val UNIFIED_SCROLL_ELSE_BRANCH_RE = Regex(
         """\bLocalCompactChromeUnifiedScroll\b""",
     )
+    private val ELSE_KEYWORD_RE = Regex("""\belse\b""")
+    private val IF_KEYWORD_RE = Regex("""\bif\s*\(""")
+    private val HAS_BOUNDED_HEIGHT_RE = Regex("""\bconstraints\.hasBoundedHeight\b""")
+    private val DERIVED_NEGATED_SCROLL_FLAG_RE = Regex(
+        """\bval\s+([A-Za-z_]\w*)\s*=\s*(?:![A-Za-z_]\w*(?:UnifiedScroll|unifiedScroll)|shouldUseOwn\w*Scroll\s*\()""",
+    )
+    private val DERIVED_BOUNDED_HEIGHT_FLAG_RE = Regex(
+        """\bval\s+([A-Za-z_]\w*)\s*=\s*[^;\n]*constraints\.hasBoundedHeight""",
+    )
     private val COMPOSABLE_FUN_RE = Regex(
         """(?:@Composable\s+)(?:(private|internal|public)\s+)?fun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)\s*\(""",
     )
@@ -365,7 +374,7 @@ object CompactChromeLazyScrollGuardrailScanner {
 
             if (!isAdaptive) continue
             if (isGuardedByUnifiedScrollBranch(body, scrollMatch.range.first)) continue
-            if (isBoundedVerticalScrollModifier(body, scrollMatch.range.first)) continue
+            if (isBoundedModifierChain(body, scrollMatch.range.first)) continue
 
             val scrollLine = lineNumberAt(fullMaskedSource, bodyStartOffset + scrollMatch.range.first)
             val locationPrefix = if (targetFileName == shellFileName) {
@@ -381,32 +390,35 @@ object CompactChromeLazyScrollGuardrailScanner {
 
     /**
      * Returns `true` when the modifier chain immediately preceding `.verticalScroll(` at
-     * [scrollOffset] bounds the vertical height (for example `heightIn(max = ...)`,
+     * [scrollOffset] already bounds the container's height (e.g., `heightIn(...)`,
      * `viewportBoundedHeightIn(...)`, or `.height(...)`), preventing infinite max-height crashes
      * inside an ancestor unified vertical scroll.
      */
-    private fun isBoundedVerticalScrollModifier(body: String, scrollOffset: Int): Boolean {
-        val windowStart = (scrollOffset - 260).coerceAtLeast(0)
-        val preceding = body.substring(windowStart, scrollOffset)
-        val modifierStart = maxOf(
-            preceding.lastIndexOf("Modifier"),
-            preceding.lastIndexOf("modifier ="),
-            preceding.lastIndexOf("modifier="),
-        )
-        val chain = if (modifierStart >= 0) preceding.substring(modifierStart) else preceding
-        return GUARDED_LAZY_ARGS_RE.containsMatchIn(chain)
+    private fun isBoundedModifierChain(body: String, scrollOffset: Int): Boolean {
+        var i = scrollOffset - 1
+        var parenDepth = 0
+        var braceDepth = 0
+        while (i >= 0) {
+            when (body[i]) {
+                ')' -> parenDepth++
+                '(' -> if (parenDepth > 0) parenDepth-- else break
+                '}' -> braceDepth++
+                '{' -> if (braceDepth > 0) braceDepth-- else break
+                '=', ',', ';' -> if (parenDepth == 0 && braceDepth == 0) break
+            }
+            i--
+        }
+        val chainPrefix = body.substring((i + 1).coerceAtLeast(0), scrollOffset)
+        return GUARDED_LAZY_ARGS_RE.containsMatchIn(chainPrefix)
     }
-
-    private val IF_KEYWORD_RE = Regex("""\bif\b""")
-    private val ELSE_KEYWORD_RE = Regex("""\belse\b""")
-    private val HAS_BOUNDED_HEIGHT_RE = Regex("""\bconstraints\.hasBoundedHeight\b""")
 
     /**
      * Returns `true` when [body] reads `LocalCompactChromeUnifiedScroll` (or checks
      * `constraints.hasBoundedHeight` in a `BoxWithConstraints`) before [lazyOffset] and
-     * places the lazy/scroll container inside an `else` branch (e.g. `if (unifiedScroll) Column { ... } else LazyColumn { ... }`)
-     * or negated/bounded branch (e.g. `if (!unifiedScroll) { ... }`, a local boolean derived from
-     * `!hostUnifiedScroll`, or a local boolean guarded by `constraints.hasBoundedHeight`).
+     * [lazyOffset] is lexically inside an active `else` branch (e.g. `if (unifiedScroll) { ... } else { ... }`)
+     * or negated/bounded `if` branch (e.g. `if (!unifiedScroll) { ... }` or a local boolean derived
+     * from `!hostUnifiedScroll` / `constraints.hasBoundedHeight`), using brace-depth scope tracking
+     * so closed `if`/`else` blocks never suppress later unguarded scroll containers.
      */
     private fun isGuardedByUnifiedScrollBranch(body: String, lazyOffset: Int): Boolean {
         val prefix = body.substring(0, lazyOffset)
@@ -414,35 +426,116 @@ object CompactChromeLazyScrollGuardrailScanner {
         val hasBoundedHeightRef = HAS_BOUNDED_HEIGHT_RE.containsMatchIn(prefix)
         if (!hasUnifiedRef && !hasBoundedHeightRef) return false
 
-        val lastElse = ELSE_KEYWORD_RE.findAll(prefix).lastOrNull()?.range?.first ?: -1
-        if (hasUnifiedRef && lastElse >= 0) {
-            val betweenElseAndLazy = prefix.substring(lastElse)
-            if (betweenElseAndLazy.contains("{") || !betweenElseAndLazy.contains("}")) {
-                return true
-            }
+        val derivedNegatedFlags = if (hasUnifiedRef) collectDerivedNegatedUnifiedScrollFlags(prefix) else emptySet()
+        val derivedBoundedHeightFlags = if (hasBoundedHeightRef) {
+            DERIVED_BOUNDED_HEIGHT_FLAG_RE.findAll(prefix).map { it.groupValues[1] }.toSet()
+        } else {
+            emptySet()
         }
-        val lastIf = IF_KEYWORD_RE.findAll(prefix).lastOrNull()?.range?.first ?: -1
-        if (lastIf >= 0) {
-            val betweenIfAndLazy = prefix.substring(lastIf)
-            if (hasUnifiedRef && (betweenIfAndLazy.contains("!") || betweenIfAndLazy.contains("== false"))) {
-                return true
-            }
-            val openParen = betweenIfAndLazy.indexOf('(')
-            val closeParen = if (openParen >= 0) findMatchingDelimiter(betweenIfAndLazy, openParen, '(', ')') else -1
-            if (openParen >= 0 && closeParen > openParen) {
-                val condition = betweenIfAndLazy.substring(openParen + 1, closeParen).trim()
-                val condVar = Regex("""^[A-Za-z_]\w*$""").find(condition)?.value
-                if (condVar != null) {
-                    if (hasUnifiedRef && Regex("""\bval\s+$condVar\s*=\s*[^;\n]*!""").containsMatchIn(prefix)) {
-                        return true
-                    }
-                    if (hasBoundedHeightRef && Regex("""\bval\s+$condVar\s*=\s*[^;\n]*constraints\.hasBoundedHeight""").containsMatchIn(prefix)) {
-                        return true
-                    }
+
+        if (hasUnifiedRef) {
+            for (elseMatch in ELSE_KEYWORD_RE.findAll(prefix)) {
+                if (isOffsetInsideBranchScope(body, elseMatch.range.last + 1, lazyOffset, stopAtElse = false)) {
+                    return true
                 }
             }
         }
+
+        for (ifMatch in IF_KEYWORD_RE.findAll(prefix)) {
+            val openParenIdx = ifMatch.range.last
+            val closeParenIdx = findMatchingDelimiter(body, openParenIdx, '(', ')')
+            if (closeParenIdx < 0 || closeParenIdx >= lazyOffset) continue
+            val condition = body.substring(openParenIdx + 1, closeParenIdx)
+            val isGuardedByUnified = hasUnifiedRef && (
+                condition.contains("!") ||
+                    condition.contains("== false") ||
+                    derivedNegatedFlags.any { flag ->
+                        Regex("""\b${Regex.escape(flag)}\b""").containsMatchIn(condition)
+                    }
+                )
+            val isGuardedByBoundedHeight = hasBoundedHeightRef && (
+                HAS_BOUNDED_HEIGHT_RE.containsMatchIn(condition) ||
+                    derivedBoundedHeightFlags.any { flag ->
+                        Regex("""\b${Regex.escape(flag)}\b""").containsMatchIn(condition)
+                    }
+                )
+            if ((isGuardedByUnified || isGuardedByBoundedHeight) &&
+                isOffsetInsideBranchScope(body, closeParenIdx + 1, lazyOffset, stopAtElse = true)
+            ) {
+                return true
+            }
+        }
+
         return false
+    }
+
+    private fun collectDerivedNegatedUnifiedScrollFlags(prefix: String): Set<String> {
+        val flags = mutableSetOf<String>()
+        for (match in DERIVED_NEGATED_SCROLL_FLAG_RE.findAll(prefix)) {
+            flags += match.groupValues[1]
+        }
+        return flags
+    }
+
+    private fun isOffsetInsideBranchScope(
+        body: String,
+        branchStartOffset: Int,
+        targetOffset: Int,
+        stopAtElse: Boolean,
+    ): Boolean {
+        var j = branchStartOffset
+        while (j < body.length && body[j].isWhitespace()) {
+            j++
+        }
+        if (j >= body.length || j > targetOffset) return false
+
+        if (body[j] == '{') {
+            val closeBraceIdx = findMatchingDelimiter(body, j, '{', '}')
+            return closeBraceIdx > j && targetOffset in (j + 1) until closeBraceIdx
+        }
+
+        // Single-expression unbraced branch (e.g. `else LazyColumn(...)` or `if (!unified) Modifier.verticalScroll(...)`).
+        var braceDepth = 0
+        var parenDepth = 0
+        var i = j
+        while (i < targetOffset) {
+            val ch = body[i]
+            when (ch) {
+                '{' -> braceDepth++
+
+                '}' -> {
+                    braceDepth--
+                    if (braceDepth < 0) return false
+                }
+
+                '(' -> parenDepth++
+
+                ')' -> {
+                    parenDepth--
+                    if (parenDepth < 0) return false
+                }
+
+                '\n' -> {
+                    if (braceDepth == 0 && parenDepth == 0) {
+                        var k = i + 1
+                        while (k < targetOffset && (body[k] == ' ' || body[k] == '\t' || body[k] == '\r')) {
+                            k++
+                        }
+                        if (k < targetOffset && body[k] != '.' && body[k] != '?' && body[k] != '\n') {
+                            return false
+                        }
+                    }
+                }
+            }
+            if (stopAtElse && braceDepth == 0 && parenDepth == 0 && body.startsWith("else", i)) {
+                val prevOk = i == 0 || (!body[i - 1].isLetterOrDigit() && body[i - 1] != '_')
+                val nextIdx = i + 4
+                val nextOk = nextIdx >= body.length || (!body[nextIdx].isLetterOrDigit() && body[nextIdx] != '_')
+                if (prevOk && nextOk) return false
+            }
+            i++
+        }
+        return true
     }
 
     private fun indexComposableFunctions(fileName: String, masked: String): Map<String, HelperBody> {

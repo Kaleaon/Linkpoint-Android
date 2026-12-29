@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -599,7 +598,6 @@ class RlvaInventoryPickersRobolectricTest {
         assertTrue(composeRule.onAllNodesWithTag("inventory_texture_preview_dialog").fetchSemanticsNodes().isEmpty())
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
     @Test
     fun inventoryActionBottomSheetDisablesTexturePreviewRowUnderViewTexture() {
         val host = createHost("rlva_action_sheet_viewtexture_test")

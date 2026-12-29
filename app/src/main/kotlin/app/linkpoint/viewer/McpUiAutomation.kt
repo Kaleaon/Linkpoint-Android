@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -106,6 +107,30 @@ internal suspend fun <T : Any> awaitMcpPixelCopy(
             recycleOnce()
             null
         }
+    }
+}
+
+/**
+ * Android-free checked-state decision helper shared by [McpUiAutomation] and JVM unit tests.
+ * On API 36+ ([minCheckedStateApi], matching [Build.VERSION_CODES.BAKLAVA]), reads the tri-state
+ * checked value via [readCheckedState] and returns `true` only for [checkedStateTrue]
+ * (`AccessibilityNodeInfo.CHECKED_STATE_TRUE`), mapping `CHECKED_STATE_FALSE` (0) and
+ * `CHECKED_STATE_PARTIAL` (2) to `false` to match legacy `isChecked()` and Compose
+ * `ToggleableState.On` semantics. On API 29-35, delegates to [readLegacyChecked].
+ */
+internal fun <T : Any> resolveMcpAccessibilityNodeChecked(
+    info: T?,
+    sdkInt: Int,
+    minCheckedStateApi: Int = 36,
+    checkedStateTrue: Int = 1,
+    readCheckedState: (T) -> Int,
+    readLegacyChecked: (T) -> Boolean,
+): Boolean {
+    if (info == null) return false
+    return if (sdkInt >= minCheckedStateApi) {
+        readCheckedState(info) == checkedStateTrue
+    } else {
+        readLegacyChecked(info)
     }
 }
 
@@ -253,6 +278,28 @@ object McpUiAutomation {
         )
     }
 
+    private fun isAccessibilityNodeChecked(info: AccessibilityNodeInfo?): Boolean = resolveMcpAccessibilityNodeChecked(
+        info = info,
+        sdkInt = Build.VERSION.SDK_INT,
+        minCheckedStateApi = Build.VERSION_CODES.BAKLAVA,
+        checkedStateTrue = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            AccessibilityNodeInfo.CHECKED_STATE_TRUE
+        } else {
+            1
+        },
+        readCheckedState = { node ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                node.checked
+            } else {
+                0
+            }
+        },
+        readLegacyChecked = { node ->
+            @Suppress("DEPRECATION")
+            node.isChecked
+        },
+    )
+
     /**
      * In-process tree walk. A locally created [AccessibilityNodeInfo] is unsealed and
      * has no accessibility connection, so `getChild()`/`performAction()` on it throw;
@@ -260,8 +307,6 @@ object McpUiAutomation {
      * semantics tree (the same nodes TalkBack would see), dispatching actions through
      * semantics actions or [View.performAccessibilityAction].
      */
-    // isChecked has no non-deprecated equivalent across supported API levels.
-    @Suppress("DEPRECATION")
     private fun collectLiveNodes(activity: Activity, maxNodes: Int, maxDepth: Int): CollectedTree {
         val decor = activity.window.decorView
         val density = activity.resources.displayMetrics.density
@@ -450,7 +495,7 @@ object McpUiAutomation {
                     selected = info?.isSelected ?: view.isSelected,
                     scrollable = info?.isScrollable ?: false,
                     checkable = info?.isCheckable ?: false,
-                    checked = info?.isChecked ?: false,
+                    checked = isAccessibilityNodeChecked(info),
                     visible = view.isVisible && view.width > 0 && view.height > 0,
                     password = info?.isPassword ?: false,
                     editable = info?.isEditable ?: false,
