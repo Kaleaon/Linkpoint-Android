@@ -492,7 +492,11 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 46.dp, height = 24.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .border(
+                        resolveSwissControlBorderWidth(resolved),
+                        if (checked) resolved.controlTrackOn else resolved.controlBorder,
+                        resolved.controlTrackShape,
+                    )
                     .padding(3.dp)
                     .testTag("skin_switch_swiss"),
             ) {

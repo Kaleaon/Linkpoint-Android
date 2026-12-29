@@ -355,7 +355,11 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                                    .border(
+                                        resolveSwissControlBorderWidth(resolved),
+                                        resolved.controlBorder,
+                                        resolved.controlThumbShape,
+                                    ),
                             )
                         }
 
@@ -597,18 +601,19 @@ fun SkinSlider(
                                 size = Size(activeWidth, h),
                             )
                             // Swiss end-rule ticks
+                            val tickStrokePx = resolveSwissControlBorderWidth(resolved).toPx()
                             val tickH = 8.dp.toPx()
                             drawLine(
                                 color = hairlineColors.endTickColor,
-                                start = Offset(strokePx / 2f, centerY - tickH / 2f),
-                                end = Offset(strokePx / 2f, centerY + tickH / 2f),
-                                strokeWidth = strokePx,
+                                start = Offset(tickStrokePx / 2f, centerY - tickH / 2f),
+                                end = Offset(tickStrokePx / 2f, centerY + tickH / 2f),
+                                strokeWidth = tickStrokePx,
                             )
                             drawLine(
                                 color = hairlineColors.endTickColor,
-                                start = Offset(size.width - strokePx / 2f, centerY - tickH / 2f),
-                                end = Offset(size.width - strokePx / 2f, centerY + tickH / 2f),
-                                strokeWidth = strokePx,
+                                start = Offset(size.width - tickStrokePx / 2f, centerY - tickH / 2f),
+                                end = Offset(size.width - tickStrokePx / 2f, centerY + tickH / 2f),
+                                strokeWidth = tickStrokePx,
                             )
                         }
 
