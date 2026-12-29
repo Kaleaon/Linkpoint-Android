@@ -34,8 +34,6 @@ import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.core.scene.StudioBackdropMode
-import app.linkpoint.core.scene.StudioLightPlacement
-import app.linkpoint.core.scene.StudioLightState
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -85,6 +83,9 @@ internal fun PhototoolsLookTabContent(
     studioLightThermalCapActive: Boolean,
     liveDofFocusDistanceMeters: Float?,
     liveDofFocusDistanceMetersFlow: StateFlow<Float>?,
+    tapFocusPickMode: Boolean = false,
+    onToggleTapFocusPickMode: (Boolean) -> Unit = {},
+    onSelectTapFocusCaptureSlot: (DofTapFocusCaptureSlot) -> Unit = {},
     cameraPassthroughState: CameraPassthroughState,
     cameraPassthroughNotice: String?,
     onSelectStudioBackdrop: ((StudioBackdropMode) -> Unit)?,
@@ -388,6 +389,9 @@ internal fun PhototoolsLookTabContent(
                     liveDofFocusDistanceMetersFlow = liveDofFocusDistanceMetersFlow,
                     enabled = offscreenPostEnabled,
                     onUpdateLook = { host.auroraWeather.updateCinematicLook(it) },
+                    tapFocusPickMode = tapFocusPickMode,
+                    onToggleTapFocusPickMode = onToggleTapFocusPickMode,
+                    onSelectTapFocusCaptureSlot = onSelectTapFocusCaptureSlot,
                 )
             }
         }
@@ -515,98 +519,15 @@ internal fun PhototoolsLookTabContent(
                     modifier = Modifier.testTag("phototools_passthrough_notice"),
                 )
             }
-            ThemedSwitchRow(
-                title = stringResource(R.string.world_phototools_studio_light_title),
-                summary = stringResource(R.string.world_phototools_studio_light_summary),
-                checked = cinematicLook.studioLight.enabled,
-                onCheckedChange = {
+            PhototoolsStudioLightRigSection(
+                studioLight = cinematicLook.studioLight,
+                thermalCapActive = studioLightThermalCapActive,
+                onStudioLightChange = { updatedRig ->
                     host.auroraWeather.updateCinematicLook(
-                        cinematicLook.copy(
-                            studioLight = cinematicLook.studioLight.copy(enabled = it),
-                        ),
+                        cinematicLook.copy(studioLight = updatedRig),
                     )
                 },
-                modifier = Modifier.testTag("phototools_studio_light"),
             )
-            if (cinematicLook.studioLight.enabled) {
-                ThemedFlowActionRow(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalSpacing = 6.dp,
-                ) {
-                    for (placement in StudioLightPlacement.entries) {
-                        ThemedChip(
-                            selected = cinematicLook.studioLight.placement == placement,
-                            onClick = {
-                                host.auroraWeather.updateCinematicLook(
-                                    cinematicLook.copy(
-                                        studioLight = cinematicLook.studioLight.copy(
-                                            placement = placement,
-                                        ),
-                                    ),
-                                )
-                            },
-                            label = { Text(stringResource(studioLightPlacementLabelRes(placement))) },
-                            modifier = Modifier.testTag(
-                                "phototools_studio_light_${placement.name.lowercase()}",
-                            ),
-                        )
-                    }
-                }
-                val candelaUnitTemplate = stringResource(R.string.world_phototools_unit_candela)
-                ThemedLabeledSlider(
-                    label = stringResource(R.string.world_phototools_studio_light_intensity),
-                    value = cinematicLook.studioLight.intensityCandela,
-                    onValueChange = {
-                        host.auroraWeather.updateCinematicLook(
-                            cinematicLook.copy(
-                                studioLight = cinematicLook.studioLight.copy(
-                                    intensityCandela = it,
-                                ),
-                            ),
-                        )
-                    },
-                    valueRange = 0f..240f,
-                    valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = candelaUnitTemplate) },
-                    sliderModifier = Modifier.testTag("phototools_studio_light_intensity"),
-                )
-                if (
-                    shouldShowStudioLightThermalCapNotice(
-                        studioLightEnabled = cinematicLook.studioLight.enabled,
-                        thermalCapActive = studioLightThermalCapActive,
-                    )
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.world_phototools_studio_light_thermal_cap,
-                            StudioLightState.THERMAL_CAP_CANDELA.toInt(),
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag(
-                            "phototools_studio_light_thermal_cap",
-                        ),
-                    )
-                }
-                val kelvinUnitTemplate = stringResource(R.string.world_phototools_unit_kelvin)
-                ThemedLabeledSlider(
-                    label = stringResource(
-                        R.string.world_phototools_studio_light_color_temperature,
-                    ),
-                    value = cinematicLook.studioLight.colorTemperatureKelvin,
-                    onValueChange = {
-                        host.auroraWeather.updateCinematicLook(
-                            cinematicLook.copy(
-                                studioLight = cinematicLook.studioLight.copy(
-                                    colorTemperatureKelvin = it,
-                                ),
-                            ),
-                        )
-                    },
-                    valueRange = 2200f..7500f,
-                    valueFormatter = { v -> LocaleFormatters.formatDecimal(v, decimals = 0, template = kelvinUnitTemplate) },
-                    sliderModifier = Modifier.testTag("phototools_studio_light_temperature"),
-                )
-            }
         }
     }
     ThemedAccordionSection(
@@ -718,6 +639,7 @@ private fun dofFocusModeLabelRes(mode: DofFocusMode): Int = when (mode) {
     DofFocusMode.AUTO -> R.string.world_phototools_dof_mode_auto
     DofFocusMode.LOCKED -> R.string.world_phototools_dof_mode_locked
     DofFocusMode.MANUAL -> R.string.world_phototools_dof_mode_manual
+    DofFocusMode.TRACK_SUBJECT -> R.string.world_phototools_dof_mode_track_subject
 }
 
 @Composable
@@ -739,7 +661,7 @@ internal fun PhototoolsDofControls(
         liveDofFocusDistanceMeters
     }
     val resolvedDisplayDistance = when (cinematicLook.dofFocusMode) {
-        DofFocusMode.AUTO -> (effectiveLiveDofFocusDistanceMeters ?: cinematicLook.dofFocusDistanceMeters)
+        DofFocusMode.AUTO, DofFocusMode.TRACK_SUBJECT -> (effectiveLiveDofFocusDistanceMeters ?: cinematicLook.dofFocusDistanceMeters)
             .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
 
         DofFocusMode.LOCKED, DofFocusMode.MANUAL ->
@@ -762,7 +684,7 @@ internal fun PhototoolsDofControls(
             val next = when (mode) {
                 DofFocusMode.AUTO -> cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
 
-                DofFocusMode.LOCKED -> cinematicLook.copy(
+                DofFocusMode.LOCKED, DofFocusMode.TRACK_SUBJECT -> cinematicLook.copy(
                     dofFocusMode = DofFocusMode.LOCKED,
                     dofFocusDistanceMeters = resolvedDisplayDistance,
                 )
@@ -793,6 +715,7 @@ internal fun PhototoolsDofControls(
         DofFocusMode.AUTO -> R.string.world_phototools_dof_target_distance
         DofFocusMode.LOCKED -> R.string.world_phototools_dof_locked_focus
         DofFocusMode.MANUAL -> R.string.world_phototools_focus_distance_label
+        DofFocusMode.TRACK_SUBJECT -> R.string.world_phototools_dof_mode_track_subject
     }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,

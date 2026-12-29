@@ -381,7 +381,7 @@ internal fun GroupNoticeCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(listenLabel)
                     }
                 }
@@ -432,7 +432,7 @@ internal fun GroupNoticeCard(
                         variant = ThemedButtonVariant.TONAL,
                     ) {
                         Icon(LinkpointIcons.World.Calendar, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.event_action_save_to_calendar))
                     }
                     ThemedButton(
@@ -455,7 +455,7 @@ internal fun GroupNoticeCard(
                         },
                     ) {
                         Icon(LinkpointIcons.Comms.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (existingNoticeReminder != null) {
@@ -475,7 +475,7 @@ internal fun GroupNoticeCard(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.World.Calendar, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.social_info_add_event_ics))
                     }
                 } else {
@@ -488,7 +488,7 @@ internal fun GroupNoticeCard(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.World.Calendar, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(R.string.social_info_export_ics))
                     }
                 }

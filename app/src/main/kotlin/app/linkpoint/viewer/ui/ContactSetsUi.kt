@@ -731,7 +731,7 @@ internal fun ContactSetsManagerSheet(
         onClose = onDismiss,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 180.dp,
+        compactBodyHeaderReserve = 240.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         ContactSetsManagerContent(

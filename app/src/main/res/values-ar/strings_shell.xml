@@ -598,6 +598,7 @@
     <string name="offline_build_edit_kind_prim_params">معلمات الشكل</string>
     <string name="offline_build_edit_kind_rotation">الدوران</string>
     <string name="offline_build_edit_kind_scale">الحجم</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">تحرير شبكة العناصر الفرعية</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="zero">تمت إعادة %1$s (%2$d بريم)</item>
         <item quantity="one">تمت إعادة %1$s (%2$d بريم)</item>
@@ -662,6 +663,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">تبديل منفذ العرض إلى وضع معاينة 3D</string>
     <string name="offline_build_studio_viewport_reset">إعادة تعيين العرض</string>
     <string name="offline_build_studio_viewport_reset_cd">إعادة تعيين كاميرا منفذ العرض 3D</string>
+    <string name="offline_build_sub_object_banner_converted">تم التحويل إلى شبكة قابلة للتحرير. تم تعطيل منزلقات الشكل البارامتري لهذا العنصر الآن.</string>
+    <string name="offline_build_sub_object_banner_locked">قم بإلغاء قفل هذا العنصر قبل تحويل هندسة شبكة العناصر الفرعية أو تحريرها.</string>
+    <string name="offline_build_sub_object_banner_rigged">لا يمكن تحرير الشبكات المربوطة بأوزان الجلد أو المفاصل في وضع العناصر الفرعية.</string>
+    <string name="offline_build_sub_object_convert_action">تحويل إلى شبكة قابلة للتحرير</string>
+    <string name="offline_build_sub_object_convert_confirm">تحويل</string>
+    <string name="offline_build_sub_object_convert_dialog_body">يؤدي تحويل هذا العنصر البارامتري إلى شبكة قابلة للتحرير إلى تثبيت شكله الحالي في رؤوس وحواف ومثلثات. لن تنطبق منزلقات الشكل البارامتري بعد ذلك، لكن يمكنك التراجع عن التحويل.</string>
+    <string name="offline_build_sub_object_convert_dialog_title">تحويل إلى شبكة قابلة للتحرير؟</string>
+    <string name="offline_build_sub_object_edit_enter">تحرير العناصر الفرعية</string>
+    <string name="offline_build_sub_object_edit_exit">إنهاء وضع العناصر الفرعية</string>
+    <string name="offline_build_sub_object_mode_edge">حافة</string>
+    <string name="offline_build_sub_object_mode_triangle">مثلث</string>
+    <string name="offline_build_sub_object_mode_vertex">رأس</string>
+    <string name="offline_build_sub_object_section_title">محرر شبكة العناصر الفرعية</string>
+    <string name="offline_build_sub_object_selection_hint">انقر على رأس أو حافة أو مثلث في نافذة العرض، ثم اسحب أداة التحريك للنقل.</string>
+    <string name="offline_build_sub_object_selection_summary">المحدد: %1$d · ر:%2$d ح:%3$d م:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">المعاينة ثلاثية الأبعاد غير متاحة على محرك الرسوميات هذا؛ يتم عرض الصورة المصغرة ثنائية الأبعاد بدلاً من ذلك.</string>
     <string name="offline_dressing_room_close_cd">إغلاق غرفة القياس</string>
     <string name="offline_dressing_room_light_neutral_daylight">ضوء النهار</string>
@@ -2347,6 +2363,7 @@
     <string name="shell_state_off">متوقف</string>
     <string name="shell_state_on">مفعّل</string>
     <string name="shell_subview_build_align_short">محاذ</string>
+    <string name="shell_subview_build_array_short">مصف</string>
     <string name="shell_subview_build_contents_short">محتوى</string>
     <string name="shell_subview_build_create_short">جديد</string>
     <string name="shell_subview_build_features_short">مزايا</string>

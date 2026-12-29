@@ -453,7 +453,7 @@ class WorldRenderer(
     internal var appliedTransparentPassthrough: Boolean = false
     internal var appliedArCoreBackdrop: Boolean = false
     internal var appliedWindowSwapChainFlags: Long = SwapChainFlags.CONFIG_DEFAULT
-    internal var studioLightEntity: Int? = null
+    internal val studioLightEntities: IntArray = IntArray(app.linkpoint.core.scene.StudioLightSlot.entries.size)
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
@@ -779,6 +779,7 @@ class WorldRenderer(
     override fun textureConsoleSnapshot(maxEntries: Int): TextureConsoleSnapshot = gpuTextures.textureConsoleSnapshot(maxEntries)
 
     internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
+    internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
     internal val renderMetadataOverlayRenderer = FilamentRenderMetadataOverlayRenderer(session)
     internal var lastAppliedWireframeMode: Boolean = false
 

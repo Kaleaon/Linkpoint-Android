@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -625,6 +624,7 @@ private fun LinkAltPickerDialog(
     ThemedDialog(
         title = stringResource(R.string.social_identity_link_alt_dialog_title, targetDisplayName),
         onDismissRequest = onDismiss,
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -679,7 +679,7 @@ private fun LinkAltPickerDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp),
+                        .adaptiveDialogListHeight(columnScope = this, unifiedScrollMaxHeight = 260.dp),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                 ) {
                     items(filtered, key = { it.id }) { candidate ->

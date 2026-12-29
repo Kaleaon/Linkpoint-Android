@@ -469,6 +469,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectedIds = targetHit?.obj?.localId?.let { listOf(it) } ?: emptyList()
                                     },
                                     onClose = {
+                                        renderer.arrayGhostPreview = null
                                         activeTool = ActiveWorldTool.NONE
                                         buildStudioTarget = null
                                         buildMultiSelectMode = false
@@ -507,6 +508,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         }
                                     },
                                     externalStatusBanner = buildFaceDropperStatus,
+                                    onUpdateArrayGhostPreview = { renderer.arrayGhostPreview = it },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }

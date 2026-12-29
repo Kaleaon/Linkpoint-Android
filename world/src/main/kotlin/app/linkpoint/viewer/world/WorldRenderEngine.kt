@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -241,6 +242,9 @@ interface WorldRenderEngine :
     var buildModeSelectionActive: Boolean
         get() = false
         set(_) {}
+    var arrayGhostPreview: ProceduralArrayGhostPreview?
+        get() = null
+        set(_) {}
     var boxSelectModeEnabled: Boolean
         get() = false
         set(_) {}
@@ -382,10 +386,20 @@ interface WorldRenderEngine :
 
     /**
      * Live resolved Depth of Field focus distance in meters (tracking the active camera target in
-     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual distance otherwise).
+     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual/tracked/rack distance otherwise).
      */
     val liveDofFocusDistanceMeters: StateFlow<Float>
         get() = DefaultLiveDofFocusDistanceState
+
+    /** True while Phototools Tap Focus mode is intercepting single viewport taps for 3D DoF picking. */
+    var tapFocusPickMode: Boolean
+        get() = false
+        set(_) {}
+
+    /** Callback receiving 3D tap-to-focus raycast results on the main thread. */
+    var onTapFocusPick: ((app.linkpoint.viewer.world.shared.DofTapFocusPickResult) -> Unit)?
+        get() = null
+        set(_) {}
 
     /** Whether RLVa enforcement is currently enabled for this viewport. */
     var rlvaEnabled: Boolean

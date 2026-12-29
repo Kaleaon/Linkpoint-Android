@@ -1295,6 +1295,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioContentsTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioLegacyTextureCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt",
@@ -1789,6 +1790,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/TelemetryVerbositySettingsCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/Root.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
             )
@@ -2289,6 +2291,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioModels.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioTextureTab.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioLegacyTextureCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt",

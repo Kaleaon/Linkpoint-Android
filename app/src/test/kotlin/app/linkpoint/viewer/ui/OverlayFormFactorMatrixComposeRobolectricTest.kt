@@ -11,10 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.view.ViewCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import org.junit.After
@@ -58,6 +61,18 @@ object OverlayFormFactorMatrixSpec {
     const val CONFIG_FOLDABLE_TABLETOP_600DP = "overlay_matrix_foldable_tabletop_600dp"
     const val CONFIG_FOLDABLE_BOOK_840DP = "overlay_matrix_foldable_book_840dp"
     const val CONFIG_FOLDABLE_TABLETOP_840DP = "overlay_matrix_foldable_tabletop_840dp"
+    const val CONFIG_PHONE_360DP_PACK_LCARS = "overlay_matrix_phone_360dp_pack_lcars"
+    const val CONFIG_PHONE_360DP_PACK_WIN95 = "overlay_matrix_phone_360dp_pack_win95"
+    const val CONFIG_PHONE_360DP_PACK_PIP_BOY = "overlay_matrix_phone_360dp_pack_pip_boy"
+    const val CONFIG_PHONE_360DP_PACK_TERMINAL = "overlay_matrix_phone_360dp_pack_terminal"
+    const val CONFIG_PHONE_360DP_PACK_ORBITAL = "overlay_matrix_phone_360dp_pack_orbital"
+    const val CONFIG_PHONE_360DP_PACK_LIQUID_GLASS = "overlay_matrix_phone_360dp_pack_liquid_glass"
+    const val CONFIG_TABLET_1024DP_PACK_LCARS = "overlay_matrix_tablet_1024dp_pack_lcars"
+    const val CONFIG_TABLET_1024DP_PACK_WIN95 = "overlay_matrix_tablet_1024dp_pack_win95"
+    const val CONFIG_TABLET_1024DP_PACK_PIP_BOY = "overlay_matrix_tablet_1024dp_pack_pip_boy"
+    const val CONFIG_TABLET_1024DP_PACK_TERMINAL = "overlay_matrix_tablet_1024dp_pack_terminal"
+    const val CONFIG_TABLET_1024DP_PACK_ORBITAL = "overlay_matrix_tablet_1024dp_pack_orbital"
+    const val CONFIG_TABLET_1024DP_PACK_LIQUID_GLASS = "overlay_matrix_tablet_1024dp_pack_liquid_glass"
 
     val INVARIANT_CONFIG_NAMES: Set<String> = linkedSetOf(
         CONFIG_PHONE_320DP,
@@ -83,6 +98,18 @@ object OverlayFormFactorMatrixSpec {
         CONFIG_FOLDABLE_TABLETOP_600DP,
         CONFIG_FOLDABLE_BOOK_840DP,
         CONFIG_FOLDABLE_TABLETOP_840DP,
+        CONFIG_PHONE_360DP_PACK_LCARS,
+        CONFIG_PHONE_360DP_PACK_WIN95,
+        CONFIG_PHONE_360DP_PACK_PIP_BOY,
+        CONFIG_PHONE_360DP_PACK_TERMINAL,
+        CONFIG_PHONE_360DP_PACK_ORBITAL,
+        CONFIG_PHONE_360DP_PACK_LIQUID_GLASS,
+        CONFIG_TABLET_1024DP_PACK_LCARS,
+        CONFIG_TABLET_1024DP_PACK_WIN95,
+        CONFIG_TABLET_1024DP_PACK_PIP_BOY,
+        CONFIG_TABLET_1024DP_PACK_TERMINAL,
+        CONFIG_TABLET_1024DP_PACK_ORBITAL,
+        CONFIG_TABLET_1024DP_PACK_LIQUID_GLASS,
     )
 }
 
@@ -154,9 +181,11 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         var activeEntry by mutableStateOf(entries.first())
         activeEntry.setup(app)
+        var hostView: android.view.View? = null
 
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
+            hostView = LocalView.current
             val current = activeEntry
             key(current.surfaceId) {
                 OverlayMatrixHost(
@@ -188,6 +217,9 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                         layoutDirection = config.layoutDirection,
                     )
                     composeRule.runOnUiThread {
+                        hostView?.let { view ->
+                            val _ = ViewCompat.dispatchApplyWindowInsets(view, dialogInsets)
+                        }
                         dispatchOverlayWindowInsetsToShownDialogs(dialogInsets)
                     }
                     advanceDeterministicFrames(initialFrames = 1, settleTimeMs = 0L, finalFrames = 2)
@@ -607,6 +639,162 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 viewportWidthDp = 840f,
                 viewportHeightDp = 1200f,
                 postureKind = DevicePostureKind.TABLETOP,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dpLcarsPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_PACK_LCARS,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutPack = LayoutPacks.LCARS,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dpWin95Pack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_PACK_WIN95,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutPack = LayoutPacks.WIN95,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dpPipBoyPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_PACK_PIP_BOY,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutPack = LayoutPacks.PIP_BOY,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dpTerminalPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_PACK_TERMINAL,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutPack = LayoutPacks.TERMINAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dpOrbitalPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_PACK_ORBITAL,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutPack = LayoutPacks.ORBITAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun allConcreteOverlaysPassLayoutInvariantsOnPhone360dpLiquidGlassPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_PHONE_360DP_PACK_LIQUID_GLASS,
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                layoutPack = LayoutPacks.LIQUID_GLASS,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dpLcarsPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_1024DP_PACK_LCARS,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                layoutPack = LayoutPacks.LCARS,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dpWin95Pack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_1024DP_PACK_WIN95,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                layoutPack = LayoutPacks.WIN95,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dpPipBoyPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_1024DP_PACK_PIP_BOY,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                layoutPack = LayoutPacks.PIP_BOY,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dpTerminalPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_1024DP_PACK_TERMINAL,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                layoutPack = LayoutPacks.TERMINAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dpOrbitalPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_1024DP_PACK_ORBITAL,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                layoutPack = LayoutPacks.ORBITAL,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun allConcreteOverlaysPassLayoutInvariantsOnTablet1024dpLiquidGlassPack() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_TABLET_1024DP_PACK_LIQUID_GLASS,
+                viewportWidthDp = 1024f,
+                viewportHeightDp = 768f,
+                layoutPack = LayoutPacks.LIQUID_GLASS,
             ),
         )
     }

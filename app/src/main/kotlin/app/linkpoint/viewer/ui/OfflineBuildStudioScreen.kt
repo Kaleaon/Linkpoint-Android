@@ -348,12 +348,16 @@ internal fun OfflineBuildStudioScreen(
 
     val backend = remember(state) { OfflineSceneBuildBackend(state) }
     var activeTab by rememberSaveable { mutableStateOf(BuildStudioTab.OBJECT) }
+    var arrayGhostPreview by remember { mutableStateOf<app.linkpoint.core.scene.ProceduralArrayGhostPreview?>(null) }
     var createPreset by rememberSaveable { mutableStateOf(OfflinePrimShapePreset.BOX) }
     var showWeightBreakdown by rememberSaveable { mutableStateOf(false) }
     var showBudgetControls by rememberSaveable { mutableStateOf(false) }
     var customBudgetInput by rememberSaveable { mutableStateOf("") }
     var showLinearArray by rememberSaveable { mutableStateOf(false) }
     var showColladaExportDialog by rememberSaveable { mutableStateOf(false) }
+    var editingOfflineScriptTarget by remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
+    var viewingOfflineNotecardTarget by remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
+    var editingOfflineNotecardTarget by remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
     var arInspectorSubject by remember { mutableStateOf<ArSpatialInspectorSubject?>(null) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
@@ -907,6 +911,7 @@ internal fun OfflineBuildStudioScreen(
                     memoryBudgetProfile = memoryBudgetProfile,
                     cameraState = cameraState,
                     onCameraChange = { cameraState = it },
+                    arrayGhostPreview = arrayGhostPreview,
                     gizmoConfig = gizmoConfig,
                     gizmoCallbacks = gizmoCallbacks,
                     onGizmoModeChange = { gizmoMode = it },
@@ -1191,6 +1196,19 @@ internal fun OfflineBuildStudioScreen(
             },
             onOpenAssetPicker = openOfflineAssetPicker,
             onStartFaceDropper = { faceDropperActive = true },
+            onUpdateArrayGhostPreview = { arrayGhostPreview = it },
+            onEditScript = { prim, item ->
+                editingOfflineScriptTarget = OfflineTaskContentTarget(
+                    localId = prim.localId,
+                    itemId = item.itemId,
+                )
+            },
+            onViewNotecard = { prim, item ->
+                viewingOfflineNotecardTarget = OfflineTaskContentTarget(
+                    localId = prim.localId,
+                    itemId = item.itemId,
+                )
+            },
             resolveSubObjectMeshForPrim = { obj ->
                 val sculpt = obj.sculpt
                 if (sculpt != null && sculpt.kind == SculptKind.MESH) {
@@ -1356,5 +1374,18 @@ internal fun OfflineBuildStudioScreen(
         onSceneVersionChanged = { state.notifySceneVersionChanged() },
         onError = { setStatus(it, true) },
         onDismiss = { activeAssetPicker = null },
+    )
+
+    OfflineBuildStudioContentEditorsHost(
+        state = state,
+        backend = backend,
+        editingScriptTarget = editingOfflineScriptTarget,
+        viewingNotecardTarget = viewingOfflineNotecardTarget,
+        editingNotecardTarget = editingOfflineNotecardTarget,
+        onDismissScriptEditor = { editingOfflineScriptTarget = null },
+        onDismissNotecardReader = { viewingOfflineNotecardTarget = null },
+        onOpenNotecardEditor = { target -> editingOfflineNotecardTarget = target },
+        onDismissNotecardEditor = { editingOfflineNotecardTarget = null },
+        onStatus = setStatus,
     )
 }

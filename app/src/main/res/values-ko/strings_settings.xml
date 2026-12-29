@@ -1933,6 +1933,9 @@
     <string name="settings_keyword_alerts_input_hint">쉼표 또는 줄바꿈으로 키워드를 구분하세요</string>
     <string name="settings_keyword_alerts_input_label">키워드</string>
     <string name="settings_keyword_alerts_input_placeholder">Kalea, 음악, 이벤트, 텔레포트</string>
+    <string name="settings_keyword_alerts_negative_hint">일치 시 그룹 알림음, 음성 읽기 및 푸시 알림을 차단합니다</string>
+    <string name="settings_keyword_alerts_negative_label">음소거된 스팸 키워드(전역)</string>
+    <string name="settings_keyword_alerts_negative_placeholder">경품, 추첨, 구독</string>
     <string name="settings_keyword_alerts_preview_body">안녕 Kalea, 광장에서 라이브 음악 이벤트가 5분 뒤에 시작해!</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">오후 7:14</string>

@@ -286,10 +286,72 @@
     <string name="enum_recent_time_window_last_30d">30日</string>
     <string name="enum_recent_time_window_last_7d">7日間</string>
     <string name="enum_recent_time_window_since_login">ログイン以降</string>
+    <plurals name="group_bans_bulk_unban_action">
+        <item quantity="other">%1$d 人のBANを解除</item>
+    </plurals>
+    <plurals name="group_bulk_ban_confirm_body">
+        <item quantity="other">選択した %1$d 人を %2$s からBANしますか？グループから除外され再参加できなくなります。</item>
+    </plurals>
+    <plurals name="group_bulk_ban_confirm_title">
+        <item quantity="other">%1$d 人のメンバーをBANしますか？</item>
+    </plurals>
+    <plurals name="group_bulk_eject_confirm_body">
+        <item quantity="other">選択した %1$d 人を %2$s から追放しますか？</item>
+    </plurals>
+    <plurals name="group_bulk_eject_confirm_title">
+        <item quantity="other">%1$d 人のメンバーを追放しますか？</item>
+    </plurals>
+    <plurals name="group_bulk_eject_partial_failure">
+        <item quantity="other">%1$d 人の追放に失敗しました（%2$d 人成功）。</item>
+    </plurals>
+    <plurals name="group_bulk_protected_skipped_warning">
+        <item quantity="other">保護対象メンバー（オーナーまたは自分自身）%1$d 人を除外しました。</item>
+    </plurals>
+    <string name="group_bulk_roles_mode_add">ロールを追加</string>
+    <string name="group_bulk_roles_mode_remove">ロールを削除</string>
+    <plurals name="group_bulk_roles_partial_failure">
+        <item quantity="other">%1$d 人のロール更新に失敗しました（%2$d 人成功）。</item>
+    </plurals>
+    <string name="group_bulk_roles_select_required">更新するロールを少なくとも1つ選択してください。</string>
+    <plurals name="group_bulk_roles_title">
+        <item quantity="other">%1$d 人のロールを更新</item>
+    </plurals>
+    <string name="group_member_protected_label">保護対象</string>
+    <string name="group_members_bulk_action_ban">禁止</string>
+    <string name="group_members_bulk_action_eject">追放</string>
+    <string name="group_members_bulk_action_roles">ロール</string>
+    <string name="group_members_bulk_clear_selection">解除</string>
+    <string name="group_members_bulk_select">選択</string>
+    <string name="group_members_bulk_select_all">すべて選択 (%1$d)</string>
+    <string name="group_members_filter_all">すべて</string>
+    <string name="group_members_filter_over_30d">30日超</string>
+    <string name="group_members_filter_over_90d">90日超</string>
+    <string name="group_members_filter_unknown">不明</string>
+    <plurals name="group_members_selected_count">
+        <item quantity="other">%1$d 人を選択中</item>
+    </plurals>
+    <string name="group_members_sort_cd">メンバーを並び替え</string>
+    <string name="group_members_sort_default">並び替え: 標準</string>
+    <string name="group_members_sort_name">並び替え: 名前</string>
+    <string name="group_members_sort_oldest">最終ログインが古い順</string>
+    <string name="group_members_sort_recent">最終ログインが新しい順</string>
     <string name="group_notice_attachment_generic">添付ファイル</string>
+    <string name="group_notice_attachment_requires_copy_transfer">お知らせの添付にはコピーと譲渡の権限が必要です。</string>
+    <string name="group_notice_clear_draft">下書きを削除</string>
+    <string name="group_notice_close_save_draft">下書きを保存</string>
+    <string name="group_notice_delivery_now">今すぐ送信</string>
+    <string name="group_notice_delivery_schedule">予約送信</string>
     <string name="group_notice_hide">非表示</string>
     <string name="group_notice_loading">お知らせを読み込み中…</string>
     <string name="group_notice_no_subject">(件名なし)</string>
+    <string name="group_notice_save_template">テンプレート保存</string>
+    <string name="group_notice_schedule_action">お知らせを予約</string>
+    <string name="group_notice_schedule_must_be_future">将来の日時を選択してください。</string>
+    <string name="group_notice_schedule_offline_hint">接続中は自動送信し、オフライン時はローカルリマインダーを表示します。</string>
+    <string name="group_notice_template_delete">テンプレートを削除</string>
+    <string name="group_notice_template_saved">このグループのテンプレートを保存しました。</string>
+    <string name="group_notice_templates_empty">保存されたテンプレートはありません。</string>
+    <string name="group_notice_templates_label">テンプレート</string>
     <string name="group_notices_digest_banner_action">通知を開く</string>
     <string name="group_notices_digest_banner_empty">参加しているすべてのグループのアーカイブ通知やグループギフトを閲覧します。</string>
     <plurals name="group_notices_digest_banner_summary">
@@ -316,6 +378,23 @@
     <string name="group_notices_sort_date_desc">新しい順</string>
     <string name="group_notices_sort_sender_asc">送信者順</string>
     <string name="group_notices_sort_subject_asc">件名順</string>
+    <string name="group_scheduled_notice_reminder_body">%1$s — 接続時にLinkpointを開いて送信してください。</string>
+    <string name="group_scheduled_notice_reminder_title">予約お知らせの送信時刻です: %1$s</string>
+    <string name="group_scheduled_notice_send_now">今すぐ送信</string>
+    <string name="group_scheduled_notice_sent_snackbar">予約グループお知らせを送信しました。</string>
+    <string name="group_scheduled_notice_status_due_offline">オフライン中に期限到達 · 接続後に今すぐ送信</string>
+    <string name="group_scheduled_notice_status_failed">送信に失敗しました</string>
+    <string name="group_scheduled_notice_status_failed_detail">失敗: %1$s</string>
+    <string name="group_scheduled_notice_status_pending">予約済み · %1$s</string>
+    <string name="group_scheduled_notice_status_sent">送信済み</string>
+    <plurals name="group_scheduled_notices_due_offline_strip">
+        <item quantity="other">オフライン中の期限到来お知らせ %1$d 件</item>
+    </plurals>
+    <string name="group_scheduled_notices_manage">管理</string>
+    <string name="group_scheduled_notices_section_title">予約済みのお知らせ</string>
+    <plurals name="group_scheduled_notices_strip_summary">
+        <item quantity="other">予約お知らせ %1$d 件 · 次回 %2$s</item>
+    </plurals>
     <string name="inventory_action_new_notecard">新しいノートカード</string>
     <string name="inventory_action_sheet_close_cd">%1$sを閉じる</string>
     <string name="inventory_action_upload_local_asset">ローカルアセットをアップロード</string>

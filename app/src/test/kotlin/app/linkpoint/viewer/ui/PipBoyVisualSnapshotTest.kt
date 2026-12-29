@@ -44,6 +44,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SimTelemetry
+import app.linkpoint.core.net.GridCapabilityProfile
+import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
@@ -105,17 +107,22 @@ object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpPipBoyChatTranscript",
         "compactPhone360dpPipBoyChatTranscriptManualLight",
         "compactPhone360dpPipBoyInventoryTerminal",
+        "compactPhone360dpPipBoyInventoryTerminalGridOpenSim",
         "compactPhone360dpPipBoyInventoryTerminalManualLight",
         "compactPhone360dpPipBoyInventoryTerminalMultiSelect",
         "compactPhone360dpPipBoyLoginFontScale200",
         "compactPhone360dpPipBoyShell",
         "compactPhone360dpPipBoyShellFontScale150",
         "compactPhone360dpPipBoyShellFontScale200",
+        "compactPhone360dpPipBoyShellHighContrast",
         "compactPhone360dpPipBoyShellManualLight",
+        "compactPhone360dpPipBoyShellManualLightHighContrast",
         "compactPhone360dpPipBoySoundRadarOverlay",
         "compactPhone360dpPipBoySoundRadarOverlayManualLight",
         "compactPhone360dpPipBoyWorldHud",
+        "compactPhone360dpPipBoyWorldHudHighContrast",
         "compactPhone360dpPipBoyWorldHudManualLight",
+        "compactPhone360dpPipBoyWorldHudManualLightHighContrast",
         "compactPhone360dpPipBoyWorldInShellHud",
         "compactPhone360dpPipBoyWorldInShellHudFontScale150",
         "compactPhone360dpPipBoyWorldInShellHudFontScale200",
@@ -133,6 +140,7 @@ object PipBoyVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpPipBoyWorldTouchCockpitManualLight",
         "foldable720dpBookPosturePipBoySplitHost",
         "foldable720dpTabletopPosturePipBoyCockpitPane",
+        "foldable720dpTabletopPosturePipBoySplitHost",
         "tablet1024dpPipBoyInventoryTerminalSplitPane",
         "tablet1024dpPipBoyWideRailShell",
         "tablet1024x600dpPipBoyWorldInShellHud",
@@ -213,6 +221,7 @@ class PipBoyVisualSnapshotTest {
         settleTimeMs: Long = 0L,
         fontScale: Float? = null,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
+        hingeBoundsPx: HingeBoundsPx? = null,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = PipBoyVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
@@ -222,6 +231,7 @@ class PipBoyVisualSnapshotTest {
             configName = configName,
             fontScale = fontScale,
             postureKind = postureKind,
+            hingeBoundsPx = hingeBoundsPx,
         )
     }
 
@@ -366,6 +376,7 @@ class PipBoyVisualSnapshotTest {
         palette: PaletteDef = pipBoyGreenPalette,
         fontScale: Float = 1.0f,
         crtEffectsEnabled: Boolean = true,
+        highContrastOverride: Boolean? = null,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
@@ -374,7 +385,11 @@ class PipBoyVisualSnapshotTest {
             LocalDecorativeMotionAllowed provides false,
             LocalCrtEffectsEnabled provides crtEffectsEnabled,
         ) {
-            LinkpointTheme(palette = palette, layout = pipBoyPack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = pipBoyPack,
+                highContrastOverride = highContrastOverride,
+            ) {
                 content()
             }
         }
@@ -388,6 +403,7 @@ class PipBoyVisualSnapshotTest {
         palette: PaletteDef = pipBoyGreenPalette,
         fontScale: Float = 1.0f,
         crtEffectsEnabled: Boolean = true,
+        highContrastOverride: Boolean? = null,
         selectedDestination: NavDestination = NavDestination.CHAT,
         title: String = "Local Chat",
         subtitle: String = "Ahern (128, 128)",
@@ -397,6 +413,7 @@ class PipBoyVisualSnapshotTest {
             palette = palette,
             fontScale = fontScale,
             crtEffectsEnabled = crtEffectsEnabled,
+            highContrastOverride = highContrastOverride,
         ) {
             val state = ShellChromeState(
                 title = title,
@@ -750,7 +767,7 @@ class PipBoyVisualSnapshotTest {
                 }
             }
         }
-        captureRootSnapshot()
+        captureRootSnapshot(fontScale = 1.5f)
     }
 
     @Test
@@ -1506,7 +1523,7 @@ class PipBoyVisualSnapshotTest {
                 PipBoyInShellWorldHudContent(host = host, nearbyAvatars = nearbyAvatars)
             }
         }
-        captureRootSnapshot(frameCount = 6)
+        captureRootSnapshot(frameCount = 6, fontScale = 1.5f)
     }
 
     @Test
@@ -1649,6 +1666,7 @@ class PipBoyVisualSnapshotTest {
         captureRootSnapshot(
             frameCount = 6,
             postureKind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookPosture.hingeBoundsPx,
         )
     }
 
@@ -1678,7 +1696,6 @@ class PipBoyVisualSnapshotTest {
         }
         captureRootSnapshot(
             frameCount = 6,
-            postureKind = DevicePostureKind.TABLETOP,
         )
     }
 
@@ -1886,16 +1903,299 @@ class PipBoyVisualSnapshotTest {
         captureRootSnapshot(frameCount = 4)
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyShellHighContrast() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                palette = pipBoyGreenPalette,
+                crtEffectsEnabled = true,
+                highContrastOverride = true,
+                selectedDestination = NavDestination.CHAT,
+                title = "Status",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "High Contrast CRT",
+                        subtitle = "Pip-Boy Green // HC Active",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "High-contrast mode enforces 7:1 text and 4.5:1 chrome floors across Pip-Boy surfaces.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "PALETTE: PIPBOY_GREEN · HIGH CONTRAST: ENABLED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyShellManualLightHighContrast() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                palette = pipBoyManualPalette,
+                crtEffectsEnabled = true,
+                highContrastOverride = true,
+                selectedDestination = NavDestination.CHAT,
+                title = "Field Manual",
+                subtitle = "Ahern (128, 128)",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Manual Light HC",
+                        subtitle = "Pip-Boy Manual // HC Active",
+                        onClose = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "Light field-manual palette enforces high-contrast ink and border legibility.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "PALETTE: PIPBOY_MANUAL · HIGH CONTRAST: ENABLED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldHudHighContrast() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture(
+                palette = pipBoyGreenPalette,
+                crtEffectsEnabled = true,
+                highContrastOverride = true,
+            ) {
+                PipBoyWorldHudContent(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyWorldHudManualLightHighContrast() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyDeterministicFixture(
+                palette = pipBoyManualPalette,
+                crtEffectsEnabled = true,
+                highContrastOverride = true,
+            ) {
+                PipBoyWorldHudContent(host = host)
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun foldable720dpTabletopPosturePipBoySplitHost() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides tabletopPosture) {
+                PipBoyDeterministicFixture {
+                    val snack = remember { SnackbarHostState() }
+                    val activeLayout = LocalLinkpointLayout.current
+                    val activeLook = LocalLinkpointLook.current
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val isWide = shouldUseWideNavChrome(
+                            availWidthDp = maxWidth.value,
+                            posture = tabletopPosture,
+                        )
+                        val chromeState = ShellChromeState(
+                            title = "Inventory",
+                            subtitle = "Ahern (128, 128)",
+                            balance = "L$ 1,250",
+                            isWide = isWide,
+                            snack = snack,
+                            host = host,
+                            destinationBadges = mapOf(NavDestination.CHAT to 3),
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.INVENTORY,
+                            onSelectDestination = {},
+                            layout = activeLayout,
+                            look = activeLook,
+                        )
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.PIP_BOY,
+                            state = chromeState,
+                        ) {
+                            var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { coords ->
+                                        containerOrigin = coords.positionInWindow()
+                                    },
+                            ) {
+                                NonWorldSplitHost(
+                                    host = host,
+                                    destination = NavDestination.INVENTORY,
+                                    splitMode = SplitCockpitMode.TABLETOP,
+                                    posture = tabletopPosture,
+                                    containerOriginInWindow = containerOrigin,
+                                    containerWidthPx = constraints.maxWidth.toFloat(),
+                                    containerHeightPx = constraints.maxHeight.toFloat(),
+                                    paneMode = PersistentSidePaneMode.BOTH,
+                                    onCyclePaneMode = {},
+                                    onSelectPaneMode = {},
+                                    sidePaneVisible = true,
+                                ) {
+                                    Text("Inventory Primary")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(
+            frameCount = 6,
+            postureKind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopPosture.hingeBoundsPx,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPipBoyInventoryTerminalGridOpenSim() {
+        val host = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+        seedDeterministicShellSession(host)
+        setSessionFlow(
+            host.session,
+            "_gridCapabilityProfile",
+            GridCapabilityProfile(
+                gridCacheKey = "osgrid",
+                platform = GridPlatform.OPENSIM,
+            ),
+        )
+        val baseState = sampleInventoryState()
+        val suitcaseItem = InventoryItem(
+            id = ITEM_SUITCASE_TOKEN_ID,
+            parentId = SUITCASE_FOLDER_ID,
+            name = "Hypergrid Compass",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Portable OpenSim Hypergrid beacon",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
+        )
+        val openSimInventory = baseState.copy(
+            folders = linkedMapOf<UUID, InventoryFolder>().apply {
+                putAll(baseState.folders)
+                put(
+                    SUITCASE_FOLDER_ID,
+                    InventoryFolder(
+                        id = SUITCASE_FOLDER_ID,
+                        parentId = ROOT_FOLDER_ID,
+                        name = "My Suitcase",
+                        typeDefault = ViewerSession.FT_SUITCASE,
+                        version = 1,
+                    ),
+                )
+            },
+            items = linkedMapOf<UUID, List<InventoryItem>>().apply {
+                putAll(baseState.items)
+                put(SUITCASE_FOLDER_ID, listOf(suitcaseItem))
+            },
+            loaded = baseState.loaded + SUITCASE_FOLDER_ID,
+            userProtectedFolderIds = setOf(OUTFITS_FOLDER_ID),
+        )
+        setSessionFlow(host.session, "_inventory", openSimInventory)
+        host.subViews.reset()
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PipBoyShellFixture(
+                host = host,
+                isWide = false,
+                selectedDestination = NavDestination.INVENTORY,
+                title = "Inventory",
+                subtitle = "OSGrid (128, 128)",
+            ) {
+                InventoryScreen(host = host)
+            }
+        }
+        advanceDeterministicFrames(frameCount = 6)
+        val _ = composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        advanceDeterministicFrames(frameCount = 4)
+        val _ = composeRule.onNodeWithTag("inventory_layout_mode_toggle").performClick()
+        advanceDeterministicFrames(frameCount = 4)
+        val _ = composeRule.onNodeWithTag(
+            "inventory_grid_folder_protected_icon_$OUTFITS_FOLDER_ID",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        captureRootSnapshot(frameCount = 4)
+    }
+
     private companion object {
         const val FIXED_TIMESTAMP_MS = 1_700_000_000_000L
 
         val ROOT_FOLDER_ID: UUID = UUID.fromString("00000000-0000-4000-8000-000000000101")
         val OUTFITS_FOLDER_ID: UUID = UUID.fromString("00000000-0000-4000-8000-000000000110")
         val INBOX_FOLDER_ID: UUID = UUID.fromString("00000000-0000-4000-8000-000000000111")
+        val SUITCASE_FOLDER_ID: UUID = UUID.fromString("00000000-0000-4000-8000-000000000112")
         val ITEM_JUMPSUIT_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000001")
         val ITEM_LASER_PISTOL_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000002")
         val ITEM_LANDMARK_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000003")
         val ITEM_NUKA_COLA_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000004")
+        val ITEM_SUITCASE_TOKEN_ID: UUID = UUID.fromString("20000000-0000-4000-8000-000000000005")
         val AVATAR_SELF_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000001")
         val AVATAR_OVERSEER_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000002")
         val AVATAR_SCOUT_ID: UUID = UUID.fromString("30000000-0000-4000-8000-000000000003")

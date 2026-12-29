@@ -212,6 +212,11 @@ internal class ViewerSessionSocialDelegate(
     override fun requestGroupRoles(groupId: UUID) = with(session) { requestGroupRolesImpl(groupId) }
     override fun inviteGroupMember(groupId: UUID, inviteeId: UUID, roleId: UUID) = with(session) { inviteGroupMemberImpl(groupId, inviteeId, roleId) }
     override suspend fun ejectGroupMember(groupId: UUID, ejecteeId: UUID): Boolean = with(session) { ejectGroupMemberImpl(groupId, ejecteeId) }
+    override suspend fun ejectGroupMembers(
+        groupId: UUID,
+        ejecteeIds: List<UUID>,
+        protectedOwnerIds: Set<UUID>,
+    ): BatchEjectResult = with(session) { ejectGroupMembersImpl(groupId, ejecteeIds, protectedOwnerIds) }
     override fun hasGroupBanListCap(): Boolean = with(session) { groupAdmin.hasGroupBanListCap() }
     override suspend fun fetchGroupBanList(groupId: UUID): GroupBanListState = with(session) { groupAdmin.fetchGroupBanList(groupId) }
     override suspend fun banGroupMembers(

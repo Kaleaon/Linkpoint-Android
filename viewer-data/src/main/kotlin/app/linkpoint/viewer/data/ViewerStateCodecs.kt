@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.HudStableKey
@@ -63,6 +64,7 @@ object CameraBookmarkCodec {
         val freeOffset: Vec3Dto,
         val rollDegrees: Double,
         val focusTarget: Vec3Dto? = null,
+        val dofFocusDistanceMeters: Double? = null,
     )
 
     @Serializable
@@ -84,6 +86,7 @@ object CameraBookmarkCodec {
         val focusTarget: JsonObject? = null,
         val freeOffset: JsonObject? = null,
         val rollDegrees: JsonPrimitive? = null,
+        val dofFocusDistanceMeters: JsonPrimitive? = null,
     )
 
     fun sanitizeName(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(MAX_NAME_LENGTH)
@@ -155,6 +158,12 @@ object CameraBookmarkCodec {
                 freeOffset = encodeVec3(b.freeOffset),
                 rollDegrees = roll.toDouble(),
                 focusTarget = b.focusTarget?.let(::encodeVec3),
+                dofFocusDistanceMeters = b.dofFocusDistanceMeters
+                    ?.takeIf { it.isFinite() }
+                    ?.coerceIn(
+                        CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
+                        CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
+                    )?.toDouble(),
             )
         }
         return viewerStateJson.encodeToString(
@@ -208,6 +217,12 @@ object CameraBookmarkCodec {
                 } else {
                     0f
                 }
+                val dofFocusDistanceMeters = dto.dofFocusDistanceMeters?.doubleOrNull?.toFloat()
+                    ?.takeIf { it.isFinite() }
+                    ?.coerceIn(
+                        CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS,
+                        CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS,
+                    )
                 val _ = out.removeAll { it.name == name }
                 out += CameraBookmark(
                     id = id,
@@ -220,6 +235,7 @@ object CameraBookmarkCodec {
                     focusTarget = focusTarget,
                     freeOffset = freeOffset,
                     rollDegrees = rollDegrees,
+                    dofFocusDistanceMeters = dofFocusDistanceMeters,
                 )
             }
             out.takeLast(MAX_CAMERA_BOOKMARKS)

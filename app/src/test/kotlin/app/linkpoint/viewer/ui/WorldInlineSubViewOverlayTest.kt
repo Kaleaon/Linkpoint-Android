@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -586,7 +588,7 @@ class WorldInlineSubViewOverlayTest {
             measuredMacroStripHeightDp = Dp.Unspecified,
             macroStripScale = 1.35f,
         )
-        assertEquals((HUD_MACRO_STRIP_HEIGHT.value * 1.35f).dp, scaledHeight)
+        assertEquals(HUD_MACRO_STRIP_HEIGHT.value * 1.35f, scaledHeight.value, 0.01f)
         val scaledBottom = resolveWorldInlineSubViewBottomPadding(
             baseBottomCenterPadding = 96.dp,
             isSeated = false,
@@ -935,9 +937,15 @@ class WorldInlineSubViewOverlayTest {
         }
 
         fun readTileTextSizes(tag: String): List<Float> {
-            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val root = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
             val results = mutableListOf<TextLayoutResult>()
-            val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            fun collect(node: SemanticsNode) {
+                val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
+                for (child in node.children) {
+                    collect(child)
+                }
+            }
+            collect(root)
             return results.map { it.layoutInput.style.fontSize.value }
         }
 

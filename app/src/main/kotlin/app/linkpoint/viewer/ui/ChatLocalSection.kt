@@ -37,6 +37,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchState
@@ -244,12 +245,14 @@ internal fun LocalChat(
             redactNames = hideNearbyNames || privacyShield.isActive,
         )
         if (localTypingText != null) {
-            LocalTypingIndicatorRow(
-                text = localTypingText,
-                modifier = Modifier
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
-                    .testTag("local_typing_indicator"),
-            )
+            ResponsiveReadingChromeContainer {
+                LocalTypingIndicatorRow(
+                    text = localTypingText,
+                    modifier = Modifier
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                        .testTag("local_typing_indicator"),
+                )
+            }
         }
         LocalChatComposerSection(
             host = host,

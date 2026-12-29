@@ -103,7 +103,7 @@ fun LanguagePickerSheet(
         onClose = onDismiss,
         closeTestTag = "language_sheet_close",
         closeContentDescription = stringResource(R.string.settings_language_close_cd),
-        compactBodyHeaderReserve = 180.dp,
+        compactBodyHeaderReserve = 240.dp,
         playHeaderCloseSound = false,
         sheetState = sheetState,
         paneTitleText = sheetTitle,

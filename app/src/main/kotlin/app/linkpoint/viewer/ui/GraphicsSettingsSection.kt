@@ -43,7 +43,6 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -51,7 +50,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -76,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AndroidGameMode
@@ -85,12 +82,10 @@ import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
-import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
-import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
@@ -1417,138 +1412,6 @@ internal fun GraphicsSettingsPanel(
 }
 
 @Composable
-private fun RenderEngineStatusCard(
-    renderBackendStatus: RenderBackendStatus,
-    onRetryRenderer: () -> Unit,
-    onDismissNotice: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    val hasRendererExplanation = renderBackendStatus.fallbackOccurred ||
-        renderBackendStatus.autoSelectionReason != null ||
-        renderBackendStatus.isRequestedDifferentFromActive
-    val fallbackColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = if (hasRendererExplanation) {
-            fallbackColors.container
-        } else {
-            cs.surfaceVariant.copy(alpha = 0.55f)
-        },
-        contentColor = if (hasRendererExplanation) {
-            fallbackColors.content
-        } else {
-            cs.onSurfaceVariant
-        },
-        borderColor = if (hasRendererExplanation) {
-            cs.tertiary
-        } else {
-            cs.outlineVariant
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .linkpointPoliteStatus(mergeDescendants = true)
-            .testTag("settings_render_engine_status"),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            val activeBackendLabel = if (renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT) {
-                renderBackendStatus.activeGraphicsApiLabel
-            } else {
-                stringResource(renderBackendStatus.activeBackend.displayNameRes)
-            }
-            val requestedBackendLabel = if (renderBackendStatus.requestedBackend == RenderEngineBackend.FILAMENT) {
-                renderBackendStatus.requestedGraphicsApiLabel
-            } else {
-                stringResource(renderBackendStatus.requestedBackend.displayNameRes)
-            }
-            Text(
-                text = stringResource(
-                    R.string.render_engine_status_gpu,
-                    renderBackendStatus.detectedGpuLabel,
-                    activeBackendLabel,
-                ),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = stringResource(
-                    R.string.render_engine_status_requested_active,
-                    requestedBackendLabel,
-                    activeBackendLabel,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.testTag("settings_render_engine_requested_active"),
-            )
-            val fallbackReason = renderBackendStatus.fallbackReason
-            val autoSelectionReason = renderBackendStatus.autoSelectionReason
-            val isVulkanAutoLatched = autoSelectionReason == VulkanAutoSelectionReason.RuntimeCrashLatched ||
-                autoSelectionReason is VulkanAutoSelectionReason.InitFailureLatched
-            val reasonText = when {
-                isVulkanAutoLatched ->
-                    autoSelectionReason.formatLocalized()
-
-                renderBackendStatus.fallbackOccurred && fallbackReason != null ->
-                    fallbackReason.formatLocalized()
-
-                autoSelectionReason != null ->
-                    autoSelectionReason.formatLocalized()
-
-                else -> null
-            }
-            if (reasonText != null) {
-                Text(
-                    text = reasonText,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.testTag("settings_render_engine_reason"),
-                )
-            }
-            val canRetryRenderer = renderBackendStatus.crashRecoveryReverted ||
-                isVulkanAutoLatched ||
-                (renderBackendStatus.fallbackOccurred && renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES)
-            val canDismissNotice = renderBackendStatus.crashRecoveryReverted ||
-                (renderBackendStatus.fallbackOccurred && !renderBackendStatus.noticeDismissed)
-            if (canRetryRenderer || canDismissNotice) {
-                ThemedFlowActionRow(horizontalSpacing = 8.dp) {
-                    if (canRetryRenderer) {
-                        val retryLabelRes = if (
-                            isVulkanAutoLatched ||
-                            (renderBackendStatus.crashRecoveryReverted && renderBackendStatus.requestedFilamentApi == FilamentGraphicsApi.VULKAN)
-                        ) {
-                            R.string.render_fallback_retry_vulkan
-                        } else {
-                            R.string.render_fallback_retry_filament
-                        }
-                        ThemedButton(
-                            onClick = onRetryRenderer,
-                            shape = SettingsThemeStyle.buttonShape(layout),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_render_engine_retry_button"),
-                        ) {
-                            Text(stringResource(retryLabelRes))
-                        }
-                    }
-                    if (canDismissNotice) {
-                        ThemedButton(
-                            onClick = onDismissNotice,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("settings_render_engine_dismiss_notice_button"),
-                        ) {
-                            Text(stringResource(R.string.render_fallback_dismiss_action))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun predictivePreloadSummaryText(
     summaryKey: PredictivePreloadSummaryKey,
     totalMipsDecoded: Long,
@@ -1773,174 +1636,7 @@ private fun AvatarLoadingSilhouetteSection(
 }
 
 @Composable
-internal fun TelemetryVerbositySettingsCard(
-    telemetryVerbosity: TelemetryVerbosity,
-    drawDistanceMeters: Float,
-    previewPreset: GraphicsPreset,
-    frameRateCap: FrameRateCap,
-    onSelectVerbosity: (TelemetryVerbosity) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
-    val roundedDistance = drawDistanceMeters.roundToInt()
-
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.panelShape,
-        containerColor = cs.surfaceContainer,
-        contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("settings_telemetry_verbosity_card"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-                ThemedSectionTitle(stringResource(R.string.settings_graphics_telemetry_verbosity_title))
-                Text(
-                    text = stringResource(R.string.settings_graphics_telemetry_verbosity_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                ThemedRadioRow(
-                    title = stringResource(R.string.settings_graphics_telemetry_verbosity_simple_title),
-                    summary = stringResource(R.string.settings_graphics_telemetry_verbosity_simple_summary),
-                    selected = isSimple,
-                    onClick = { onSelectVerbosity(TelemetryVerbosity.SIMPLE) },
-                    modifier = Modifier.testTag("settings_telemetry_verbosity_simple"),
-                )
-                ThemedRadioRow(
-                    title = stringResource(R.string.settings_graphics_telemetry_verbosity_advanced_title),
-                    summary = stringResource(R.string.settings_graphics_telemetry_verbosity_advanced_summary),
-                    selected = !isSimple,
-                    onClick = { onSelectVerbosity(TelemetryVerbosity.ADVANCED) },
-                    modifier = Modifier.testTag("settings_telemetry_verbosity_advanced"),
-                )
-            }
-
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_telemetry_verbosity_preview"),
-                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                )
-
-                ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
-                    shape = look.panelShape,
-                    containerColor = cs.surfaceContainerLowest,
-                    contentColor = cs.onSurface,
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_graphics_telemetry_verbosity_preview_region),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (isSimple) {
-                                stringResource(
-                                    R.string.settings_graphics_telemetry_verbosity_preview_simple,
-                                    roundedDistance,
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.settings_graphics_telemetry_verbosity_preview_advanced,
-                                    roundedDistance,
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall.withTelemetryTabularMono(),
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("settings_telemetry_verbosity_preview_line"),
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                ) {
-                    TelemetryPreviewTile(
-                        label = stringResource(
-                            if (isSimple) {
-                                R.string.world_inline_gfx_draw_label_simple
-                            } else {
-                                R.string.world_inline_gfx_draw_label
-                            },
-                        ),
-                        value = "$roundedDistance m",
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_telemetry_preview_tile_distance"),
-                    )
-                    TelemetryPreviewTile(
-                        label = stringResource(
-                            if (isSimple) {
-                                R.string.world_inline_gfx_quality_label_simple
-                            } else {
-                                R.string.world_inline_gfx_quality_label
-                            },
-                        ),
-                        value = stringResource(previewPreset.shortLabelRes),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_telemetry_preview_tile_quality"),
-                    )
-                    TelemetryPreviewTile(
-                        label = stringResource(
-                            if (isSimple) {
-                                R.string.world_inline_gfx_fps_label_simple
-                            } else {
-                                R.string.world_inline_gfx_fps_label
-                            },
-                        ),
-                        value = stringResource(frameRateCap.labelRes()),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_telemetry_preview_tile_fps"),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TelemetryPreviewTile(
+internal fun TelemetryPreviewTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,

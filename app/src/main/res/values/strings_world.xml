@@ -382,6 +382,7 @@
     <string name="enum_asset_blacklist_type_sound">Sound</string>
     <string name="enum_asset_blacklist_type_texture">Texture</string>
     <string name="enum_build_studio_tab_align">Align</string>
+    <string name="enum_build_studio_tab_array">Array</string>
     <string name="enum_build_studio_tab_contents">Contents</string>
     <string name="enum_build_studio_tab_create">Create</string>
     <string name="enum_build_studio_tab_features">Features</string>
@@ -1829,6 +1830,95 @@
         <item quantity="one">Undid alignment (%1$d linkset restored)</item>
         <item quantity="other">Undid alignment (%1$d linksets restored)</item>
     </plurals>
+    <string name="world_build_array_align_curve">Align to Curve</string>
+    <string name="world_build_array_align_tangent">Align to Tangent</string>
+    <string name="world_build_array_auto_link_title">Auto-link generated prims</string>
+    <string name="world_build_array_blocker_invalid_count">Array must contain at least 1 prim.</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="one">Requested %1$d prim exceeds the %2$d remaining parcel prims.</item>
+        <item quantity="other">Requested %1$d prims exceeds the %2$d remaining parcel prims.</item>
+    </plurals>
+    <string name="world_build_array_blocker_parcel_forbids">This parcel does not allow creating objects.</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="one">Requested %1$d prim exceeds the %2$d prim limit.</item>
+        <item quantity="other">Requested %1$d prims exceeds the %2$d prim limit.</item>
+    </plurals>
+    <string name="world_build_array_cancel_action">Cancel</string>
+    <plurals name="world_build_array_cleanup_partial_action">
+        <item quantity="one">Delete %1$d Partial Prim</item>
+        <item quantity="other">Delete %1$d Partial Prims</item>
+    </plurals>
+    <plurals name="world_build_array_generate_action">
+        <item quantity="one">Generate %1$d Prim</item>
+        <item quantity="other">Generate %1$d Prims</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">Arch</string>
+    <string name="world_build_array_mode_grid">Grid</string>
+    <string name="world_build_array_mode_linear">Linear</string>
+    <string name="world_build_array_mode_radial">Radial</string>
+    <string name="world_build_array_mode_section">Array Mode</string>
+    <string name="world_build_array_mode_spiral">Spiral</string>
+    <string name="world_build_array_param_arc_angle">Arc Angle</string>
+    <string name="world_build_array_param_count">Count</string>
+    <string name="world_build_array_param_grid_x">Columns (X)</string>
+    <string name="world_build_array_param_grid_y">Rows (Y)</string>
+    <string name="world_build_array_param_grid_z">Layers (Z)</string>
+    <string name="world_build_array_param_offset_x">Offset X</string>
+    <string name="world_build_array_param_offset_y">Offset Y</string>
+    <string name="world_build_array_param_offset_z">Offset Z</string>
+    <string name="world_build_array_param_radius">Radius</string>
+    <string name="world_build_array_param_rise_per_step">Rise per Step</string>
+    <string name="world_build_array_param_rot_step_z">Rotation Step Z</string>
+    <string name="world_build_array_param_spacing_x">Spacing X</string>
+    <string name="world_build_array_param_spacing_y">Spacing Y</string>
+    <string name="world_build_array_param_spacing_z">Spacing Z</string>
+    <string name="world_build_array_param_span_angle">Span Angle</string>
+    <string name="world_build_array_param_steps">Steps</string>
+    <string name="world_build_array_param_total_sweep">Total Sweep</string>
+    <string name="world_build_array_param_voussoirs">Segments</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="one">Parcel capacity remaining: %1$d prim</item>
+        <item quantity="other">Parcel capacity remaining: %1$d prims</item>
+    </plurals>
+    <plurals name="world_build_array_partial_cleanup_message">
+        <item quantity="one">Generation stopped after %1$d prim was created.</item>
+        <item quantity="other">Generation stopped after %1$d prims were created.</item>
+    </plurals>
+    <string name="world_build_array_preflight_blocked">Blocked</string>
+    <string name="world_build_array_preflight_ready">Ready</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="one">%1$d / %2$d prim · %3$s m max span · %4$s</item>
+        <item quantity="other">%1$d / %2$d prims · %3$s m max span · %4$s</item>
+    </plurals>
+    <string name="world_build_array_preflight_unlinked">Unlinked</string>
+    <string name="world_build_array_progress_creating">Generating %1$d / %2$d…</string>
+    <string name="world_build_array_progress_linking">Linking generated prims…</string>
+    <string name="world_build_array_source_preset">From Preset</string>
+    <string name="world_build_array_source_section">Source</string>
+    <string name="world_build_array_source_selected">From Selected Prim</string>
+    <string name="world_build_array_status_cancelled">Array generation cancelled.</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="one">Deleted %1$d partial prim.</item>
+        <item quantity="other">Deleted %1$d partial prims.</item>
+    </plurals>
+    <string name="world_build_array_status_failed">Array generation failed.</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="one">Generated %1$d prim.</item>
+        <item quantity="other">Generated %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="one">Generated and linked %1$d prim.</item>
+        <item quantity="other">Generated and linked %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="one">Undid array generation (%1$d prim deleted).</item>
+        <item quantity="other">Undid array generation (%1$d prims deleted).</item>
+    </plurals>
+    <string name="world_build_array_stepper_decrease_cd">Decrease %1$s</string>
+    <string name="world_build_array_stepper_increase_cd">Increase %1$s</string>
+    <string name="world_build_array_unit_degrees" translatable="false">°</string>
+    <string name="world_build_array_unit_meters" translatable="false"> m</string>
+    <string name="world_build_array_warning_span_unlinked">Span (%1$s m) exceeds %2$s m link limit — prims will be generated unlinked.</string>
     <string name="world_build_axis_decrease_cd">Decrease %1$s by %2$s</string>
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
@@ -2916,6 +3006,7 @@
     <string name="world_build_studio_swatch_unpin_cd">Unpin swatch</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sync with Diffuse UV</string>
     <string name="world_build_studio_tab_align">Align</string>
+    <string name="world_build_studio_tab_array">Array</string>
     <string name="world_build_studio_tab_contents">Contents</string>
     <string name="world_build_studio_tab_create">Create</string>
     <string name="world_build_studio_tab_features">Features</string>
@@ -3936,22 +4027,42 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="one">%1$d performance advisory · Safe to compile</item>
+        <item quantity="other">%1$d performance advisories · Safe to compile</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">Local syntax check: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">No issues</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">Lag Health · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">Fast sensor repeat (%1$ss)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">Frequent repeating sensors increase simulator load.</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">Fast timer (%1$ss)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">Sub-second timers increase simulator frame time.</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="one">%1$d issue</item>
         <item quantity="other">%1$d issues</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">Line %1$d · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Mismatched closing \'%1$s\' (expected \'%2$s\' for \'%3$s\' at line %4$d)</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">Missing \';\' at end of statement</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">Open channel-0 listener</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">Processes all public chat in the region.</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">Filter to owner</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">Set 2.0s</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">Set 1.0s</string>
     <string name="world_lsl_script_editor_lint_severity_error">ERROR</string>
     <string name="world_lsl_script_editor_lint_severity_warning">WARNING</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">Sleep inside loop (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">Calling %1$s inside a loop stalls script event queues.</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end" tools:ignore="PluralsCandidate">\'repeat\' block at line %1$d must be closed with \'until\', not \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">Unclosed \'%1$s\' block (missing \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">Unexpected \'end\' without a matching block opener</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">Unexpected \'until\' without matching \'repeat\'</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">Unclosed \'%1$s\' (missing \'%2$s\')</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Unexpected closing \'%1$s\' without matching \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">Unguarded list growth (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">Appending in loops or repeating events risks Mono stack-heap collisions.</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">Unknown LSL function \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">Unknown SLua function \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Unterminated block comment \'/*\'</string>
@@ -4648,12 +4759,34 @@
     <string name="world_phototools_delete_preset">Delete preset</string>
     <string name="world_phototools_dof_bokeh_title">Depth of Field (Bokeh)</string>
     <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_done">Done</string>
     <string name="world_phototools_dof_lock_focus">Lock Focus</string>
     <string name="world_phototools_dof_locked_focus">Locked Focus</string>
     <string name="world_phototools_dof_mode_auto">Auto</string>
     <string name="world_phototools_dof_mode_locked">Locked</string>
     <string name="world_phototools_dof_mode_manual">Manual</string>
+    <string name="world_phototools_dof_mode_track_subject">Tracking</string>
+    <string name="world_phototools_dof_rack_ab_badge">A ↔ B</string>
+    <string name="world_phototools_dof_rack_duration_label">Duration</string>
+    <string name="world_phototools_dof_rack_duration_seconds">%1$.1f s</string>
+    <string name="world_phototools_dof_rack_easing_cd">Rack focus easing: %1$s</string>
+    <string name="world_phototools_dof_rack_point_a_badge">A · %1$.1f m</string>
+    <string name="world_phototools_dof_rack_point_b_badge">B · %1$.1f m</string>
+    <string name="world_phototools_dof_rack_pull_a_to_b">Pull A → B</string>
+    <string name="world_phototools_dof_rack_pull_b_to_a">Pull B → A</string>
+    <string name="world_phototools_dof_rack_set_a">Set A</string>
+    <string name="world_phototools_dof_rack_set_a_value">Set A · %1$.1f m</string>
+    <string name="world_phototools_dof_rack_set_b">Set B</string>
+    <string name="world_phototools_dof_rack_set_b_value">Set B · %1$.1f m</string>
+    <string name="world_phototools_dof_rack_title">Rack Focus Pull</string>
+    <string name="world_phototools_dof_reticle_cd">Focus reticle at %1$.1f meters</string>
+    <string name="world_phototools_dof_tap_focus">Tap Focus</string>
+    <string name="world_phototools_dof_tap_focus_prompt">Tap subject to focus</string>
+    <string name="world_phototools_dof_tap_focus_prompt_a">Tap subject for Point A</string>
+    <string name="world_phototools_dof_tap_focus_prompt_b">Tap subject for Point B</string>
     <string name="world_phototools_dof_target_distance">Target Distance</string>
+    <string name="world_phototools_dof_track_subject">Tracking</string>
+    <string name="world_phototools_dof_track_subject_cd">Track focus subject</string>
     <string name="world_phototools_dof_unlock_focus">Unlock</string>
     <string name="world_phototools_exposure_label">Exposure</string>
     <string name="world_phototools_focus_distance_label">Focus Distance</string>
@@ -4708,11 +4841,29 @@
     <string name="world_phototools_sky_aurora">Sky Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; environment edits locked by RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Studio Light Color Temperature</string>
+    <string name="world_phototools_studio_light_distance">Distance</string>
+    <string name="world_phototools_studio_light_gel_amber">Amber</string>
+    <string name="world_phototools_studio_light_gel_blend">Gel Tint Strength</string>
+    <string name="world_phototools_studio_light_gel_cyan">Cyan</string>
+    <string name="world_phototools_studio_light_gel_hue">Color Gel Hue</string>
+    <string name="world_phototools_studio_light_gel_label">Color Gel</string>
+    <string name="world_phototools_studio_light_gel_magenta">Magenta</string>
+    <string name="world_phototools_studio_light_gel_neutral">Neutral</string>
+    <string name="world_phototools_studio_light_gel_rose">Rose</string>
+    <string name="world_phototools_studio_light_gel_violet">Violet</string>
     <string name="world_phototools_studio_light_intensity">Studio Light Intensity</string>
+    <string name="world_phototools_studio_light_orbit_pad_cd">2D studio light orbit pad</string>
+    <string name="world_phototools_studio_light_orbit_readout">Azimuth %1$d° · Elevation %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Fill</string>
     <string name="world_phototools_studio_light_placement_front">Front</string>
     <string name="world_phototools_studio_light_placement_key">Key</string>
     <string name="world_phototools_studio_light_placement_overhead">Overhead</string>
+    <string name="world_phototools_studio_light_preset_butterfly">Butterfly</string>
+    <string name="world_phototools_studio_light_preset_neon_rim">Neon Rim</string>
+    <string name="world_phototools_studio_light_preset_rembrandt">Rembrandt</string>
+    <string name="world_phototools_studio_light_preset_soft_clamshell">Soft Clamshell</string>
+    <string name="world_phototools_studio_light_slot_enabled">Enable %1$s Light</string>
+    <string name="world_phototools_studio_light_slot_rim">Rim</string>
     <string name="world_phototools_studio_light_summary">Client-only portrait light — never sent to the grid</string>
     <string name="world_phototools_studio_light_thermal_cap">Thermal protection is limiting the studio light to %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Studio Light</string>

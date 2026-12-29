@@ -547,8 +547,12 @@ internal fun ParcelBudgetInspectorSheet(
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+        modifier = if (LocalCompactChromeUnifiedScroll.current) {
+            modifier.fillMaxWidth()
+        } else {
+            modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        },
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
         if (returnRejected) {
             Text(
@@ -632,11 +636,7 @@ internal fun ParcelBudgetInspectorSheet(
             onDismissLandResources = { landResourcesFeedback = AsyncActionFeedback.Idle },
             returnFeedback = returnFeedback,
             onDismissReturnFeedback = { returnFeedback = AsyncActionFeedback.Idle },
-            modifier = if (LocalCompactChromeUnifiedScroll.current) {
-                Modifier
-            } else {
-                Modifier.verticalScroll(rememberScrollState())
-            },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 

@@ -86,6 +86,7 @@ internal fun LinkManagerItemPickerSheet(
         val q = query.trim().lowercase()
         scanResult = withContext(scanDispatcher) {
             val matched = ArrayList<InventoryItem>()
+            val seenItemIds = HashSet<UUID>()
             for ((_, items) in inv.items) {
                 for (item in items) {
                     if (!allowLibraryItems) {
@@ -97,6 +98,7 @@ internal fun LinkManagerItemPickerSheet(
                     }
                     if (excludeItemId != null && item.id == excludeItemId) continue
                     if (q.isNotEmpty() && !item.name.lowercase().contains(q)) continue
+                    if (!seenItemIds.add(item.id)) continue
                     matched += item
                 }
             }

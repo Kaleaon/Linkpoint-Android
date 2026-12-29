@@ -2021,6 +2021,9 @@
     <string name="settings_keyword_alerts_input_hint">Separa las palabras clave con comas o saltos de línea</string>
     <string name="settings_keyword_alerts_input_label">Palabras clave</string>
     <string name="settings_keyword_alerts_input_placeholder">Kalea, música, evento, teletransporte</string>
+    <string name="settings_keyword_alerts_negative_hint">Silencia sonidos de grupo, lectura hablada y alertas push cuando coincide</string>
+    <string name="settings_keyword_alerts_negative_label">Palabras clave de spam silenciadas (global)</string>
+    <string name="settings_keyword_alerts_negative_placeholder">sorteo, rifa, suscribirse</string>
     <string name="settings_keyword_alerts_preview_body">¡Hola Kalea, el evento de música en vivo empieza en la plaza en cinco minutos!</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>

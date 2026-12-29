@@ -45,12 +45,13 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -524,19 +525,19 @@ internal fun PhototoolsEepActionsSection(
         )
     }
     matchError?.let { err ->
-        ThemedInlineStatusText(
-            text = err,
-            color = cs.error,
-            style = MaterialTheme.typography.bodySmall,
+        ThemedInlineStatusBanner(
+            message = err,
+            tone = StatusBadgeTone.ERROR,
+            textStyle = MaterialTheme.typography.bodySmall,
             liveRegionMode = LiveRegionMode.Assertive,
             modifier = Modifier.testTag("phototools_match_error"),
         )
     }
     matchStatus?.let { status ->
-        ThemedInlineStatusText(
-            text = status,
-            color = cs.primary,
-            style = MaterialTheme.typography.bodySmall,
+        ThemedInlineStatusBanner(
+            message = status,
+            tone = StatusBadgeTone.PRIMARY,
+            textStyle = MaterialTheme.typography.bodySmall,
             liveRegionMode = LiveRegionMode.Polite,
             modifier = Modifier.testTag("phototools_match_status"),
         )
