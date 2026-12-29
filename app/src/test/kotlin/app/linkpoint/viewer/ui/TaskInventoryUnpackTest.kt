@@ -123,7 +123,7 @@ class TaskInventoryUnpackTest {
     @Test
     fun unpackBoxItemNeverCallsDeleteObjectAndSheetsExposeInWorldUnpackActions() {
         val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
-        val coordinatorSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val coordinatorSrc = KotlinPackageSourceLookup.readSymbolSource("viewer-host", "app.linkpoint.viewer", "BoxUnpackCoordinator")
         val unpackBody = hostSrc.substringAfter("fun unpackBoxItem(").substringBefore("fun unpackRezzedObject(")
         val unpackBoxBody = coordinatorSrc.substringAfter("private suspend fun runInventoryBoxUnpack(")
             .substringBefore("private suspend fun takeNoCopyBoxAndCaptureReturnedId(")
@@ -259,7 +259,8 @@ class TaskInventoryUnpackTest {
         val missingInfoMarkers = listOf(
             "inventory_sheet_unpack_box",
             "val unpackEnabled = !unpackRunning && caps.canRez",
-            ".audioClickable(enabled = unpackEnabled, role = Role.Button) { onUnpackBox(resolved) }",
+            "enabled = unpackEnabled,",
+            "onClick = { onUnpackBox(resolved) },",
         ).filterNot { infoSrc.contains(it) }
         assertTrue(
             "InfoScreens.kt missing expected unpack markers: $missingInfoMarkers",
