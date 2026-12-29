@@ -168,6 +168,30 @@ object SpokenReadoutLocaleResolver {
             )
         }
     }
+
+    /**
+     * Resolves spoken text and optional BCP-47 locale tag for non-chat reader content keyed by a
+     * string [contentKey] in [app.linkpoint.viewer.chat.ChatTranslationController.contentStates].
+     */
+    fun resolveContent(
+        rawText: String,
+        contentKey: String?,
+        explicitLocaleTag: String?,
+        contentTranslationStates: Map<String, MessageTranslationState>,
+        isLanguageSupported: (String) -> Boolean,
+    ): ResolvedSpokenText {
+        val state = contentKey?.let { contentTranslationStates[it] }
+        val syntheticStates = if (state != null) mapOf(0L to state) else emptyMap()
+        return resolve(
+            rawText = rawText,
+            messageId = if (state != null) 0L else null,
+            conversationId = null,
+            explicitLocaleTag = explicitLocaleTag,
+            translationStates = syntheticStates,
+            detectedLanguages = emptyMap(),
+            isLanguageSupported = isLanguageSupported,
+        )
+    }
 }
 
 /**

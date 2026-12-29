@@ -8,9 +8,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -47,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PressChromeAlignmentRobolectricTest {
@@ -443,5 +449,152 @@ class PressChromeAlignmentRobolectricTest {
             "Press scrollable compact underline width (${underlineBounds.width}) must stay within tab width (${tabBounds.width})",
             underlineBounds.width <= tabBounds.width,
         )
+    }
+
+    @Test
+    fun pressMoreSubscreenInlineHeaderRendersSerifMastheadAndDoubleEditorialDivider() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                MoreSubscreenInlineHeader(
+                    title = "Diagnostics",
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleNode = composeRule.onNodeWithText("Diagnostics").assertIsDisplayed().fetchSemanticsNode()
+        val families = extractFontFamilies(titleNode)
+        assertTrue(
+            "Expected MoreSubscreenInlineHeader title under Press to use serif bodyFontFamily (${LayoutPacks.PRESS.bodyFontFamily}), got $families",
+            families.contains(LayoutPacks.PRESS.bodyFontFamily),
+        )
+        val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun nonEditorialMoreSubscreenInlineHeaderDoesNotRenderDoubleEditorialDivider() {
+        val nonEditorialPack = LayoutPacks.ALL.first { it.navChrome == NavChrome.BOTTOM_DOCK }
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = nonEditorialPack) {
+                MoreSubscreenInlineHeader(
+                    title = "Diagnostics",
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Diagnostics", ignoreCase = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun pressImHeaderTitleWithContactContextUsesEditorialSerifMasthead() {
+        val peerId = UUID.fromString("00000000-0000-0000-0000-000000000042")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                ImHeaderTitleWithContactContext(
+                    peerId = peerId,
+                    displayName = "Aria Linden",
+                    contactSetState = ContactSetState(),
+                    knownNames = emptyMap(),
+                    blocked = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val titleNode = composeRule.onNodeWithText("Aria Linden").assertIsDisplayed().fetchSemanticsNode()
+        val families = extractFontFamilies(titleNode)
+        assertTrue(
+            "Expected ImHeaderTitleWithContactContext under Press to use serif bodyFontFamily (${LayoutPacks.PRESS.bodyFontFamily}), got $families",
+            families.contains(LayoutPacks.PRESS.bodyFontFamily),
+        )
+    }
+
+    @Test
+    fun pressInventoryFilterSheetUsesPanelDoubleEditorialAndSectionDoubleEditorialDividers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                InventoryFilterSheet(
+                    filterState = InventoryFilterState(),
+                    selectedAssetTypes = emptySet(),
+                    enabled = true,
+                    onSelectAssetFilter = {},
+                    onToggleExtraAssetType = {},
+                    onTogglePermissionFilter = {},
+                    onToggleIncludeTrash = {},
+                    onToggleDemosOnly = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
+        val sectionDividers = composeRule.onAllNodesWithTag(
+            "section_title_double_editorial_divider",
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected migrated InventoryFilterSheet section titles to render DOUBLE_EDITORIAL dividers under Press, got ${sectionDividers.size}",
+            sectionDividers.size >= 4,
+        )
+        val sheetTitle = app.getString(R.string.commerce_grid_search_filters)
+        val titleNode = composeRule.onNodeWithText(sheetTitle).assertIsDisplayed().fetchSemanticsNode()
+        val families = extractFontFamilies(titleNode)
+        assertTrue(
+            "Expected InventoryFilterSheet masthead under Press to use serif bodyFontFamily (${LayoutPacks.PRESS.bodyFontFamily}), got $families",
+            families.contains(LayoutPacks.PRESS.bodyFontFamily),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun pressWorldMapLegendSheetRendersEditorialMastheadDoubleDividerAnd48DpResetOnCompactWidth() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                WorldMapLegendSheet(
+                    layers = WorldMapOverlayLayers.DEFAULT,
+                    onUpdateLayers = {},
+                    onReset = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_map_legend_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
+        val sheetTitle = app.getString(R.string.world_map_legend_title)
+        val titleNode = composeRule.onNodeWithText(sheetTitle).assertIsDisplayed().fetchSemanticsNode()
+        val families = extractFontFamilies(titleNode)
+        assertTrue(
+            "Expected WorldMapLegendSheet title under Press to use serif bodyFontFamily (${LayoutPacks.PRESS.bodyFontFamily}), got $families",
+            families.contains(LayoutPacks.PRESS.bodyFontFamily),
+        )
+        val _ = composeRule.onNodeWithTag("world_map_legend_reset")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun pressLanguagePickerSheetRendersDoubleEditorialDividerAndCloseButton() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setLayout(LayoutPacks.PRESS.key)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                LanguagePickerSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("language_sheet_close").assertIsDisplayed()
     }
 }

@@ -23,6 +23,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.setNotificationToneUri
 import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -232,9 +233,9 @@ class SoundUiSoundsTabRobolectricTest {
                 customUiSoundUuids = emptyMap(),
             )
         }
-        app.host.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM, "content://settings/system/vip_tone")
-        app.host.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT, "content://settings/system/group_tone")
-        app.host.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM, null)
+        app.host.prefs.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId, "content://settings/system/vip_tone")
+        app.host.prefs.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT.channelId, "content://settings/system/group_tone")
+        app.host.prefs.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId, null)
 
         try {
             composeRule.setContent {
@@ -296,9 +297,9 @@ class SoundUiSoundsTabRobolectricTest {
             assertFalse(UiSoundEffect.VIP_FRIEND_IM in app.host.audioSettings.value.mutedUiSoundEffects)
             assertFalse(UiSoundEffect.CONFERENCE_CHAT_MESSAGE in app.host.audioSettings.value.mutedUiSoundEffects)
         } finally {
-            app.host.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM, null)
-            app.host.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT, null)
-            app.host.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM, null)
+            app.host.prefs.setNotificationToneUri(BackgroundNotificationChannel.VIP_FRIEND_IM.channelId, null)
+            app.host.prefs.setNotificationToneUri(BackgroundNotificationChannel.GROUP_CHAT.channelId, null)
+            app.host.prefs.setNotificationToneUri(BackgroundNotificationChannel.PRIVATE_IM.channelId, null)
         }
     }
 

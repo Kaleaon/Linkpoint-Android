@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +26,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.viewer.R
@@ -41,8 +38,6 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -229,44 +224,31 @@ internal fun WorldMapLegendSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = title,
         sheetState = sheetState,
         paneTitleText = title,
+        scrollableBody = true,
         compactHeightScrollAdaptive = false,
+        headerActions = {
+            ThemedButton(
+                onClick = onReset,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("world_map_legend_reset"),
+            ) {
+                Text(stringResource(R.string.world_map_legend_reset))
+            }
+        },
         modifier = modifier.testTag("world_map_legend_sheet"),
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedButton(
-                    onClick = onReset,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("world_map_legend_reset"),
-                ) {
-                    Text(stringResource(R.string.world_map_legend_reset))
-                }
-            }
-
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Spacer(Modifier.height(4.dp))
-
             WorldMapLegendToggleRow(
                 label = stringResource(R.string.world_map_legend_layer_people),
                 shape = WorldMapPinShape.CIRCLE,

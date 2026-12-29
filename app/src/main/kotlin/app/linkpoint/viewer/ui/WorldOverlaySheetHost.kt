@@ -279,6 +279,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },
                                             embeddedInSheet = true,
+                                            includePanelChrome = false,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }

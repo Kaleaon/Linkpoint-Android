@@ -205,6 +205,7 @@ internal fun LazyListScope.groupDetailOverviewItems(
             )
             ThemedHorizontalDivider()
             val groupSilenceState by host.groupChatSilence.collectAsStateWithLifecycle()
+            val groupRulesState by host.groupNotificationRules.collectAsStateWithLifecycle()
             var silenceClockMs by remember(current.id) { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(groupSilenceState, current.id) {
                 while (true) {
@@ -223,6 +224,8 @@ internal fun LazyListScope.groupDetailOverviewItems(
                 nowMs = silenceClockMs,
                 onSilence = { duration -> host.silenceGroup(current.id, duration) },
                 onUnmute = { host.unmuteGroup(current.id) },
+                notificationRule = groupRulesState.ruleFor(current.id),
+                onSaveRule = { rule -> host.updateGroupNotificationRule(current.id, rule) },
             )
         }
     }

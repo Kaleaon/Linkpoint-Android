@@ -237,11 +237,15 @@ internal fun WorldModalToolSheet(
     } else {
         ThemedBottomSheet(
             onDismissRequest = onDismissRequest,
-            paneTitleText = paneTitleText,
+            title = paneTitleText,
             sheetState = sheetState,
             accentColor = accentColor,
+            onClose = onDismissRequest,
+            closeTestTag = closeTestTag,
+            closeContentDescription = stringResource(R.string.world_tools_close_cd),
+            scrollableBody = false,
             playTransitionSound = playTransitionSound,
-            delegateHeaderFocus = true,
+            playHeaderCloseSound = false,
             compactHeightScrollAdaptive = false,
             headerFocusRequester = headerFocusRequester,
             modifier = modifier,

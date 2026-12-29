@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -537,11 +538,18 @@ private fun MarketplaceListingsBody(
 private fun MarketplaceNotMerchantCard(
     onRegister: () -> Unit,
 ) {
+    val density = LocalLinkpointDensity.current
     ThemedCard(
-        contentPadding = LocalLinkpointDensity.current.screenContentPadding,
+        contentPadding = PaddingValues(
+            horizontal = resolveThemedCardHorizontalPadding(
+                look = LocalLinkpointLook.current,
+                defaultHorizontal = density.screenPadding,
+            ),
+            vertical = density.screenPadding,
+        ),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(LocalLinkpointDensity.current.sectionSpacing)
+            .padding(density.sectionSpacing)
             .testTag("marketplace_not_merchant_card"),
     ) {
         Column(

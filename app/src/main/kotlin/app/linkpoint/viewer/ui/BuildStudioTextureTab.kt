@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -42,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.image.LocalTextureRegistry
-import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -70,8 +68,6 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
-import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -274,8 +270,18 @@ internal fun BuildStudioTextureTab(
     var repVError by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableStateOf<String?>(null) }
     var offU by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableFloatStateOf(curFace.offsetU) }
     var offV by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableFloatStateOf(curFace.offsetV) }
-    var rotationDeg by remember(faceIdx, liveObject.localId, curFace.rotation, historyRevision, resetRevision) {
+    var rotationDeg by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
         mutableFloatStateOf(BuildStudioTextureLogic.radiansToNormalizedDegrees(curFace.rotation))
+    }
+    var livePreviewEnabled by remember(faceIdx, liveObject.localId) { mutableStateOf(true) }
+    var diffuseNumericExpanded by remember(faceIdx, liveObject.localId) { mutableStateOf(true) }
+    var isDiffuseUvGestureActive by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableStateOf(false) }
+    var livePreviewRevision by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableIntStateOf(0) }
+    var livePreviewBaselineSnapshot by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
+        mutableStateOf<BuildTextureSnapshot?>(null)
+    }
+    var livePreviewCommittedDuringGesture by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) {
+        mutableStateOf(false)
     }
     var glow by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableFloatStateOf(curFace.glow) }
     var fullbright by remember(faceIdx, liveObject.localId, historyRevision, resetRevision) { mutableStateOf(curFace.fullbright) }
@@ -434,6 +440,82 @@ internal fun BuildStudioTextureTab(
         onDispose {
             onBufferedEditsDirtyChange(false)
             onBufferedMediaDirtyChange?.invoke(false)
+        }
+    }
+    val currentOnRecordTextureEdit by rememberUpdatedState(onRecordTextureEdit)
+    LaunchedEffect(
+        livePreviewRevision,
+        livePreviewEnabled,
+        canEditTexture,
+        faceIdx,
+        liveObject.localId,
+        historyRevision,
+        resetRevision,
+    ) {
+        if (livePreviewRevision == 0 || !livePreviewEnabled || !canEditTexture) return@LaunchedEffect
+        delay(BuildStudioTextureLogic.UV_LIVE_PREVIEW_DEBOUNCE_MS)
+        val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr) ?: return@LaunchedEffect
+        val parsedRepU = LocaleFormatters.parseDecimalFloat(repU) ?: return@LaunchedEffect
+        val parsedRepV = LocaleFormatters.parseDecimalFloat(repV) ?: return@LaunchedEffect
+        val updatedTe = buildUpdatedLegacyTextureEntry(
+            te = te,
+            faceIdx = faceIdx,
+            curFace = curFace,
+            textureId = parsedTex,
+            color = floatArrayOf(tintR, tintG, tintB, alpha),
+            repeatU = parsedRepU,
+            repeatV = parsedRepV,
+            glow = glow,
+            offsetU = offU,
+            offsetV = offV,
+            rotationDeg = rotationDeg,
+            fullbright = fullbright,
+            bumpiness = bumpiness,
+            shininess = shininess,
+            texGen = texGen,
+        )
+        if (updatedTe != te) {
+            val ok = backend.updateObjectTextureEntry(liveObject.localId, updatedTe) { onStatus(it, true) }
+            if (ok) {
+                val nextSnap = BuildTextureSnapshot.from(updatedTe)
+                extendedFields.textureSnapshot = nextSnap
+                sceneVersion = backend.sceneVersion
+                onSceneVersionRefresh?.invoke()
+                if (!isDiffuseUvGestureActive) {
+                    val baseline = livePreviewBaselineSnapshot
+                    livePreviewBaselineSnapshot = null
+                    livePreviewCommittedDuringGesture = false
+                    if (baseline != null && baseline != nextSnap) {
+                        currentOnRecordTextureEdit(baseline, nextSnap)
+                    }
+                } else {
+                    livePreviewCommittedDuringGesture = true
+                }
+            }
+        }
+    }
+    LaunchedEffect(isDiffuseUvGestureActive) {
+        if (!isDiffuseUvGestureActive && livePreviewCommittedDuringGesture) {
+            val baseline = livePreviewBaselineSnapshot
+            val currentSnap = extendedFields.textureSnapshot
+            livePreviewBaselineSnapshot = null
+            livePreviewCommittedDuringGesture = false
+            if (baseline != null && baseline != currentSnap) {
+                currentOnRecordTextureEdit(baseline, currentSnap)
+            }
+        }
+    }
+    DisposableEffect(liveObject.localId, faceIdx, historyRevision, resetRevision) {
+        onDispose {
+            if (livePreviewCommittedDuringGesture) {
+                val baseline = livePreviewBaselineSnapshot
+                val currentSnap = extendedFields.textureSnapshot
+                livePreviewBaselineSnapshot = null
+                livePreviewCommittedDuringGesture = false
+                if (baseline != null && baseline != currentSnap) {
+                    currentOnRecordTextureEdit(baseline, currentSnap)
+                }
+            }
         }
     }
 
@@ -906,85 +988,135 @@ internal fun BuildStudioTextureTab(
                             )
                         },
                     )
-                    val repeatSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-                    AdaptiveContentActionRow(
-                        horizontalSpacing = repeatSpacing,
-                        content = {
-                            ThemedTextField(
-                                repU,
-                                {
-                                    repU = it
-                                    repUError = null
-                                },
-                                label = {
-                                    Text(stringResource(R.string.world_build_studio_repeat_u))
-                                },
-                                enabled = canEditTexture,
-                                isError = repUError != null,
-                                errorMessage = repUError,
-                                singleLine = true,
-                                keyboardOptions =
-                                KeyboardOptions(
-                                    keyboardType = KeyboardType.Decimal,
-                                ),
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .preserveBuildStudioFocus(focusKey = "build_repeat_u")
-                                    .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
-                                    .testTag("build_repeat_u"),
-                            )
-                            Spacer(Modifier.width(repeatSpacing))
-                            ThemedTextField(
-                                repV,
-                                {
-                                    repV = it
-                                    repVError = null
-                                },
-                                label = {
-                                    Text(stringResource(R.string.world_build_studio_repeat_v))
-                                },
-                                enabled = canEditTexture,
-                                isError = repVError != null,
-                                errorMessage = repVError,
-                                singleLine = true,
-                                keyboardOptions =
-                                KeyboardOptions(
-                                    keyboardType = KeyboardType.Decimal,
-                                ),
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .preserveBuildStudioFocus(focusKey = "build_repeat_v")
-                                    .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
-                                    .testTag("build_repeat_v"),
-                            )
-                        },
-                        actions = {
-                            ThemedButton(
-                                enabled = canEditTexture,
-                                onClick = {
-                                    texUuidStr = FaceAppearance.BLANK_ID.toString()
-                                    pickedLegacyTexName =
-                                        resources.getString(R.string.world_build_studio_blank_texture_name)
-                                    legacyTexUuidError = null
-                                },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) { Text(stringResource(R.string.world_build_studio_blank)) }
-                        },
-                    )
-                    ShapeSlider(stringResource(R.string.world_build_studio_offset_u), offU, -1f..1f, enabled = canEditTexture) { offU = it }
-                    ShapeSlider(stringResource(R.string.world_build_studio_offset_v), offV, -1f..1f, enabled = canEditTexture) { offV = it }
-                    ThemedLabeledSlider(
-                        label = stringResource(R.string.world_build_studio_rotation),
-                        value = rotationDeg.coerceIn(-180f, 180f),
-                        onValueChange = { rotationDeg = it },
-                        valueRange = -180f..180f,
+                    val diffuseParsedTexId = remember(texUuidStr) {
+                        BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
+                    }
+                    val diffuseUvState = remember(repU, repV, offU, offV, rotationDeg, curFace.repeatU, curFace.repeatV) {
+                        UvTransformState(
+                            repeatU = BuildStudioTextureLogic.clampUvRepeat(
+                                LocaleFormatters.parseDecimalFloat(repU) ?: curFace.repeatU,
+                            ),
+                            repeatV = BuildStudioTextureLogic.clampUvRepeat(
+                                LocaleFormatters.parseDecimalFloat(repV) ?: curFace.repeatV,
+                            ),
+                            offsetU = BuildStudioTextureLogic.clampUvOffset(offU),
+                            offsetV = BuildStudioTextureLogic.clampUvOffset(offV),
+                            rotationDeg = BuildStudioTextureLogic.normalizeUvRotationDeg(rotationDeg),
+                        )
+                    }
+                    BuildStudioUvCanvasCard(
+                        tagPrefix = "build_diffuse",
+                        textureId = diffuseParsedTexId,
+                        uvTransform = diffuseUvState,
                         enabled = canEditTexture,
-                        unit = SliderValueUnit.DEGREES,
-                        modifier = Modifier.testTag("build_legacy_rotation"),
+                        materialEnv = materialEnv,
+                        showLivePreviewToggle = true,
+                        livePreviewEnabled = livePreviewEnabled,
+                        onLivePreviewToggle = { livePreviewEnabled = it },
+                        onGestureActiveChange = { active ->
+                            isDiffuseUvGestureActive = active
+                        },
+                        onTransformChange = { next ->
+                            repU = LocaleFormatters.formatDecimal(next.repeatU, decimals = 2)
+                            repV = LocaleFormatters.formatDecimal(next.repeatV, decimals = 2)
+                            repUError = null
+                            repVError = null
+                            offU = next.offsetU
+                            offV = next.offsetV
+                            rotationDeg = next.rotationDeg
+                            if (canEditTexture && livePreviewEnabled) {
+                                if (livePreviewBaselineSnapshot == null) {
+                                    livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+                                }
+                                livePreviewRevision += 1
+                            }
+                        },
                     )
+                    BuildStudioPreciseNumericControlsSection(
+                        tagPrefix = "build_diffuse",
+                        expanded = diffuseNumericExpanded || repUError != null || repVError != null,
+                        onToggleExpanded = { diffuseNumericExpanded = !diffuseNumericExpanded },
+                    ) {
+                        val repeatSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                        AdaptiveContentActionRow(
+                            horizontalSpacing = repeatSpacing,
+                            content = {
+                                ThemedTextField(
+                                    repU,
+                                    {
+                                        repU = it
+                                        repUError = null
+                                    },
+                                    label = {
+                                        Text(stringResource(R.string.world_build_studio_repeat_u))
+                                    },
+                                    enabled = canEditTexture,
+                                    isError = repUError != null,
+                                    errorMessage = repUError,
+                                    singleLine = true,
+                                    keyboardOptions =
+                                    KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal,
+                                    ),
+                                    modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .preserveBuildStudioFocus(focusKey = "build_repeat_u")
+                                        .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
+                                        .testTag("build_repeat_u"),
+                                )
+                                Spacer(Modifier.width(repeatSpacing))
+                                ThemedTextField(
+                                    repV,
+                                    {
+                                        repV = it
+                                        repVError = null
+                                    },
+                                    label = {
+                                        Text(stringResource(R.string.world_build_studio_repeat_v))
+                                    },
+                                    enabled = canEditTexture,
+                                    isError = repVError != null,
+                                    errorMessage = repVError,
+                                    singleLine = true,
+                                    keyboardOptions =
+                                    KeyboardOptions(
+                                        keyboardType = KeyboardType.Decimal,
+                                    ),
+                                    modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .preserveBuildStudioFocus(focusKey = "build_repeat_v")
+                                        .then(materialEnv.worldInput?.let { Modifier.worldTextInputFocus(it) } ?: Modifier)
+                                        .testTag("build_repeat_v"),
+                                )
+                            },
+                            actions = {
+                                ThemedButton(
+                                    enabled = canEditTexture,
+                                    onClick = {
+                                        texUuidStr = FaceAppearance.BLANK_ID.toString()
+                                        pickedLegacyTexName =
+                                            resources.getString(R.string.world_build_studio_blank_texture_name)
+                                        legacyTexUuidError = null
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) { Text(stringResource(R.string.world_build_studio_blank)) }
+                            },
+                        )
+                        ShapeSlider(stringResource(R.string.world_build_studio_offset_u), offU, -1f..1f, enabled = canEditTexture) { offU = it }
+                        ShapeSlider(stringResource(R.string.world_build_studio_offset_v), offV, -1f..1f, enabled = canEditTexture) { offV = it }
+                        ThemedLabeledSlider(
+                            label = stringResource(R.string.world_build_studio_rotation),
+                            value = rotationDeg.coerceIn(-180f, 180f),
+                            onValueChange = { rotationDeg = it },
+                            valueRange = -180f..180f,
+                            enabled = canEditTexture,
+                            unit = SliderValueUnit.DEGREES,
+                            modifier = Modifier.testTag("build_legacy_rotation"),
+                        )
+                    }
                     ShapeSlider(stringResource(R.string.world_build_studio_glow), glow, 0f..1f, enabled = canEditTexture) { glow = it }
                     PbrColorCard(
                         title = stringResource(R.string.world_build_studio_legacy_tint_color),
@@ -1151,6 +1283,10 @@ internal fun BuildStudioTextureTab(
                             normOffV = offV
                             normRotDeg = rotationDeg
                         },
+                        textureId = remember(normMapUuidStr) {
+                            BuildStudioTextureLogic.parseRequiredUuid(normMapUuidStr)
+                        },
+                        materialEnv = materialEnv,
                     )
                     if (normMapUuidStr.isBlank()) {
                         BuildStudioLegacyBumpinessDropdown(
@@ -1233,6 +1369,10 @@ internal fun BuildStudioTextureTab(
                             specOffV = offV
                             specRotDeg = rotationDeg
                         },
+                        textureId = remember(specMapUuidStr) {
+                            BuildStudioTextureLogic.parseRequiredUuid(specMapUuidStr)
+                        },
+                        materialEnv = materialEnv,
                     )
                     BuildStudioLegacyReflectanceCard(
                         glossiness = glossiness,
@@ -1260,6 +1400,9 @@ internal fun BuildStudioTextureTab(
             ThemedButton(
                 enabled = canEditTexture && !legacyMaterialInFlight,
                 onClick = {
+                    livePreviewRevision = 0
+                    livePreviewBaselineSnapshot = null
+                    livePreviewCommittedDuringGesture = false
                     val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
                     val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
                     val parsedRepV = LocaleFormatters.parseDecimalFloat(repV)
@@ -1625,131 +1768,6 @@ private fun applyLegacyTextureEntryUpdate(
         onRecordTextureEdit(prevTex, nextTex)
         onStatus(updatedStatusMsg, false)
     }
-}
-
-@Composable
-private fun BuildStudioLegacyShininessChips(
-    shininess: Int,
-    enabled: Boolean = true,
-    onShininessChange: (Int) -> Unit,
-) {
-    val density = LocalLinkpointLook.current.densityTokens
-    ThemedSectionTitle(stringResource(R.string.world_build_studio_shininess))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        for (option in LegacyShininessOption.entries) {
-            ThemedChip(
-                selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
-                enabled = enabled,
-                onClick = { onShininessChange(option.wireValue) },
-                label = { Text(stringResource(option.labelRes)) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_legacy_shininess_${option.testTagSuffix}"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun BuildStudioLegacyBumpinessDropdown(
-    faceIdx: Int,
-    objectLocalId: Long,
-    historyRevision: Int,
-    bumpiness: Int,
-    enabled: Boolean = true,
-    onBumpinessChange: (Int) -> Unit,
-) {
-    var bumpinessMenuExpanded by remember(faceIdx, objectLocalId, historyRevision) { mutableStateOf(false) }
-    ThemedSectionTitle(stringResource(R.string.world_build_studio_bumpiness))
-    Box(modifier = Modifier.fillMaxWidth()) {
-        val selectedBumpOption = LegacyBumpinessOption.fromWireValue(bumpiness)
-        val bumpLabel = if (selectedBumpOption != null) {
-            stringResource(selectedBumpOption.labelRes)
-        } else {
-            stringResource(
-                R.string.world_build_studio_bumpiness_custom,
-                bumpiness and FaceAppearance.TEM_BUMP_MASK,
-            )
-        }
-        ThemedButton(
-            enabled = enabled,
-            onClick = { bumpinessMenuExpanded = true },
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("build_legacy_bumpiness_selector"),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = bumpLabel)
-                Icon(
-                    imageVector = LinkpointIcons.Nav.ArrowDropDown,
-                    contentDescription = null,
-                )
-            }
-        }
-        ThemedDropdownMenu(
-            expanded = bumpinessMenuExpanded,
-            onDismissRequest = { bumpinessMenuExpanded = false },
-        ) {
-            for (option in LegacyBumpinessOption.entries) {
-                ThemedDropdownMenuItem(
-                    text = { Text(stringResource(option.labelRes)) },
-                    onClick = {
-                        onBumpinessChange(option.wireValue)
-                        bumpinessMenuExpanded = false
-                    },
-                    modifier = Modifier.testTag("build_legacy_bumpiness_${option.testTagSuffix}"),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BuildStudioLocalTexturePickerHost(
-    dependencies: LocalTexturePickerDependencies,
-    textureStore: LocalTextureStore,
-    liveObjectLocalId: Long,
-    faceIdx: Int,
-    onApplyLocalTextureOverride: (Long, Int, UUID) -> Boolean,
-    onApplied: (app.linkpoint.core.image.LocalTextureEntry) -> Unit,
-    onStatus: (String, Boolean) -> Unit,
-    onPromoteToUpload: ((UUID) -> Unit)?,
-    onDismiss: () -> Unit,
-) {
-    val resources = LocalContext.current.resources
-    LocalTexturePickerSheet(
-        textureStore = textureStore,
-        onApplyLocalTexture = { entry ->
-            val applied = onApplyLocalTextureOverride(liveObjectLocalId, faceIdx, entry.id)
-            if (applied) {
-                onApplied(entry)
-                onStatus(
-                    resources.getString(R.string.world_build_studio_local_texture_applied_status, entry.displayName),
-                    false,
-                )
-            } else {
-                onStatus(
-                    resources.getString(R.string.world_build_studio_local_texture_apply_failed),
-                    true,
-                )
-            }
-            applied
-        },
-        onPromoteToUpload = onPromoteToUpload,
-        onDismiss = onDismiss,
-        onRemoveLocalTexture = dependencies.onRemoveLocalTexture ?: { id -> val _ = textureStore.removeTexture(id) },
-        onEvictLocalTextureIds = dependencies.onEvictLocalTextureIds,
-        dependencies = dependencies,
-    )
 }
 
 @Composable

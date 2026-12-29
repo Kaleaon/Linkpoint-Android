@@ -204,6 +204,11 @@ internal fun WorldTargetPickerSheet(
     val refPos by rememberQuantizedAgentPosition(session.agentPosition)
 
     var selectedFilter by rememberSaveable { mutableStateOf(TargetPickerFilter.ALL) }
+    val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
+        TargetPickerFilter.ALL
+    } else {
+        selectedFilter
+    }
     var observedSceneVersion by remember { mutableLongStateOf(session.scene.version) }
     var sceneVersionTick by remember { mutableIntStateOf(0) }
 
@@ -219,11 +224,6 @@ internal fun WorldTargetPickerSheet(
     }
 
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
-    val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
-        TargetPickerFilter.ALL
-    } else {
-        selectedFilter
-    }
 
     val entries by produceState<List<TargetPickerEntry>>(
         initialValue = emptyList(),

@@ -61,8 +61,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -77,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -292,7 +296,7 @@ internal fun ContactsScreen(
                                                 end = density.screenPadding,
                                                 bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                                         ) {
                                             items(filteredGroups, key = { "contacts_group_${it.id}" }) { g ->
                                                 val isTagActive = g.id == activeGroupId
@@ -394,7 +398,7 @@ internal fun ContactsScreen(
                                                 end = density.screenPadding,
                                                 bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
                                             ),
-                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                                         ) {
                                             items(
                                                 filteredMutes,
@@ -823,10 +827,9 @@ private fun AddContactDialog(
                 color = cs.onSurfaceVariant,
             )
             if (candidates.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.social_contacts_add_pick_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.social_contacts_add_pick_section),
+                    fillMaxWidth = true,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                     for (candidate in candidates.take(8)) {
@@ -880,10 +883,9 @@ private fun AddContactDialog(
                         }
                     }
                 }
-                Text(
-                    text = stringResource(R.string.social_contacts_add_manual_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.social_contacts_add_manual_section),
+                    fillMaxWidth = true,
                 )
             }
             ThemedTextField(
@@ -952,14 +954,22 @@ private fun ContactEditor(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(density.screenPadding),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Text(c.name, style = MaterialTheme.typography.titleLarge)
+        val contactTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
+            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+        } else {
+            MaterialTheme.typography.titleLarge
+        }
+        Text(c.name, style = contactTitleStyle)
         ThemedTextField(
             value = note,
             onValueChange = { note = it.take(Contacts.MAX_NOTE) },
             label = { Text(stringResource(R.string.shell_more_note)) },
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
+        ThemedSectionTitle(
+            title = stringResource(R.string.shell_more_links),
+            fillMaxWidth = true,
+        )
         for (l in links) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${stringResource(l.service.labelRes())}: ${l.label}", Modifier.weight(1f))
