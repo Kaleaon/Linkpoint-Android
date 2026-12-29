@@ -136,6 +136,30 @@ internal fun InventoryActionSheetHeader(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
+            } else if (caps.hasProtectedAncestor) {
+                val protectingAncestorName = when (target) {
+                    is InventoryTarget.Folder -> inv.firstProtectedAncestor(target.folder.id)?.name
+                    is InventoryTarget.Item -> inv.protectingUserFolder(target.item.parentId)?.name
+                }
+                if (!protectingAncestorName.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        modifier = Modifier.testTag("inventory_sheet_protected_ancestor_badge"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.inventory_protected_by_ancestor_badge, protectingAncestorName),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         }
         if (showTitleAndClose) {

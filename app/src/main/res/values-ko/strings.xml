@@ -378,6 +378,7 @@
     <string name="core_notice_editable_no_modify">이 항목을 수정할 권한이 없습니다.</string>
     <string name="core_notice_event_queue_error">이벤트 대기열 오류: %1$s</string>
     <string name="core_notice_event_queue_gone">리전 이벤트 대기열을 더 이상 사용할 수 없습니다</string>
+    <string name="core_notice_folder_inside_protected_ancestor">%1$s 폴더는 보호된 폴더 %2$s 안에 있어 수정할 수 없습니다.</string>
     <string name="core_notice_gestures_disabled">제스처가 현재 비활성화되어 있습니다. 재생하려면 제스처에서 활성화하세요.</string>
     <string name="core_notice_group_ban_failed">그룹 차단 목록을 업데이트할 수 없습니다.</string>
     <string name="core_notice_group_ban_failed_detail">그룹 차단 목록을 업데이트할 수 없습니다: %1$s</string>
@@ -412,6 +413,7 @@
     <string name="core_notice_item_in_trash_play_gesture">휴지통에 있는 제스처 %1$s은(는) 재생할 수 없습니다.</string>
     <string name="core_notice_item_in_trash_rez">휴지통에 있는 %1$s은(는) 레즈할 수 없습니다.</string>
     <string name="core_notice_item_in_trash_wear">휴지통에 있는 %1$s은(는) 착용할 수 없습니다.</string>
+    <string name="core_notice_item_inside_protected_folder">%1$s 항목은 보호된 폴더 %2$s 안에 있어 이동하거나 삭제할 수 없습니다.</string>
     <string name="core_notice_library_folder_cannot_empty">라이브러리 폴더 %1$s은(는) 비울 수 없습니다.</string>
     <string name="core_notice_library_folder_read_only">라이브러리 폴더는 읽기 전용입니다.</string>
     <string name="core_notice_library_folder_read_only_named">라이브러리 폴더 %1$s은(는) 읽기 전용입니다.</string>
@@ -1599,6 +1601,7 @@
     <string name="inventory_properties_title">제품 특성</string>
     <string name="inventory_protect_folder">폴더 보호</string>
     <string name="inventory_protected_badge">보호된 폴더</string>
+    <string name="inventory_protected_by_ancestor_badge">%1$s에 의해 보호됨</string>
     <string name="inventory_protected_folder_lock_cd">보호된 폴더</string>
     <string name="inventory_protected_folders_close_cd">보호된 폴더 닫기</string>
     <plurals name="inventory_protected_folders_count">

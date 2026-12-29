@@ -378,6 +378,7 @@
     <string name="core_notice_editable_no_modify">您没有修改此项目的权限。</string>
     <string name="core_notice_event_queue_error">事件队列错误：%1$s</string>
     <string name="core_notice_event_queue_gone">区域事件队列已不再可用</string>
+    <string name="core_notice_folder_inside_protected_ancestor">文件夹 %1$s 位于受保护文件夹 %2$s 内，无法修改。</string>
     <string name="core_notice_gestures_disabled">手势当前已停用。请在手势中启用后再播放。</string>
     <string name="core_notice_group_ban_failed">无法更新群组封禁列表。</string>
     <string name="core_notice_group_ban_failed_detail">无法更新群组封禁列表：%1$s</string>
@@ -412,6 +413,7 @@
     <string name="core_notice_item_in_trash_play_gesture">无法播放位于回收站中的手势 %1$s。</string>
     <string name="core_notice_item_in_trash_rez">无法生成位于回收站中的 %1$s。</string>
     <string name="core_notice_item_in_trash_wear">无法穿戴位于回收站中的 %1$s。</string>
+    <string name="core_notice_item_inside_protected_folder">物品 %1$s 位于受保护文件夹 %2$s 内，无法移动或删除。</string>
     <string name="core_notice_library_folder_cannot_empty">无法清空库文件夹 %1$s。</string>
     <string name="core_notice_library_folder_read_only">库文件夹为只读。</string>
     <string name="core_notice_library_folder_read_only_named">库文件夹 %1$s 为只读。</string>
@@ -1599,6 +1601,7 @@
     <string name="inventory_properties_title">项目属性</string>
     <string name="inventory_protect_folder">保护文件夹</string>
     <string name="inventory_protected_badge">受保护文件夹</string>
+    <string name="inventory_protected_by_ancestor_badge">受 %1$s 保护</string>
     <string name="inventory_protected_folder_lock_cd">受保护文件夹</string>
     <string name="inventory_protected_folders_close_cd">关闭受保护文件夹</string>
     <plurals name="inventory_protected_folders_count">

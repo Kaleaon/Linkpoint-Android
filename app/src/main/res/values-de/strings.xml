@@ -390,6 +390,7 @@
     <string name="core_notice_editable_no_modify">Du hast keine Berechtigung, dieses Element zu ändern.</string>
     <string name="core_notice_event_queue_error">Ereigniswarteschlangen-Fehler: %1$s</string>
     <string name="core_notice_event_queue_gone">Die Regions-Ereigniswarteschlange ist nicht mehr verfügbar</string>
+    <string name="core_notice_folder_inside_protected_ancestor">Der Ordner %1$s befindet sich im geschützten Ordner %2$s und kann nicht geändert werden.</string>
     <string name="core_notice_gestures_disabled">Gesten sind derzeit deaktiviert. Aktiviere sie unter Gesten zum Abspielen.</string>
     <string name="core_notice_group_ban_failed">Die Gruppen-Sperrliste konnte nicht aktualisiert werden.</string>
     <string name="core_notice_group_ban_failed_detail">Gruppen-Sperrliste konnte nicht aktualisiert werden: %1$s</string>
@@ -425,6 +426,7 @@
     <string name="core_notice_item_in_trash_play_gesture">Geste %1$s im Papierkorb kann nicht abgespielt werden.</string>
     <string name="core_notice_item_in_trash_rez">%1$s im Papierkorb kann nicht gerezzt werden.</string>
     <string name="core_notice_item_in_trash_wear">%1$s im Papierkorb kann nicht getragen werden.</string>
+    <string name="core_notice_item_inside_protected_folder">Das Objekt %1$s befindet sich im geschützten Ordner %2$s und kann nicht verschoben oder gelöscht werden.</string>
     <string name="core_notice_library_folder_cannot_empty">Bibliotheksordner %1$s kann nicht geleert werden.</string>
     <string name="core_notice_library_folder_read_only">Bibliotheksordner sind schreibgeschützt.</string>
     <string name="core_notice_library_folder_read_only_named">Bibliotheksordner %1$s ist schreibgeschützt.</string>
@@ -1674,6 +1676,7 @@
     <string name="inventory_properties_title">Artikeleigenschaften</string>
     <string name="inventory_protect_folder">Ordner schützen</string>
     <string name="inventory_protected_badge">Geschützter Ordner</string>
+    <string name="inventory_protected_by_ancestor_badge">Geschützt durch %1$s</string>
     <string name="inventory_protected_folder_lock_cd">Geschützter Ordner</string>
     <string name="inventory_protected_folders_close_cd">Geschützte Ordner schließen</string>
     <plurals name="inventory_protected_folders_count">

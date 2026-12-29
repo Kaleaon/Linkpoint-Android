@@ -378,6 +378,7 @@
     <string name="core_notice_editable_no_modify">このアイテムを変更する権限がありません。</string>
     <string name="core_notice_event_queue_error">イベントキューエラー: %1$s</string>
     <string name="core_notice_event_queue_gone">リージョンのイベントキューは利用できなくなりました</string>
+    <string name="core_notice_folder_inside_protected_ancestor">フォルダー「%1$s」は保護されたフォルダー「%2$s」内にあるため変更できません。</string>
     <string name="core_notice_gestures_disabled">ジェスチャーは現在無効です。再生するにはジェスチャーで有効にしてください。</string>
     <string name="core_notice_group_ban_failed">グループの禁止リストを更新できませんでした。</string>
     <string name="core_notice_group_ban_failed_detail">グループの禁止リストを更新できませんでした: %1$s</string>
@@ -412,6 +413,7 @@
     <string name="core_notice_item_in_trash_play_gesture">ゴミ箱内のジェスチャー %1$s は再生できません。</string>
     <string name="core_notice_item_in_trash_rez">ゴミ箱内の %1$s はレズできません。</string>
     <string name="core_notice_item_in_trash_wear">ゴミ箱内の %1$s は着用できません。</string>
+    <string name="core_notice_item_inside_protected_folder">アイテム「%1$s」は保護されたフォルダー「%2$s」内にあるため移動や削除ができません。</string>
     <string name="core_notice_library_folder_cannot_empty">ライブラリフォルダ %1$s は空にできません。</string>
     <string name="core_notice_library_folder_read_only">ライブラリフォルダは読み取り専用です。</string>
     <string name="core_notice_library_folder_read_only_named">ライブラリフォルダ %1$s は読み取り専用です。</string>
@@ -1599,6 +1601,7 @@
     <string name="inventory_properties_title">項目 特性</string>
     <string name="inventory_protect_folder">フォルダーを保護</string>
     <string name="inventory_protected_badge">保護されたフォルダー</string>
+    <string name="inventory_protected_by_ancestor_badge">%1$s により保護</string>
     <string name="inventory_protected_folder_lock_cd">保護されたフォルダー</string>
     <string name="inventory_protected_folders_close_cd">保護されたフォルダーを閉じる</string>
     <plurals name="inventory_protected_folders_count">
