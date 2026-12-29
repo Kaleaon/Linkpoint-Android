@@ -46,6 +46,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -68,7 +69,7 @@ import java.util.UUID
  * Behavioral Robolectric Compose UI tests verifying the full-bleed portrait map HUD overlays,
  * non-overlapping adaptive zoom stack on short viewports (300dp and 360dp height), floating search
  * suggestions + IME submit, persistent Teleport + Bookmark footer, conditional directional pan
- * bar, and compact floating MiniMapView overlay.
+ * bar, and unified single-canvas MINI mode overlays.
  */
 @RunWith(RobolectricTestRunner::class)
 class MapPortraitFullBleedComposeRobolectricTest {
@@ -282,54 +283,75 @@ class MapPortraitFullBleedComposeRobolectricTest {
         assertEquals(1, east)
     }
 
+    @Suppress("UNCHECKED_CAST")
     @Test
-    fun miniMapRendersAsCompactOverlayCardLeavingMapCanvasVisible() {
-        val region = RegionInfo(
+    fun miniMapReusesPrimaryCanvasWithFloatingReadoutStatusChipAndSharedFooter() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.session.cancelTeleportSession()
+        host.setRlvaEnabled(false)
+        val stateField = host.session.javaClass.getDeclaredField("_state").apply { isAccessible = true }
+        (stateField.get(host.session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+        val regionField = host.session.javaClass.getDeclaredField("_region").apply { isAccessible = true }
+        (regionField.get(host.session) as MutableStateFlow<RegionInfo?>).value = RegionInfo(
             name = "Ahern",
             access = 13,
             handle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
         )
-        val agentPos = MutableStateFlow<Vec3?>(Vec3(128f, 128f, 30f))
-        val nearby = MutableStateFlow<List<NearbyAvatar>>(emptyList())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "mini")
 
         composeRule.setContent {
-            LinkpointTheme(
-                palette = Palettes.ALL.first(),
-                layout = LayoutPacks.TERMINAL,
-            ) {
-                Box(modifier = Modifier.size(width = 390.dp, height = 720.dp)) {
-                    Box(modifier = Modifier.fillMaxSize().testTag("underlying_world_map"))
-                    MiniMapView(
-                        availW = 390.dp,
-                        region = region,
-                        mapServerUrl = null,
-                        localTerrainTile = null,
-                        agentPositionFlow = agentPos,
-                        nearbyFlow = nearby,
-                        snack = remember { SnackbarHostState() },
-                        onRecenter = {},
-                        onTeleportHome = {},
-                        onBookmark = {},
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(12.dp),
-                    )
+            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.TERMINAL,
+                ) {
+                    Box(modifier = Modifier.size(width = 390.dp, height = 720.dp)) {
+                        MapScreen(host = host)
+                    }
                 }
             }
         }
+        composeRule.waitForIdle()
 
-        val mapBounds = composeRule.onNodeWithTag("underlying_world_map").getUnclippedBoundsInRoot()
-        val miniBounds = composeRule.onNodeWithTag("map_mini_view").getUnclippedBoundsInRoot()
-        val _ = composeRule.onNodeWithTag("map_mini_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_mini_view").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_map_canvas").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_canvas").assertDoesNotExist()
+        // Region tile status badges are hidden in MINI mode.
+        composeRule.onNodeWithTag("map_tile_status_1000_1000").assertDoesNotExist()
+
+        val searchBounds = composeRule.onNodeWithTag("map_floating_search_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val readoutBounds = composeRule.onNodeWithTag("map_mini_readout")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val zoomBounds = composeRule.onNodeWithTag("map_zoom_stack")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val statusBounds = composeRule.onNodeWithTag("map_mini_status_chip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithTag("map_portrait_footer")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
 
         assertTrue(
-            "MiniMap overlay height (${miniBounds.height}) must leave underlying map canvas (${mapBounds.height}) visible",
-            miniBounds.height < mapBounds.height - 120.dp,
+            "MapMiniReadout (${readoutBounds.top}) must float below search bar (${searchBounds.bottom})",
+            readoutBounds.top >= searchBounds.bottom - 1.dp,
         )
         assertTrue(
-            "MiniMap overlay width (${miniBounds.width}) must stay compact (<= 320.dp)",
-            miniBounds.width <= 321.dp,
+            "MapMiniReadout (${readoutBounds.right}) must stay clear of top-right zoom stack (${zoomBounds.left})",
+            readoutBounds.right <= zoomBounds.left + 1.dp,
         )
+        assertTrue(
+            "Bottom-left status chip (${statusBounds.bottom}) must stay above portrait action footer (${footerBounds.top})",
+            statusBounds.bottom <= footerBounds.top + 1.dp,
+        )
+        val _ = composeRule.onNodeWithTag("map_teleport_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("map_create_landmark_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("map_bookmark_name_input").assertIsDisplayed()
     }
 
     @Test

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -11,20 +10,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -41,7 +35,6 @@ import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -53,20 +46,13 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
-import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
-import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
-import app.linkpoint.viewer.ui.components.ThemedButton
-import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
-import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
-import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
-import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.roundToInt
 
@@ -430,302 +416,102 @@ internal fun MapInspectorSubtitle(
     content(headerSubtitle)
 }
 
+/**
+ * Compact floating bottom-left status chip rendered over the primary [WorldMapCanvasPanel] in
+ * `MINI` mode: displays the north-up orientation, active draw distance, nearby resident count,
+ * and an optional tile-CDN fallback notice when visible online tiles are unreachable.
+ */
 @Composable
-internal fun MiniMapView(
-    availW: Dp,
-    region: RegionInfo,
-    mapServerUrl: String?,
-    localTerrainTile: ImageBitmap?,
-    agentPositionFlow: StateFlow<Vec3?>,
+internal fun WorldMapMiniStatusChip(
+    drawDistanceMetersFlow: StateFlow<Float>,
     nearbyFlow: StateFlow<List<NearbyAvatar>>,
-    snack: SnackbarHostState,
-    onRecenter: () -> Unit,
-    onTeleportHome: () -> Unit,
-    onBookmark: () -> Unit,
+    tileStatus: WorldMapTileStatus,
     modifier: Modifier = Modifier,
-    isConnected: Boolean = true,
-    mapTileLoader: MapTileLoader? = null,
-    headingDegreesFlow: StateFlow<Int?> = remember { kotlinx.coroutines.flow.MutableStateFlow(null) },
-    drawDistanceMetersFlow: StateFlow<Float> = remember { kotlinx.coroutines.flow.MutableStateFlow(128f) },
-    hideLocation: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
-    val pipBoyAccent = if (isPipBoy) {
-        resolvePipBoyTacticalAccentColor(
-            accentColor = cs.primary,
-            surfaceBackground = cs.background,
-            highContrast = look.highContrast,
-        )
-    } else {
-        cs.primary
+    val density = LocalLinkpointDensity.current
+    val drawDistanceMeters by drawDistanceMetersFlow.collectAsStateWithLifecycle()
+    val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
+    val nearbyCount by remember(nearbyState) {
+        derivedStateOf { nearbyState.value.size }
     }
-    val highContrast = LocalHighContrastEnabled.current
-    val mapPalette = remember(lp, highContrast) { lp.mapCartographicPalette(highContrast = highContrast) }
-    val miniTileUrl = remember(region.gridX, region.gridY, mapServerUrl) {
-        MapTiles.tileUrl(region.gridX, region.gridY, mapServerUrl)
-    }
-    var miniTileLoadState by remember(miniTileUrl) { mutableStateOf<MapTileLoadState?>(null) }
-    val miniSize = minOf(availW - 64.dp, 180.dp).coerceAtLeast(136.dp)
-    val miniCanvasCd = stringResource(
-        R.string.world_map_mini_title,
-        if (hideLocation) "—" else region.name.orEmpty(),
-    )
+    val drawMeters = if (drawDistanceMeters.isFinite()) drawDistanceMeters.roundToInt() else 0
+    val locale = LocalConfiguration.current.locales.get(0)
+        ?: LocaleFormatters.defaultLocale()
+    val northUpLabel = stringResource(R.string.world_map_mini_status_north_up)
+    val drawLabel = stringResource(R.string.world_inline_gfx_draw_label).lowercase(locale)
+    val nearbyLabel = pluralStringResource(R.plurals.world_minimap_nearby_avatars, nearbyCount, nearbyCount)
+    val statusLine = "$northUpLabel · $drawLabel ${drawMeters}m · $nearbyLabel"
+    val isUnavailable = tileStatus == WorldMapTileStatus.CDN_UNREACHABLE
 
-    Column(
-        modifier = modifier
-            .widthIn(max = 320.dp)
-            .testTag("map_mini_view"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    ThemedViewportOverlay(
+        modifier = modifier.testTag("map_mini_status_chip"),
+        shape = look.chipShape,
+        containerColor = cs.hudOverlaySurface(look),
+        borderColor = if (isUnavailable) cs.secondary else cs.outlineVariant,
     ) {
-        MapMiniReadout(
-            regionName = region.name,
-            agentPositionFlow = agentPositionFlow,
-            headingDegreesFlow = headingDegreesFlow,
-            drawDistanceMetersFlow = drawDistanceMetersFlow,
-            hideLocation = hideLocation,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            modifier = Modifier.fillMaxWidth(),
-            shape = look.cardShape,
-            containerColor = look.tileSurface,
-            border = look.cardBorder,
-            borderColor = cs.outlineVariant,
+        val innerCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier.padding(
+                horizontal = density.listSpacing,
+                vertical = look.densityTokens.microSpacing,
+            ),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(LocalLinkpointDensity.current.screenPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
             ) {
-                if (!isConnected) {
-                    SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
-                }
                 Box(
                     modifier = Modifier
-                        .size(miniSize)
-                        .align(Alignment.CenterHorizontally)
-                        .clip(look.tileShape)
-                        .themedBorder(color = if (isPipBoy) pipBoyAccent else cs.outlineVariant, shape = look.tileShape)
-                        .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
-                        .pipBoyTacticalPanelFrame(enabled = isPipBoy, color = pipBoyAccent)
-                        .semantics { contentDescription = miniCanvasCd }
-                        .testTag("map_mini_canvas"),
+                        .size(6.dp)
+                        .clip(look.hudStatusIndicatorShape)
+                        .background(lp.ok),
+                )
+                Text(
+                    text = statusLine,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = look.monoFontFamily,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = innerCs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("map_mini_status_line"),
+                )
+            }
+            if (isUnavailable) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                    modifier = Modifier
+                        .semantics(mergeDescendants = true) {}
+                        .linkpointPoliteStatus()
+                        .testTag("map_mini_tile_fallback_notice"),
                 ) {
-                    when {
-                        miniTileUrl != null && mapTileLoader != null -> {
-                            MapTileImage(
-                                tileUrl = miniTileUrl,
-                                mapTileLoader = mapTileLoader,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                                onLoadStateChange = { miniTileLoadState = it },
-                                fallback = {
-                                    if (localTerrainTile != null) {
-                                        Image(
-                                            bitmap = localTerrainTile,
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        Box(Modifier.fillMaxSize().background(cs.surfaceContainerHigh))
-                                    }
-                                },
-                            )
-                        }
-
-                        localTerrainTile != null -> {
-                            Image(
-                                bitmap = localTerrainTile,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-
-                        else -> {
-                            Box(Modifier.fillMaxSize().background(cs.surfaceContainerHigh))
-                        }
-                    }
-                    PipBoyMapTerrainScrimOverlay(
-                        isPipBoy = isPipBoy,
-                        background = cs.background,
-                        isLight = lp.isLight,
-                        testTagValue = "map_mini_pipboy_scrim",
+                    Icon(
+                        imageVector = LinkpointIcons.Status.Warning,
+                        contentDescription = null,
+                        tint = innerCs.secondary,
+                        modifier = Modifier.size(14.dp),
                     )
-                    MiniMapRadarCanvas(
-                        agentPositionFlow = agentPositionFlow,
-                        nearbyFlow = nearbyFlow,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(LocalLinkpointDensity.current.compactSpacing),
-                        shape = look.chipShape,
-                        containerColor = resolveMapBadgeScrimColor(mapPalette.overlayScrim, look),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_map_mini_north),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = mapPalette.overlayInk,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
-                        )
-                    }
-                    MiniMapNearbyCountBadge(
-                        nearbyFlow = nearbyFlow,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(LocalLinkpointDensity.current.compactSpacing),
-                    )
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                ) {
                     Text(
-                        text = stringResource(R.string.world_map_mini_status_north_up),
+                        text = stringResource(R.string.world_map_tile_status_cdn_unreachable),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = look.monoFontFamily,
                             fontWeight = FontWeight.Medium,
                         ),
-                        color = cs.onSurfaceVariant,
+                        color = innerCs.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .linkpointPoliteStatus()
-                            .testTag("map_mini_status_line"),
                     )
-                    if (miniTileLoadState == MapTileLoadState.UNAVAILABLE) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            modifier = Modifier
-                                .semantics(mergeDescendants = true) {}
-                                .linkpointPoliteStatus()
-                                .testTag("map_mini_tile_fallback_notice"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.Warning,
-                                contentDescription = null,
-                                tint = cs.secondary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.world_map_tile_status_cdn_unreachable),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = look.monoFontFamily,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = cs.secondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                ) {
-                    ThemedButton(
-                        onClick = onRecenter,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("map_mini_recenter_button"),
-                        variant = ThemedButtonVariant.TONAL,
-                    ) {
-                        Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(R.string.world_map_mini_recenter))
-                    }
-                    ThemedButton(
-                        enabled = isConnected,
-                        onClick = onTeleportHome,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("map_mini_home_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(LinkpointIcons.Nav.Home, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(R.string.world_map_mini_home))
-                    }
-                    ThemedButton(
-                        enabled = isConnected,
-                        onClick = onBookmark,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("map_mini_bookmark_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(LinkpointIcons.World.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(R.string.world_map_mini_bookmark))
-                    }
                 }
             }
         }
-        LinkpointSnackbarHost(snack)
-    }
-}
-
-@Composable
-internal fun MiniMapRadarCanvas(
-    agentPositionFlow: StateFlow<Vec3?>,
-    nearbyFlow: StateFlow<List<NearbyAvatar>>,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val lp = LocalLinkpoint.current
-    val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
-    val highContrast = LocalHighContrastEnabled.current
-    val pipBoyTokens = remember(cs, lp, highContrast) {
-        resolvePipBoyRuntimeContrastTokens(
-            colorScheme = cs,
-            isLight = lp.isLight,
-            trackOutline = lp.trackOutline,
-            highContrast = highContrast,
-        )
-    }
-    val okColor = lp.ok
-    val reticleHalo = cs.surface
-    val reticleInk = cs.primary
-    val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
-    val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
-    Canvas(modifier = modifier) {
-        val cw = size.width
-        val ch = size.height
-        drawPipBoyMapScopeOverlay(
-            isPipBoy = isPipBoy,
-            primary = pipBoyTokens.scopeCardinalTick,
-            reticleStroke = pipBoyTokens.scopeMinorTick,
-            crosshairColor = pipBoyTokens.scopeCrosshair,
-            haloColor = pipBoyTokens.scopeHalo,
-        )
-        for (a in nearbyState.value) {
-            val ax = (a.x / 256f).coerceIn(0f, 1f) * cw
-            val ay = (1f - (a.y / 256f).coerceIn(0f, 1f)) * ch
-            drawCircle(reticleHalo, radius = 5.5f, center = Offset(ax, ay))
-            drawCircle(okColor, radius = 3.8f, center = Offset(ax, ay))
-        }
-        val selfPos = agentPosState.value
-        val sx = ((selfPos?.x ?: 128f).coerceIn(0f, 255f) / 256f) * cw
-        val sy = (1f - ((selfPos?.y ?: 128f).coerceIn(0f, 255f) / 256f)) * ch
-        val selfPt = Offset(sx, sy)
-        drawCircle(reticleHalo, radius = 10f, center = selfPt, style = Stroke(width = 3.5f))
-        drawCircle(reticleInk, radius = 10f, center = selfPt, style = Stroke(width = 2f))
-        drawCircle(reticleInk, radius = 3f, center = selfPt)
     }
 }
 

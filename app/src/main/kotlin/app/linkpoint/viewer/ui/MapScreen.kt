@@ -2,8 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,7 +45,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SnapshotJournalEntry
-import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -817,6 +814,8 @@ internal fun MapScreen(
                     snack = snack,
                     isCompactPortrait = compactPortrait,
                     showFloatingSearch = showFloatingSearch,
+                    isMiniMap = isMiniMap,
+                    hideLocation = hideLocation,
                     reservedBottomDp = reservedBottomDp,
                     isConnected = isConnected,
                     destination = destination,
@@ -927,7 +926,6 @@ internal fun MapScreen(
 
         val windowLayoutClass = LocalWindowLayoutClass.current
         val splitSelection = LocalNonWorldSplitSelection.current
-        val teleportRecoveryScrollState = rememberScrollState()
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val availW = maxWidth
             val availH = maxHeight
@@ -946,10 +944,11 @@ internal fun MapScreen(
                 }
             }
             val canvasCompactPortrait = !useTwoPaneMap
-            val canvasShowFloatingSearch = !isMiniMap && !useTwoPaneMap
-            val canvasReservedBottomDp = if (canvasShowFloatingSearch) reservedBottomDp else 0f
+            val canvasShowFloatingSearch = !useTwoPaneMap
+            val canvasReservedBottomDp = if (!isMiniMap && canvasShowFloatingSearch) reservedBottomDp else 0f
             val inspectorCompactPortrait = !useTwoPaneMap
             val inspectorExpandedMaxHeight = if (useTwoPaneMap) Dp.Unspecified else expandedMaxHeight
+            val mapViewTag = if (isMiniMap) "map_mini_view" else "map_world_view"
             MovableTwoPaneLayout(
                 primaryContent = { canvasMod ->
                     worldMapCanvas(
@@ -966,66 +965,24 @@ internal fun MapScreen(
                         inspectorExpandedMaxHeight,
                     )
                 },
-                layoutKey = useTwoPaneMap to isMiniMap,
+                layoutKey = useTwoPaneMap to (isMiniMap && miniMapLocked),
             ) { movableCanvas, movableInspector ->
-                if (isMiniMap) {
-                    if (miniMapLocked) {
-                        RlvaLockedScreenPlaceholder(
-                            title = stringResource(R.string.world_rlva_minimap_locked_title),
-                            message = stringResource(R.string.world_rlva_minimap_locked_message),
-                            onEmergencyClear = {
-                                host.session.rlva.clearAll()
-                                host.session.setRlvaEnabled(rlvaEnabled)
-                            },
-                            onDisableRlva = { host.setRlvaEnabled(false) },
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize()) {
-                            movableCanvas(Modifier.fillMaxSize())
-                            MiniMapView(
-                                availW = availW,
-                                region = r,
-                                mapServerUrl = mapServerUrl,
-                                localTerrainTile = localTerrainTile,
-                                mapTileLoader = host.mapTileLoader,
-                                isConnected = isConnected,
-                                agentPositionFlow = host.session.agentPosition,
-                                nearbyFlow = host.visibleNearby,
-                                headingDegreesFlow = host.session.headingDegrees,
-                                drawDistanceMetersFlow = host.drawDistanceMeters,
-                                hideLocation = hideLocation,
-                                snack = snack,
-                                onRecenter = {
-                                    viewport = WorldMapViewport(
-                                        centerGridX = r.gridX + 0.5f,
-                                        centerGridY = r.gridY + 0.5f,
-                                        tileSizePx = defaultTileSizePx,
-                                    )
-                                    selectedTarget = null
-                                },
-                                onTeleportHome = {
-                                    val _ = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
-                                    ) {
-                                        host.session.teleportHome()
-                                    }
-                                },
-                                onBookmark = openBookmarkDialog,
-                                modifier = Modifier
-                                    .align(if (useTwoPaneMap) Alignment.TopEnd else Alignment.BottomCenter)
-                                    .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
-                                    .safeBottomBarPadding(),
-                            )
-                        }
-                    }
+                if (isMiniMap && miniMapLocked) {
+                    RlvaLockedScreenPlaceholder(
+                        title = stringResource(R.string.world_rlva_minimap_locked_title),
+                        message = stringResource(R.string.world_rlva_minimap_locked_message),
+                        onEmergencyClear = {
+                            host.session.rlva.clearAll()
+                            host.session.setRlvaEnabled(rlvaEnabled)
+                        },
+                        onDisableRlva = { host.setRlvaEnabled(false) },
+                    )
                 } else if (useTwoPaneMap) {
                     Row(
                         Modifier
                             .fillMaxSize()
                             .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding).withShellOverlayBottom())
-                            .testTag("map_world_view"),
+                            .testTag(mapViewTag),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
                     ) {
                         movableCanvas(Modifier.weight(1.15f).fillMaxHeight())
@@ -1040,8 +997,7 @@ internal fun MapScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = twoPaneRecoveryMaxHeight)
-                                        .verticalScroll(teleportRecoveryScrollState),
+                                        .heightIn(max = twoPaneRecoveryMaxHeight),
                                 ) {
                                     movableTeleportRecovery(Modifier.fillMaxWidth())
                                 }
@@ -1063,7 +1019,7 @@ internal fun MapScreen(
                         Modifier
                             .fillMaxSize()
                             .imePadding()
-                            .testTag("map_world_view"),
+                            .testTag(mapViewTag),
                     ) {
                         Box(
                             modifier = Modifier
@@ -1071,7 +1027,7 @@ internal fun MapScreen(
                                 .fillMaxWidth(),
                         ) {
                             movableCanvas(Modifier.fillMaxSize())
-                            if (showPortraitBottomChrome || isInspectorExpanded) {
+                            if (!isMiniMap && (showPortraitBottomChrome || isInspectorExpanded)) {
                                 movableInspector(
                                     Modifier
                                         .align(Alignment.BottomCenter)
@@ -1085,7 +1041,7 @@ internal fun MapScreen(
                                     // guardrail-allow-literal-padding: portrait bottom chrome snackbar clearance
                                     .padding(
                                         horizontal = LocalLinkpointDensity.current.screenPadding,
-                                        vertical = if (showPortraitBottomChrome) {
+                                        vertical = if (!isMiniMap && showPortraitBottomChrome) {
                                             72.dp
                                         } else {
                                             LocalLinkpointDensity.current.menuItemVerticalPadding
@@ -1104,8 +1060,7 @@ internal fun MapScreen(
                                         top = LocalLinkpointDensity.current.listSpacing,
                                         bottom = LocalLinkpointDensity.current.listSpacing,
                                     )
-                                    .heightIn(max = portraitRecoveryMaxHeight)
-                                    .verticalScroll(teleportRecoveryScrollState),
+                                    .heightIn(max = portraitRecoveryMaxHeight),
                             ) {
                                 movableTeleportRecovery(Modifier.fillMaxWidth())
                             }

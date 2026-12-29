@@ -391,32 +391,28 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
     }
 
     @Test
-    fun miniMapViewShowsNorthUpStatusAndFallbackNoticeOnlyOnUnavailable() {
-        val pngBytes = fakePngBytes()
-        var responseCode by mutableIntStateOf(503)
-        val loader = createTileLoader { _ ->
-            if (responseCode == 200) HttpResponse(200, pngBytes) else HttpResponse(responseCode, ByteArray(0))
-        }
-        var mapServerUrl by mutableStateOf("https://map.secondlife.com/v1")
+    fun worldMapMiniStatusChipShowsNorthUpDrawNearbyAndFallbackNoticeOnlyOnUnavailable() {
+        val drawDist = MutableStateFlow(128f)
+        val nearby = MutableStateFlow(
+            listOf(
+                NearbyAvatar(
+                    id = java.util.UUID.randomUUID(),
+                    name = "Resident One",
+                    x = 120,
+                    y = 130,
+                    z = 25,
+                    distance = 10.0,
+                ),
+            ),
+        )
+        var tileStatus by mutableStateOf(WorldMapTileStatus.CDN_UNREACHABLE)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                MiniMapView(
-                    availW = 390.dp,
-                    region = RegionInfo(
-                        name = "Ahern",
-                        access = 13,
-                        handle = MapTiles.regionHandle(1000, 1000),
-                    ),
-                    mapServerUrl = mapServerUrl,
-                    localTerrainTile = null,
-                    agentPositionFlow = remember { MutableStateFlow<Vec3?>(Vec3(128f, 128f, 25f)) },
-                    nearbyFlow = remember { MutableStateFlow<List<NearbyAvatar>>(emptyList()) },
-                    snack = remember { SnackbarHostState() },
-                    onRecenter = {},
-                    onTeleportHome = {},
-                    onBookmark = {},
-                    mapTileLoader = loader,
+                WorldMapMiniStatusChip(
+                    drawDistanceMetersFlow = drawDist,
+                    nearbyFlow = nearby,
+                    tileStatus = tileStatus,
                 )
             }
         }
@@ -424,28 +420,60 @@ class MapTeleportRecoveryAndTileStatusComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("map_mini_status_line")
             .assertIsDisplayed()
-            .assertTextContains("Minimap · north up")
+            .assertTextContains("Minimap · north up · draw 128m · 1 nearby avatar")
         val _ = composeRule.onNodeWithTag("map_mini_tile_fallback_notice")
             .assertIsDisplayed()
             .assertTextContains("Tile CDN unreachable · grid fallback")
 
-        // 404 water tile must clear the CDN unreachable fallback notice.
-        composeRule.runOnUiThread {
-            responseCode = 404
-            mapServerUrl = "https://map.secondlife.com/v2"
-        }
+        // Hidden / water tile status clears the CDN unreachable fallback notice.
+        composeRule.runOnUiThread { tileStatus = WorldMapTileStatus.HIDDEN }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("map_mini_status_line").assertIsDisplayed()
         composeRule.onNodeWithTag("map_mini_tile_fallback_notice").assertDoesNotExist()
 
-        // 200 live tile keeps north-up status without fallback notice.
-        composeRule.runOnUiThread {
-            responseCode = 200
-            mapServerUrl = "https://map.secondlife.com/v3"
-        }
+        // Live tile keeps north-up status without fallback notice.
+        composeRule.runOnUiThread { tileStatus = WorldMapTileStatus.LIVE }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("map_mini_status_line").assertIsDisplayed()
         composeRule.onNodeWithTag("map_mini_tile_fallback_notice").assertDoesNotExist()
+    }
+
+    @Test
+    fun miniMapSubViewDisplaysTeleportRecoverySheetAbovePortraitFooter() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        seedConnectedRegion(host)
+        host.setRlvaEnabled(false)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_MAP, "mini")
+        val attempt = host.session.startTeleportSession("Ahern", TeleportPresentationMode.BANNER_REMOTE).attemptId
+        host.session.failTeleportSession(reason = "Region full", attemptId = attempt)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 390.dp, height = 720.dp)) {
+                    MapScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("map_mini_view").assertIsDisplayed()
+        val recoveryBounds = composeRule.onNodeWithTag("teleport_recovery_sheet")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val footerBounds = composeRule.onNodeWithTag("map_portrait_footer")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "TeleportRecoverySheet (${recoveryBounds.bottom}) must render above portrait footer (${footerBounds.top})",
+            recoveryBounds.bottom <= footerBounds.top + 1.dp,
+        )
+        val _ = composeRule.onNodeWithTag("teleport_recovery_retry").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_home").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("teleport_recovery_dismiss").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertNull(host.session.teleportSession.value)
+        composeRule.onNodeWithTag("teleport_recovery_sheet").assertDoesNotExist()
     }
 
     @Test
