@@ -1097,8 +1097,9 @@ private fun HygieneCrawlStatusBanner(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = stringResource(
-                            R.string.inventory_hygiene_crawl_incomplete_progress,
+                        text = pluralStringResource(
+                            R.plurals.inventory_hygiene_crawl_incomplete_progress,
+                            totalFolders,
                             loadedFolders,
                             totalFolders,
                         ),

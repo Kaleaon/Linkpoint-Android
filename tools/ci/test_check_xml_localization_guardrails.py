@@ -929,6 +929,48 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("[missing_catalog]", result.stderr)
 
+    def test_rejects_fixed_plural_string_and_suppressed_countable_plural(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            base_xml = res_dir / "values/strings.xml"
+            base_xml.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+                '    <string name="brush_size">%1$d px</string>\n'
+                '    <string name="cognate_date">Date</string>\n'
+                '    <string name="ease_in_unit">Ease-In (s)</string>\n'
+                '    <string name="greeting">Hello %1$s</string>\n'
+                '    <string name="bad_fixed_frames">Saved %1$d frames</string>\n'
+                '    <string name="bad_fixed_parts">Filter %1$d parts</string>\n'
+                '    <string name="bad_fixed_angles">Ready (%1$d angles)</string>\n'
+                '    <string name="bad_fixed_folders">Scanned %1$d of %2$d personal folders</string>\n'
+                '    <string name="bad_fixed_demos">Moved %1$d skipped demos</string>\n'
+                '    <string name="bad_suppressed_prims" tools:ignore="PluralsCandidate">%1$d prims</string>\n'
+                '    <string name="world_oxp_backup_summary_counts">%1$d prims · %2$d assets</string>\n'
+                '    <plurals name="items_count">\n'
+                '        <item quantity="one">%1$s has %2$d item</item>\n'
+                '        <item quantity="other">%1$s has %2$d items</item>\n'
+                "    </plurals>\n"
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            result = self._run("--repo-root", str(root))
+            self.assertNotEqual(result.returncode, 0)
+            for key in (
+                "bad_fixed_frames",
+                "bad_fixed_parts",
+                "bad_fixed_angles",
+                "bad_fixed_folders",
+                "bad_fixed_demos",
+            ):
+                self.assertIn(f"[fixed_plural_string] values/strings.xml:string:{key}", result.stderr)
+            self.assertIn(
+                "[suppressed_countable_plural] values/strings.xml:string:bad_suppressed_prims",
+                result.stderr,
+            )
+            self.assertNotIn("world_oxp_backup_summary_counts", result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")
         self.assertEqual(result.returncode, 0, msg=result.stderr)

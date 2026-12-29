@@ -147,7 +147,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Conflito de espaço: %1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">Confirmar envio (L$%1$d)</string>
-    <string name="contact_sheet_action_save_all_frames">Salvar todos os %1$d quadros</string>
+    <plurals name="contact_sheet_action_save_all_frames">
+        <item quantity="one">Salvar %1$d quadro</item>
+        <item quantity="many">Salvar todos os %1$d quadros</item>
+        <item quantity="other">Salvar todos os %1$d quadros</item>
+    </plurals>
     <string name="contact_sheet_action_save_sheet">Salvar folha</string>
     <string name="contact_sheet_action_saving_frames">Salvando quadros…</string>
     <string name="contact_sheet_action_saving_sheet">Salvando…</string>
@@ -160,7 +164,11 @@
     <string name="contact_sheet_retake_angle">Refazer ângulo</string>
     <string name="contact_sheet_retaking_angle">Refazendo…</string>
     <string name="contact_sheet_status_save_failed">Não foi possível salvar a folha de contato.</string>
-    <string name="contact_sheet_status_saved_frames">%1$d quadros salvos em Pictures/Linkpoint</string>
+    <plurals name="contact_sheet_status_saved_frames">
+        <item quantity="one">%1$d quadro salvo em Pictures/Linkpoint</item>
+        <item quantity="many">%1$d quadros salvos em Pictures/Linkpoint</item>
+        <item quantity="other">%1$d quadros salvos em Pictures/Linkpoint</item>
+    </plurals>
     <string name="contact_sheet_status_saved_sheet">Folha de contato salva: %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">Conecte-se a uma grade com suporte a envio para enviar ao Álbum de Fotos do SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Folha de contato enviada para o Álbum de Fotos do SL.</string>
@@ -1494,7 +1502,11 @@
         <item quantity="many">%1$d links · Cópia</item>
         <item quantity="other">%1$d links · Cópia</item>
     </plurals>
-    <string name="inventory_hygiene_crawl_incomplete_progress">%1$d de %2$d pastas pessoais verificadas. Verifique o restante para resultados completos.</string>
+    <plurals name="inventory_hygiene_crawl_incomplete_progress">
+        <item quantity="one">%1$d de %2$d pasta pessoal verificada. Verifique o restante para resultados completos.</item>
+        <item quantity="many">%1$d de %2$d pastas pessoais verificadas. Verifique o restante para resultados completos.</item>
+        <item quantity="other">%1$d de %2$d pastas pessoais verificadas. Verifique o restante para resultados completos.</item>
+    </plurals>
     <plurals name="inventory_hygiene_delete_broken_links">
         <item quantity="one">Excluir %1$d link quebrado</item>
         <item quantity="many">Excluir %1$d links quebrados</item>
@@ -2552,7 +2564,11 @@
     <string name="phototools_turnaround_status_cancelled">Captura de giro cancelada; câmera e fundo restaurados.</string>
     <string name="phototools_turnaround_status_composing">Compondo folha de contato…</string>
     <string name="phototools_turnaround_status_failed">Falha na captura de giro; câmera e fundo restaurados.</string>
-    <string name="phototools_turnaround_status_ready">Folha de contato pronta (%1$d ângulos)</string>
+    <plurals name="phototools_turnaround_status_ready">
+        <item quantity="one">Folha de contato pronta (%1$d ângulo)</item>
+        <item quantity="many">Folha de contato pronta (%1$d ângulos)</item>
+        <item quantity="other">Folha de contato pronta (%1$d ângulos)</item>
+    </plurals>
     <string name="phototools_turnaround_status_step">Capturando %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">Tempo esgotado na captura de giro; câmera e fundo restaurados.</string>
     <string name="phototools_turnaround_thermal_fallback">Economia de bateria ou proteção térmica ativa — usando Lookbook 4 ângulos em resolução reduzida.</string>

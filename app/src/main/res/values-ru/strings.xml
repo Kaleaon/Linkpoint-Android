@@ -151,7 +151,12 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Конфликт слота: %1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">Подтвердить загрузку (L$%1$d)</string>
-    <string name="contact_sheet_action_save_all_frames">Сохранить все %1$d кадров</string>
+    <plurals name="contact_sheet_action_save_all_frames">
+        <item quantity="one">Сохранить %1$d кадр</item>
+        <item quantity="few">Сохранить все %1$d кадра</item>
+        <item quantity="many">Сохранить все %1$d кадров</item>
+        <item quantity="other">Сохранить все %1$d кадра</item>
+    </plurals>
     <string name="contact_sheet_action_save_sheet">Сохранить лист</string>
     <string name="contact_sheet_action_saving_frames">Сохранение кадров…</string>
     <string name="contact_sheet_action_saving_sheet">Сохранение…</string>
@@ -164,7 +169,12 @@
     <string name="contact_sheet_retake_angle">Переснять ракурс</string>
     <string name="contact_sheet_retaking_angle">Пересъёмка…</string>
     <string name="contact_sheet_status_save_failed">Не удалось сохранить контрольный лист.</string>
-    <string name="contact_sheet_status_saved_frames">Сохранено кадров: %1$d в Pictures/Linkpoint</string>
+    <plurals name="contact_sheet_status_saved_frames">
+        <item quantity="one">Сохранён %1$d кадр в Pictures/Linkpoint</item>
+        <item quantity="few">Сохранены %1$d кадра в Pictures/Linkpoint</item>
+        <item quantity="many">Сохранено %1$d кадров в Pictures/Linkpoint</item>
+        <item quantity="other">Сохранено %1$d кадра в Pictures/Linkpoint</item>
+    </plurals>
     <string name="contact_sheet_status_saved_sheet">Контрольный лист сохранён: %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">Подключитесь к гриду с поддержкой загрузки, чтобы отправить в фотоальбом SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Контрольный лист загружен в фотоальбом SL.</string>
@@ -1550,7 +1560,12 @@
         <item quantity="many">%1$d ссылок · Копируемо</item>
         <item quantity="other">%1$d ссылки · Копируемо</item>
     </plurals>
-    <string name="inventory_hygiene_crawl_incomplete_progress">Проверено %1$d из %2$d личных папок. Просканируйте остальные для полного отчёта.</string>
+    <plurals name="inventory_hygiene_crawl_incomplete_progress">
+        <item quantity="one">Проверено %1$d из %2$d личной папки. Просканируйте остальные для полного отчёта.</item>
+        <item quantity="few">Проверено %1$d из %2$d личных папок. Просканируйте остальные для полного отчёта.</item>
+        <item quantity="many">Проверено %1$d из %2$d личных папок. Просканируйте остальные для полного отчёта.</item>
+        <item quantity="other">Проверено %1$d из %2$d личной папки. Просканируйте остальные для полного отчёта.</item>
+    </plurals>
     <plurals name="inventory_hygiene_delete_broken_links">
         <item quantity="one">Удалить %1$d битую ссылку</item>
         <item quantity="few">Удалить %1$d битые ссылки</item>
@@ -2661,7 +2676,12 @@
     <string name="phototools_turnaround_status_cancelled">Круговая съёмка отменена; камера и фон восстановлены.</string>
     <string name="phototools_turnaround_status_composing">Сборка контрольного листа…</string>
     <string name="phototools_turnaround_status_failed">Ошибка круговой съёмки; камера и фон восстановлены.</string>
-    <string name="phototools_turnaround_status_ready">Контрольный лист готов (%1$d ракурсов)</string>
+    <plurals name="phototools_turnaround_status_ready">
+        <item quantity="one">Контрольный лист готов (%1$d ракурс)</item>
+        <item quantity="few">Контрольный лист готов (%1$d ракурса)</item>
+        <item quantity="many">Контрольный лист готов (%1$d ракурсов)</item>
+        <item quantity="other">Контрольный лист готов (%1$d ракурса)</item>
+    </plurals>
     <string name="phototools_turnaround_status_step">Съёмка %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">Время круговой съёмки истекло; камера и фон восстановлены.</string>
     <string name="phototools_turnaround_thermal_fallback">Активен режим энергосбережения или теплозащиты — используется лукбук из 4 ракурсов с пониженным разрешением.</string>

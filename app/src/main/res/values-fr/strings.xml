@@ -147,7 +147,11 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Conflit d\'emplacement : %1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">Confirmer l\'envoi (L$%1$d)</string>
-    <string name="contact_sheet_action_save_all_frames">Enregistrer les %1$d vues</string>
+    <plurals name="contact_sheet_action_save_all_frames">
+        <item quantity="one">Enregistrer %1$d vue</item>
+        <item quantity="many">Enregistrer les %1$d vues</item>
+        <item quantity="other">Enregistrer les %1$d vues</item>
+    </plurals>
     <string name="contact_sheet_action_save_sheet">Enregistrer la planche</string>
     <string name="contact_sheet_action_saving_frames">Enregistrement des vues…</string>
     <string name="contact_sheet_action_saving_sheet">Enregistrement…</string>
@@ -160,7 +164,11 @@
     <string name="contact_sheet_retake_angle">Reprendre l\'angle</string>
     <string name="contact_sheet_retaking_angle">Reprise en cours…</string>
     <string name="contact_sheet_status_save_failed">Impossible d\'enregistrer la planche contact.</string>
-    <string name="contact_sheet_status_saved_frames">%1$d vues enregistrées dans Pictures/Linkpoint</string>
+    <plurals name="contact_sheet_status_saved_frames">
+        <item quantity="one">%1$d vue enregistrée dans Pictures/Linkpoint</item>
+        <item quantity="many">%1$d vues enregistrées dans Pictures/Linkpoint</item>
+        <item quantity="other">%1$d vues enregistrées dans Pictures/Linkpoint</item>
+    </plurals>
     <string name="contact_sheet_status_saved_sheet">Planche contact enregistrée : %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">Connectez-vous à une grille prenant en charge l\'envoi pour publier dans l\'album photo SL.</string>
     <string name="contact_sheet_status_uploaded_sl">Planche contact envoyée vers l\'album photo SL.</string>
@@ -1494,7 +1502,11 @@
         <item quantity="many">%1$d liens · Copiable</item>
         <item quantity="other">%1$d liens · Copiable</item>
     </plurals>
-    <string name="inventory_hygiene_crawl_incomplete_progress">%1$d sur %2$d dossiers personnels analysés. Analysez les dossiers restants pour un résultat complet.</string>
+    <plurals name="inventory_hygiene_crawl_incomplete_progress">
+        <item quantity="one">%1$d sur %2$d dossier personnel analysé. Analysez les dossiers restants pour un résultat complet.</item>
+        <item quantity="many">%1$d sur %2$d dossiers personnels analysés. Analysez les dossiers restants pour un résultat complet.</item>
+        <item quantity="other">%1$d sur %2$d dossiers personnels analysés. Analysez les dossiers restants pour un résultat complet.</item>
+    </plurals>
     <plurals name="inventory_hygiene_delete_broken_links">
         <item quantity="one">Supprimer %1$d lien cassé</item>
         <item quantity="many">Supprimer %1$d liens cassés</item>
@@ -2552,7 +2564,11 @@
     <string name="phototools_turnaround_status_cancelled">Capture en rotation annulée ; caméra et fond restaurés.</string>
     <string name="phototools_turnaround_status_composing">Composition de la planche contact…</string>
     <string name="phototools_turnaround_status_failed">Échec de la capture en rotation ; caméra et fond restaurés.</string>
-    <string name="phototools_turnaround_status_ready">Planche contact prête (%1$d angles)</string>
+    <plurals name="phototools_turnaround_status_ready">
+        <item quantity="one">Planche contact prête (%1$d angle)</item>
+        <item quantity="many">Planche contact prête (%1$d angles)</item>
+        <item quantity="other">Planche contact prête (%1$d angles)</item>
+    </plurals>
     <string name="phototools_turnaround_status_step">Capture de %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">Délai dépassé pour la capture en rotation ; caméra et fond restaurés.</string>
     <string name="phototools_turnaround_thermal_fallback">Économiseur de batterie ou protection thermique actif — utilisation du Lookbook 4 angles en résolution réduite.</string>
