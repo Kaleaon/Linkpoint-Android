@@ -4,6 +4,7 @@ import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,7 +65,9 @@ import app.linkpoint.viewer.ui.components.LCARS_ELBOW_LABEL_MAX_FONT_SCALE
 import app.linkpoint.viewer.ui.components.LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LcarsDecorativeTextLayoutKey
+import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
+import app.linkpoint.viewer.ui.components.resolveLcarsElbowReservedLeadingWidth
 import app.linkpoint.viewer.ui.components.resolveLcarsWorldBadgeReservedWidth
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -2505,6 +2508,376 @@ class LcarsWorldFrameAndPillsRobolectricTest {
                 "Tapping folded topbar_balance_menu_item in compact World LCARS at ${scale}x must invoke onOpenBalance",
                 clicksBefore + 1,
                 balanceClicks,
+            )
+        }
+    }
+
+    @Test
+    fun resolveLcarsElbowReservedLeadingWidth_handlesVisibilityAndClampsNegatives() {
+        assertEquals(
+            "Hidden leading elbow must reserve 0.dp",
+            0.dp,
+            resolveLcarsElbowReservedLeadingWidth(
+                showLeadingElbow = false,
+                effectiveSpineWidth = 78.dp,
+                effectiveOverhang = 18.dp,
+                gap = 4.dp,
+            ),
+        )
+        assertEquals(
+            "Visible leading elbow must sum effectiveSpineWidth + effectiveOverhang + gap",
+            89.dp,
+            resolveLcarsElbowReservedLeadingWidth(
+                showLeadingElbow = true,
+                effectiveSpineWidth = 76.dp,
+                effectiveOverhang = 9.dp,
+                gap = 4.dp,
+            ),
+        )
+        assertEquals(
+            "Wide world elbow with 0.dp overhang must sum effectiveSpineWidth + gap",
+            80.dp,
+            resolveLcarsElbowReservedLeadingWidth(
+                showLeadingElbow = true,
+                effectiveSpineWidth = 76.dp,
+                effectiveOverhang = 0.dp,
+                gap = 4.dp,
+            ),
+        )
+        assertEquals(
+            "Negative inputs must clamp to 0.dp",
+            18.dp,
+            resolveLcarsElbowReservedLeadingWidth(
+                showLeadingElbow = true,
+                effectiveSpineWidth = (-10).dp,
+                effectiveOverhang = 18.dp,
+                gap = (-4).dp,
+            ),
+        )
+        assertEquals(
+            "All negative inputs must clamp to 0.dp",
+            0.dp,
+            resolveLcarsElbowReservedLeadingWidth(
+                showLeadingElbow = true,
+                effectiveSpineWidth = (-10).dp,
+                effectiveOverhang = (-9).dp,
+                gap = (-4).dp,
+            ),
+        )
+
+        // On a 448dp phone at 1.0x, static 81.4dp stays inline (366.6 >= 360), while expanded 89dp folds (359 < 360).
+        val staticCompactWidth = resolveLcarsElbowReservedLeadingWidth(
+            showLeadingElbow = true,
+            effectiveSpineWidth = 68.4.dp,
+            effectiveOverhang = 9.0.dp,
+            gap = 4.dp,
+        )
+        assertFalse(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 448,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = staticCompactWidth.value,
+            ),
+        )
+        val expandedCompactWidth = resolveLcarsElbowReservedLeadingWidth(
+            showLeadingElbow = true,
+            effectiveSpineWidth = 76.dp,
+            effectiveOverhang = 9.0.dp,
+            gap = 4.dp,
+        )
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 448,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = expandedCompactWidth.value,
+            ),
+        )
+    }
+
+    @Test
+    fun lcarsElbowHeader_reportsExactResolvedLeadingWidthToHeaderContentAcrossModes() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var wideNonWorldSlotWidth = 0.dp
+        var wideWorldSlotWidth = 0.dp
+        var hiddenElbowSlotWidth = (-1).dp
+        var expectedOverhang = 0.dp
+        var expectedWideInnerRadius = 0.dp
+        var expectedPanelGap = 0.dp
+        var expectedWideSpine = 0.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                val lcars = LocalLinkpointLook.current.lcars
+                val packGeometry = LocalLinkpointLayout.current.packGeometry
+                expectedOverhang = lcars.elbowOverhang
+                expectedWideInnerRadius = lcars.elbowInnerRadius
+                expectedPanelGap = packGeometry.panelGapDp.dp
+                expectedWideSpine = lcars.compactSpineWidth
+                androidx.compose.foundation.layout.Column(modifier = Modifier.width(640.dp)) {
+                    LcarsElbowHeader(
+                        spineWidth = expectedWideSpine,
+                        barHeight = lcars.sweepBarHeight,
+                        outerRadius = lcars.elbowOuterRadius,
+                        innerRadius = lcars.elbowInnerRadius,
+                        gap = expectedPanelGap,
+                        elbowOverhang = lcars.elbowOverhang,
+                        showSweepBar = true,
+                        showLeadingElbow = true,
+                        elbowLabel = "LCARS-47",
+                        modifier = Modifier.testTag("wide_non_world_elbow"),
+                    ) { reservedLeadingWidth ->
+                        wideNonWorldSlotWidth = reservedLeadingWidth
+                        Box(Modifier.size(width = 40.dp, height = 24.dp).testTag("wide_non_world_content"))
+                    }
+                    LcarsElbowHeader(
+                        spineWidth = expectedWideSpine,
+                        barHeight = lcars.worldSweepBarHeight,
+                        outerRadius = lcars.worldElbowOuterRadius,
+                        innerRadius = lcars.worldElbowInnerRadius,
+                        gap = expectedPanelGap,
+                        elbowOverhang = 0.dp,
+                        showSweepBar = false,
+                        showLeadingElbow = true,
+                        elbowLabel = "LCARS-47",
+                        modifier = Modifier.testTag("wide_world_elbow"),
+                    ) { reservedLeadingWidth ->
+                        wideWorldSlotWidth = reservedLeadingWidth
+                        Box(Modifier.size(width = 40.dp, height = 24.dp).testTag("wide_world_content"))
+                    }
+                    LcarsElbowHeader(
+                        spineWidth = expectedWideSpine,
+                        barHeight = lcars.compactSweepBarHeight,
+                        outerRadius = lcars.compactElbowOuterRadius,
+                        innerRadius = lcars.compactElbowInnerRadius,
+                        gap = expectedPanelGap,
+                        elbowOverhang = lcars.compactElbowInnerRadius,
+                        showSweepBar = true,
+                        showLeadingElbow = false,
+                        elbowLabel = "LCARS-47",
+                        modifier = Modifier.testTag("hidden_elbow"),
+                    ) { reservedLeadingWidth ->
+                        hiddenElbowSlotWidth = reservedLeadingWidth
+                        Box(Modifier.size(width = 40.dp, height = 24.dp).testTag("hidden_elbow_content"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val wideNonWorldBounds = composeRule.onNodeWithTag("wide_non_world_elbow").getUnclippedBoundsInRoot()
+        val wideNonWorldContentBounds = composeRule.onNodeWithTag("wide_non_world_content").getUnclippedBoundsInRoot()
+        val wideNonWorldRenderedLeading = wideNonWorldContentBounds.left - wideNonWorldBounds.left
+        assertEquals(
+            "Wide non-world slot width ($wideNonWorldSlotWidth) must match rendered leading width ($wideNonWorldRenderedLeading)",
+            wideNonWorldRenderedLeading.value,
+            wideNonWorldSlotWidth.value,
+            1.0f,
+        )
+        assertTrue(
+            "Wide non-world slot width ($wideNonWorldSlotWidth) must include elbowOverhang ($expectedOverhang) rather than elbowInnerRadius ($expectedWideInnerRadius)",
+            wideNonWorldSlotWidth >= expectedWideSpine + expectedOverhang + expectedPanelGap - 0.1.dp,
+        )
+
+        val wideWorldBounds = composeRule.onNodeWithTag("wide_world_elbow").getUnclippedBoundsInRoot()
+        val wideWorldContentBounds = composeRule.onNodeWithTag("wide_world_content").getUnclippedBoundsInRoot()
+        val wideWorldRenderedLeading = wideWorldContentBounds.left - wideWorldBounds.left
+        assertEquals(
+            "Wide world slot width ($wideWorldSlotWidth) must match rendered leading width ($wideWorldRenderedLeading)",
+            wideWorldRenderedLeading.value,
+            wideWorldSlotWidth.value,
+            1.0f,
+        )
+        assertEquals(
+            "Wide non-world and wide world leading widths must differ by exactly elbowOverhang ($expectedOverhang)",
+            expectedOverhang.value,
+            (wideNonWorldSlotWidth - wideWorldSlotWidth).value,
+            0.1f,
+        )
+
+        assertEquals(
+            "Hidden leading elbow must report 0.dp to headerContent",
+            0.dp,
+            hiddenElbowSlotWidth,
+        )
+    }
+
+    private fun verifyCompactNonWorldLcarsHeader(
+        widthDp: Int,
+        destinations: List<NavDestination>,
+        requireFoldAtDefaultScale: Boolean,
+        requireFoldAtLargeType: Boolean,
+    ) {
+        RuntimeEnvironment.setQualifiers("w${widthDp}dp-h800dp-port")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
+        var largeTypeOverride by mutableStateOf(false)
+        var selectedDestination by mutableStateOf(destinations.first())
+        var balanceClicks = 0
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = largeTypeOverride,
+                ) {
+                    Box(Modifier.size(width = widthDp.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = false,
+                                selected = selectedDestination,
+                                onSelect = { selectedDestination = it },
+                                viewportWidthDp = widthDp.dp,
+                            ).copy(
+                                onOpenBalance = { balanceClicks++ },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+
+        for (destination in destinations) {
+            for ((scale, largeType) in listOf(1.0f to false, 1.3f to true)) {
+                composeRule.runOnUiThread {
+                    selectedDestination = destination
+                    fontScaleOverride = scale
+                    largeTypeOverride = largeType
+                }
+                composeRule.waitForIdle()
+
+                val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
+                val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+                val muteBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
+                val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+
+                val requireFold = if (largeType) requireFoldAtLargeType else requireFoldAtDefaultScale
+                val balancePillNodes = composeRule.onAllNodesWithTag("topbar_balance_pill").fetchSemanticsNodes()
+                if (requireFold) {
+                    assertTrue(
+                        "Compact non-world LCARS $destination at ${widthDp}dp (${scale}x) must fold topbar_balance_pill into overflow",
+                        balancePillNodes.isEmpty(),
+                    )
+                }
+
+                if (balancePillNodes.isEmpty()) {
+                    val clicksBefore = balanceClicks
+                    val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+                    composeRule.waitForIdle()
+                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+                    composeRule.waitForIdle()
+                    assertEquals(
+                        "Tapping folded topbar_balance_menu_item for $destination at ${widthDp}dp (${scale}x) must invoke onOpenBalance",
+                        clicksBefore + 1,
+                        balanceClicks,
+                    )
+                } else {
+                    val balanceBounds = composeRule.onNodeWithTag("topbar_balance_pill").getUnclippedBoundsInRoot()
+                    assertTrue(
+                        "Compact non-world LCARS $destination title slot right (${titleSlotBounds.right}) must not overlap inline balance pill (${balanceBounds.left}) at ${widthDp}dp (${scale}x)",
+                        titleSlotBounds.right <= balanceBounds.left + 1.dp,
+                    )
+                }
+
+                assertTrue(
+                    "Compact non-world LCARS $destination title slot width (${titleSlotBounds.width}) must stay >= 120.dp at ${widthDp}dp (${scale}x)",
+                    titleSlotBounds.width >= 120.dp,
+                )
+                assertTrue(
+                    "Compact non-world LCARS $destination title slot right (${titleSlotBounds.right}) must not overlap mute button (${muteBounds.left}) at ${widthDp}dp (${scale}x)",
+                    titleSlotBounds.right <= muteBounds.left + 1.dp,
+                )
+                assertTrue("Mute button width (${muteBounds.width}) >= 48.dp at ${widthDp}dp (${scale}x)", muteBounds.width >= 47.5.dp)
+                assertTrue("Mute button height (${muteBounds.height}) >= 48.dp at ${widthDp}dp (${scale}x)", muteBounds.height >= 47.5.dp)
+                assertTrue("Overflow button width (${moreBounds.width}) >= 48.dp at ${widthDp}dp (${scale}x)", moreBounds.width >= 47.5.dp)
+                assertTrue("Overflow button height (${moreBounds.height}) >= 48.dp at ${widthDp}dp (${scale}x)", moreBounds.height >= 47.5.dp)
+            }
+        }
+    }
+
+    @Test
+    fun compactNonWorldLcarsHeader420dp_atDefaultAndLargeType_foldsBalanceAndPreservesTitleWidthAndTouchTargets() {
+        verifyCompactNonWorldLcarsHeader(
+            widthDp = 420,
+            destinations = listOf(NavDestination.CHAT),
+            requireFoldAtDefaultScale = true,
+            requireFoldAtLargeType = true,
+        )
+    }
+
+    @Test
+    fun compactNonWorldLcarsHeader448dp_atDefaultAndLargeType_preservesTitleWidthAndTouchTargetsAcrossDestinations() {
+        verifyCompactNonWorldLcarsHeader(
+            widthDp = 448,
+            destinations = listOf(NavDestination.CHAT, NavDestination.FRIENDS, NavDestination.INVENTORY, NavDestination.MORE),
+            requireFoldAtDefaultScale = false,
+            requireFoldAtLargeType = true,
+        )
+    }
+
+    @Test
+    fun compactNonWorldLcarsHeader480dp_atDefaultAndLargeType_preservesTitleWidthAndTouchTargets() {
+        verifyCompactNonWorldLcarsHeader(
+            widthDp = 480,
+            destinations = listOf(NavDestination.CHAT),
+            requireFoldAtDefaultScale = false,
+            requireFoldAtLargeType = false,
+        )
+    }
+
+    @Test
+    fun wideLcarsHeader_nonWorldAndWorld_rendersElbowAndPreservesActions() {
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land-xhdpi")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = lcarsLayout,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            selected = selectedDestination,
+                            onSelect = { selectedDestination = it },
+                            viewportWidthDp = 1024.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+
+        for (destination in listOf(NavDestination.CHAT, NavDestination.WORLD)) {
+            composeRule.runOnUiThread { selectedDestination = destination }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            val balanceBounds = composeRule.onNodeWithTag("topbar_balance_pill").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Wide $destination LCARS title slot (${titleSlotBounds.width}) must stay >= 120.dp",
+                titleSlotBounds.width >= 120.dp,
+            )
+            assertTrue(
+                "Wide $destination LCARS title slot right (${titleSlotBounds.right}) must not overlap balance pill (${balanceBounds.left})",
+                titleSlotBounds.right <= balanceBounds.left + 1.dp,
             )
         }
     }
