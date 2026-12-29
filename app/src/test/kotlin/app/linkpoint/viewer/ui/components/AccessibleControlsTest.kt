@@ -1782,7 +1782,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminTabs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasPicksAndClassifiedsTabs.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt",

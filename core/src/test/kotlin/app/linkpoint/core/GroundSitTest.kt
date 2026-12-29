@@ -6,6 +6,7 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.BasicNetworkMonitor
@@ -1495,6 +1496,59 @@ class GroundSitTest {
                 assertNotNull(lookAtAfterExit)
                 val decodedAfterExit = Messages.parse(lookAtAfterExit!!.id, lookAtAfterExit.body) as Incoming.ViewerEffect
                 assertEquals(LookAtTargetType.FREELOOK, decodedAfterExit.effects.single().lookAt!!.lookAtType)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun interactLockBlocksManualGroundSitWhileForceSitGroundStillSucceeds() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Interact Ground", "pw", deviceId = "rlva-interact-ground"),
+                )
+                val session = createTestViewerSession(http, scope)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                session.setRlvaEnabled(true)
+
+                val controllerId = UUID.randomUUID()
+                grid.sendOwnerSay(controllerId, "Collar", "@interact=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "@interact=n active") {
+                    !session.rlva.canInteract() && !session.rlva.canSit()
+                }
+
+                // Manual ground sit is blocked under @interact=n without sending SIT_ON_GROUND.
+                assertFalse("Manual sitOnGround() must be blocked under @interact=n", session.sitOnGround())
+                val blockedNotice = notices.awaitStateValue(what = "manual ground sit emits RlvaSittingRestricted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }
+                }
+                assertEquals(SessionNoticeReason.RlvaSittingRestricted, blockedNotice.typedReason)
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                val noticeCountBeforeForce = notices.value.size
+
+                // @sitground=force bypasses @interact=n without emitting an error notice.
+                grid.sendOwnerSay(controllerId, "Collar", "@sitground=force")
+                grid.awaitCondition(what = "forced SIT_ON_GROUND sent under @interact=n") { it.sitOnGroundCount.get() >= 1 }
+                val _ = session.isGroundSitting.awaitState(what = "forced ground sitting active under @interact=n") { it }
+                assertTrue(session.isSeated.value)
+                assertEquals(
+                    "Forced ground sit under @interact=n must not emit RLVa error notices",
+                    noticeCountBeforeForce,
+                    notices.value.size,
+                )
 
                 session.logout()
             } finally {

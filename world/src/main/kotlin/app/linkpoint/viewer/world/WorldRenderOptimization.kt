@@ -160,16 +160,39 @@ object WorldRenderOptimization {
     const val MAX_ANISOTROPY_LEVEL = 8f
     const val THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL = 4f
 
-    fun clampAnisotropyLevel(level: Float): Float = if (level.isNaN()) MIN_ANISOTROPY_LEVEL else level.coerceIn(MIN_ANISOTROPY_LEVEL, MAX_ANISOTROPY_LEVEL)
+    fun clampAnisotropyLevel(level: Float): Float = RenderSettingBounds.clampAnisotropyLevel(level)
+
+    /**
+     * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from an explicit
+     * [requestedAnisotropyLevel], Battery Saver toggle, thermal headroom/throttling state,
+     * [deviceTier], [conserveMode], and [gpuOverloaded] load policy:
+     * - Battery Saver, thermal throttling, [DeviceTier.CONSTRAINED], [conserveMode], or
+     *   [gpuOverloaded] drops anisotropy to `0f`.
+     * - [ThermalHeadroomTier.PRE_THROTTLE] caps anisotropy at `4f`.
+     * - Otherwise returns [requestedAnisotropyLevel] clamped to `0f..8f`.
+     */
+    fun resolveAnisotropyLevel(
+        requestedAnisotropyLevel: Float,
+        batterySaverEnabled: Boolean = false,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        conserveMode: Boolean = false,
+        gpuOverloaded: Boolean = false,
+    ): Float = resolveAnisotropyLevelImpl(
+        requestedAnisotropyLevel = requestedAnisotropyLevel,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalTier = thermalTier,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        conserveMode = conserveMode,
+        gpuOverloaded = gpuOverloaded,
+    )
 
     /**
      * Resolve the effective hardware anisotropic filtering level (`0f..8f`) from the active
      * [preset], Battery Saver toggle, thermal headroom/throttling state, [deviceTier],
-     * [conserveMode], and [gpuOverloaded] load policy:
-     * - Battery Saver, thermal throttling, [DeviceTier.CONSTRAINED], [conserveMode], or
-     *   [gpuOverloaded] drops anisotropy to `0f`.
-     * - [ThermalHeadroomTier.PRE_THROTTLE] caps anisotropy at `4f`.
-     * - Otherwise returns [GraphicsPreset.anisotropyLevel] clamped to `0f..8f`.
+     * [conserveMode], and [gpuOverloaded] load policy.
      */
     fun resolveAnisotropyLevel(
         preset: GraphicsPreset,
@@ -179,7 +202,15 @@ object WorldRenderOptimization {
         deviceTier: DeviceTier = DeviceTier.STANDARD,
         conserveMode: Boolean = false,
         gpuOverloaded: Boolean = false,
-    ): Float = resolveAnisotropyLevelImpl(preset = preset, batterySaverEnabled = batterySaverEnabled, thermalTier = thermalTier, thermalThrottling = thermalThrottling, deviceTier = deviceTier, conserveMode = conserveMode, gpuOverloaded = gpuOverloaded)
+    ): Float = resolveAnisotropyLevel(
+        requestedAnisotropyLevel = preset.anisotropyLevel,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalTier = thermalTier,
+        thermalThrottling = thermalThrottling,
+        deviceTier = deviceTier,
+        conserveMode = conserveMode,
+        gpuOverloaded = gpuOverloaded,
+    )
 
     val TEXTURE_RESOLUTION_TIERS: List<Int> = RenderSettingBounds.TEXTURE_RESOLUTION_TIERS
     const val DEFAULT_MAX_TEXTURE_DIMENSION = RenderSettingBounds.DEFAULT_MAX_TEXTURE_DIMENSION
@@ -389,6 +420,8 @@ object WorldRenderOptimization {
         conserveMode: Boolean = false,
         hasRefractiveMaterials: Boolean = true,
         cubemapCaptureActive: Boolean = false,
+        terrainTriplanarRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).terrainTriplanarEnabled,
+        volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
     ): QualityPostOptionsProfile = resolveQualityPostOptionsImpl(
         antiAliasingMode = antiAliasingMode,
         ssaoQuality = ssaoQuality,
@@ -411,6 +444,8 @@ object WorldRenderOptimization {
         conserveMode = conserveMode,
         hasRefractiveMaterials = hasRefractiveMaterials,
         cubemapCaptureActive = cubemapCaptureActive,
+        terrainTriplanarRequested = terrainTriplanarRequested,
+        volumetricCloudsRequested = volumetricCloudsRequested,
     )
 
     /**
@@ -430,7 +465,15 @@ object WorldRenderOptimization {
         thermalThrottling: Boolean = false,
         gpuOverloaded: Boolean = false,
         postProcessingSupported: Boolean = true,
-    ): CloudShadingTier = resolveCloudShadingTierImpl(presetLevel = presetLevel, deviceTier = deviceTier, batterySaverEnabled = batterySaverEnabled, thermalThrottling = thermalThrottling, gpuOverloaded = gpuOverloaded, postProcessingSupported = postProcessingSupported)
+        volumetricCloudsRequested: Boolean = GraphicsPreset.byLevel(presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)).volumetricCloudsEnabled,
+    ): CloudShadingTier = resolveCloudShadingTierImpl(
+        deviceTier = deviceTier,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        postProcessingSupported = postProcessingSupported,
+        volumetricCloudsRequested = volumetricCloudsRequested,
+    )
 
     /**
      * Enforce that Filament `View.screenSpaceReflectionsOptions.enabled` stays `false` whenever
@@ -691,22 +734,36 @@ object WorldRenderOptimization {
 
     /**
      * Detect which SL [GraphicsPreset] matches the current settings for [scope], or `null` if
-     * customized. Under [GraphicsPresetApplyScope.ALL], all 24 [GraphicsQualitySnapshot] fields
-     * are evaluated; under [GraphicsPresetApplyScope.WORLD_ONLY], only the 20 world fields are
-     * compared; under [GraphicsPresetApplyScope.AVATAR_ONLY], only the 4 avatar fields are compared.
+     * customized. When [excludeAntiAliasing] is `true` (active OpenGL ES backend where
+     * anti-aliasing is a no-op), `antiAliasingMode` is ignored for preset matching.
      */
     fun matchingPreset(
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
-    ): GraphicsPreset? = GraphicsPresetMatching.matchingPreset(snapshot, scope)
+        excludeAntiAliasing: Boolean = false,
+    ): GraphicsPreset? = GraphicsPresetMatching.matchingPreset(
+        snapshot,
+        scope = scope,
+        excludeAntiAliasing = excludeAntiAliasing,
+    )
 
     /**
-     * Estimate the nearest SL quality slider step (0..6) for display when settings are customized.
+     * Estimate the nearest SL quality slider step (0..6) for UI display labels when settings are
+     * customized. Runtime rendering paths must use `GraphicsQualitySnapshot.basePresetLevel`
+     * instead of calling this heuristic.
+     *
+     * When [excludeAntiAliasing] is `true` (OpenGL ES active), the no-op `antiAliasingMode`
+     * setting is excluded from the distance score.
      */
     fun nearestPresetLevel(
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
-    ): Int = GraphicsPresetMatching.nearestPresetLevel(snapshot, scope)
+        excludeAntiAliasing: Boolean = false,
+    ): Int = GraphicsPresetMatching.nearestPresetLevel(
+        snapshot,
+        scope = scope,
+        excludeAntiAliasing = excludeAntiAliasing,
+    )
 
     /**
      * Streaming priority tier for 3D scene candidate ordering:
@@ -736,6 +793,7 @@ object WorldRenderOptimization {
         MASKED_LIT,
         BLEND_LIT,
         REFRACTIVE_LIT,
+        REFRACTIVE_THIN_LIT,
         UNLIT_OPAQUE,
         UNLIT_MASK,
         UNLIT_BLEND,
@@ -768,7 +826,19 @@ object WorldRenderOptimization {
         isUnlit: Boolean = false,
         transmissionFactor: Float = 0f,
         allowLitRefraction: Boolean = false,
-    ): FilamentFaceShader = selectFilamentFaceShaderImpl(resolvedAlpha = resolvedAlpha, fullbright = fullbright, glow = glow, hud = hud, allowLitBlend = allowLitBlend, allowLit = allowLit, isUnlit = isUnlit, transmissionFactor = transmissionFactor, allowLitRefraction = allowLitRefraction)
+        thicknessFactor: Float = 0f,
+    ): FilamentFaceShader = selectFilamentFaceShaderImpl(
+        resolvedAlpha = resolvedAlpha,
+        fullbright = fullbright,
+        glow = glow,
+        hud = hud,
+        allowLitBlend = allowLitBlend,
+        allowLit = allowLit,
+        isUnlit = isUnlit,
+        transmissionFactor = transmissionFactor,
+        allowLitRefraction = allowLitRefraction,
+        thicknessFactor = thicknessFactor,
+    )
 
     /**
      * Whether a single rigged mesh face requires CPU skinning.
@@ -814,6 +884,7 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_BLEND_2PASS = "prim_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_BLEND_2PASS = "prim_lit_blend_2pass"
     const val SHADER_PATH_PRIM_LIT_REFRACT = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+    const val SHADER_PATH_PRIM_LIT_REFRACT_THIN = RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
     const val SHADER_PATH_PRIM_BLEND_HIGHLIGHT = "prim_blend_highlight"
     const val SHADER_PATH_PRIM_LIT_EXT = "prim_lit_ext"
     const val SHADER_PATH_PRIM_LIT_EXT_MASK = "prim_lit_ext_mask"
@@ -863,8 +934,9 @@ object WorldRenderOptimization {
     ): Boolean = isTwoPassBlendAllowedImpl(batterySaverActive = batterySaverActive, budgetTier = budgetTier, tierPolicy = tierPolicy, thermalPressure = thermalPressure, primBlend2PassReady = primBlend2PassReady, primLitBlend2PassReady = primLitBlend2PassReady, litBlendAllowed = litBlendAllowed)
 
     /**
-     * Whether lit screen-space refraction (`prim_lit_refract`) is permitted under the current
-     * post-processing, power, thermal, frame-budget, device-tier, and material-readiness state.
+     * Whether lit screen-space refraction (`prim_lit_refract` / `prim_lit_refract_thin`) is
+     * permitted under the current post-processing, power, thermal, frame-budget, device-tier,
+     * and material-readiness state.
      */
     fun isLitRefractionAllowed(
         postProcessingSupported: Boolean,
@@ -873,7 +945,16 @@ object WorldRenderOptimization {
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         primLitRefractReady: Boolean = true,
         thermalThrottling: Boolean = false,
-    ): Boolean = isLitRefractionAllowedImpl(postProcessingSupported = postProcessingSupported, batterySaverActive = batterySaverActive, budgetTier = budgetTier, tierPolicy = tierPolicy, primLitRefractReady = primLitRefractReady, thermalThrottling = thermalThrottling)
+        primLitRefractThinReady: Boolean = primLitRefractReady,
+    ): Boolean = isLitRefractionAllowedImpl(
+        postProcessingSupported = postProcessingSupported,
+        batterySaverActive = batterySaverActive,
+        budgetTier = budgetTier,
+        tierPolicy = tierPolicy,
+        primLitRefractReady = primLitRefractReady,
+        thermalThrottling = thermalThrottling,
+        primLitRefractThinReady = primLitRefractThinReady,
+    )
 
     /**
      * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
@@ -1065,6 +1146,10 @@ object WorldRenderOptimization {
             destroySkinningBuffer()
         }
     }
+
+    /** Dynamic per-primitive `blendOrder` solver for multi-face transparent Filament renderables. */
+    val DynamicBlendOrder: app.linkpoint.viewer.world.DynamicBlendOrder
+        get() = app.linkpoint.viewer.world.DynamicBlendOrder
 
     /**
      * Whether a Battery Saver / budget-tier / device-tier / thermal-pressure `allowLitBlend` or

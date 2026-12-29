@@ -26,6 +26,7 @@ internal fun WorldRenderOptimization.selectFilamentFaceShaderImpl(
     isUnlit: Boolean = false,
     transmissionFactor: Float = 0f,
     allowLitRefraction: Boolean = false,
+    thicknessFactor: Float = 0f,
 ): FilamentFaceShader {
     if (hud) {
         return when {
@@ -36,11 +37,16 @@ internal fun WorldRenderOptimization.selectFilamentFaceShaderImpl(
     }
     val canUseRefractive = !fullbright && !isUnlit && allowLit && allowLitRefraction &&
         transmissionFactor.isFinite() && transmissionFactor > 0f
+    val refractiveShader = if (thicknessFactor.isFinite() && thicknessFactor > 0f) {
+        FilamentFaceShader.REFRACTIVE_LIT
+    } else {
+        FilamentFaceShader.REFRACTIVE_THIN_LIT
+    }
     return when (resolvedAlpha.kind) {
         ResolvedAlphaKind.HIDDEN -> FilamentFaceShader.HIDDEN
 
         ResolvedAlphaKind.OPAQUE -> when {
-            canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
+            canUseRefractive -> refractiveShader
             fullbright || isUnlit || !allowLit -> FilamentFaceShader.UNLIT_OPAQUE
             else -> FilamentFaceShader.OPAQUE_LIT
         }
@@ -49,7 +55,7 @@ internal fun WorldRenderOptimization.selectFilamentFaceShaderImpl(
             if (fullbright || isUnlit || !allowLit) FilamentFaceShader.UNLIT_MASK else FilamentFaceShader.MASKED_LIT
 
         ResolvedAlphaKind.BLEND -> when {
-            canUseRefractive -> FilamentFaceShader.REFRACTIVE_LIT
+            canUseRefractive -> refractiveShader
             !fullbright && !isUnlit && allowLit && allowLitBlend -> FilamentFaceShader.BLEND_LIT
             else -> FilamentFaceShader.UNLIT_BLEND
         }
@@ -97,7 +103,7 @@ internal fun WorldRenderOptimization.faceRequiresCpuSkinningImpl(
         )
     ) {
         FilamentFaceShader.HIDDEN, FilamentFaceShader.MASKED_LIT -> !hasMaskedSkinnedShader
-        FilamentFaceShader.BLEND_LIT, FilamentFaceShader.REFRACTIVE_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
+        FilamentFaceShader.BLEND_LIT, FilamentFaceShader.REFRACTIVE_LIT, FilamentFaceShader.REFRACTIVE_THIN_LIT -> !hasBlendSkinnedShader && !hasUnlitSkinnedShader
         FilamentFaceShader.UNLIT_OPAQUE, FilamentFaceShader.UNLIT_MASK, FilamentFaceShader.UNLIT_BLEND -> !hasUnlitSkinnedShader
         FilamentFaceShader.OPAQUE_LIT -> false
     }
@@ -135,13 +141,14 @@ internal fun WorldRenderOptimization.isLitRefractionAllowedImpl(
     tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
     primLitRefractReady: Boolean = true,
     thermalThrottling: Boolean = false,
+    primLitRefractThinReady: Boolean = primLitRefractReady,
 ): Boolean = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
     postProcessingSupported = postProcessingSupported,
     deviceTier = tierPolicy.tier,
     batterySaverEnabled = batterySaverActive,
     thermalThrottling = thermalThrottling,
     conserveMode = budgetTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE,
-    hasRefractiveMaterials = primLitRefractReady,
+    hasRefractiveMaterials = primLitRefractReady && primLitRefractThinReady,
 ) && tierPolicy.allowScreenSpaceRefraction
 
 internal fun WorldRenderOptimization.isAvatarSkinSubsurfaceAllowedImpl(
@@ -383,6 +390,7 @@ internal fun WorldRenderOptimization.shouldHighlightTransparentFaceImpl(
         FilamentFaceShader.HIDDEN,
         FilamentFaceShader.BLEND_LIT,
         FilamentFaceShader.REFRACTIVE_LIT,
+        FilamentFaceShader.REFRACTIVE_THIN_LIT,
         FilamentFaceShader.UNLIT_BLEND,
         -> true
 

@@ -55,7 +55,7 @@ class LocalUiSounds constructor(
     private val eventSink: ((UiSoundEffect, Float) -> Unit)? = null,
     private val notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
     internal val customTonePlayerFactory: (() -> UiCustomTonePlayer)? = null,
-    private val soundAssetPlayer: UiSoundAssetPlayer? = null,
+    internal val soundAssetPlayer: UiSoundAssetPlayer? = null,
 ) {
     constructor(
         context: Context,
@@ -183,7 +183,8 @@ class LocalUiSounds constructor(
 
     internal class ActiveCustomTone(
         val id: Long,
-        val player: UiCustomTonePlayer,
+        val player: UiCustomTonePlayer? = null,
+        val assetPlayer: UiSoundAssetPlayer? = null,
         val lease: UiAudioPolicyCoordinator.FocusLease?,
         val bypassDnd: Boolean = false,
         var timeoutJob: Job? = null,
@@ -290,14 +291,12 @@ class LocalUiSounds constructor(
 
         val customUuid = settings.value.customSoundUuidFor(effect)
         if (customUuid != null && soundAssetPlayer != null) {
-            if (dispatchSlSoundAsset(customUuid, effect, normalizedTone, cooldownBucket, vol, userInitiated, bypassDnd, replay)) {
-                return true
-            }
+            return dispatchSlSoundAsset(customUuid, effect, normalizedTone, cooldownBucket, vol, userInitiated, bypassDnd, replay)
         }
         return playFallbackToneOrProcedural(effect, normalizedTone, cooldownBucket, vol, userInitiated, bypassDnd, replay)
     }
 
-    private fun playFallbackToneOrProcedural(
+    internal fun playFallbackToneOrProcedural(
         effect: UiSoundEffect,
         normalizedTone: String?,
         cooldownBucket: UiSoundCooldownBucket,
@@ -311,40 +310,6 @@ class LocalUiSounds constructor(
             return dispatchCustomTone(normalizedTone, effect, cooldownBucket, vol, userInitiated, bypassDnd, replay)
         }
         return playProcedural(effect, cooldownBucket, vol, userInitiated, bypassCooldown, bypassDnd, replay)
-    }
-
-    private fun dispatchSlSoundAsset(
-        soundId: java.util.UUID,
-        effect: UiSoundEffect,
-        normalizedTone: String?,
-        cooldownBucket: UiSoundCooldownBucket,
-        volume: Float,
-        userInitiated: Boolean,
-        bypassDnd: Boolean,
-        replay: DeferredReplay?,
-    ): Boolean {
-        val player = soundAssetPlayer ?: return false
-        val nowMs = clockMs()
-        val prevLast = synchronized(lock) {
-            if (!canAdmitReplayLocked(replay, nowMs)) return false
-            val prev = lastPlayedMs[cooldownBucket]
-            if (prev != null && nowMs - prev < cooldownMsFor(effect)) return false
-            lastPlayedMs[cooldownBucket] = nowMs
-            prev
-        }
-        return player.tryPlayWithFocus(
-            soundId = soundId,
-            effect = effect,
-            volume = volume,
-            userInitiated = userInitiated,
-            bypassDnd = bypassDnd,
-            policyCoordinator = policyCoordinator,
-            onFallback = {
-                synchronized(lock) { val _ = lastPlayedMs.remove(cooldownBucket) }
-                val _ = playFallbackToneOrProcedural(effect, normalizedTone, cooldownBucket, volume, userInitiated, bypassDnd, replay = null, bypassCooldown = true)
-            },
-            onDeniedOrNotStarted = { synchronized(lock) { rollbackCooldownLocked(cooldownBucket, nowMs, prevLast) } },
-        )
     }
 
     /** Preloads configured custom Second Life UI sound UUIDs into disk and memory caches off-thread. */
@@ -869,7 +834,6 @@ class LocalUiSounds constructor(
 
         deferredJobToCancel?.cancel()
         customLoadToCancel?.cancel()
-        soundAssetPlayer?.stop()
         for (job in jobsToCancel) {
             job.cancel()
         }
