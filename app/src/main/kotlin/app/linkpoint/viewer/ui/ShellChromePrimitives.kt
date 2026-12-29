@@ -1399,3 +1399,43 @@ internal fun rememberShellDestinationBadges(session: ViewerSession): Map<NavDest
         )
     }
 }
+
+@Immutable
+internal data class TerminalShellChromeTokens(
+    val ruleWidth: Dp,
+    val railDividerColor: Color,
+    val barDividerColor: Color,
+)
+
+private fun blendSrgbOpaque(
+    background: Color,
+    foreground: Color,
+    alpha: Float,
+): Color = Color(
+    red = background.red + (foreground.red - background.red) * alpha,
+    green = background.green + (foreground.green - background.green) * alpha,
+    blue = background.blue + (foreground.blue - background.blue) * alpha,
+    alpha = 1f,
+)
+
+internal fun resolveTerminalShellChromeTokens(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+): TerminalShellChromeTokens {
+    val surfaceBackgrounds = listOf(colorScheme.surface, colorScheme.background).distinct()
+    val railDividerColor = ColorContrast.ensureMinContrastAgainstAll(
+        fg = blendSrgbOpaque(colorScheme.background, colorScheme.primary, 0.5f),
+        backgrounds = surfaceBackgrounds,
+        minRatio = look.chromeFloor,
+    )
+    val barDividerColor = ColorContrast.ensureMinContrast(
+        fg = blendSrgbOpaque(colorScheme.surface, colorScheme.primary, 0.65f),
+        bg = colorScheme.surface,
+        minRatio = look.chromeFloor,
+    )
+    return TerminalShellChromeTokens(
+        ruleWidth = look.controlBorderWidth,
+        railDividerColor = railDividerColor,
+        barDividerColor = barDividerColor,
+    )
+}

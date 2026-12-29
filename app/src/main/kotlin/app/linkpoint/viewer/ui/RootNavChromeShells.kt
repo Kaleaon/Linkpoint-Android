@@ -27,13 +27,11 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -55,7 +53,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -68,7 +65,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -462,46 +458,6 @@ internal fun PolishedGlassShell(
             content = content,
         )
     }
-}
-
-@Immutable
-internal data class TerminalShellChromeTokens(
-    val ruleWidth: Dp,
-    val railDividerColor: Color,
-    val barDividerColor: Color,
-)
-
-private fun blendSrgbOpaque(
-    background: Color,
-    foreground: Color,
-    alpha: Float,
-): Color = Color(
-    red = background.red + (foreground.red - background.red) * alpha,
-    green = background.green + (foreground.green - background.green) * alpha,
-    blue = background.blue + (foreground.blue - background.blue) * alpha,
-    alpha = 1f,
-)
-
-internal fun resolveTerminalShellChromeTokens(
-    look: ResolvedLook,
-    colorScheme: ColorScheme,
-): TerminalShellChromeTokens {
-    val surfaceBackgrounds = listOf(colorScheme.surface, colorScheme.background).distinct()
-    val railDividerColor = ColorContrast.ensureMinContrastAgainstAll(
-        fg = blendSrgbOpaque(colorScheme.background, colorScheme.primary, 0.5f),
-        backgrounds = surfaceBackgrounds,
-        minRatio = look.chromeFloor,
-    )
-    val barDividerColor = ColorContrast.ensureMinContrast(
-        fg = blendSrgbOpaque(colorScheme.surface, colorScheme.primary, 0.65f),
-        bg = colorScheme.surface,
-        minRatio = look.chromeFloor,
-    )
-    return TerminalShellChromeTokens(
-        ruleWidth = look.controlBorderWidth,
-        railDividerColor = railDividerColor,
-        barDividerColor = barDividerColor,
-    )
 }
 
 /** 2. Terminal: crisp wireframe chrome, monospace status readout, `>` active command tabs. */
