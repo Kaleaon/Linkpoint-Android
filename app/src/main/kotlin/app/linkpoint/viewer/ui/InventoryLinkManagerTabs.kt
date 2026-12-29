@@ -22,7 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -278,6 +280,11 @@ internal fun ColumnScope.LinkManagerReplaceTab(
         Spacer(modifier = Modifier.height(6.dp))
     }
 
+    val currentReplaceSourceCard by rememberUpdatedState(replaceSourceCard)
+    val movableReplaceSourceCard = remember {
+        movableContentOf { currentReplaceSourceCard() }
+    }
+
     if (unifiedScroll) {
         Column(
             modifier = Modifier
@@ -286,7 +293,7 @@ internal fun ColumnScope.LinkManagerReplaceTab(
                 .testTag("link_manager_replace_list"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
-            replaceSourceCard()
+            movableReplaceSourceCard()
             replaceTargetCard()
             if (isFolderReplaceBlocked) {
                 folderReplaceBlockedNote()
@@ -311,7 +318,7 @@ internal fun ColumnScope.LinkManagerReplaceTab(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             // Source item card
-            item(key = "replace_source_card") { replaceSourceCard() }
+            item(key = "replace_source_card") { movableReplaceSourceCard() }
 
             // Replacement item card (dimmed when Delete links only is active or folder replacement is blocked)
             item(key = "replace_target_card") { replaceTargetCard() }
@@ -480,6 +487,19 @@ internal fun ColumnScope.LinkManagerBrokenLinksTab(
             )
         }
 
+        val currentIsCrawlComplete by rememberUpdatedState(isCrawlComplete)
+        val movableBrokenEmptyState = remember {
+            movableContentOf {
+                EmptyStateNote(
+                    text = if (!currentIsCrawlComplete) {
+                        stringResource(R.string.link_manager_empty_broken_partial)
+                    } else {
+                        stringResource(R.string.link_manager_empty_broken)
+                    },
+                )
+            }
+        }
+
         if (unifiedScroll && brokenLinks.size <= LINK_MANAGER_UNIFIED_NON_LAZY_CAP) {
             Column(
                 modifier = Modifier
@@ -488,13 +508,7 @@ internal fun ColumnScope.LinkManagerBrokenLinksTab(
                 verticalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
                 if (brokenLinks.isEmpty()) {
-                    EmptyStateNote(
-                        text = if (!isCrawlComplete) {
-                            stringResource(R.string.link_manager_empty_broken_partial)
-                        } else {
-                            stringResource(R.string.link_manager_empty_broken)
-                        },
-                    )
+                    movableBrokenEmptyState()
                 } else {
                     groupedBroken.forEach { (breadcrumb, entries) ->
                         key("broken_group_$breadcrumb") {
@@ -536,13 +550,7 @@ internal fun ColumnScope.LinkManagerBrokenLinksTab(
             ) {
                 if (brokenLinks.isEmpty()) {
                     item(key = "broken_empty") {
-                        EmptyStateNote(
-                            text = if (!isCrawlComplete) {
-                                stringResource(R.string.link_manager_empty_broken_partial)
-                            } else {
-                                stringResource(R.string.link_manager_empty_broken)
-                            },
-                        )
+                        movableBrokenEmptyState()
                     }
                 } else {
                     groupedBroken.forEach { (breadcrumb, entries) ->

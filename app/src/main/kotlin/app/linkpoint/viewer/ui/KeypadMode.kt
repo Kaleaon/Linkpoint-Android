@@ -6,28 +6,41 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.theme.NavChrome
 
 /**
  * Hardware keypad and flip-phone capability state exposed through [LocalKeypadMode].
  *
  * Mirrors the [LocalWindowPosture] pattern so shell chrome, navigation overrides, and
- * [SoftKeyBar] react dynamically to Android [Configuration] changes or the developer toggle.
+ * [SoftKeyBar] react dynamically to Android [Configuration] changes or the developer override.
  */
 @Immutable
 data class KeypadModeState(
     val hasNoTouchscreen: Boolean = false,
     val hasDpadNavigation: Boolean = false,
     val has12KeyKeyboard: Boolean = false,
-    val developerOverrideEnabled: Boolean = false,
+    val hasTouchscreen: Boolean = false,
+    val developerOverride: KeypadModeOverride = KeypadModeOverride.AUTO,
 ) {
-    /** True when Android hardware configuration reports a non-touch, D-pad, or 12-key handset. */
+    /**
+     * True when Android hardware configuration reports a non-touch or 12-key keypad handset,
+     * or a D-pad navigation device without a finger touchscreen.
+     *
+     * Touchscreens (`Configuration.TOUCHSCREEN_FINGER`) that also advertise `NAVIGATION_DPAD`
+     * with `KEYBOARD_NOKEYS` or `KEYBOARD_QWERTY` (such as standard Android emulators and
+     * gaming/handheld touch devices) do not activate keypad mode automatically.
+     */
     val hardwareDetected: Boolean
-        get() = hasNoTouchscreen || hasDpadNavigation || has12KeyKeyboard
+        get() = hasNoTouchscreen || has12KeyKeyboard || (hasDpadNavigation && !hasTouchscreen)
 
-    /** True when either keypad hardware is present or the developer preview toggle is enabled. */
+    /** True when keypad mode is active via hardware detection or [developerOverride]. */
     val isKeypadActive: Boolean
-        get() = hardwareDetected || developerOverrideEnabled
+        get() = when (developerOverride) {
+            KeypadModeOverride.AUTO -> hardwareDetected
+            KeypadModeOverride.FORCE_ON -> true
+            KeypadModeOverride.FORCE_OFF -> false
+        }
 
     companion object {
         val INACTIVE = KeypadModeState()
@@ -45,23 +58,24 @@ internal fun detectKeypadHardware(
     touchscreen: Int,
     navigation: Int,
     keyboard: Int,
-    developerOverrideEnabled: Boolean = false,
+    developerOverride: KeypadModeOverride = KeypadModeOverride.AUTO,
 ): KeypadModeState = KeypadModeState(
     hasNoTouchscreen = touchscreen == Configuration.TOUCHSCREEN_NOTOUCH,
     hasDpadNavigation = navigation == Configuration.NAVIGATION_DPAD,
     has12KeyKeyboard = keyboard == Configuration.KEYBOARD_12KEY,
-    developerOverrideEnabled = developerOverrideEnabled,
+    hasTouchscreen = touchscreen == Configuration.TOUCHSCREEN_FINGER,
+    developerOverride = developerOverride,
 )
 
 /** Classifies an Android [Configuration] into a [KeypadModeState]. */
 internal fun detectKeypadHardware(
     configuration: Configuration,
-    developerOverrideEnabled: Boolean = false,
+    developerOverride: KeypadModeOverride = KeypadModeOverride.AUTO,
 ): KeypadModeState = detectKeypadHardware(
     touchscreen = configuration.touchscreen,
     navigation = configuration.navigation,
     keyboard = configuration.keyboard,
-    developerOverrideEnabled = developerOverrideEnabled,
+    developerOverride = developerOverride,
 )
 
 /**
@@ -78,20 +92,22 @@ internal fun resolveEffectiveNavChrome(
 
 /**
  * Observes [LocalConfiguration] and combines hardware keypad detection with the optional
- * [developerOverrideEnabled] preview toggle.
+ * tri-state [developerOverride].
  */
 @Composable
-internal fun rememberKeypadMode(developerOverrideEnabled: Boolean = false): KeypadModeState {
+internal fun rememberKeypadMode(
+    developerOverride: KeypadModeOverride = KeypadModeOverride.AUTO,
+): KeypadModeState {
     val configuration = LocalConfiguration.current
     return remember(
         configuration.touchscreen,
         configuration.navigation,
         configuration.keyboard,
-        developerOverrideEnabled,
+        developerOverride,
     ) {
         detectKeypadHardware(
             configuration = configuration,
-            developerOverrideEnabled = developerOverrideEnabled,
+            developerOverride = developerOverride,
         )
     }
 }

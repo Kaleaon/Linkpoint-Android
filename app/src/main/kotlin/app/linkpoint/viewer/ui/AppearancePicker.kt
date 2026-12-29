@@ -490,6 +490,10 @@ fun AppearanceBottomSheet(
                                 isLightPalette = isLightPaletteDraft,
                             )
                         }
+                        val currentCustomizeContent by rememberUpdatedState(customizeContent)
+                        val movableCustomizeContent = remember {
+                            movableContentOf { currentCustomizeContent() }
+                        }
                         if (unifiedScroll) {
                             Column(
                                 modifier = Modifier
@@ -497,7 +501,7 @@ fun AppearanceBottomSheet(
                                     .padding(sheetPad),
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
-                                customizeContent()
+                                movableCustomizeContent()
                             }
                         } else {
                             LazyColumn(
@@ -508,7 +512,7 @@ fun AppearanceBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
                                 item(key = "custom_theme_studio_body") {
-                                    customizeContent()
+                                    movableCustomizeContent()
                                 }
                             }
                         }
@@ -605,6 +609,14 @@ fun AppearanceBottomSheet(
                                 },
                             )
                         }
+                        val currentPalettesPreview by rememberUpdatedState(palettesPreview)
+                        val currentPalettesSection by rememberUpdatedState(palettesSection)
+                        val movablePalettesPreview = remember {
+                            movableContentOf { currentPalettesPreview() }
+                        }
+                        val movablePalettesSection = remember {
+                            movableContentOf { currentPalettesSection() }
+                        }
                         if (unifiedScroll) {
                             Column(
                                 modifier = Modifier
@@ -613,8 +625,8 @@ fun AppearanceBottomSheet(
                                     .testTag("appearance_palettes_list"),
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
-                                palettesPreview()
-                                palettesSection()
+                                movablePalettesPreview()
+                                movablePalettesSection()
                             }
                         } else {
                             LazyColumn(
@@ -626,10 +638,10 @@ fun AppearanceBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
                                 item(key = "palettes_live_preview") {
-                                    palettesPreview()
+                                    movablePalettesPreview()
                                 }
                                 item(key = "section_colour_packs") {
-                                    palettesSection()
+                                    movablePalettesSection()
                                 }
                             }
                         }
@@ -672,6 +684,14 @@ fun AppearanceBottomSheet(
                                 onToggleGlassEffects = host::setGlassEffectsEnabled,
                             )
                         }
+                        val currentLayoutsPreview by rememberUpdatedState(layoutsPreview)
+                        val currentLayoutsSection by rememberUpdatedState(layoutsSection)
+                        val movableLayoutsPreview = remember {
+                            movableContentOf { currentLayoutsPreview() }
+                        }
+                        val movableLayoutsSection = remember {
+                            movableContentOf { currentLayoutsSection() }
+                        }
                         if (unifiedScroll) {
                             Column(
                                 modifier = Modifier
@@ -679,8 +699,8 @@ fun AppearanceBottomSheet(
                                     .padding(sheetPad),
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
-                                layoutsPreview()
-                                layoutsSection()
+                                movableLayoutsPreview()
+                                movableLayoutsSection()
                             }
                         } else {
                             LazyColumn(
@@ -691,10 +711,10 @@ fun AppearanceBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
                                 item(key = "layouts_live_preview") {
-                                    layoutsPreview()
+                                    movableLayoutsPreview()
                                 }
                                 item(key = "section_layout_packs") {
-                                    layoutsSection()
+                                    movableLayoutsSection()
                                 }
                             }
                         }

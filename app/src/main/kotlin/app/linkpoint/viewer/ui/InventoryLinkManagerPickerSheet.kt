@@ -18,6 +18,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -249,6 +250,12 @@ internal fun LinkManagerItemPickerSheet(
                 }
             }
 
+            val movableEmptyState = remember {
+                movableContentOf {
+                    EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+                }
+            }
+
             if (unifiedScroll && scanResult.items.size <= LINK_MANAGER_UNIFIED_NON_LAZY_CAP) {
                 if (scanResult.items.isNotEmpty() && scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
                     capNotice()
@@ -259,7 +266,7 @@ internal fun LinkManagerItemPickerSheet(
                     verticalArrangement = Arrangement.spacedBy(pickerCardSpacing),
                     key = { it.first.id },
                     emptyContent = {
-                        EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+                        movableEmptyState()
                     },
                     itemContent = pickerItemRow,
                 )
@@ -281,7 +288,7 @@ internal fun LinkManagerItemPickerSheet(
                 ) {
                     if (scanResult.items.isEmpty()) {
                         item(key = "picker_empty") {
-                            EmptyStateNote(text = stringResource(R.string.link_manager_picker_empty))
+                            movableEmptyState()
                         }
                     } else {
                         if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {

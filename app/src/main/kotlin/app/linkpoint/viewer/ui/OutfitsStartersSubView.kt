@@ -274,15 +274,19 @@ internal fun OutfitsStartersSubView(
     val ctx = LocalContext.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
-    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
-        maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
-        lookMeasure = look.measure,
-        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
-    )
-
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedCategoryName by rememberSaveable { mutableStateOf<String?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
+    val contentWidthPolicy = if (gridViewMode) {
+        PanelContentWidthPolicy.WIDE_GRID
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = contentWidthPolicy.defaultMaxWidth,
+        lookMeasure = look.measure,
+        widthPolicy = contentWidthPolicy,
+    )
     var loadingLibrary by remember { mutableStateOf(false) }
     var failedStarterFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     val gridState = rememberLazyGridState()

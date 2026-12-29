@@ -623,10 +623,60 @@ var Prefs.developerModeEnabled: Boolean
     get() = sp.getBoolean("developer_mode_enabled", false)
     set(v) = editPrefs { putBoolean("developer_mode_enabled", v) }
 
-/** Developer toggle forcing keypad / flip-phone navigation and soft-key bar on touch devices. */
+/**
+ * Developer override controlling hardware keypad / flip-phone navigation mode.
+ */
+enum class KeypadModeOverride(val storageKey: String) {
+    /** Follow Android hardware configuration automatically. */
+    AUTO("auto"),
+
+    /** Force keypad / flip-phone navigation and soft-key bars on. */
+    FORCE_ON("force_on"),
+
+    /** Force keypad / flip-phone navigation and soft-key bars off even when keypad hardware is reported. */
+    FORCE_OFF("force_off"),
+    ;
+
+    companion object {
+        fun fromStorageKey(raw: String?): KeypadModeOverride = when (raw?.trim()?.lowercase()) {
+            FORCE_ON.storageKey -> FORCE_ON
+            FORCE_OFF.storageKey -> FORCE_OFF
+            AUTO.storageKey -> AUTO
+            else -> AUTO
+        }
+    }
+}
+
+/**
+ * Developer tri-state override for keypad / flip-phone navigation and soft-key bars.
+ *
+ * Preserves backward compatibility with legacy boolean `keypad_mode_override_enabled`:
+ * if the new `keypad_mode_override` key has not yet been written and the legacy boolean
+ * was enabled, resolves to [KeypadModeOverride.FORCE_ON].
+ */
+var Prefs.keypadModeOverride: KeypadModeOverride
+    get() {
+        val raw = sp.getString("keypad_mode_override", null)
+        if (raw != null) {
+            return KeypadModeOverride.fromStorageKey(raw)
+        }
+        return if (sp.getBoolean("keypad_mode_override_enabled", false)) {
+            KeypadModeOverride.FORCE_ON
+        } else {
+            KeypadModeOverride.AUTO
+        }
+    }
+    set(v) = editPrefs {
+        putString("keypad_mode_override", v.storageKey)
+        putBoolean("keypad_mode_override_enabled", v == KeypadModeOverride.FORCE_ON)
+    }
+
+/** Legacy boolean accessor mirroring [keypadModeOverride] == [KeypadModeOverride.FORCE_ON]. */
 var Prefs.keypadModeOverrideEnabled: Boolean
-    get() = sp.getBoolean("keypad_mode_override_enabled", false)
-    set(v) = editPrefs { putBoolean("keypad_mode_override_enabled", v) }
+    get() = keypadModeOverride == KeypadModeOverride.FORCE_ON
+    set(v) {
+        keypadModeOverride = if (v) KeypadModeOverride.FORCE_ON else KeypadModeOverride.AUTO
+    }
 
 /** Performance Monitor Overlay: shows expanded live FPS, frame time, draw, VRAM, and preloader metrics on WorldScreen. */
 var Prefs.performanceMonitorEnabled: Boolean

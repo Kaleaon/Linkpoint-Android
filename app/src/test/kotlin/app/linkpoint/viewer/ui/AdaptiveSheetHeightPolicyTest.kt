@@ -215,13 +215,33 @@ class AdaptiveSheetHeightPolicyTest {
     }
 
     @Test
-    fun adaptiveSheetFillHeightPreservesFractionAtThresholdAndUnspecifiedHeightsWithoutIme() {
+    fun adaptiveSheetFillHeightFloorsShortViewportsAndPreservesFractionAt600DpAndUnspecifiedWithoutIme() {
+        assertEquals(
+            COMPACT_HEIGHT_SHEET_FRACTION,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.72f,
+                windowHeightDp = 480.dp,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0.95f,
+            resolveAdaptiveSheetFillHeightFraction(
+                presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
+                bottomSheetFraction = 0.95f,
+                windowHeightDp = 560.dp,
+                isImeVisible = false,
+            ),
+            0.0001f,
+        )
         assertEquals(
             0.72f,
             resolveAdaptiveSheetFillHeightFraction(
                 presentation = AdaptiveSheetPresentation.BOTTOM_SHEET,
                 bottomSheetFraction = 0.72f,
-                windowHeightDp = 480.dp,
+                windowHeightDp = 600.dp,
                 isImeVisible = false,
             ),
             0.0001f,

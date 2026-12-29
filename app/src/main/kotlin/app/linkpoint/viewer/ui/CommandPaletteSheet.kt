@@ -39,11 +39,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -858,6 +860,13 @@ internal fun CommandPaletteSheetContent(
         }
     }
 
+    val currentHeaderContent by rememberUpdatedState(headerContent)
+    val movableHeaderContent = remember {
+        movableContentOf<ColumnScope> { scope ->
+            with(scope) { currentHeaderContent() }
+        }
+    }
+
     if (unifiedScroll) {
         Column(
             modifier = modifier
@@ -865,7 +874,7 @@ internal fun CommandPaletteSheetContent(
                 .padding(horizontal = density.sectionSpacing)
                 .testTag("command_palette_content"),
         ) {
-            headerContent()
+            movableHeaderContent(this)
             if (matches.isEmpty()) {
                 emptyResultsContent()
             } else {
@@ -910,7 +919,7 @@ internal fun CommandPaletteSheetContent(
             modifier = modifier.testTag("command_palette_content"),
             maxHeight = 620.dp,
             horizontalPadding = density.sectionSpacing,
-            header = headerContent,
+            header = { movableHeaderContent(this) },
             body = { listModifier ->
                 // Scrollable Command Results
                 if (matches.isEmpty()) {

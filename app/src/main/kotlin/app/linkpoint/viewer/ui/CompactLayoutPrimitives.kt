@@ -230,6 +230,9 @@ internal fun Modifier.adaptiveSheetListHeight(
  *   or [windowHeightDp] is a finite positive height strictly below [compactHeightThreshold]
  *   ([COMPACT_HEIGHT_MIN_DP]), so landscape phones and IME-open viewports never multiply the
  *   already-reduced post-IME sheet height by a fractional cap.
+ * - Floors [bottomSheetFraction] at [COMPACT_HEIGHT_SHEET_FRACTION] (`0.92f`) on short viewports
+ *   strictly below [COMPACT_VIEWPORT_HEIGHT_BREAKPOINT] (`600.dp`) so fixed chrome above weighted
+ *   lists never crushes the list viewport.
  * - Preserves [bottomSheetFraction] on non-compact portrait phone bottom sheets while the IME is
  *   closed.
  */
@@ -245,13 +248,16 @@ internal fun resolveAdaptiveSheetFillHeightFraction(
     -> 1f
 
     AdaptiveSheetPresentation.BOTTOM_SHEET -> {
-        val isCompactHeight = windowHeightDp.isSpecified &&
-            windowHeightDp > 0.dp &&
-            windowHeightDp < compactHeightThreshold
-        if (isCompactHeight || isImeVisible) {
-            1f
-        } else {
-            bottomSheetFraction
+        val hasPositiveHeight = windowHeightDp.isSpecified && windowHeightDp > 0.dp
+        val isCompactHeight = hasPositiveHeight && windowHeightDp < compactHeightThreshold
+        when {
+            isCompactHeight || isImeVisible -> 1f
+
+            hasPositiveHeight && windowHeightDp < COMPACT_VIEWPORT_HEIGHT_BREAKPOINT -> {
+                maxOf(bottomSheetFraction, COMPACT_HEIGHT_SHEET_FRACTION)
+            }
+
+            else -> bottomSheetFraction
         }
     }
 }
@@ -261,8 +267,9 @@ internal fun resolveAdaptiveSheetFillHeightFraction(
  * `LanguagePickerSheet` and `AppearanceBottomSheet`). Uses full height (`1f`) on
  * [AdaptiveSheetPresentation.TRAILING_SIDE_SHEET], [AdaptiveSheetPresentation.CENTERED_MODAL],
  * and on [AdaptiveSheetPresentation.BOTTOM_SHEET] whenever the viewport height is compact
- * (`< COMPACT_HEIGHT_MIN_DP`) or the soft keyboard (IME) is visible, while preserving
- * [bottomSheetFraction] on portrait phones with the IME closed.
+ * (`< COMPACT_HEIGHT_MIN_DP`) or the soft keyboard (IME) is visible, floors short viewports
+ * (`< COMPACT_VIEWPORT_HEIGHT_BREAKPOINT`) at [COMPACT_HEIGHT_SHEET_FRACTION], and preserves
+ * [bottomSheetFraction] on taller portrait phones with the IME closed.
  */
 @Composable
 internal fun Modifier.adaptiveSheetFillHeight(
@@ -279,6 +286,9 @@ internal fun Modifier.adaptiveSheetFillHeight(
     )
     return this.fillMaxHeight(resolvedFraction)
 }
+
+/** Bottom-sheet height fraction floor on compact-height viewports. */
+internal const val COMPACT_HEIGHT_SHEET_FRACTION: Float = 0.92f
 
 /**
  * List-sizing mode resolved for scrollable lists inside `ThemedDialog` shells.
