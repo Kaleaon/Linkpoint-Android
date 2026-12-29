@@ -362,10 +362,37 @@ class ReflectionProbeRenderingTest {
         assertTrue("prim_mirror.mat must include pbr_water_fog.glsl", "pbr_water_fog.glsl" in rawMirrorMat)
         assertTrue("prim_mirror.mat must require tangents", "requires : [ uv0, tangents ]" in rawMirrorMat)
         assertTrue("prim_mirror.mat must use transparent postLightingBlending", "postLightingBlending : transparent" in rawMirrorMat)
-        assertTrue("prim_mirror.mat must sample reflection with textureLod", "textureLod(materialParams_uMirrorMap, perturbedUv, mirrorLod)" in rawMirrorMat)
+        assertTrue("prim_mirror.mat must sample reflection with textureLod", "textureLod(materialParams_uMirrorMap, mirrorRtUv, mirrorLod)" in rawMirrorMat)
         assertTrue("prim_mirror.mat must declare uMirrorMaxLod", "uMirrorMaxLod" in rawMirrorMat)
-        assertTrue("prim_mirror.mat must clamp normal UV perturbation", "clamp(tangentNormal.xy * 0.04, vec2(-0.04), vec2(0.04))" in rawMirrorMat)
-        assertTrue("prim_mirror.mat must clamp perturbed reflection UVs to [0, 1]", "clamp(mirrorUv + normalOffset, vec2(0.0), vec2(1.0))" in rawMirrorMat)
+        assertTrue(
+            "prim_mirror.mat must guard unclamped mirrorBaseUv within [0, 1]",
+            "mirrorBaseUv.x >= 0.0 && mirrorBaseUv.x <= 1.0 && mirrorBaseUv.y >= 0.0 && mirrorBaseUv.y <= 1.0" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must compute world-space normal delta against geometric normal",
+            "vec3 worldNormalDelta = worldNormal - getWorldGeometricNormalVector();" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must project normal delta onto epsilon-normalized uMirrorMatrix XY rows",
+            "mirrorRowX / max(length(mirrorRowX), 1e-4)" in rawMirrorMat &&
+                "mirrorRowY / max(length(mirrorRowY), 1e-4)" in rawMirrorMat &&
+                "clamp(vec2(dot(worldNormalDelta, mirrorAxisX), dot(worldNormalDelta, mirrorAxisY)) * 0.04, vec2(-0.04), vec2(0.04))" in rawMirrorMat,
+        )
+        assertFalse(
+            "prim_mirror.mat must not add raw tangentNormal.xy directly to render-target UVs",
+            "tangentNormal.xy" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must clamp perturbed reflection UVs to [0.002, 0.998] before uvToRenderTargetUV",
+            "clamp(mirrorBaseUv + normalOffset, vec2(0.002), vec2(0.998))" in rawMirrorMat &&
+                "highp vec2 mirrorRtUv = uvToRenderTargetUV(perturbedUv);" in rawMirrorMat,
+        )
+        assertTrue(
+            "prim_mirror.mat must fade mirror strength and blend smoothly at frustum borders",
+            "float edgeFade = smoothstep(0.0, 0.06, edgeDist);" in rawMirrorMat &&
+                "float mirrorStrength = clamp(materialParams.uMirrorStrength, 0.0, 2.0) * edgeFade;" in rawMirrorMat &&
+                "float mirrorBlend = clamp(materialParams.uMirrorStrength, 0.0, 1.0) * edgeFade;" in rawMirrorMat,
+        )
         assertTrue("prim_mirror.mat must compute Schlick-roughness Fresnel", "pow(1.0 - mirrorNdotV, 5.0)" in rawMirrorMat)
         assertTrue("prim_mirror.mat must preserve dielectric diffuse baseColor", "material.baseColor = vec4(baseRgb, 1.0);" in rawMirrorMat)
         assertFalse("prim_mirror.mat must not hardcode tint * 0.04 baseColor", "tint * 0.04" in rawMirrorMat)

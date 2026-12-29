@@ -1548,6 +1548,14 @@ private fun LindenSalesMinThresholdRow(
                     modifier = Modifier.testTag("sound_notif_linden_sales_threshold_$preset"),
                 )
             }
+            if (thresholdLinden !in LINDEN_SALES_THRESHOLD_PRESETS) {
+                ThemedChip(
+                    selected = true,
+                    onClick = { onThresholdSelected(thresholdLinden) },
+                    label = { Text(LocaleFormatters.formatLinden(thresholdLinden)) },
+                    modifier = Modifier.testTag("sound_notif_linden_sales_threshold_custom"),
+                )
+            }
         }
     }
 }

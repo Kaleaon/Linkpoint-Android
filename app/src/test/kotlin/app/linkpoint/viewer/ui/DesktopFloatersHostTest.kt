@@ -4341,7 +4341,7 @@ class DesktopFloatersHostTest {
     @Test
     fun geometryPopoverResetWindowUnshadesAndExpandsControllerBackedFloater() {
         host.floatLayoutPanel("inventory", LpRect(120, 760, 420, 360))
-        val _ = host.setLayoutPanelShaded("inventory", true)
+        host.toggleLayoutPanelShaded("inventory")
 
         composeRule.setContent {
             LinkpointTheme(

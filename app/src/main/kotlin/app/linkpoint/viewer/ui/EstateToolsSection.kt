@@ -27,12 +27,14 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -74,6 +76,11 @@ fun EstateToolsSection(
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
     val balance by host.session.balance.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val landPurchaseRlvaBlockReason = remember(rlvaEnabled, rlvaRestrictions) {
+        host.session.rlvaLandPurchaseBlockReason(rlvaEnabled = rlvaEnabled)
+    }
     var broadcastMsg by remember { mutableStateOf("") }
     var selectedDeedGroup by remember(groups, activeGroupId) {
         mutableStateOf(
@@ -560,12 +567,14 @@ fun EstateToolsSection(
                 stringResource(R.string.settings_estate_tools_restart_body)
         }
         val confirmEnabled = isConnected && (act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid)
+        val buyPassRlvaBlocked = act == "BUY_PASS" && landPurchaseRlvaBlockReason != null
         ThemedDialog(
             title = title,
             onDismissRequest = { confirmAction = null },
             confirmButton = {
                 ThemedButton(
-                    enabled = confirmEnabled,
+                    enabled = confirmEnabled && !buyPassRlvaBlocked,
+                    modifier = Modifier.testTag("estate_confirm_action_btn"),
                     onClick = {
                         when (act) {
                             "BUY_PASS" -> {
@@ -586,6 +595,10 @@ fun EstateToolsSection(
                                                 BuyLandModalDefaults.validationSummary(context, res.reason),
                                             ),
                                         ),
+                                    )
+
+                                    is ParcelPurchaseSubmissionResult.BlockedByRlva -> onFeedback(
+                                        AsyncActionFeedback.Error(res.reason.formatLocalized(context)),
                                     )
 
                                     ParcelPurchaseSubmissionResult.Disconnected -> onFeedback(
@@ -637,6 +650,13 @@ fun EstateToolsSection(
             },
         ) {
             Text(body)
+            if (buyPassRlvaBlocked && landPurchaseRlvaBlockReason != null) {
+                ThemedInlineStatusBanner(
+                    message = landPurchaseRlvaBlockReason.formatLocalized(context),
+                    tone = StatusBadgeTone.WARNING,
+                    modifier = Modifier.testTag("estate_buy_pass_rlva_warning_banner"),
+                )
+            }
             if (act == "BUY_PASS" && passValidation != null && passValidation !is ParcelPurchaseValidationResult.Valid) {
                 Text(
                     text = BuyLandModalDefaults.validationSummary(context, passValidation),

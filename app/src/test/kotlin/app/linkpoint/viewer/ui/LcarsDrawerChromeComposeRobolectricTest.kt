@@ -50,7 +50,7 @@ class LcarsDrawerChromeComposeRobolectricTest {
         var dismissClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.LCARS, layout = CanonicalLayoutPacks.LCARS) {
+            LinkpointTheme(palette = Palettes.byKey("lcars_tng"), layout = CanonicalLayoutPacks.LCARS) {
                 Box(Modifier.fillMaxSize()) {
                     NotificationCenterDrawer(
                         host = host,
@@ -121,7 +121,7 @@ class LcarsDrawerChromeComposeRobolectricTest {
         var settingsClicks = 0
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.LCARS, layout = CanonicalLayoutPacks.LCARS) {
+            LinkpointTheme(palette = Palettes.byKey("lcars_tng"), layout = CanonicalLayoutPacks.LCARS) {
                 Box(Modifier.fillMaxSize()) {
                     NotificationCenterDrawer(
                         host = host,
@@ -147,7 +147,7 @@ class LcarsDrawerChromeComposeRobolectricTest {
         var capturedFocusRequester: Any? = null
 
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.LCARS, layout = CanonicalLayoutPacks.LCARS) {
+            LinkpointTheme(palette = Palettes.byKey("lcars_tng"), layout = CanonicalLayoutPacks.LCARS) {
                 Box(Modifier.fillMaxSize()) {
                     PlacesDrawerModalOverlay(
                         placesTitle = "Places",

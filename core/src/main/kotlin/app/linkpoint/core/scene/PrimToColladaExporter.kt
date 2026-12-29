@@ -1039,12 +1039,14 @@ object PrimToColladaExporter {
                 val node = nodes[i]
                 val highMesh = tierMeshProvider(i, node, highDetail)
                 val normalizedFaces = extractNormalizedFaces(highMesh)
+                if (normalizedFaces.isEmpty()) continue
                 val preparedFaces = PrimGeometryNormalizer.prepareUnprojectedUnitSpaceFaces(
                     faces = normalizedFaces,
                     scale = node.scale,
                     flexible = node.flexible,
                     worldRot = worldTransforms[i].second,
                 )
+                if (preparedFaces.isEmpty()) continue
                 physicsHulls[i] = buildPhysicsHullPrimMesh(PrimMesh(preparedFaces), node.name)
             }
         }
@@ -1053,11 +1055,12 @@ object PrimToColladaExporter {
     private fun buildPhysicsExportNodes(
         nodes: List<PrimExportNode>,
         physicsHulls: Array<PrimMesh?>,
-    ): List<PrimExportNode> = nodes.mapIndexed { i, n ->
+    ): List<PrimExportNode> = nodes.mapIndexedNotNull { i, n ->
+        val hull = physicsHulls[i] ?: return@mapIndexedNotNull null
         n.copy(
             id = "${n.id}_phys",
             name = "${n.name}_physics",
-            mesh = requireNotNull(physicsHulls[i]) { "Missing physics hull for node ${n.name}" },
+            mesh = hull,
             params = null,
             textures = null,
             scale = PrimGeometryNormalizer.positiveScale(n.scale),
@@ -1235,7 +1238,7 @@ object PrimToColladaExporter {
      * [ColladaDomParser.parseGeometries], and [MeshAssetDiagnostics.analyzeAsset].
      *
      * Throws [IllegalStateException] if the document contains no geometry, degenerate/non-finite
-     * normals, or normals opposing triangle winding.
+     * normals, faces whose triangles are all degenerate, or normals opposing triangle winding.
      */
     fun validateCollada(
         daeBytes: ByteArray,
@@ -1334,6 +1337,13 @@ object PrimToColladaExporter {
         val degenerateNormals = diagnostics.faceReports.sumOf { it.zeroOrNaNNormalCount }
         check(degenerateNormals == 0) {
             "Exported COLLADA '$assetName' failed validation: $degenerateNormals degenerate/non-finite normals"
+        }
+
+        val allDegenerateFaces = diagnostics.faceReports.filter { report ->
+            report.triangleCount > 0 && report.degenerateTriangleCount == report.triangleCount
+        }
+        check(allDegenerateFaces.isEmpty()) {
+            "Exported COLLADA '$assetName' failed validation: ${allDegenerateFaces.size} face(s) contain only degenerate triangles"
         }
 
         val windingBadFaces = diagnostics.faceReports.filter { report ->

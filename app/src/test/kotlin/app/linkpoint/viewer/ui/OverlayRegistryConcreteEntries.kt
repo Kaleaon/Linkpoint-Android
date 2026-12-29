@@ -2701,11 +2701,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 109. NotificationCenterUi.kt#ScriptCautionModal
+        // 109. NotificationCautionModals.kt#ScriptCautionModal
         ConcreteOverlayEntry(
             surfaceId = "script_caution_modal",
             displayName = "Script Caution Modal",
-            relativeFilePath = "NotificationCenterUi.kt",
+            relativeFilePath = "NotificationCautionModals.kt",
             composableSymbol = "ScriptCautionModal",
             archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
             rendersAsDialog = true,
@@ -2724,11 +2724,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 110. NotificationCenterUi.kt#SimulatorAlertModalDialog
+        // 110. NotificationCautionModals.kt#SimulatorAlertModalDialog
         ConcreteOverlayEntry(
             surfaceId = "simulator_alert_modal_dialog",
             displayName = "Simulator Alert Modal Dialog",
-            relativeFilePath = "NotificationCenterUi.kt",
+            relativeFilePath = "NotificationCautionModals.kt",
             composableSymbol = "SimulatorAlertModalDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,
@@ -2737,11 +2737,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 SimulatorAlertModalDialog(host = host)
             },
         ),
-        // 111. NotificationCenterUi.kt#LoadUrlCautionModal
+        // 111. NotificationCautionModals.kt#LoadUrlCautionModal
         ConcreteOverlayEntry(
             surfaceId = "load_url_caution_modal",
             displayName = "Load URL Caution Modal",
-            relativeFilePath = "NotificationCenterUi.kt",
+            relativeFilePath = "NotificationCautionModals.kt",
             composableSymbol = "LoadUrlCautionModal",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,

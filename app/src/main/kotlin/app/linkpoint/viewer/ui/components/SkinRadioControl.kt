@@ -351,7 +351,7 @@ private fun SkinRadioIndicatorContent(
                 modifier = modifier
                     .alpha(disabledAlpha)
                     .size(20.dp)
-                    .border(1.dp, resolved.controlBorder, RectangleShape)
+                    .border(resolveSwissControlBorderWidth(resolved), resolved.controlBorder, RectangleShape)
                     .testTag("skin_radio_swiss"),
                 contentAlignment = Alignment.Center,
             ) {

@@ -296,6 +296,7 @@ internal fun createViewerHostCompanionSessionManager(runtime: ViewerHostRuntime,
                         "companion",
                         "Companion auto-reconnect stopped ($reason) for $accountScope",
                     )
+                    foregroundAlertRouter.onCompanionDisconnectAlert(accountScope)
                     backgroundNotifications.onCompanionDisconnectAlert(
                         accountScope = accountScope,
                         companionResidentName = residentName,

@@ -332,8 +332,7 @@ internal fun ViewerSession.detachInventoryItemInternal(
     )
     attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
     if (rlva.enabled) {
-        _rlvaRestrictions.value = rlva.activeRestrictions()
-        _rlvaVisionSphere.value = rlva.visionSphereState()
+        publishRlvaRestrictionsState()
     }
     return OutfitActionResult.Success(itemCount = 1, detail = "Detached attachment")
 }
@@ -646,8 +645,7 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
         rlva.releaseObject(id)
     }
     if (rlva.enabled) {
-        _rlvaRestrictions.value = rlva.activeRestrictions()
-        _rlvaVisionSphere.value = rlva.visionSphereState()
+        publishRlvaRestrictionsState()
     }
 
     val itemWord = if (hudOnly) {
@@ -935,8 +933,7 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
         }
     }
     if (rlva.enabled) {
-        _rlvaRestrictions.value = rlva.activeRestrictions()
-        _rlvaVisionSphere.value = rlva.visionSphereState()
+        publishRlvaRestrictionsState()
     }
     system("Detaching scene object #$targetLocalId…")
     return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$targetLocalId")
@@ -1176,8 +1173,7 @@ internal fun ViewerSession.applyTransitionReconcileOutcome(outcome: AttachmentSt
             rlva.releaseObject(id)
         }
         if (rlva.enabled) {
-            _rlvaRestrictions.value = rlva.activeRestrictions()
-            _rlvaVisionSphere.value = rlva.visionSphereState()
+            publishRlvaRestrictionsState()
         }
     }
     // Keep deferred COF links intact. A transition result is not an authorization to
@@ -1366,8 +1362,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
     }
 
     if (rlvaChanged && rlva.enabled) {
-        _rlvaRestrictions.value = rlva.activeRestrictions()
-        _rlvaVisionSphere.value = rlva.visionSphereState()
+        publishRlvaRestrictionsState()
     }
 
     val transitionOutcome = attachmentStateReconciler.onSceneObjectsObserved(

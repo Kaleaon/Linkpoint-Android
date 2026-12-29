@@ -1909,9 +1909,9 @@
         <item quantity="other">%1$d prims possèdent des systèmes de particules qui ne peuvent pas être synchronisés par protocole et seront ignorés.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim utilise une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
-        <item quantity="many">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
-        <item quantity="other">%1$d prims utilisent une géométrie sculpt qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="one">%1$d prim utilise une ressource mesh, locale ou sculpt non téléversée qui ne peut pas être synchronisée par protocole et sera ignorée.</item>
+        <item quantity="many">%1$d prims utilisent des ressources mesh, locales ou sculpt non téléversées qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
+        <item quantity="other">%1$d prims utilisent des ressources mesh, locales ou sculpt non téléversées qui ne peuvent pas être synchronisées par protocole et seront ignorées.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim contient des éléments préparés (scripts ou notecards) qui ne peuvent pas être téléversés directement lors de la synchronisation et seront omis.</item>
@@ -5121,6 +5121,8 @@
     <string name="world_rlva_location_locked_message">Les détails de localisation de la région sont actuellement masqués par une session RLVa active.</string>
     <string name="world_rlva_location_locked_title">Emplacement masqué</string>
     <string name="world_rlva_locked_state">Verrouillé par RLVa</string>
+    <string name="world_rlva_minimap_locked_message">L’accès à la mini-carte est actuellement restreint par une session RLVa active.</string>
+    <string name="world_rlva_minimap_locked_title">Mini-carte</string>
     <string name="world_rlva_texture_view_locked_message">L’aperçu des textures est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_world_map_locked_message">L’accès à la carte du monde est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_world_map_locked_title">Carte du monde</string>

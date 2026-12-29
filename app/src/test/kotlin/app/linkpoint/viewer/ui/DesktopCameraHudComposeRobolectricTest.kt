@@ -2114,6 +2114,82 @@ class DesktopCameraHudComposeRobolectricTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudScalesHeaderModeTextAndGridIconsAt075x100xAnd140x() {
+        var currentScale by mutableFloatStateOf(0.75f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                Box(Modifier.fillMaxSize()) {
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        hudScale = currentScale,
+                    )
+                }
+            }
+        }
+
+        fun readFontSize(tag: String): Float {
+            val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val _ = node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            return results.first().layoutInput.style.fontSize.value
+        }
+
+        val gridIconTags = listOf(
+            "desktop_camera_hud_orbit_up_icon",
+            "desktop_camera_hud_orbit_down_icon",
+            "desktop_camera_hud_orbit_left_icon",
+            "desktop_camera_hud_reset_icon",
+            "desktop_camera_hud_orbit_right_icon",
+        )
+
+        composeRule.waitForIdle()
+        val title075 = readFontSize("desktop_camera_hud_title")
+        val mode075 = readFontSize("desktop_camera_hud_mode_toggle")
+        val icons075 = gridIconTags.associateWith {
+            composeRule.onNodeWithTag(it, useUnmergedTree = true).getUnclippedBoundsInRoot().width
+        }
+        val resetBtn075 = composeRule.onNodeWithTag("desktop_camera_hud_reset").getUnclippedBoundsInRoot()
+        assertTrue("0.75x reset button must preserve 48dp floor", resetBtn075.height >= 48.dp)
+
+        currentScale = 1.0f
+        composeRule.waitForIdle()
+        val title100 = readFontSize("desktop_camera_hud_title")
+        val mode100 = readFontSize("desktop_camera_hud_mode_toggle")
+        val icons100 = gridIconTags.associateWith {
+            composeRule.onNodeWithTag(it, useUnmergedTree = true).getUnclippedBoundsInRoot().width
+        }
+
+        currentScale = 1.40f
+        composeRule.waitForIdle()
+        val title140 = readFontSize("desktop_camera_hud_title")
+        val mode140 = readFontSize("desktop_camera_hud_mode_toggle")
+        val icons140 = gridIconTags.associateWith {
+            composeRule.onNodeWithTag(it, useUnmergedTree = true).getUnclippedBoundsInRoot().width
+        }
+        val resetBtn140 = composeRule.onNodeWithTag("desktop_camera_hud_reset").getUnclippedBoundsInRoot()
+
+        assertTrue("1.40x reset button (${resetBtn140.height}) must scale above 66dp", resetBtn140.height >= 66.dp)
+        assertTrue("Title fontSize must scale from 0.75x ($title075) to 1.0x ($title100)", title075 < title100)
+        assertTrue("Title fontSize must scale from 1.0x ($title100) to 1.40x ($title140)", title100 < title140)
+        assertTrue("Mode toggle fontSize must scale from 0.75x ($mode075) to 1.0x ($mode100)", mode075 < mode100)
+        assertTrue("Mode toggle fontSize must scale from 1.0x ($mode100) to 1.40x ($mode140)", mode100 < mode140)
+        for (tag in gridIconTags) {
+            assertTrue(
+                "$tag width must scale from 0.75x (${icons075[tag]}) to 1.0x (${icons100[tag]})",
+                icons075.getValue(tag) < icons100.getValue(tag),
+            )
+            assertTrue(
+                "$tag width must scale from 1.0x (${icons100[tag]}) to 1.40x (${icons140[tag]})",
+                icons100.getValue(tag) < icons140.getValue(tag),
+            )
+        }
+    }
+
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
         generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
             .flatMap { it.declaredFields.asSequence() }

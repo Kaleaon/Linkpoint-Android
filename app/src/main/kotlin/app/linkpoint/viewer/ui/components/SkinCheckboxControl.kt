@@ -380,7 +380,7 @@ private fun SkinCheckboxIndicatorContent(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent, RectangleShape)
-                    .border(1.dp, borderColor, RectangleShape)
+                    .border(resolveSwissControlBorderWidth(resolved), borderColor, RectangleShape)
                     .testTag("skin_checkbox_swiss"),
                 contentAlignment = Alignment.Center,
             ) {

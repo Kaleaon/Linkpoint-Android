@@ -125,8 +125,8 @@ class RlvaSetGroupComposeRobolectricTest {
         val secondGroupId = UUID.fromString("71000000-0000-4000-8000-000000000002")
         val collarId = UUID.fromString("71000000-0000-4000-8000-000000000099")
         val groups = listOf(
-            GroupInfo(id = activeGroupId, name = "Alpha Builders", insigniaId = UUID(0L, 0L), acceptNotices = true, listInProfile = true),
-            GroupInfo(id = secondGroupId, name = "Beta Explorers", insigniaId = UUID(0L, 0L), acceptNotices = true, listInProfile = true),
+            GroupInfo(id = activeGroupId, name = "Alpha Builders", acceptNotices = true, listInProfile = true),
+            GroupInfo(id = secondGroupId, name = "Beta Explorers", acceptNotices = true, listInProfile = true),
         )
         setSessionFlow(host.session, "_groups", groups)
         setSessionFlow(host.session, "_activeGroupId", activeGroupId)
@@ -173,8 +173,8 @@ class RlvaSetGroupComposeRobolectricTest {
         val roleId = UUID.fromString("72000000-0000-4000-8000-000000000010")
         val collarId = UUID.fromString("72000000-0000-4000-8000-000000000099")
 
-        val activeGroup = GroupInfo(id = activeGroupId, name = "Active Guild", insigniaId = UUID(0L, 0L), acceptNotices = true, listInProfile = true)
-        val otherGroup = GroupInfo(id = otherGroupId, name = "Side Club", insigniaId = UUID(0L, 0L), acceptNotices = true, listInProfile = true)
+        val activeGroup = GroupInfo(id = activeGroupId, name = "Active Guild", acceptNotices = true, listInProfile = true)
+        val otherGroup = GroupInfo(id = otherGroupId, name = "Side Club", acceptNotices = true, listInProfile = true)
 
         setSessionFlow(host.session, "_groups", listOf(activeGroup, otherGroup))
         setSessionFlow(host.session, "_activeGroupId", activeGroupId)
@@ -195,7 +195,7 @@ class RlvaSetGroupComposeRobolectricTest {
             val snackbarHostState = remember { SnackbarHostState() }
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
-                    GroupsScreen(host = host, initialGroupId = activeGroupId)
+                    GroupsScreen(host = host, initialSelectedGroupId = activeGroupId)
                 }
             }
         }
@@ -228,7 +228,7 @@ class RlvaSetGroupComposeRobolectricTest {
         val groupId = UUID.fromString("73000000-0000-4000-8000-000000000001")
         val roleId = UUID.fromString("73000000-0000-4000-8000-000000000010")
         val collarId = UUID.fromString("73000000-0000-4000-8000-000000000099")
-        val group = GroupInfo(id = groupId, name = "Role Builders", insigniaId = UUID(0L, 0L), acceptNotices = true, listInProfile = true)
+        val group = GroupInfo(id = groupId, name = "Role Builders", acceptNotices = true, listInProfile = true)
 
         host.setRlvaEnabled(true)
         val _ = host.session.rlva.processCommand(collarId, "Collar", "@setgroup=n")

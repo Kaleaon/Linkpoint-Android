@@ -34,6 +34,8 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearImPreview
+import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
@@ -119,6 +121,93 @@ class WearUiAudioComposeTest {
         assertEquals(1, compactClicks)
         assertEquals(1, cardClicks)
         assertEquals(3, audioCount)
+    }
+
+    @Test
+    fun wearAudioPrimitivesSuppressClickAudioWhenAudioCueIsNull() {
+        val cues = mutableListOf<WearUiAudioCue>()
+        var buttonClicks = 0
+        var compactClicks = 0
+        var cardClicks = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWearUiAudioFeedback provides { cue -> cues += cue }) {
+                Column {
+                    WearAudioButton(
+                        onClick = { buttonClicks++ },
+                        audioCue = null,
+                        label = { Text("Silent Primary") },
+                        modifier = Modifier.testTag("wear_silent_btn"),
+                    )
+                    WearAudioCompactButton(
+                        onClick = { compactClicks++ },
+                        audioCue = null,
+                        label = { Text("Silent Compact") },
+                        modifier = Modifier.testTag("wear_silent_compact"),
+                    )
+                    WearAudioTitleCard(
+                        onClick = { cardClicks++ },
+                        audioCue = null,
+                        title = { Text("Silent Card") },
+                        modifier = Modifier.testTag("wear_silent_card"),
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("wear_silent_btn").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("wear_silent_compact").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("wear_silent_card").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, buttonClicks)
+        assertEquals(1, compactClicks)
+        assertEquals(1, cardClicks)
+        assertEquals(emptyList<WearUiAudioCue>(), cues)
+    }
+
+    @Test
+    fun allOverviewNavigationButtonsAndBackChipsEmitOnlyNavigationCue() {
+        val cues = mutableListOf<WearUiAudioCue>()
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 2,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWearUiAudioFeedback provides { cue -> cues += cue }) {
+                WearCompanionScreen(
+                    snapshot = snapshot,
+                    onCommand = { WearCommandResult.Sent },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<WearUiAudioCue>(), cues)
+
+        val navChips = listOf(
+            WearCompanionTestTags.NAV_IM_CHIP,
+            WearCompanionTestTags.NAV_RADAR_CHIP,
+            WearCompanionTestTags.NAV_ROUTINES_CHIP,
+            WearCompanionTestTags.NAV_OFFERS_CHIP,
+            WearCompanionTestTags.NAV_OUTFITS_CHIP,
+            WearCompanionTestTags.NAV_CAMERA_CHIP,
+        )
+
+        navChips.forEach { navTag ->
+            cues.clear()
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(navTag))
+            composeRule.onNodeWithTag(navTag).performClick()
+            composeRule.waitForIdle()
+            assertEquals("Expected only NAVIGATION for $navTag", listOf(WearUiAudioCue.NAVIGATION), cues)
+
+            cues.clear()
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
+            composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+            composeRule.waitForIdle()
+            assertEquals("Expected only NAVIGATION on BACK from $navTag", listOf(WearUiAudioCue.NAVIGATION), cues)
+        }
     }
 
     @Test
@@ -443,14 +532,32 @@ class WearUiAudioComposeTest {
                     fromName = "Alice",
                     messagePreview = "Join me!",
                 ),
+                WearPendingOfferItem(
+                    id = "22222222-3333-4444-5555-666666666666",
+                    kind = WearOfferKind.FRIEND,
+                    fromName = "Bob",
+                    messagePreview = "Add me as a friend",
+                ),
             ),
-            totalCount = 1,
+            totalCount = 2,
+        )
+        val unreadIms = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = "peer-1",
+                    peerName = "Alice",
+                    lastMessagePreview = "Hello there!",
+                    unreadCount = 1,
+                ),
+            ),
         )
 
         composeRule.setContent {
             CompositionLocalProvider(LocalWearUiAudioFeedback provides { cue -> cues += cue }) {
                 WearCompanionScreen(
                     snapshot = snapshot,
+                    unreadIms = unreadIms,
                     pendingOffers = offersSnapshot,
                     onCommand = { WearCommandResult.Sent },
                 )
@@ -461,36 +568,186 @@ class WearUiAudioComposeTest {
         composeRule.waitForIdle()
         assertTrue("Expected no cues on initial launch, got $cues", cues.isEmpty())
 
-        // Open and cancel Teleport Home confirmation dialog -> CLICK, MODAL_OPEN, CLICK, MODAL_DISMISS.
+        // Open and cancel Teleport Home confirmation dialog -> only MODAL_OPEN and MODAL_DISMISS.
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag(WearCompanionTestTags.TELEPORT_HOME_CHIP))
         composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_HOME_CHIP).performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected MODAL_OPEN in $cues", WearUiAudioCue.MODAL_OPEN in cues)
+        assertEquals(listOf(WearUiAudioCue.MODAL_OPEN), cues)
 
+        cues.clear()
         composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_CONFIRM_CANCEL).performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected MODAL_DISMISS in $cues", WearUiAudioCue.MODAL_DISMISS in cues)
+        assertEquals(listOf(WearUiAudioCue.MODAL_DISMISS), cues)
 
-        // Navigate to Offers screen -> emits NAVIGATION cue.
+        // Open and confirm Teleport Home confirmation dialog -> only MODAL_OPEN and MODAL_DISMISS.
+        cues.clear()
+        composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_HOME_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.MODAL_OPEN), cues)
+
+        cues.clear()
+        composeRule.onNodeWithTag(WearCompanionTestTags.TELEPORT_CONFIRM_YES).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.MODAL_DISMISS), cues)
+
+        // Navigate to Offers screen -> emits only NAVIGATION cue.
         cues.clear()
         composeRule.onNode(hasScrollAction())
             .performScrollToNode(hasTestTag(WearCompanionTestTags.NAV_OFFERS_CHIP))
         composeRule.onNodeWithTag(WearCompanionTestTags.NAV_OFFERS_CHIP).performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected NAVIGATION cue on route change, got $cues", WearUiAudioCue.NAVIGATION in cues)
+        assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
 
-        // Open and cancel Offer confirmation dialog -> emits MODAL_OPEN and MODAL_DISMISS.
+        // Open and cancel Offer confirmation dialog -> emits only MODAL_OPEN and MODAL_DISMISS.
         cues.clear()
-        val acceptTag = "${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}11111111-2222-3333-4444-555555555555"
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(acceptTag))
-        composeRule.onNodeWithTag(acceptTag).performClick()
+        val acceptLureTag = "${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}11111111-2222-3333-4444-555555555555"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(acceptLureTag))
+        composeRule.onNodeWithTag(acceptLureTag).performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected MODAL_OPEN for offer confirm dialog, got $cues", WearUiAudioCue.MODAL_OPEN in cues)
+        assertEquals(listOf(WearUiAudioCue.MODAL_OPEN), cues)
 
+        cues.clear()
         composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_CANCEL).performClick()
         composeRule.waitForIdle()
-        assertTrue("Expected MODAL_DISMISS for offer confirm dialog, got $cues", WearUiAudioCue.MODAL_DISMISS in cues)
+        assertEquals(listOf(WearUiAudioCue.MODAL_DISMISS), cues)
+
+        // Open and confirm Offer confirmation dialog -> emits only MODAL_OPEN and MODAL_DISMISS.
+        cues.clear()
+        composeRule.onNodeWithTag(acceptLureTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.MODAL_OPEN), cues)
+
+        cues.clear()
+        composeRule.onNodeWithTag(WearCompanionTestTags.OFFER_CONFIRM_YES).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.MODAL_DISMISS), cues)
+
+        // Accepting a non-confirmed offer still emits CLICK.
+        cues.clear()
+        val acceptFriendTag = "${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}22222222-3333-4444-5555-666666666666"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(acceptFriendTag))
+        composeRule.onNodeWithTag(acceptFriendTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.CLICK), cues)
+
+        // Navigating back from Offers emits only NAVIGATION.
+        cues.clear()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
+
+        // Navigating to IM list, into a thread card, and back out emits only NAVIGATION per hop.
+        cues.clear()
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.NAV_IM_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.NAV_IM_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
+
+        cues.clear()
+        val threadTag = "${WearCompanionTestTags.IM_THREAD_PREFIX}peer-1"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
+        composeRule.onNodeWithTag(threadTag).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
+
+        cues.clear()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
+
+        cues.clear()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
+    }
+
+    @Test
+    fun localMuteToggleEvaluatesPostTogglePolicyUnderProvideWearAudioFeedback() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val recordingView = RecordingFeedbackView(context)
+        val osState = WearOsAudioPolicyState(
+            audioMode = AudioManager.MODE_NORMAL,
+            ringerMode = AudioManager.RINGER_MODE_NORMAL,
+            interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL,
+            soundEffectsEnabled = true,
+        )
+        val gate = WearAudioPolicyGate(
+            queryOsState = { osState },
+            observerHandle = WearAudioPolicyGate.NoOpObserverHandle,
+            refreshExecutor = Executor { it.run() },
+        )
+        gate.startObserving()
+
+        val snapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 2,
+            voiceActive = false,
+            uiSoundsEnabled = true,
+            hapticFeedbackEnabled = true,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        var localMuted by mutableStateOf(false)
+
+        composeRule.setContent {
+            val realView = LocalView.current
+            CompositionLocalProvider(LocalView provides recordingView) {
+                ProvideWearAudioFeedback(
+                    audioPolicyGate = gate,
+                    snapshot = snapshot,
+                    localUiAudioMuted = localMuted,
+                ) {
+                    CompositionLocalProvider(LocalView provides realView) {
+                        WearCompanionScreen(
+                            snapshot = snapshot,
+                            localUiAudioMuted = localMuted,
+                            onToggleLocalUiAudioMuted = { muted -> localMuted = muted },
+                            onCommand = { WearCommandResult.Sent },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Initial composition emits no sound or haptic cues.
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(emptyList<Int>(), recordingView.hapticFeedbacks)
+
+        // External persistence hydration changing localUiAudioMuted emits no spurious cues.
+        composeRule.runOnIdle { localMuted = true }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(emptyList<Int>(), recordingView.hapticFeedbacks)
+
+        composeRule.runOnIdle { localMuted = false }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(emptyList<Int>(), recordingView.hapticFeedbacks)
+
+        // Tapping LOCAL_AUDIO_MUTE_CHIP to mute emits zero sound effects and one CONTEXT_CLICK haptic fallback.
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.LOCAL_AUDIO_MUTE_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_AUDIO_MUTE_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertTrue(localMuted)
+        assertEquals(emptyList<Int>(), recordingView.soundEffects)
+        assertEquals(listOf(HapticFeedbackConstants.CONTEXT_CLICK), recordingView.hapticFeedbacks)
+
+        // Tapping LOCAL_AUDIO_MUTE_CHIP to unmute emits SoundEffectConstants.CLICK and zero haptic fallback.
+        recordingView.clear()
+        composeRule.onNodeWithTag(WearCompanionTestTags.LOCAL_AUDIO_MUTE_CHIP).performClick()
+        composeRule.waitForIdle()
+        assertFalse(localMuted)
+        assertEquals(listOf(SoundEffectConstants.CLICK), recordingView.soundEffects)
+        assertEquals(emptyList<Int>(), recordingView.hapticFeedbacks)
+
+        gate.stopObserving()
     }
 
     @Test

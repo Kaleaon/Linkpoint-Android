@@ -25,9 +25,10 @@ import app.linkpoint.core.model.ScriptDialogHistoryEntry
 import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 
@@ -47,19 +48,20 @@ internal fun ScriptDialogHistoryList(
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
     ) {
         if (!mutedNotice.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = mutedNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = mutedNotice,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("script_dialog_history_muted_notice"),
             )
         }
         if (entries.isEmpty()) {
-            Text(
-                text = stringResource(R.string.script_dialog_history_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.script_dialog_history_empty),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodyMedium,
+                liveRegionMode = null,
                 modifier = Modifier
                     .padding(vertical = look.densityTokens.listSpacing)
                     .testTag("script_dialog_history_empty"),
