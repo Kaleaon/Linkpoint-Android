@@ -733,4 +733,172 @@ class CompactChromeLazyScrollGuardrailTest {
             CompactChromeLazyScrollGuardrailScanner.scanUiSource("BoundedScrollDialog.kt", boundedScroll).isEmpty(),
         )
     }
+
+    @Test
+    fun scannerFlagsUnguardedVerticalScrollInTitleLessBottomSheetAndAllowsGuardedOrOptOutSheetsAndPanels() {
+        val badTitleLessSheet =
+            """
+            @Composable
+            fun BadTitleLessSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    paneTitleText = "Alpha Body Map",
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Body map")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val guardedTitleLessSheet =
+            """
+            @Composable
+            fun GoodTitleLessSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    paneTitleText = "Alpha Body Map",
+                    archetype = AdaptiveSheetArchetype.CONTENT_READER,
+                ) {
+                    val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    Column(
+                        modifier = if (isUnifiedScroll) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                        },
+                    ) {
+                        Text("Body map")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val guardedToolPanel =
+            """
+            @Composable
+            fun GoodGuardedPanel() {
+                ThemedToolPanel(title = "Destinations") {
+                    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    Column(
+                        modifier = if (!unifiedScroll) {
+                            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        } else {
+                            Modifier.fillMaxWidth()
+                        },
+                    ) {
+                        Text("Empty state")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val optOutBottomSheetAndPanel =
+            """
+            @Composable
+            fun OptOutSheetAndPanel(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    paneTitleText = "OptOut Sheet",
+                    compactHeightScrollAdaptive = false,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("Sheet")
+                    }
+                }
+                ThemedToolPanel(
+                    title = "OptOut Panel",
+                    compactHeightScrollAdaptive = false,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("Panel")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        assertFalse(
+            "Expected unguarded verticalScroll inside title-less ThemedBottomSheet to fail",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("BadTitleLessSheet.kt", badTitleLessSheet).isEmpty(),
+        )
+        assertTrue(
+            "Expected LocalCompactChromeUnifiedScroll-guarded verticalScroll inside title-less ThemedBottomSheet to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodTitleLessSheet.kt", guardedTitleLessSheet).isEmpty(),
+        )
+        assertTrue(
+            "Expected LocalCompactChromeUnifiedScroll-guarded verticalScroll inside ThemedToolPanel to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("GoodGuardedPanel.kt", guardedToolPanel).isEmpty(),
+        )
+        assertTrue(
+            "Expected compactHeightScrollAdaptive = false on ThemedBottomSheet and ThemedToolPanel to pass",
+            CompactChromeLazyScrollGuardrailScanner.scanUiSource("OptOutSheetAndPanel.kt", optOutBottomSheetAndPanel).isEmpty(),
+        )
+    }
+
+    @Test
+    fun scannerFlagsUnguardedScrollContainersAfterClosedIfOrElseBranch() {
+        val afterClosedElse =
+            """
+            @Composable
+            fun ClosedElseSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Closed Else",
+                    scrollableBody = false,
+                ) {
+                    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    if (unifiedScroll) {
+                        Column { Text("Unified") }
+                    } else {
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            item { Text("Guarded") }
+                        }
+                    }
+                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                        item { Text("Unguarded after closed else") }
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val afterClosedNegatedIf =
+            """
+            @Composable
+            fun ClosedNegatedIfSheet(onDismiss: () -> Unit) {
+                ThemedBottomSheet(
+                    onDismissRequest = onDismiss,
+                    title = "Closed Negated If",
+                    scrollableBody = false,
+                ) {
+                    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+                    if (!unifiedScroll) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            Text("Guarded")
+                        }
+                    }
+                    Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("Unguarded after closed if")
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val elseViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("ClosedElseSheet.kt", afterClosedElse)
+        assertFalse(
+            "Expected LazyColumn after closed else block to fail; got: $elseViolations",
+            elseViolations.isEmpty(),
+        )
+
+        val ifViolations = CompactChromeLazyScrollGuardrailScanner.scanUiSource("ClosedNegatedIfSheet.kt", afterClosedNegatedIf)
+        assertFalse(
+            "Expected verticalScroll after closed if (!unifiedScroll) block to fail; got: $ifViolations",
+            ifViolations.isEmpty(),
+        )
+    }
 }

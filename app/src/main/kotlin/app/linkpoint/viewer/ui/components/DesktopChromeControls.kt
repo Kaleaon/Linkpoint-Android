@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,8 +35,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -406,6 +409,7 @@ internal fun DesktopMenuBarTrigger(
     frameModifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocused: (() -> Unit)? = null,
+    onHovered: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     textTransform: DesktopTextTransform = LocalLinkpointLook.current.desktopAdaptation.menuBar.textTransform,
     labelStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelMedium.copy(
@@ -455,6 +459,13 @@ internal fun DesktopMenuBarTrigger(
 
     val effectiveMinWidth = maxOf(minWidth, DESKTOP_MIN_TARGET_SIZE)
     val effectiveMinHeight = maxOf(minHeight, DESKTOP_MIN_TARGET_SIZE)
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val currentOnHovered by rememberUpdatedState(onHovered)
+    LaunchedEffect(isHovered) {
+        if (isHovered) {
+            currentOnHovered?.invoke()
+        }
+    }
 
     ThemedSurface(
         modifier = modifier
@@ -510,7 +521,7 @@ internal fun DesktopMenuBarTrigger(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = expanded,
@@ -566,6 +577,7 @@ internal fun DesktopDropdownMenuItemRow(
     onFocused: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onHovered: (() -> Unit)? = null,
     shape: Shape = resolveDesktopDropdownMenuItemShape(LocalLinkpointLook.current),
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     toggleSound: ((Boolean) -> UiInteractionSound?)? = null,
@@ -580,6 +592,13 @@ internal fun DesktopDropdownMenuItemRow(
         stateTokens.dropdownDisabledContentColor
     }
     val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val currentOnHovered by rememberUpdatedState(onHovered)
+    LaunchedEffect(isHovered, enabled) {
+        if (enabled && isHovered) {
+            currentOnHovered?.invoke()
+        }
+    }
     val interactiveModifier = if (checked != null) {
         Modifier.audioToggleable(
             value = checked,
@@ -1276,8 +1295,9 @@ internal fun resolveDesktopTaskbarControlBorderColors(
 }
 
 /**
- * Resolves WCAG 2.2 AA content color for glossed desktop taskbar controls against both the
- * opaque base [containerColor] and the peak Frutiger Aero specular highlight surface.
+ * Resolves WCAG 2.2 content color for desktop taskbar controls against the base [containerColor]
+ * and, when [applyGlossTreatment] is `true`, the peak Frutiger Aero specular highlight surface,
+ * enforcing [minRatio] (callers should pass [ResolvedLook.textFloor]).
  */
 internal fun resolveDesktopTaskbarControlContentColor(
     containerColor: Color,
@@ -1286,15 +1306,23 @@ internal fun resolveDesktopTaskbarControlContentColor(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     applyGlossTreatment: Boolean,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
-    if (!applyGlossTreatment) return preferredContentColor
+    if (!applyGlossTreatment) {
+        return ColorContrast.bestOnColor(
+            container = containerColor.copy(alpha = 1f),
+            preferred = preferredContentColor,
+            alternate = alternateContentColor,
+            minRatio = minRatio,
+        )
+    }
     val highlight = resolveFrutigerAeroGlossColors(colorScheme, extra).highlight
     return ColorContrast.bestOnGlossedColor(
         base = containerColor,
         highlight = highlight,
         preferred = preferredContentColor,
         alternate = alternateContentColor,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = minRatio,
     )
 }
 
@@ -1321,6 +1349,8 @@ internal fun DesktopTaskbarWindowPill(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     useStargateLockBar: Boolean = false,
     lockBarTestTag: String? = null,
+    badgeCount: Int = 0,
+    badgeTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1410,6 +1440,7 @@ internal fun DesktopTaskbarWindowPill(
     }
 
     val effectiveTargetHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
+    val clampedBadgeCount = badgeCount.coerceAtLeast(0)
 
     ThemedSurface(
         modifier = modifier
@@ -1456,12 +1487,21 @@ internal fun DesktopTaskbarWindowPill(
         shape = shape,
         containerColor = pillContainerColor,
         contentColor = pillContentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) {
+            null
+        } else {
+            look.borderStroke(
+                color = pillBorderColor,
+                width = pillBorderWidth,
+                containerColor = basePillColor,
+                extraBackgrounds = listOf(taskbarBackdrop),
+            )
+        },
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = isFocused,
@@ -1487,14 +1527,25 @@ internal fun DesktopTaskbarWindowPill(
                     inactiveColor = inactiveLockBarColor,
                     modifier = if (lockBarTestTag != null) Modifier.testTag(lockBarTestTag) else Modifier,
                 )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
-                    color = pillContentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                        color = pillContentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (clampedBadgeCount > 0) {
+                        LinkpointBadge(
+                            count = clampedBadgeCount,
+                            tag = badgeTestTag,
+                        )
+                    }
+                }
             }
         } else {
             Row(
@@ -1534,6 +1585,12 @@ internal fun DesktopTaskbarWindowPill(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (clampedBadgeCount > 0) {
+                    LinkpointBadge(
+                        count = clampedBadgeCount,
+                        tag = badgeTestTag,
+                    )
+                }
             }
         }
     }
@@ -1685,12 +1742,21 @@ internal fun DesktopTaskbarToggleButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) {
+            null
+        } else {
+            look.borderStroke(
+                color = borderColor,
+                width = borderWidth,
+                containerColor = baseContainerColor,
+                extraBackgrounds = listOf(taskbarBackdrop),
+            )
+        },
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = active,

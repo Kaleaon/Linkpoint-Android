@@ -340,7 +340,6 @@ class Circuit @JvmOverloads constructor(
      * Lets tests prove a burst that must not wake maintenance was actually processed, rather
      * than sleeping and hoping it was.
      */
-    internal val inboundPacketCount: Long get() = _inboundPacketCount.value
     internal val inboundPacketCountFlow: StateFlow<Long> = _inboundPacketCount.asStateFlow()
 
     @Volatile var lastReceivedAt: Long = monotonicClock()

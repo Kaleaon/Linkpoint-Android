@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -129,6 +128,11 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                         .testTag("shell_lcars_bar"),
                 ) {
                     val barHorizontalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)
+                    val barVerticalPadding = if (isWorldMode) {
+                        LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING
+                    } else {
+                        (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp)
+                    }
                     val interTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
                     val lcarsTabHorizontalPadding = LocalLinkpointDensity.current.microSpacing
                     val lcarsTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
@@ -147,10 +151,9 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             modifier = navBarModifier,
-                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = barHorizontalPadding,
-                                vertical = if (isWorldMode) LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                                vertical = barVerticalPadding,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(interTabSpacing),
                             scrollHorizontalArrangement = Arrangement.spacedBy(interTabSpacing),
@@ -199,7 +202,10 @@ internal fun LcarsCompactBottomNavBar(ctx: LcarsSplitFrameContext) {
                                     Box(
                                         modifier = Modifier
                                             .width(24.dp)
-                                            .height(lcars.activeTabIndicatorHeight)
+                                            .heightIn(
+                                                min = lcars.activeTabIndicatorHeight,
+                                                max = lcars.activeTabIndicatorHeight,
+                                            )
                                             .clip(look.badgeShape)
                                             .background(pillFg)
                                             .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
@@ -325,7 +331,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                     vertical = if (isWorldMode) 0.dp else lcars.headerVerticalPadding,
                                 )
                                 .testTag("shell_lcars_elbow_header"),
-                        ) {
+                        ) { reservedLeadingWidth ->
                             ShellHeaderRow(
                                 state = state,
                                 modifier = Modifier.padding(start = LocalLinkpointDensity.current.microSpacing),
@@ -338,10 +344,9 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                 subtitleColor = cs.secondary,
                                 collapseToSingleLine = collapseHeaderToSingleLine,
                                 trailingActions = {
-                                    val wideElbowReservedWidth = spineWidth + wideElbowInnerRadius + panelGap
                                     HeaderActionIcons(
                                         state = state,
-                                        reservedLeadingWidthDp = wideElbowReservedWidth,
+                                        reservedLeadingWidthDp = reservedLeadingWidth,
                                     )
                                 },
                             )
@@ -350,23 +355,17 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                         val showLeadingElbow = !isWorldMode && !state.isUltraCompactWidth
                         val showLeadingWorldBadge = isWorldMode && !state.isUltraCompactWidth
                         val lcarsBadgeLabel = stringResource(R.string.shell_root_lcars_47)
-                        val lcarsLeadingReservedWidth = when {
-                            showLeadingElbow -> {
-                                lcars.compactSpineWidth + lcars.compactElbowInnerRadius + panelGap
-                            }
-
-                            showLeadingWorldBadge -> {
-                                rememberLcarsWorldBadgeReservedWidth(
-                                    label = lcarsBadgeLabel,
-                                    panelGap = panelGap,
-                                    effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
-                                    tokens = lcars,
-                                )
-                            }
-
-                            else -> 0.dp
+                        val worldBadgeReservedWidth = if (showLeadingWorldBadge) {
+                            rememberLcarsWorldBadgeReservedWidth(
+                                label = lcarsBadgeLabel,
+                                panelGap = panelGap,
+                                effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
+                                tokens = lcars,
+                            )
+                        } else {
+                            0.dp
                         }
-                        val compactHeaderContent: @Composable () -> Unit = {
+                        val compactHeaderContent: @Composable (Dp) -> Unit = { reservedLeadingWidth ->
                             ShellHeaderRow(
                                 state = state,
                                 modifier = Modifier.padding(horizontal = if (isWorldMode) 0.dp else LocalLinkpointDensity.current.microSpacing),
@@ -395,7 +394,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                 trailingActions = {
                                     HeaderActionIcons(
                                         state = state,
-                                        reservedLeadingWidthDp = lcarsLeadingReservedWidth,
+                                        reservedLeadingWidthDp = reservedLeadingWidth,
                                     )
                                 },
                             )
@@ -407,7 +406,7 @@ internal fun LcarsTopHeaderBand(ctx: LcarsSplitFrameContext) {
                                     .padding(horizontal = frameHorizontalPadding, vertical = 0.dp)
                                     .testTag("shell_lcars_world_header"),
                             ) {
-                                compactHeaderContent()
+                                compactHeaderContent(worldBadgeReservedWidth)
                             }
                         } else {
                             // Compact LCARS concave elbow header + sweep bar (no side rail on phones)
@@ -562,32 +561,45 @@ internal fun LcarsStartRailSpine(
                 } else {
                     0.dp
                 }
-                if (terminatorHeight >= 18.dp) {
+                val clampedTerminatorHeight = terminatorHeight.coerceAtMost(LCARS_TERMINATOR_MAX_HEIGHT)
+                val terminatorMinLabelHeight = resolveLcarsTerminatorMinLabelHeight(
+                    effectiveFontScale = fontScale,
+                    labelSmallLineHeightSp = labelSmallLineHeightSp,
+                )
+                if (clampedTerminatorHeight >= terminatorMinLabelHeight) {
+                    val terminatorLabelStyle = resolveLcarsTerminatorLabelStyle(
+                        baseStyle = MaterialTheme.typography.labelSmall,
+                        fontScale = fontScale,
+                    )
                     Box(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(terminatorHeight.coerceAtMost(48.dp))
+                            .heightIn(min = clampedTerminatorHeight)
                             .clip(lcars.lowerSpineCapShape)
                             .background(lcarsColors.lowerSpineBackground)
-                            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                vertical = LCARS_TERMINATOR_VERTICAL_PADDING,
+                            ),
                         contentAlignment = Alignment.BottomEnd,
                     ) {
                         LcarsDecorativeText(
                             text = stringResource(R.string.shell_root_47_ok),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = terminatorLabelStyle,
                             fontWeight = FontWeight.SemiBold,
                             color = lcarsColors.lowerSpineForeground,
                             testTagValue = "shell_lcars_lower_spine_terminator",
                             recordDecorativeLabel = true,
+                            recordTextLayout = true,
                         )
                     }
-                } else if (terminatorHeight > 0.dp) {
+                } else if (clampedTerminatorHeight > 0.dp) {
                     Box(
                         modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(terminatorHeight)
+                            .heightIn(min = clampedTerminatorHeight, max = clampedTerminatorHeight)
                             .clip(lcars.lowerSpineCapShape)
                             .background(lcarsColors.lowerSpineBackground),
                     )
@@ -661,13 +673,20 @@ private fun LcarsRailDestinationItem(
                     .padding(horizontal = itemHorizontalPadding, vertical = itemVerticalPadding)
                     .testTag("nav_tab_${dest.testTagKey}"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (isSlimRail) 2.dp else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (isSlimRail) {
+                        LocalLinkpointDensity.current.microSpacing
+                    } else {
+                        LocalLinkpointDensity.current.compactSpacing
+                    },
+                ),
             ) {
                 if (active) {
+                    val activeIndicatorHeight = if (isCompactSingleRow) 18.dp else 26.dp
                     Box(
                         modifier = Modifier
                             .width(if (isSlimRail) 3.dp else 4.dp)
-                            .height(if (isCompactSingleRow) 18.dp else 26.dp)
+                            .heightIn(min = activeIndicatorHeight, max = activeIndicatorHeight)
                             .clip(look.badgeShape)
                             .background(fg)
                             .testTag("lcars_nav_${dest.testTagKey}_active_indicator"),
@@ -839,7 +858,7 @@ private fun LcarsRailSubViewItems(
                                     Box(
                                         modifier = Modifier
                                             .width(if (isSlimRail) 3.dp else 4.dp)
-                                            .height(18.dp)
+                                            .heightIn(min = 18.dp, max = 18.dp)
                                             .clip(look.badgeShape)
                                             .background(segFg)
                                             .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}_active_indicator"),

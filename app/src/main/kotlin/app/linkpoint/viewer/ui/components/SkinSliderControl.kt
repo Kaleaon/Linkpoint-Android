@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
@@ -92,6 +93,16 @@ internal fun resolveChamferedSliderInactiveStrokeColor(
     ColorContrast.chromeFloor(highContrast),
 )
 
+internal data class ArtDecoDiamondSliderThumbGeometry(
+    val thumbSide: Dp,
+    val thumbRotatedBounds: Dp,
+)
+
+internal fun resolveArtDecoDiamondSliderThumbGeometry(): ArtDecoDiamondSliderThumbGeometry = ArtDecoDiamondSliderThumbGeometry(
+    thumbSide = 16.dp,
+    thumbRotatedBounds = 23.dp,
+)
+
 // Material 3 Slider expands horizontal semantics bounds by 10.dp on each side;
 // inset the Slider horizontally so its thumb, track, and semantics bounds stay inside parent bounds.
 private val SKIN_SLIDER_HORIZONTAL_INSET = 10.dp
@@ -115,6 +126,21 @@ fun SkinSlider(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val highContrast = LocalHighContrastEnabled.current || resolved.highContrast
     val stateTokens = rememberThemedControlStateTokens()
+    val useLcarsThumbPalette = profile.sliderThumbStyle == SliderThumbStyle.LCARS_PILL
+    val useLcarsTrackPalette = resolved.sliderTrackStyle == SliderTrackStyle.SEGMENTED_PILLS
+    val lcarsSliderColors = if (useLcarsThumbPalette || useLcarsTrackPalette) {
+        resolveLcarsSliderColors(
+            look = resolved,
+            colorScheme = cs,
+            trackFill = lp.trackFill,
+            trackOutline = lp.trackOutline,
+            stateTokens = stateTokens,
+            enabled = enabled,
+            highContrast = highContrast,
+        )
+    } else {
+        null
+    }
     val isHovered by interactionSource.collectIsHoveredAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
     val isDragged by interactionSource.collectIsDraggedAsState()
@@ -142,7 +168,13 @@ fun SkinSlider(
                 Box(
                     modifier = Modifier
                         .testTag("skin_slider_thumb_overlay")
-                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
+                        .then(
+                            if (useLcarsThumbPalette) {
+                                Modifier
+                            } else {
+                                Modifier.themedEnabledState(enabled, stateTokens.disabledAlpha)
+                            },
+                        )
                         .themedInteractiveStateOverlay(
                             tokens = stateTokens,
                             shape = resolved.controlThumbShape,
@@ -179,13 +211,14 @@ fun SkinSlider(
 
                         SliderThumbStyle.LCARS_PILL -> {
                             val shape = resolved.controlThumbShape
+                            val sliderColors = requireNotNull(lcarsSliderColors)
                             Box(
                                 modifier = Modifier
                                     .size(width = 16.dp, height = 20.dp)
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = shape)
                                     .clip(shape)
-                                    .background(cs.primary)
-                                    .border(resolved.controlBorderWidth, cs.background, shape)
+                                    .background(sliderColors.thumbFill)
+                                    .border(resolved.controlBorderWidth, sliderColors.thumbBorder, shape)
                                     .testTag("skin_slider_thumb_lcars"),
                             )
                         }
@@ -314,14 +347,22 @@ fun SkinSlider(
                         }
 
                         SliderThumbStyle.ART_DECO_DIAMOND -> {
+                            val geometry = resolveArtDecoDiamondSliderThumbGeometry()
                             Box(
                                 modifier = Modifier
-                                    .size(16.dp)
-                                    .rotate(45f)
-                                    .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
-                                    .background(resolved.controlTrackOn)
-                                    .border(1.5.dp, resolved.controlThumbOn),
-                            )
+                                    .size(geometry.thumbRotatedBounds)
+                                    .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_artdeco"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(geometry.thumbSide)
+                                        .rotate(45f)
+                                        .background(resolved.controlTrackOn)
+                                        .border(1.5.dp, resolved.controlThumbOn),
+                                )
+                            }
                         }
 
                         SliderThumbStyle.EDITORIAL_MARKER -> {
@@ -355,7 +396,11 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.dp, resolved.controlBorder, resolved.controlThumbShape),
+                                    .border(
+                                        resolveSwissControlBorderWidth(resolved),
+                                        resolved.controlBorder,
+                                        resolved.controlThumbShape,
+                                    ),
                             )
                         }
 
@@ -475,7 +520,14 @@ fun SkinSlider(
                 val frac = if (span > 0f) ((state.value - state.valueRange.start) / span).coerceIn(0f, 1f) else 0f
                 Canvas(
                     modifier = Modifier
-                        .themedEnabledState(enabled, stateTokens.disabledAlpha)
+                        .testTag("skin_slider_track")
+                        .then(
+                            if (useLcarsTrackPalette) {
+                                Modifier
+                            } else {
+                                Modifier.themedEnabledState(enabled, stateTokens.disabledAlpha)
+                            },
+                        )
                         .fillMaxWidth()
                         .height(14.dp),
                 ) {
@@ -537,6 +589,7 @@ fun SkinSlider(
 
                         SliderTrackStyle.SEGMENTED_PILLS -> {
                             // 10 discrete pill-shaped fader segments matching the approved Stitch LCARS design
+                            val sliderColors = lcarsSliderColors ?: return@Canvas
                             val geometry = resolveSegmentedPillTrackGeometry(
                                 trackWidthPx = size.width,
                                 trackHeightPx = size.height,
@@ -553,7 +606,11 @@ fun SkinSlider(
                                 val x = geometry.leftPxFor(i)
                                 val isFilled = geometry.isFilled(i)
                                 drawRoundRect(
-                                    color = if (isFilled) cs.primary else lp.trackFill,
+                                    color = if (isFilled) {
+                                        sliderColors.filledSegmentFill
+                                    } else {
+                                        sliderColors.unfilledSegmentFill
+                                    },
                                     topLeft = Offset(x, top),
                                     size = Size(geometry.segmentWidthPx, geometry.segmentHeightPx),
                                     cornerRadius = r,
@@ -564,7 +621,7 @@ fun SkinSlider(
                                     )
                                     if (insetStroke > 0f) {
                                         drawRoundRect(
-                                            color = lp.trackOutline,
+                                            color = sliderColors.unfilledSegmentOutline,
                                             topLeft = Offset(x + insetStroke / 2f, top + insetStroke / 2f),
                                             size = Size(
                                                 (geometry.segmentWidthPx - insetStroke).coerceAtLeast(0f),
@@ -597,18 +654,19 @@ fun SkinSlider(
                                 size = Size(activeWidth, h),
                             )
                             // Swiss end-rule ticks
+                            val tickStrokePx = resolveSwissControlBorderWidth(resolved).toPx()
                             val tickH = 8.dp.toPx()
                             drawLine(
                                 color = hairlineColors.endTickColor,
-                                start = Offset(strokePx / 2f, centerY - tickH / 2f),
-                                end = Offset(strokePx / 2f, centerY + tickH / 2f),
-                                strokeWidth = strokePx,
+                                start = Offset(tickStrokePx / 2f, centerY - tickH / 2f),
+                                end = Offset(tickStrokePx / 2f, centerY + tickH / 2f),
+                                strokeWidth = tickStrokePx,
                             )
                             drawLine(
                                 color = hairlineColors.endTickColor,
-                                start = Offset(size.width - strokePx / 2f, centerY - tickH / 2f),
-                                end = Offset(size.width - strokePx / 2f, centerY + tickH / 2f),
-                                strokeWidth = strokePx,
+                                start = Offset(size.width - tickStrokePx / 2f, centerY - tickH / 2f),
+                                end = Offset(size.width - tickStrokePx / 2f, centerY + tickH / 2f),
+                                strokeWidth = tickStrokePx,
                             )
                         }
 

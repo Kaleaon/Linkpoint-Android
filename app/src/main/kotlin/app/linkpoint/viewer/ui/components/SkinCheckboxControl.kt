@@ -201,10 +201,14 @@ private fun SkinCheckboxIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (checked) {
-                    Box(
+                    val checkTint = ColorContrast.ensureMinContrast(cs.primary, cs.background, resolved.chromeFloor)
+                    Icon(
+                        LinkpointIcons.Status.Confirm,
+                        contentDescription = null,
+                        tint = checkTint,
                         modifier = Modifier
-                            .size(9.dp)
-                            .background(cs.primary),
+                            .size(13.dp)
+                            .testTag("skin_checkbox_winamp_check"),
                     )
                 }
             }
@@ -376,7 +380,7 @@ private fun SkinCheckboxIndicatorContent(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent, RectangleShape)
-                    .border(1.dp, borderColor, RectangleShape)
+                    .border(resolveSwissControlBorderWidth(resolved), borderColor, RectangleShape)
                     .testTag("skin_checkbox_swiss"),
                 contentAlignment = Alignment.Center,
             ) {

@@ -87,12 +87,15 @@ internal fun WorldScreenState.WorldViewportSurface(
                                                 pointerCaptured = host.worldInput.pointerCaptured.value,
                                             )
                                         ) {
+                                            pointerCaptureTracker.onPolicyUpdated(shouldCapture)
                                             surfaceViewRef?.syncPointerCapture(true)
                                         }
                                     }
                                     sv.shouldConsumePrimaryMouseClickForRecapture = {
                                         pointerCaptureTracker.shouldRecaptureOnViewportClick(
-                                            shouldCapture = evaluatePointerCapturePolicy(),
+                                            shouldCapture = evaluatePointerCapturePolicy(
+                                                desktopFloaterFocusedOverride = desktopModalOverlayOpen,
+                                            ),
                                             pointerCaptured = host.worldInput.pointerCaptured.value,
                                         )
                                     }

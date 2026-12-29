@@ -217,6 +217,7 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
                             ThemedTab(
                                 selected = true,
                                 onClick = {},
+                                modifier = Modifier.testTag("aero_tab_selected_in_transparent_row"),
                                 text = { Text("Transparent") },
                             )
                         }
@@ -269,10 +270,12 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
             .getModifierInfo()
             .map { it.modifier.javaClass.simpleName }
 
-        // Under FRUTIGER_AERO: enabled glossy controls attach ThemedFrutigerAeroGlossElement
+        // Under FRUTIGER_AERO: enabled glossy controls attach ThemedFrutigerAeroGlossElement.
+        // Glossed ThemedTabRow owns the single Aero gloss pass; selected tabs inside a transparent
+        // row still attach their own pass.
         for (tag in listOf(
             "aero_tab_row",
-            "aero_tab_selected",
+            "aero_tab_selected_in_transparent_row",
             "aero_chip_selected",
             "aero_chip_unselected",
             "aero_chip_assist",
@@ -284,9 +287,11 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
             )
         }
 
-        // Transparent tab row, unselected tab, and disabled controls must NOT attach gloss
+        // Transparent tab row, selected tab inside a glossed tab row (single-pass ownership),
+        // unselected tab, and disabled controls must NOT attach gloss
         for (tag in listOf(
             "aero_tab_row_transparent",
+            "aero_tab_selected",
             "aero_tab_unselected",
             "aero_chip_disabled",
             "aero_tonal_icon_disabled",
@@ -309,7 +314,7 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
         composeRule.waitForIdle()
         for (tag in listOf(
             "aero_tab_row",
-            "aero_tab_selected",
+            "aero_tab_selected_in_transparent_row",
             "aero_chip_selected",
             "aero_chip_unselected",
             "aero_chip_assist",
@@ -321,6 +326,10 @@ class FrutigerAeroSecondarySurfacesRobolectricTest {
                 "ThemedFrutigerAeroGlossElement" in modifierNames(tag),
             )
         }
+        assertFalse(
+            "aero_tab_selected inside glossed ThemedTabRow must not stack ThemedFrutigerAeroGlossElement when glass is disabled",
+            "ThemedFrutigerAeroGlossElement" in modifierNames("aero_tab_selected"),
+        )
 
         // Switching to LayoutPacks.DEFAULT removes ThemedFrutigerAeroGlossElement from all four controls
         composeRule.runOnUiThread {

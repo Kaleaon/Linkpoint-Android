@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
@@ -373,19 +372,21 @@ internal fun NonShellSoftKeyBarHost(
 ) {
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val imeVisible = rememberImeVisible()
-    if (keypadActive && !imeVisible && !isInPip) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                content()
-            }
+    val showSoftKeyBar = keypadActive && !imeVisible && !isInPip
+    // Keep a single stable Column -> Box composition tree around content() so toggling
+    // SoftKeyBar visibility (e.g. when the software IME opens on D-pad/emulator devices)
+    // never detaches FocusTargetNode or TextInputSession.
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            content()
+        }
+        if (showSoftKeyBar) {
             SoftKeyBar()
         }
-    } else {
-        content()
     }
 }
 
@@ -466,7 +467,6 @@ internal fun ConnectingScreen(
 
 internal const val DEFAULT_SIDE_PANE_VISIBLE: Boolean = false
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Main(
     host: ViewerHost,
@@ -782,6 +782,8 @@ internal fun Main(
     // Render backend swaps (Filament <-> OpenGL ES) happen in-place inside WorldScreen so camera
     // pose, flight state, HUD layout, and open tools survive backend switches.
     val camHudBridge = remember(host) { DesktopCameraHudOverlayBridge() }
+    val dockedToolBridge = remember(host) { DesktopDockedToolOverlayBridge() }
+    var hud2dEditLayoutMode by remember(host) { mutableStateOf(false) }
     val worldViewport =
         remember(host, worldViewportOverride) {
             movableContentOf { isWorldVisible: Boolean, isZen: Boolean, toggleZen: () -> Unit, focusChat: () -> Unit ->
@@ -861,6 +863,10 @@ internal fun Main(
                         onToggleDesktopCameraHud = host::toggleDesktopCameraHudVisible,
                         onDismissDesktopCameraHud = { host.setDesktopCameraHudVisible(false) },
                         desktopCameraHudOverlayBridge = camHudBridge,
+                        desktopDockedToolOverlayBridge = dockedToolBridge,
+                        onHud2dEditLayoutModeChanged = { active ->
+                            hud2dEditLayoutMode = active
+                        },
                     )
                 }
             }
@@ -1070,7 +1076,9 @@ internal fun Main(
     }
 
     val navLayout = rememberRootNavigationLayoutProjection(host)
+    val destinationBadges = rememberShellDestinationBadges(session = session)
     val currentNavLayoutState = rememberUpdatedState(navLayout)
+    val currentDestinationBadgesState = rememberUpdatedState(destinationBadges)
     val currentHandleSelectDestinationState = rememberUpdatedState(handleSelectDestination)
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's
     // Filament WorldRenderer alive — across ANY layout pack swap or orientation change!
@@ -1187,6 +1195,8 @@ internal fun Main(
                                 !useDesktopFloaters &&
                                 canSplit &&
                                 splitCockpitEnabled
+                            val horizontalSplitCockpitActive = useSplitCockpit &&
+                                (splitMode == SplitCockpitMode.WIDE_HORIZONTAL || splitMode == SplitCockpitMode.BOOK)
                             val mountWorldViewport = shouldMountWorldViewport(
                                 isWorldDestination = currentDestination == NavDestination.WORLD,
                                 worldVisited = worldVisited,
@@ -1220,12 +1230,16 @@ internal fun Main(
                                                 visibleNavDestinations = activeVisibleNavDestinations,
                                                 onDismiss = dismissDesktopMoreModal,
                                                 onSelectNavDestination = currentHandleSelectDestinationState.value,
+                                                destinationBadges = currentDestinationBadgesState.value,
                                             )
                                         }
                                     } else {
                                         null
                                     },
                                     desktopCameraHudOverlay = { HoistedDesktopCameraHudOverlay(camHudBridge) },
+                                    desktopDockedToolOverlay = { HoistedDesktopDockedToolOverlay(dockedToolBridge) },
+                                    hasHoistedDockedTool = dockedToolBridge.visible,
+                                    hud2dEditLayoutMode = hud2dEditLayoutMode,
                                     onDesktopFloaterFocusChanged = { focused ->
                                         desktopFloaterFocused = focused
                                     },
@@ -1239,6 +1253,7 @@ internal fun Main(
                                 RootSplitCockpitContent(
                                     host = host,
                                     splitMode = splitMode,
+                                    horizontalSplitCockpitActive = horizontalSplitCockpitActive,
                                     currentPosture = currentPosture,
                                     containerOriginInWindow = containerOriginInWindow,
                                     containerMaxWidthPx = constraints.maxWidth.toFloat(),
@@ -1297,6 +1312,7 @@ internal fun Main(
                                                 returnDestination = null
                                             },
                                             visibleNavDestinations = currentVisibleNavDestinationsState.value,
+                                            destinationBadges = currentDestinationBadgesState.value,
                                             worldViewport = currentWorldViewportState.value,
                                         )
                                     }
@@ -1513,7 +1529,6 @@ internal fun Main(
                     }
                 }
             } else {
-                val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val shellWindowClass = currentLinkpointWindowClass()
                     val isWide = shellWindowClass.useWideRail
@@ -1588,9 +1603,10 @@ internal fun Main(
                             delay(30_000L)
                         }
                     }
-                    val desktopFloaters = remember(layoutState) {
+                    val desktopFloaters = remember(layoutState, destinationBadges) {
                         buildDesktopFloatersFromLayout(
                             layoutState = layoutState,
+                            destinationBadges = destinationBadges,
                         )
                     }
                     val desktopDockButtons = remember(
@@ -1602,6 +1618,7 @@ internal fun Main(
                         desktopModeEnabled,
                         desktopFloaters,
                         destination,
+                        isConnected,
                     ) {
                         val activeIds = resolveDesktopDockActiveIds(
                             isFlying = isFlyingNow,
@@ -1613,7 +1630,10 @@ internal fun Main(
                             desktopFloaters = desktopFloaters,
                             destination = destination,
                         )
-                        defaultDesktopDockButtons(activeIds = activeIds)
+                        defaultDesktopDockButtons(
+                            activeIds = activeIds,
+                            isConnected = isConnected,
+                        )
                     }
                     val desktopChrome = DesktopChromeState(
                         enabled = desktopModeEnabled,
@@ -1622,6 +1642,7 @@ internal fun Main(
                         camHudActive = desktopCameraHudVisible,
                         canUndoBuild = buildUndoRedoNow.canUndo,
                         canRedoBuild = buildUndoRedoNow.canRedo,
+                        isConnected = isConnected,
                         clockText = desktopClockText,
                         onToggleFloater = toggleDesktopFloater,
                         onFloaterPillClick = clickDesktopFloaterPill,
@@ -1661,15 +1682,40 @@ internal fun Main(
                         requested = layout.navChrome,
                         keypadActive = keypadActive,
                     )
-                    val renderedNavChromeMode = resolveRenderedNavChromeMode(
-                        effectiveNavChrome = effectiveNavChrome,
-                        useStartRail = compactPolicy.useStartRail,
-                        isUltraCompact = isUltraCompactWidth || isCompactHeight,
-                        suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
-                    )
                     val isDesktopShellActive = isWide &&
                         shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
                         desktopChrome.enabled
+                    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                        viewportWidthDp = maxWidth,
+                        posture = shellWindowClass.posture,
+                    )
+                    val useStartRail = compactPolicy.useStartRail ||
+                        shouldUseLiquidGlassBookCompactRail(
+                            effectiveNavChrome = effectiveNavChrome,
+                            keypadActive = keypadActive,
+                            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+                            isCompactHeight = isCompactHeight,
+                            compactPolicy = compactPolicy,
+                        )
+                    val renderedNavChromeMode = resolveRenderedNavChromeMode(
+                        effectiveNavChrome = effectiveNavChrome,
+                        useStartRail = useStartRail,
+                        isUltraCompact = isUltraCompactWidth || isCompactHeight,
+                        suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
+                        isDesktopShellActive = isDesktopShellActive,
+                    )
+                    val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
+                        resolveVisibleNavDestinations(
+                            navLayout = navLayout,
+                            chromeMode = renderedNavChromeMode,
+                        )
+                    }
+                    val shellDestinationBadges = remember(destinationBadges, shellVisibleNavDestinations) {
+                        resolveShellDestinationBadgesWithMoreRollup(
+                            baseBadges = destinationBadges,
+                            visibleNavDestinations = shellVisibleNavDestinations,
+                        )
+                    }
                     SideEffect { desktopShellActive = isDesktopShellActive }
                     val hostMoreHeaderInShell = shouldHostMoreHeaderInShell(
                         effectiveNavChrome = effectiveNavChrome,
@@ -1687,7 +1733,7 @@ internal fun Main(
                             isUltraCompactWidth = isUltraCompactWidth,
                             snack = snack,
                             host = host,
-                            destinationBadges = destinationBadges,
+                            destinationBadges = shellDestinationBadges,
                             onOpenBalance = onOpenBalancePill,
                             onOpenMyProfile = host::openOwnProfile,
                             onOpenAppearance = { showAppearanceSheet = true },

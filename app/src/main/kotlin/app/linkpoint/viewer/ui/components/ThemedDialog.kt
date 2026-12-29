@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -653,6 +654,8 @@ fun ThemedModalDialog(
     softKeyRight: SoftKeyAction? = null,
     registerSoftKeys: Boolean = true,
     showSoftKeyBar: Boolean = true,
+    applySafeAreaInsets: Boolean = false,
+    applyImePadding: Boolean = false,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -756,6 +759,18 @@ fun ThemedModalDialog(
                     keyDispatchModifier
                 }
                 val dialogBody: @Composable () -> Unit = {
+                    val safeAreaModifier = when {
+                        !applySafeAreaInsets -> Modifier
+
+                        renderSoftKeyBar -> Modifier.safeAreaChromePadding(
+                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                        )
+
+                        else -> Modifier.safeAreaChromePadding()
+                    }
+                    val insetModifier = safeAreaModifier.then(
+                        if (applyImePadding) Modifier.imePadding() else Modifier,
+                    )
                     if (hingeSafe) {
                         HingeSafeModalFrame(
                             paneContentAlignment = paneContentAlignment,
@@ -772,34 +787,39 @@ fun ThemedModalDialog(
                             paneTestTag = paneTestTag,
                         ) { safePane ->
                             Box(
-                                modifier = if (safePane.isConstrained && properties.dismissOnClickOutside) {
-                                    Modifier.pointerInput(Unit) {
-                                        // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
-                                        detectTapGestures {}
-                                    }
-                                } else {
-                                    Modifier
-                                },
+                                modifier = insetModifier.then(
+                                    if (safePane.isConstrained && properties.dismissOnClickOutside) {
+                                        Modifier.pointerInput(Unit) {
+                                            // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
+                                            detectTapGestures {}
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                             ) {
                                 content(handleDismiss)
                             }
+                        }
+                    } else if (applySafeAreaInsets || applyImePadding) {
+                        Box(modifier = insetModifier) {
+                            content(handleDismiss)
                         }
                     } else {
                         content(handleDismiss)
                     }
                 }
-                if (renderSoftKeyBar) {
-                    Column(modifier = rootModifier) {
-                        Box(modifier = Modifier.weight(1f, fill = false)) {
-                            dialogBody()
-                        }
+                // Keep a single stable Column -> Box tree around dialogBody() so toggling
+                // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
+                // or TextInputSession.
+                Column(modifier = rootModifier) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        dialogBody()
+                    }
+                    if (renderSoftKeyBar) {
                         ModalSoftKeyBar(
                             applySystemBarPadding = !properties.decorFitsSystemWindows,
                         )
-                    }
-                } else {
-                    Box(modifier = rootModifier) {
-                        dialogBody()
                     }
                 }
             }
@@ -1428,27 +1448,20 @@ internal fun ThemedDialog(
                                 CompositionLocalProvider(
                                     LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
                                 ) {
-                                    if (shouldUnpinChrome) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-                                                .verticalScroll(bodyScrollState),
-                                        ) {
-                                            measuredHeaderSlot()
-                                            bodySlot(false, false)
-                                            measuredFooterSlot?.invoke()
-                                        }
-                                    } else {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier),
-                                        ) {
-                                            measuredHeaderSlot()
-                                            bodySlot(scrollableBody && hasBoundedHeight, true)
-                                            measuredFooterSlot?.invoke()
-                                        }
+                                    // Keep a single stable Column slot so IME-induced height changes
+                                    // crossing shouldUnpinChrome never detach dialog text fields.
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                                            .then(if (shouldUnpinChrome) Modifier.verticalScroll(bodyScrollState) else Modifier),
+                                    ) {
+                                        measuredHeaderSlot()
+                                        bodySlot(
+                                            !shouldUnpinChrome && scrollableBody && hasBoundedHeight,
+                                            !shouldUnpinChrome,
+                                        )
+                                        measuredFooterSlot?.invoke()
                                     }
                                 }
                             }

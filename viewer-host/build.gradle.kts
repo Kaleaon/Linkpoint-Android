@@ -23,27 +23,6 @@ android {
     namespace = "app.linkpoint.viewer.host"
 }
 
-// Align transitive AndroidX artifacts pulled by fragment/core/lifecycle to the
-// exact versions already verified in gradle/verification-metadata.xml (which
-// :app resolves via compose-bom / activity-compose).
-configurations.configureEach {
-    resolutionStrategy.eachDependency {
-        when ("${requested.group}:${requested.name}") {
-            "androidx.activity:activity",
-            "androidx.activity:activity-ktx",
-            -> useVersion(libs.versions.activityCompose.get())
-
-            "androidx.core:core-ktx" -> useVersion("1.18.0")
-
-            "androidx.emoji2:emoji2-views-helper" -> useVersion("1.4.0")
-
-            "androidx.lifecycle:lifecycle-service",
-            "androidx.lifecycle:lifecycle-viewmodel",
-            -> useVersion(libs.versions.lifecycle.get())
-        }
-    }
-}
-
 dependencies {
     // api: ViewerHost exposes domain facade interfaces from :viewer-contracts in its public API.
     api(project(":viewer-contracts"))

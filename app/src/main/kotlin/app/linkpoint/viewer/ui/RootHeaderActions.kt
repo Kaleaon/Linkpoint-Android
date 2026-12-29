@@ -174,6 +174,7 @@ internal fun HeaderActionIcons(
     showAppearance: Boolean = true,
     compactDesktop: Boolean = false,
     reservedLeadingWidthDp: Dp = 0.dp,
+    soundButtonVerticalInset: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val coroutineScope = rememberCoroutineScope()
@@ -374,6 +375,23 @@ internal fun HeaderActionIcons(
                         .padding(end = 2.dp)
                         .defaultMinSize(minWidth = actionMinSize, minHeight = actionMinSize)
                         .minimumInteractiveComponentSize()
+                        .audioClickable(
+                            interactionSource = soundInteractionSource,
+                            indication = LocalIndication.current,
+                            role = Role.Button,
+                            sound = null,
+                            onClick = { showSoundSheet = true },
+                        ).semantics(mergeDescendants = true) {
+                            contentDescription = soundCd
+                            stateDescription = soundStateLabel
+                        }.testTag("topbar_sound_button")
+                        .then(
+                            if (soundButtonVerticalInset > 0.dp) {
+                                Modifier.padding(vertical = soundButtonVerticalInset)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clip(soundShape)
                         .background(soundContainerColor, soundShape)
                         .then(
@@ -395,17 +413,7 @@ internal fun HeaderActionIcons(
                                     shape = soundShape,
                                 )
                             },
-                        )
-                        .audioClickable(
-                            interactionSource = soundInteractionSource,
-                            indication = LocalIndication.current,
-                            role = Role.Button,
-                            sound = null,
-                            onClick = { showSoundSheet = true },
-                        ).semantics(mergeDescendants = true) {
-                            contentDescription = soundCd
-                            stateDescription = soundStateLabel
-                        }.testTag("topbar_sound_button"),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -567,16 +575,14 @@ internal fun HeaderActionIcons(
                                     supportingContent = {
                                         Text(stringResource(R.string.dest_transactions_subtitle))
                                     },
-                                    modifier =
-                                    Modifier
-                                        .audioClickable(
-                                            role = Role.Button,
-                                            onClickLabel = stringResource(R.string.shell_root_refresh_balance),
-                                            sound = null,
-                                        ) {
-                                            showAccountHub = false
-                                            onOpenBalance()
-                                        }.testTag("account_hub_balance_button"),
+                                    modifier = Modifier.testTag("account_hub_balance_button"),
+                                    role = Role.Button,
+                                    onClickLabel = stringResource(R.string.shell_root_refresh_balance),
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        showAccountHub = false
+                                        onOpenBalance()
+                                    },
                                 )
                             }
                             if (showBalance && showAppearance) {
@@ -595,15 +601,13 @@ internal fun HeaderActionIcons(
                                     supportingContent = {
                                         Text(stringResource(R.string.more_settings_label))
                                     },
-                                    modifier =
-                                    Modifier
-                                        .audioClickable(
-                                            role = Role.Button,
-                                            sound = null,
-                                        ) {
-                                            showAccountHub = false
-                                            onOpenAppearance()
-                                        }.testTag("account_hub_appearance_button"),
+                                    modifier = Modifier.testTag("account_hub_appearance_button"),
+                                    role = Role.Button,
+                                    playInteractionSound = false,
+                                    onClick = {
+                                        showAccountHub = false
+                                        onOpenAppearance()
+                                    },
                                 )
                             }
                         }
@@ -756,12 +760,12 @@ internal fun HeaderActionIcons(
                                         },
                                     )
                                 },
-                                modifier =
-                                Modifier
-                                    .audioClickable(role = Role.Button) {
-                                        showAccountHub = false
-                                        showAltSwitcher = true
-                                    }.testTag("topbar_alt_switcher_button"),
+                                modifier = Modifier.testTag("topbar_alt_switcher_button"),
+                                role = Role.Button,
+                                onClick = {
+                                    showAccountHub = false
+                                    showAltSwitcher = true
+                                },
                             )
                             if (companionAlts.isNotEmpty()) {
                                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -779,12 +783,12 @@ internal fun HeaderActionIcons(
                                             stringResource(R.string.alt_monitor_topbar_badge_cd),
                                         )
                                     },
-                                    modifier =
-                                    Modifier
-                                        .audioClickable(role = Role.Button) {
-                                            showAccountHub = false
-                                            host.openAltMonitorSheet()
-                                        }.testTag("account_hub_alt_monitor_button"),
+                                    modifier = Modifier.testTag("account_hub_alt_monitor_button"),
+                                    role = Role.Button,
+                                    onClick = {
+                                        showAccountHub = false
+                                        host.openAltMonitorSheet()
+                                    },
                                 )
                             }
                         }
@@ -944,6 +948,7 @@ internal fun HeaderActionIcons(
     showAppearance: Boolean = true,
     compactDesktop: Boolean = false,
     reservedLeadingWidthDp: Dp = 0.dp,
+    soundButtonVerticalInset: Dp = 0.dp,
 ) {
     HeaderActionIcons(
         balance = state.balance,
@@ -960,6 +965,7 @@ internal fun HeaderActionIcons(
         showAppearance = showAppearance,
         compactDesktop = compactDesktop,
         reservedLeadingWidthDp = reservedLeadingWidthDp,
+        soundButtonVerticalInset = soundButtonVerticalInset,
     )
 }
 
@@ -1189,10 +1195,18 @@ internal fun SubViewBarHost(
     val effectiveAvailableWidth = bookMaxWidthDp
         ?: LocalCompactNavBarAvailableWidth.current
         ?: rememberWindowWidthDp()
+    val isChatThreadOpen = if (trailingContent == null && screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+        rememberIsChatThreadOpen(
+            host = host,
+            activeSubView = resolved.selectedId,
+        )
+    } else {
+        false
+    }
     val effectiveTrailingContent: (@Composable RowScope.() -> Unit)? = when {
         trailingContent != null -> trailingContent
 
-        screenKey == ScreenSubViewRegistry.SCREEN_CHAT -> {
+        screenKey == ScreenSubViewRegistry.SCREEN_CHAT && !isChatThreadOpen -> {
             {
                 ChatSubViewTrailingActions(
                     host = host,

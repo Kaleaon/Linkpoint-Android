@@ -80,11 +80,13 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
         privacyShieldState.map { it.isActive }.distinctUntilChanged(),
         rlvaEnabled,
         session.rlvaRestrictions,
-    ) { shieldActive, rlvaOn, _ ->
+        canShowNearby,
+    ) { shieldActive, rlvaOn, _, showNearby ->
         WearCompanionPrivacyPolicy.resolve(
             privacyShieldActive = shieldActive,
             canShowNames = !rlvaOn || session.rlva.canShowNames(),
             canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+            canShowNearby = showNearby,
         )
     }.distinctUntilChanged()
     scope.launch {
@@ -135,7 +137,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
                 combine(
                     session.state,
-                    session.nearby,
+                    visibleNearby,
                     wearPrivacyPolicyFlow,
                 ) { state, nearby, privacyPolicy ->
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
@@ -164,14 +166,18 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                 emptyFlow()
             } else {
                 var lastLanguageTag: String? = null
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
                 combine(
                     session.state,
                     allRoutines,
                     quickRoutineStatus,
                     appLanguageTag,
-                ) { state, routines, status, languageTag ->
+                    wearPrivacyPolicyFlow,
+                ) { state, routines, status, languageTag, privacyPolicy ->
                     val localeChanged = lastLanguageTag != null && lastLanguageTag != languageTag
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastLanguageTag = languageTag
+                    lastPrivacyPolicy = privacyPolicy
                     val localizedContext = resolveLocalizedContext(
                         languageTag = languageTag,
                         forceTarget = localeChanged,
@@ -181,8 +187,9 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         routines = routines,
                         status = status,
                         context = localizedContext,
+                        privacyPolicy = privacyPolicy,
                     )
-                    snapshot to localeChanged
+                    snapshot to (localeChanged || privacyChanged)
                 }
             }
         }.collect { (snapshot, forceImmediate) ->
@@ -229,20 +236,27 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
             if (!connected) {
                 emptyFlow()
             } else {
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
                 combine(
                     session.state,
                     session.outfitsInventorySnapshot,
-                ) { state, outfits ->
-                    WearCompanionSnapshotMapper.mapSavedOutfits(
+                    wearPrivacyPolicyFlow,
+                ) { state, outfits, privacyPolicy ->
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                    lastPrivacyPolicy = privacyPolicy
+                    val snapshot = WearCompanionSnapshotMapper.mapSavedOutfits(
                         connectionState = state,
                         snapshot = outfits,
+                        privacyPolicy = privacyPolicy,
                     )
+                    snapshot to privacyChanged
                 }
             }
-        }.collect { snapshot ->
+        }.collect { (snapshot, forceImmediate) ->
             val _ = WearCompanionPublisher.publishSavedOutfits(
                 context = app,
                 snapshot = snapshot,
+                forceImmediate = forceImmediate,
                 alreadyNormalized = true,
             )
         }
@@ -316,7 +330,7 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
     WearCompanionPublisher.nearbyRadarProvider = { _ ->
         WearCompanionSnapshotMapper.mapNearbyRadar(
             connectionState = session.state.value,
-            nearby = session.nearby.value,
+            nearby = visibleNearby.value,
             knownNameLookup = { id -> session.knownName(id) },
             privacyPolicy = currentWearCompanionPrivacyPolicy(),
         )
@@ -331,6 +345,7 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
             routines = allRoutines.value,
             status = quickRoutineStatus.value,
             context = localizedContext,
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
         )
     }
     WearCompanionPublisher.pendingOffersProvider = { _ ->
@@ -344,6 +359,7 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
         WearCompanionSnapshotMapper.mapSavedOutfits(
             connectionState = session.state.value,
             snapshot = session.outfitsInventorySnapshot.value,
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
         )
     }
 }

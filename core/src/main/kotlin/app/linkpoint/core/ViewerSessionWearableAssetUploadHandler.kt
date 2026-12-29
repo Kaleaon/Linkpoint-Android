@@ -17,13 +17,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-internal fun ViewerSession.clearLocalHoverHeightOverride() {
-    synchronized(hoverOverrideLock) {
-        localHoverHeightOverride = null
-        localHoverHeightOverrideSetAtMs = 0L
-    }
-}
-
 internal fun ViewerSession.activeAvatarHoverZ(
     appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId),
 ): Float = run {
@@ -1385,10 +1378,16 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
     targetFolderId: UUID? = null,
     nextOwnerMask: Int = 581632,
     itemId: UUID? = null,
+    replaceExistingLayer: Boolean = true,
 ): WornWearable = run {
     runSessionAppearanceSave { markTerminalState ->
         requireConnected()
-        val existingInSlot = resolveWornWearable(wearableType, itemId)
+        val shouldReplaceExisting = replaceExistingLayer || !wearableType.allowsMultipleLayers
+        val existingInSlot = if (shouldReplaceExisting) {
+            resolveWornWearable(wearableType, itemId)
+        } else {
+            null
+        }
         val replacedItemIds = if (existingInSlot != null) {
             listOfNotNull(existingInSlot.itemId, itemId)
         } else {
@@ -1517,7 +1516,11 @@ internal suspend fun ViewerSession.saveWearableAsCopyImpl(
             (syncState is AppearanceSyncState.Failed && syncState.persisted)
         ) {
             val savedItemIds = if (wearableType.allowsMultipleLayers) {
-                setOfNotNull(itemId, existingInSlot?.itemId, newItem.id)
+                if (shouldReplaceExisting) {
+                    setOfNotNull(itemId, existingInSlot?.itemId, newItem.id)
+                } else {
+                    setOf(newItem.id)
+                }
             } else {
                 emptySet()
             }

@@ -2,13 +2,14 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.view.MotionEvent
-import android.view.SurfaceView
+import android.view.TextureView
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.PrimGeometryNormalizer
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
@@ -335,9 +336,20 @@ internal fun resolveBuildStudioStageAnchor(
         val (worldPos, worldRot) = scene.worldTransform(obj) ?: (obj.position to obj.rotation)
         if (!worldPos.x.isFinite() || !worldPos.y.isFinite() || !worldPos.z.isFinite()) continue
 
-        val hx = if (obj.scale.x.isFinite() && obj.scale.x > 0f) obj.scale.x * 0.5f else 0f
-        val hy = if (obj.scale.y.isFinite() && obj.scale.y > 0f) obj.scale.y * 0.5f else 0f
-        val hz = if (obj.scale.z.isFinite() && obj.scale.z > 0f) obj.scale.z * 0.5f else 0f
+        val baseHx = if (obj.scale.x.isFinite()) abs(obj.scale.x) * 0.5f else 0f
+        val baseHy = if (obj.scale.y.isFinite()) abs(obj.scale.y) * 0.5f else 0f
+        val baseHz = if (obj.scale.z.isFinite()) abs(obj.scale.z) * 0.5f else 0f
+        val flexPad = obj.flexible?.let { flex ->
+            PrimGeometryNormalizer.flexibleLocalBendPadding(
+                flexible = flex,
+                scale = obj.scale,
+                worldRot = worldRot,
+                includeWindEnvelope = false,
+            )
+        }
+        val hx = baseHx + (flexPad?.x ?: 0f)
+        val hy = baseHy + (flexPad?.y ?: 0f)
+        val hz = baseHz + (flexPad?.z ?: 0f)
 
         val rotFinite = worldRot.x.isFinite() &&
             worldRot.y.isFinite() &&
@@ -764,7 +776,7 @@ interface BuildStudioViewportRenderer :
     GpuCacheInvalidatable {
     val gizmoState: StateFlow<ProjectedGizmoState>
 
-    fun attach(surfaceView: SurfaceView)
+    fun attach(textureView: TextureView)
 
     fun setPaused(paused: Boolean)
 

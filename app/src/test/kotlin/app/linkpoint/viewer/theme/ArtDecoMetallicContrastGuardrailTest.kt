@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
+import app.linkpoint.viewer.ui.components.resolveArtDecoSteppedFrameTopStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -41,15 +43,30 @@ class ArtDecoMetallicContrastGuardrailTest {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, layout)
             val extra = buildLinkpointExtraColors(palette, layout)
-            val resolved = LookResolver.resolve(layout, cs, extra)
-            val surfaces = listOf(
-                "surface" to cs.surface,
-                "surfaceContainerLow" to cs.surfaceContainerLow,
-                "panelSurface" to resolved.panelSurface,
-            )
+            val resolvedStandard = LookResolver.resolve(layout, cs, extra, highContrast = false)
+            val resolvedHighContrast = LookResolver.resolve(layout, cs, extra, highContrast = true)
 
-            for ((surfaceLabel, surfaceColor) in surfaces) {
-                for (mode in modes) {
+            for (mode in modes) {
+                val resolved = if (mode.highContrast) resolvedHighContrast else resolvedStandard
+                val focusedFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+                val unfocusedFloater = resolved.resolveFloaterChrome(isActive = false, isShaded = false)
+                val focusedTitleBarBg = ColorContrast.compositeOver(
+                    foreground = focusedFloater.titleBarBackground,
+                    background = focusedFloater.windowSurface.copy(alpha = 1f),
+                )
+                val unfocusedTitleBarBg = ColorContrast.compositeOver(
+                    foreground = unfocusedFloater.titleBarBackground,
+                    background = unfocusedFloater.windowSurface.copy(alpha = 1f),
+                )
+                val surfaces = listOf(
+                    "surface" to cs.surface,
+                    "surfaceContainerLow" to cs.surfaceContainerLow,
+                    "panelSurface" to resolved.panelSurface,
+                    "floaterTitleBarFocused" to focusedTitleBarBg,
+                    "floaterTitleBarUnfocused" to unfocusedTitleBarBg,
+                )
+
+                for ((surfaceLabel, surfaceColor) in surfaces) {
                     val tag = "${palette.key}[$surfaceLabel/${mode.label}]"
                     val contrastFloor = if (mode.highContrast) {
                         ColorContrast.WCAG_AA_TEXT
@@ -277,10 +294,13 @@ class ArtDecoMetallicContrastGuardrailTest {
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, layout)
             val extra = buildLinkpointExtraColors(palette, layout)
-            val translucentSurfaces = listOf(
-                "surface@0.80" to cs.surface.copy(alpha = 0.80f),
-                "surfaceContainerLow@0.80" to cs.surfaceContainerLow.copy(alpha = 0.80f),
-            )
+            val translucentSurfaces = listOf(0.96f, 0.95f, 0.80f).flatMap { alpha ->
+                val alphaLabel = "%.2f".format(alpha)
+                listOf(
+                    "surface@$alphaLabel" to cs.surface.copy(alpha = alpha),
+                    "surfaceContainerLow@$alphaLabel" to cs.surfaceContainerLow.copy(alpha = alpha),
+                )
+            }
 
             for ((surfaceLabel, translucentSurface) in translucentSurfaces) {
                 val overBlack = ColorContrast.compositeOver(translucentSurface, ColorContrast.BLACK)
@@ -309,11 +329,33 @@ class ArtDecoMetallicContrastGuardrailTest {
                         failures += "$tag: perimeterColor must not be null for translucent surface"
                         continue
                     }
-                    if (perimeter.alpha < 1f) {
-                        failures += "$tag: perimeterColor must be opaque (alpha=${perimeter.alpha})"
-                    }
+                    checkOpaqueContrast(failures, "$tag solidColor over BLACK", style.solidColor, overBlack, contrastFloor)
+                    checkOpaqueContrast(failures, "$tag solidColor over WHITE", style.solidColor, overWhite, contrastFloor)
+                    checkOpaqueContrast(failures, "$tag subtleColor over BLACK", style.subtleColor, overBlack, contrastFloor)
+                    checkOpaqueContrast(failures, "$tag subtleColor over WHITE", style.subtleColor, overWhite, contrastFloor)
                     checkOpaqueContrast(failures, "$tag perimeter over BLACK", perimeter, overBlack, contrastFloor)
                     checkOpaqueContrast(failures, "$tag perimeter over WHITE", perimeter, overWhite, contrastFloor)
+
+                    if (style.gradientStops.isEmpty()) {
+                        failures += "$tag: gradientStops must not be empty"
+                    } else {
+                        style.gradientStops.forEachIndexed { index, stop ->
+                            checkOpaqueContrast(
+                                failures,
+                                "$tag gradientStops[$index] over BLACK",
+                                stop,
+                                overBlack,
+                                contrastFloor,
+                            )
+                            checkOpaqueContrast(
+                                failures,
+                                "$tag gradientStops[$index] over WHITE",
+                                stop,
+                                overWhite,
+                                contrastFloor,
+                            )
+                        }
+                    }
 
                     if (highContrast) {
                         if (style.useGradient) {
@@ -328,7 +370,7 @@ class ArtDecoMetallicContrastGuardrailTest {
                         if (style.gradientStops != listOf(perimeter)) {
                             failures += "$tag: highContrast translucent gradientStops must equal listOf(perimeterColor)"
                         }
-                    } else if (extra.metallic?.enabled == true && extra.metallic.intensity > 0f) {
+                    } else if (extra.metallic?.let { it.enabled && it.intensity > 0f } == true) {
                         if (!style.useGradient || style.gradientStops.size < 2) {
                             failures += "$tag: standard translucent metallic style must preserve decorative gradient"
                         }
@@ -377,6 +419,144 @@ class ArtDecoMetallicContrastGuardrailTest {
                     "retro_os MoreProfileCard border must reach >= 3.02:1 (got ${"%.2f".format(ratio)}:1)",
                     ratio >= 3.02,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun dualZoneTopStyleCalibratesFocusedGoldTitlebarAndCompositesTranslucentTopSurface() {
+        val layout = LayoutPacks.RULE_RAIL
+        val palette = Palettes.byKey("deco")
+        val cs = buildLinkpointColorScheme(palette, layout)
+        val extra = buildLinkpointExtraColors(palette, layout)
+        val resolved = LookResolver.resolve(layout, cs, extra)
+        val focusedFloater = resolved.resolveFloaterChrome(isActive = true, isShaded = false)
+
+        assertEquals(cs.primary, focusedFloater.titleBarBackground)
+        val bodySurface = focusedFloater.windowSurface.copy(alpha = 1f)
+        val titleBarSurface = ColorContrast.compositeOver(
+            foreground = focusedFloater.titleBarBackground,
+            background = bodySurface,
+        )
+
+        // Single-surface / equal-surface callers get null topStyle (no-op).
+        assertNull(
+            resolveArtDecoSteppedFrameTopStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = false,
+                isFocused = true,
+                surfaceBackground = bodySurface,
+                topSurfaceBackground = null,
+            ),
+        )
+        assertNull(
+            resolveArtDecoSteppedFrameTopStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = false,
+                isFocused = true,
+                surfaceBackground = bodySurface,
+                topSurfaceBackground = bodySurface,
+            ),
+        )
+
+        // Standard focused deco titlebar resolves a dark-calibrated top style meeting >= 3.0:1.
+        val standardTop = requireNotNull(
+            resolveArtDecoSteppedFrameTopStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = false,
+                isFocused = true,
+                surfaceBackground = bodySurface,
+                topSurfaceBackground = titleBarSurface,
+            ),
+        )
+        assertTrue(standardTop.useGradient)
+        assertTrue(standardTop.solidColor.alpha == 1f)
+        assertTrue(standardTop.subtleColor.alpha == 1f)
+        assertTrue(ColorContrast.contrastRatio(standardTop.solidColor, titleBarSurface) >= ColorContrast.WCAG_AA_CHROME)
+        assertTrue(ColorContrast.contrastRatio(standardTop.subtleColor, titleBarSurface) >= ColorContrast.WCAG_AA_CHROME)
+        standardTop.gradientStops.forEach { stop ->
+            assertTrue(ColorContrast.contrastRatio(stop, titleBarSurface) >= ColorContrast.WCAG_AA_CHROME)
+        }
+
+        // High-contrast and reduced-motion modes disable gradients and produce opaque strokes.
+        val reducedMotionTop = requireNotNull(
+            resolveArtDecoSteppedFrameTopStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = true,
+                highContrast = false,
+                isFocused = true,
+                surfaceBackground = bodySurface,
+                topSurfaceBackground = titleBarSurface,
+            ),
+        )
+        assertFalse(reducedMotionTop.useGradient)
+        assertTrue(reducedMotionTop.solidColor.alpha == 1f)
+        assertTrue(ColorContrast.contrastRatio(reducedMotionTop.solidColor, titleBarSurface) >= ColorContrast.WCAG_AA_CHROME)
+
+        val highContrastTop = requireNotNull(
+            resolveArtDecoSteppedFrameTopStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = true,
+                isFocused = true,
+                surfaceBackground = bodySurface,
+                topSurfaceBackground = titleBarSurface,
+            ),
+        )
+        assertFalse(highContrastTop.useGradient)
+        assertTrue(highContrastTop.solidColor.alpha == 1f)
+        assertEquals(highContrastTop.solidColor, highContrastTop.subtleColor)
+        assertTrue(ColorContrast.contrastRatio(highContrastTop.solidColor, titleBarSurface) >= ColorContrast.WCAG_AA_TEXT)
+
+        // Translucent top surfaces are composited over bodySurface before contrast calibration.
+        val translucentTop = cs.primary.copy(alpha = 0.65f)
+        val compositedTop = ColorContrast.compositeOver(translucentTop, bodySurface)
+        val translucentTopStyle = requireNotNull(
+            resolveArtDecoSteppedFrameTopStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = false,
+                isFocused = true,
+                surfaceBackground = bodySurface,
+                topSurfaceBackground = translucentTop,
+            ),
+        )
+        assertTrue(ColorContrast.contrastRatio(translucentTopStyle.solidColor, compositedTop) >= ColorContrast.WCAG_AA_CHROME)
+        assertTrue(ColorContrast.contrastRatio(translucentTopStyle.subtleColor, compositedTop) >= ColorContrast.WCAG_AA_CHROME)
+
+        // Translucent top over translucent body preserves combined translucency for dark/light calibration.
+        val translucentBody = cs.surface.copy(alpha = 0.80f)
+        val combinedTop = translucentTop.compositeOver(translucentBody)
+        assertTrue("Combined translucent top over translucent body must remain translucent", combinedTop.alpha < 1f)
+        val combinedOverBlack = ColorContrast.compositeOver(combinedTop, ColorContrast.BLACK)
+        val combinedOverWhite = ColorContrast.compositeOver(combinedTop, ColorContrast.WHITE)
+        val translucentDualStyle = requireNotNull(
+            resolveArtDecoSteppedFrameTopStyle(
+                metallic = extra.metallic,
+                fallbackAccent = cs.primary,
+                reducedMotion = false,
+                highContrast = false,
+                isFocused = true,
+                surfaceBackground = translucentBody,
+                topSurfaceBackground = translucentTop,
+            ),
+        )
+        assertTrue(translucentDualStyle.useGradient)
+        assertTrue(translucentDualStyle.gradientStops.size >= 2)
+        for (bg in listOf(combinedOverBlack, combinedOverWhite)) {
+            assertTrue(ColorContrast.contrastRatio(translucentDualStyle.solidColor, bg) >= ColorContrast.WCAG_AA_CHROME)
+            assertTrue(ColorContrast.contrastRatio(translucentDualStyle.subtleColor, bg) >= ColorContrast.WCAG_AA_CHROME)
+            translucentDualStyle.gradientStops.forEach { stop ->
+                assertTrue(ColorContrast.contrastRatio(stop, bg) >= ColorContrast.WCAG_AA_CHROME)
             }
         }
     }

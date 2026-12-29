@@ -356,8 +356,8 @@ internal fun CustomThemeStudioTabContent(
                 .fillMaxWidth()
                 .testTag("theme_studio_two_column_layout"),
             stackedModifier = Modifier.fillMaxWidth(),
-            primaryTwoPaneModifier = { Modifier.weight(0.42f) },
-            secondaryTwoPaneModifier = { Modifier.weight(0.58f) },
+            primaryTwoPaneModifier = { Modifier.widthIn(min = 240.dp, max = 264.dp) },
+            secondaryTwoPaneModifier = { Modifier.weight(1f) },
             horizontalArrangement = Arrangement.spacedBy(sectionSpacing),
             verticalAlignment = Alignment.Top,
             verticalArrangement = Arrangement.spacedBy(sectionSpacing),
@@ -882,13 +882,18 @@ internal fun TokenColorPickerDialog(
                                         .testTag("color_picker_swatch_${swatch.hex.removePrefix("#").lowercase(Locale.ROOT)}"),
                                     contentAlignment = Alignment.Center,
                                 ) {
+                                    val look = LocalLinkpointLook.current
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(32.dp)
                                             .clip(swatchShape)
                                             .background(presetColor)
-                                            .themedBorder(color = if (isSelected) cs.primary else cs.outlineVariant, width = if (isSelected) 2.dp else 1.dp, shape = swatchShape),
+                                            .themedBorder(
+                                                color = if (isSelected) cs.primary else cs.outlineVariant,
+                                                width = if (isSelected) look.emphasisBorderWidth(2.dp) else look.controlBorderWidth,
+                                                shape = swatchShape,
+                                            ),
                                     )
                                 }
                             }

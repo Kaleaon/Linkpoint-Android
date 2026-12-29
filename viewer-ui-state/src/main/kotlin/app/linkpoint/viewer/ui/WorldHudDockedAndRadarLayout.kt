@@ -577,6 +577,7 @@ fun collectSoundRadarHudObstacles(
     oneHandedGeometry: WorldHudOneHandedLayoutGeometry? = null,
     macroStripBounds: HudRect? = null,
     desktopCameraHudObstacles: List<HudRect> = emptyList(),
+    desktopTaskbarToggleObstacles: List<HudRect> = emptyList(),
     topStartEndPaddingDp: Float = 0f,
     perfLagTopOffsetDp: Float = 8f,
     perfLagEndPaddingDp: Float = topStartEndPaddingDp,
@@ -587,11 +588,14 @@ fun collectSoundRadarHudObstacles(
     extraHudPadBottomDp: Float = 0f,
     trailingDrawerClearanceDp: Float = 0f,
     hingeObstacleBounds: HudRect? = null,
+    sideToolbarRailObstacles: List<HudRect> = emptyList(),
+    sideToolbarStartClearanceDp: Float = 0f,
+    sideToolbarEndClearanceDp: Float = 0f,
 ): List<HudRect> {
     if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
         return emptyList()
     }
-    val obstacles = ArrayList<HudRect>(12)
+    val obstacles = ArrayList<HudRect>(14)
     fun addIfValid(rect: HudRect?) {
         if (rect == null) return
         if (
@@ -608,9 +612,21 @@ fun collectSoundRadarHudObstacles(
 
     addIfValid(hingeObstacleBounds)
     addIfValid(topBannerBounds)
-    addIfValid(macroStripBounds)
-    for (desktopObstacle in desktopCameraHudObstacles) {
-        addIfValid(desktopObstacle)
+    if (effectiveOneHandedMode.isActive || !resolved2dClusterPlacements.containsKey(Hud2dClusterId.MACRO_STRIP)) {
+        addIfValid(macroStripBounds)
+    }
+    if (effectiveOneHandedMode.isActive || !resolved2dClusterPlacements.containsKey(Hud2dClusterId.DESKTOP_CAMERA_HUD)) {
+        for (desktopObstacle in desktopCameraHudObstacles) {
+            addIfValid(desktopObstacle)
+        }
+    }
+    for (taskbarObstacle in desktopTaskbarToggleObstacles) {
+        if (taskbarObstacle !in obstacles) {
+            addIfValid(taskbarObstacle)
+        }
+    }
+    for (railObstacle in sideToolbarRailObstacles) {
+        addIfValid(railObstacle)
     }
 
     if (effectiveOneHandedMode.isActive && oneHandedGeometry != null) {
@@ -656,6 +672,8 @@ fun collectSoundRadarHudObstacles(
                 extraHudPadTopDp = extraHudPadTopDp,
                 extraHudPadBottomDp = extraHudPadBottomDp,
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+                sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
             ),
         )
     }
@@ -682,6 +700,8 @@ fun collectSoundRadarHudObstacles(
                 extraHudPadTopDp = extraHudPadTopDp,
                 extraHudPadBottomDp = extraHudPadBottomDp,
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+                sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
             ),
         )
     }
@@ -708,6 +728,8 @@ fun collectSoundRadarHudObstacles(
                 extraHudPadTopDp = extraHudPadTopDp,
                 extraHudPadBottomDp = extraHudPadBottomDp,
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+                sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
             ),
         )
     }

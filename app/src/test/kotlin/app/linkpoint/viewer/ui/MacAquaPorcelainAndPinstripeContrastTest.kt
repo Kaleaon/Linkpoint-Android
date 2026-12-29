@@ -11,7 +11,10 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -290,10 +293,16 @@ class MacAquaPorcelainAndPinstripeContrastTest {
                         shadow = cs.scrim,
                         isLightBackdrop = modalBodyIsLight,
                     )
-                    val pinstripeEnvelope = ColorContrast.macAquaPinstripeCompositeEnvelope(
-                        base = cs.surfaceContainerHigh,
-                        stripeColor = cs.onSurface,
-                    )
+                    val aquaPolicy = MacAquaAccessibilityPolicy.from(highContrast = highContrast)
+                    val pinstripeStripe = if (aquaPolicy.allowPinstripe) cs.onSurface else cs.surfaceContainerHigh
+                    val pinstripeEnvelope = if (aquaPolicy.allowPinstripe) {
+                        ColorContrast.macAquaPinstripeCompositeEnvelope(
+                            base = cs.surfaceContainerHigh,
+                            stripeColor = cs.onSurface,
+                        )
+                    } else {
+                        listOf(cs.surfaceContainerHigh.copy(alpha = 1f))
+                    }
                     for (bg in modalBodyEnvelope) {
                         val contentRatio = ColorContrast.contrastRatio(modalTokens.contentColor, bg)
                         if (contentRatio < textFloor - contrastTolerance) {
@@ -351,14 +360,48 @@ class MacAquaPorcelainAndPinstripeContrastTest {
                         }
                     }
 
-                    // 5. Pinstripe header titles (MacAquaShell, DesktopCameraHud, LookFloaterChromeResolver)
-                    val shellTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
+                    // 5. Pinstripe header titles & subtitles (ResolvedLook, MacAquaShell, MoreHubTile, MoreProfileCard, Floater)
+                    val expectedShellTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
                         base = cs.surfaceContainerHigh,
-                        stripeColor = cs.onSurface,
+                        stripeColor = pinstripeStripe,
                         preferred = cs.onSurface,
                         alternate = cs.onBackground,
                         minRatio = textFloor,
                     )
+                    if (look.macAquaPinstripeForeground != expectedShellTitleColor) {
+                        failures += "$tag/ResolvedLook.macAquaPinstripeForeground mismatch"
+                    }
+                    val opaqueOnSurfaceVariant = cs.onSurfaceVariant.copy(alpha = 1f)
+                    if (pinstripeEnvelope.all { ColorContrast.contrastRatio(opaqueOnSurfaceVariant, it) >= textFloor } &&
+                        look.macAquaPinstripeSecondaryForeground != opaqueOnSurfaceVariant
+                    ) {
+                        failures += "$tag/ResolvedLook.macAquaPinstripeSecondaryForeground altered already-passing onSurfaceVariant"
+                    }
+                    val moreHubTileSubtitle = resolveMoreHubTileSubtitleColor(
+                        isFrosted = false,
+                        tileSurfaceColor = look.tileSurface,
+                        sectionBaseColor = cs.surfaceContainerHigh,
+                        preferredSubtitleColor = cs.onSurfaceVariant,
+                        specularHighlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        navChrome = pack.navChrome,
+                        macAquaPinstripeSecondaryForeground = look.macAquaPinstripeSecondaryForeground,
+                    )
+                    if (pack.navChrome == NavChrome.MAC_AQUA &&
+                        moreHubTileSubtitle != look.macAquaPinstripeSecondaryForeground
+                    ) {
+                        failures += "$tag/MoreHubTile.subtitle did not resolve to macAquaPinstripeSecondaryForeground"
+                    }
+                    val moreProfileSecondaryInk = resolveMoreProfileSecondaryInk(
+                        isFrostedProfile = false,
+                        look = look,
+                        fallback = cs.onSurfaceVariant,
+                    )
+                    if (look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE &&
+                        moreProfileSecondaryInk != look.macAquaPinstripeSecondaryForeground
+                    ) {
+                        failures += "$tag/MoreProfileCard.secondaryInk did not resolve to macAquaPinstripeSecondaryForeground"
+                    }
                     val activeFloater = LookResolver.resolveFloaterChrome(
                         layout = pack,
                         colorScheme = cs,
@@ -374,9 +417,21 @@ class MacAquaPorcelainAndPinstripeContrastTest {
                         highContrast = highContrast,
                     )
                     for (bg in pinstripeEnvelope) {
-                        val shellRatio = ColorContrast.contrastRatio(shellTitleColor, bg)
+                        val shellRatio = ColorContrast.contrastRatio(look.macAquaPinstripeForeground, bg)
                         if (shellRatio < textFloor - contrastTolerance) {
                             failures += "$tag/PinstripeTitle: ${"%.2f".format(shellRatio)}:1 < $textFloor"
+                        }
+                        val shellSubRatio = ColorContrast.contrastRatio(look.macAquaPinstripeSecondaryForeground, bg)
+                        if (shellSubRatio < textFloor - contrastTolerance) {
+                            failures += "$tag/PinstripeSubtitle: ${"%.2f".format(shellSubRatio)}:1 < $textFloor"
+                        }
+                        val moreTileSubRatio = ColorContrast.contrastRatio(moreHubTileSubtitle, bg)
+                        if (moreTileSubRatio < textFloor - contrastTolerance) {
+                            failures += "$tag/MoreHubTile.subtitle: ${"%.2f".format(moreTileSubRatio)}:1 < $textFloor"
+                        }
+                        val moreProfileSubRatio = ColorContrast.contrastRatio(moreProfileSecondaryInk, bg)
+                        if (moreProfileSubRatio < textFloor - contrastTolerance) {
+                            failures += "$tag/MoreProfileCard.secondaryInk: ${"%.2f".format(moreProfileSubRatio)}:1 < $textFloor"
                         }
                         val activeFloaterRatio = ColorContrast.contrastRatio(activeFloater.titleBarForeground, bg)
                         if (activeFloaterRatio < textFloor - contrastTolerance) {
@@ -440,5 +495,47 @@ class MacAquaPorcelainAndPinstripeContrastTest {
         composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
         composeRule.onNodeWithTag("desktop_camera_hud_title").assertIsDisplayed()
         composeRule.onNodeWithTag("desktop_camera_hud_header_divider").assertDoesNotExist()
+    }
+
+    @Test
+    fun moreScreenResolversPreserveNonMacAquaAndFrostedSecondaryInkFallbacks() {
+        val standardPack = LayoutPacks.ALL.first {
+            it.navChrome != NavChrome.MAC_AQUA &&
+                LookResolver.previewCardChromeFor(it) != PreviewCardChrome.MAC_AQUA_PINSTRIPE
+        }
+        val palette = Palettes.byKey("stargate_atlantis")
+        val cs = buildLinkpointColorScheme(palette, standardPack)
+        val extra = buildLinkpointExtraColors(palette, standardPack)
+        val standardLook = LookResolver.resolve(standardPack, cs, extra, palette.effects, palette.desktopAdaptation)
+
+        assertEquals(
+            cs.onSurfaceVariant,
+            resolveMoreHubTileSubtitleColor(
+                isFrosted = false,
+                tileSurfaceColor = standardLook.tileSurface,
+                sectionBaseColor = cs.surfaceContainerHigh,
+                preferredSubtitleColor = cs.onSurfaceVariant,
+                specularHighlight = extra.specularHighlight,
+                isLight = extra.isLight,
+                navChrome = standardPack.navChrome,
+                macAquaPinstripeSecondaryForeground = standardLook.macAquaPinstripeSecondaryForeground,
+            ),
+        )
+        assertEquals(
+            cs.onSurfaceVariant,
+            resolveMoreProfileSecondaryInk(
+                isFrostedProfile = false,
+                look = standardLook,
+                fallback = cs.onSurfaceVariant,
+            ),
+        )
+        assertEquals(
+            standardLook.liquidGlassSecondaryForeground,
+            resolveMoreProfileSecondaryInk(
+                isFrostedProfile = true,
+                look = standardLook,
+                fallback = cs.onSurfaceVariant,
+            ),
+        )
     }
 }

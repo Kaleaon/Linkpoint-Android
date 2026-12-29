@@ -18,6 +18,7 @@
     <string name="alpha_body_map_disconnected_hint">Connectez-vous à une grille pour importer et porter des masques alpha.</string>
     <string name="alpha_body_map_mirror_lr">Miroir G/D</string>
     <string name="alpha_body_map_no_channels">Aucune zone masquée</string>
+    <string name="alpha_body_map_overwrite_fetch_failed">Impossible de charger l\'alpha porté. Réessayez ou enregistrez une nouvelle copie.</string>
     <string name="alpha_body_map_preset_clear_all">Tout effacer</string>
     <string name="alpha_body_map_preset_hide_arms">Masquer bras</string>
     <string name="alpha_body_map_preset_hide_feet">Masquer pieds</string>
@@ -39,8 +40,10 @@
     <string name="alpha_body_map_saved_status">\"%1$s\" enregistré et équipé</string>
     <string name="alpha_body_map_title">Carte corporelle alpha</string>
     <string name="alpha_body_map_undo_cd">Annuler</string>
+    <string name="alpha_body_map_upload_cached_channels">Déjà importés (réutilisés) : %1$s</string>
     <string name="alpha_body_map_upload_channels_label">Canaux à importer : %1$s</string>
     <string name="alpha_body_map_upload_cost_loading">Vérification des frais…</string>
+    <string name="alpha_body_map_upload_cost_reused">Frais d\'import : L$0 (tous les canaux sont déjà importés)</string>
     <string name="alpha_body_map_upload_cost_summary">Frais d\'import : L$%1$d (%2$s)</string>
     <string name="alpha_body_map_uploading_status">Import des masques alpha…</string>
     <string name="alpha_body_map_view_back">Dos</string>
@@ -554,6 +557,7 @@
     <string name="hud_layout_cluster_perf_lag">Performances et latence</string>
     <string name="hud_layout_cluster_perf_overlay_label">Superposition de performances</string>
     <string name="hud_layout_cluster_scales_label">Échelle des groupes HUD 2D</string>
+    <string name="hud_layout_cluster_side_toolbar_label">Barres d\'outils latérales</string>
     <string name="hud_layout_cluster_sound_radar_label">Radar sonore</string>
     <string name="hud_layout_cluster_top_essentials">Barre supérieure</string>
     <string name="hud_layout_cluster_top_essentials_label">Barre supérieure</string>
@@ -5117,6 +5121,8 @@
     <string name="world_rlva_location_locked_message">Les détails de localisation de la région sont actuellement masqués par une session RLVa active.</string>
     <string name="world_rlva_location_locked_title">Emplacement masqué</string>
     <string name="world_rlva_locked_state">Verrouillé par RLVa</string>
+    <string name="world_rlva_minimap_locked_message">L’accès à la mini-carte est actuellement restreint par une session RLVa active.</string>
+    <string name="world_rlva_minimap_locked_title">Mini-carte</string>
     <string name="world_rlva_texture_view_locked_message">L’aperçu des textures est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_world_map_locked_message">L’accès à la carte du monde est actuellement restreint par une session RLVa active.</string>
     <string name="world_rlva_world_map_locked_title">Carte du monde</string>
@@ -5294,6 +5300,7 @@
     <string name="world_sound_custom_stream_url_override_optional">Surpassement personnalisé de l\'URL du flux (optionnel)</string>
     <string name="world_sound_disk_caches_panel_subtitle">Budget total : %1$s (jusqu\'à 100 Go dans Paramètres)</string>
     <string name="world_sound_disk_caches_panel_title">Caches disque audio et streaming</string>
+    <string name="world_sound_doppler_factor">Effet Doppler</string>
     <string name="world_sound_ears_avatar_summary">Le panoramique 3D suit la position et l\'orientation de votre avatar</string>
     <string name="world_sound_ears_camera_summary">Le panoramique 3D suit la position et la direction de votre caméra</string>
     <string name="world_sound_enter_an_http_or_https">Entrez une adresse http:// ou https:// stream URL.</string>
@@ -5381,6 +5388,7 @@
     <string name="world_sound_recent_tracks_title">Titres récents</string>
     <string name="world_sound_region_command">Commande Région : %1$s</string>
     <string name="world_sound_region_command_at_seconds">\"à %1$.0f s\"</string>
+    <string name="world_sound_rolloff_factor">Atténuation par distance</string>
     <string name="world_sound_save_bookmark">Enregistrer le favori</string>
     <string name="world_sound_spatial_status_active">Actif · Écouteurs avec suivi de la tête connectés (Spatializer 5.1 du système).</string>
     <string name="world_sound_spatial_status_disabled">Désactivé · Panoramique stéréo à puissance constante utilisé.</string>
@@ -5420,6 +5428,7 @@
     <string name="world_sound_track_share">Partager le titre</string>
     <string name="world_sound_track_share_cd">Partager %1$s</string>
     <string name="world_sound_track_share_chooser">Partager le titre</string>
+    <string name="world_sound_underwater_rolloff_factor">Atténuation sous-marine</string>
     <string name="world_sound_unmute_world_audio">Rétablir l\'audio du monde</string>
     <string name="world_sound_use_parcel_stream">Utiliser le ruisseau de la parcelle</string>
     <string name="world_sound_uuid_clip_label">UUID du son</string>
