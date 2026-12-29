@@ -1,10 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,16 +16,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachConflictPreview
@@ -33,6 +39,7 @@ import app.linkpoint.core.model.AttachmentSlotOccupancy
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.OccupiedAttachmentEntry
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -46,6 +53,8 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -665,5 +674,205 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
                 ratio >= LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
             )
         }
+    }
+
+    @Test
+    fun metroHudGridTogglesSelectionSemanticsAndAccentIndicatorForOccupiedAndStackedCells() {
+        val singleHudId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val stackedHudAId = UUID.fromString("30000000-0000-4000-8000-000000000002")
+        val stackedHudBId = UUID.fromString("30000000-0000-4000-8000-000000000003")
+
+        val snapshot = buildSnapshot(
+            entriesByPoint = mapOf(
+                AttachmentPoint.HUD_TOP_RIGHT to listOf(
+                    OccupiedAttachmentEntry(itemId = singleHudId, name = "Metro Radar HUD"),
+                ),
+                AttachmentPoint.HUD_BOTTOM_LEFT to listOf(
+                    OccupiedAttachmentEntry(itemId = stackedHudAId, name = "Metro AO HUD"),
+                    OccupiedAttachmentEntry(itemId = stackedHudBId, name = "Metro Dance HUD"),
+                ),
+            ),
+        )
+
+        var capturedCs: ColorScheme? = null
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.METRO,
+            ) {
+                capturedCs = MaterialTheme.colorScheme
+                capturedLook = LocalLinkpointLook.current
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    AttachmentSlotsOccupancySection(
+                        snapshot = snapshot,
+                        canMutate = true,
+                        onMoveItemToFreeSlot = {},
+                        onDetachItem = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        val cs = requireNotNull(capturedCs)
+        val look = requireNotNull(capturedLook)
+        assertEquals(CardStyle.FLAT, look.look.card)
+
+        // Verify pure cell style resolution for Metro: distinct fills, WCAG text/chrome contrast,
+        // tertiary preservation for stacked cells, and empty cells never selected.
+        val occupiedUnselected = resolveHudAnchorCellStyle(
+            look = look,
+            colorScheme = cs,
+            isOccupied = true,
+            isStacked = false,
+            isSelected = false,
+        )
+        val occupiedSelected = resolveHudAnchorCellStyle(
+            look = look,
+            colorScheme = cs,
+            isOccupied = true,
+            isStacked = false,
+            isSelected = true,
+        )
+        assertNotEquals(occupiedUnselected.containerColor, occupiedSelected.containerColor)
+        assertEquals(cs.primaryContainer, occupiedSelected.containerColor)
+        assertNull(occupiedUnselected.accentBarColor)
+        val occupiedAccent = requireNotNull(occupiedSelected.accentBarColor)
+        assertTrue(
+            "Metro selected accent bar must meet WCAG AA chrome contrast against background",
+            ColorContrast.contrastRatio(occupiedAccent, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "Metro selected accent bar must meet WCAG AA chrome contrast against selected container",
+            ColorContrast.contrastRatio(occupiedAccent, occupiedSelected.containerColor) >= ColorContrast.WCAG_AA_CHROME,
+        )
+        assertTrue(
+            "Metro selected title text must meet text contrast floor",
+            ColorContrast.contrastRatio(occupiedSelected.titleColor, occupiedSelected.containerColor) >= look.textFloor,
+        )
+
+        val stackedSelected = resolveHudAnchorCellStyle(
+            look = look,
+            colorScheme = cs,
+            isOccupied = true,
+            isStacked = true,
+            isSelected = true,
+        )
+        assertEquals(cs.tertiaryContainer, stackedSelected.containerColor)
+        assertNotNull(stackedSelected.accentBarColor)
+
+        val emptyIfSelectedPassed = resolveHudAnchorCellStyle(
+            look = look,
+            colorScheme = cs,
+            isOccupied = false,
+            isStacked = false,
+            isSelected = true,
+        )
+        assertEquals(cs.surfaceContainerLow, emptyIfSelectedPassed.containerColor)
+        assertNull(emptyIfSelectedPassed.accentBarColor)
+
+        // Empty cell is disabled, unselected, and has no indicator.
+        val emptyTag = "hud_anchor_cell_${AttachmentPoint.HUD_TOP_LEFT}"
+        composeRule.onNodeWithTag(emptyTag)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertIsNotSelected()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag(
+            "hud_anchor_selected_indicator_${AttachmentPoint.HUD_TOP_LEFT}",
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+
+        // Single-item occupied cell: initially unselected, no indicator, no expanded details.
+        val singleTag = "hud_anchor_cell_${AttachmentPoint.HUD_TOP_RIGHT}"
+        val singleIndicatorTag = "hud_anchor_selected_indicator_${AttachmentPoint.HUD_TOP_RIGHT}"
+        val singleExpandedTag = "hud_anchor_expanded_${AttachmentPoint.HUD_TOP_RIGHT}"
+        composeRule.onNodeWithTag(singleTag)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertIsNotSelected()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag(singleIndicatorTag, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(singleExpandedTag).assertDoesNotExist()
+
+        // Tap once -> selected semantics, Metro accent bar indicator visible, expanded item shown.
+        composeRule.onNodeWithTag(singleTag).performClick()
+        composeRule.onNodeWithTag(singleTag).assertIsSelected()
+        composeRule.onNodeWithTag(singleIndicatorTag, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(singleExpandedTag).assertIsDisplayed()
+        composeRule.onNodeWithText("Metro Radar HUD").assertIsDisplayed()
+
+        // Tap again -> toggles off cleanly.
+        composeRule.onNodeWithTag(singleTag).performClick()
+        composeRule.onNodeWithTag(singleTag).assertIsNotSelected()
+        composeRule.onNodeWithTag(singleIndicatorTag, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(singleExpandedTag).assertDoesNotExist()
+
+        // Tap stacked HUD cell -> selects stacked cell with indicator and shows both stacked items.
+        val stackedTag = "hud_anchor_cell_${AttachmentPoint.HUD_BOTTOM_LEFT}"
+        val stackedIndicatorTag = "hud_anchor_selected_indicator_${AttachmentPoint.HUD_BOTTOM_LEFT}"
+        composeRule.onNodeWithTag(stackedTag).performClick()
+        composeRule.onNodeWithTag(stackedTag).assertIsSelected()
+        composeRule.onNodeWithTag(stackedIndicatorTag, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("hud_anchor_expanded_${AttachmentPoint.HUD_BOTTOM_LEFT}").assertIsDisplayed()
+        composeRule.onNodeWithText("Metro AO HUD").assertIsDisplayed()
+        composeRule.onNodeWithText("Metro Dance HUD").assertIsDisplayed()
+    }
+
+    @Test
+    fun metroHudGridKeepsTouchTargetsAndReadableLabelsAtHighFontScale() {
+        val hudId = UUID.fromString("30000000-0000-4000-8000-000000000010")
+        val snapshot = buildSnapshot(
+            entriesByPoint = mapOf(
+                AttachmentPoint.HUD_BOTTOM_LEFT to listOf(
+                    OccupiedAttachmentEntry(itemId = hudId, name = "Compact HUD"),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.METRO,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .width(360.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        AttachmentSlotsOccupancySection(
+                            snapshot = snapshot,
+                            canMutate = true,
+                            onMoveItemToFreeSlot = {},
+                            onDetachItem = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        val bottomLeftTag = "hud_anchor_cell_${AttachmentPoint.HUD_BOTTOM_LEFT}"
+        val bottomRightTag = "hud_anchor_cell_${AttachmentPoint.HUD_BOTTOM_RIGHT}"
+
+        composeRule.onNodeWithTag(bottomLeftTag)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextContains("Bottom Left", substring = true)
+            .performClick()
+        composeRule.onNodeWithTag(bottomLeftTag).assertIsSelected()
+        composeRule.onNodeWithTag(
+            "hud_anchor_selected_indicator_${AttachmentPoint.HUD_BOTTOM_LEFT}",
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(bottomRightTag)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertTextContains("Bottom Right", substring = true)
     }
 }
