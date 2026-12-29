@@ -1099,6 +1099,7 @@ object LookResolver {
         val glossCardSurface = surfaceTokens.glossCardSurface
         val frostedCardEnvelope = surfaceTokens.frostedCardEnvelope
         val cardContentColor = surfaceTokens.cardContentColor
+        val rawBorderColor = surfaceTokens.rawBorderColor
         val cardBorder = surfaceTokens.cardBorder
         val panelBorder = surfaceTokens.panelBorder
         val viewportOverlaySurface = surfaceTokens.viewportOverlaySurface
@@ -1408,6 +1409,7 @@ object LookResolver {
             panelSurface = panelSurface,
             viewportOverlaySurface = viewportOverlaySurface,
             cardContentColor = cardContentColor,
+            rawBorderColor = rawBorderColor,
             cardBorder = cardBorder,
             panelBorder = panelBorder,
             viewportOverlayBorder = viewportOverlayBorder,
