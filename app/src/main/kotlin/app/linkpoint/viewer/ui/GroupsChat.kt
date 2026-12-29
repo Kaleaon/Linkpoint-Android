@@ -35,6 +35,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.GroupChatSilenceState
+import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.theme.HeadStyle
@@ -106,6 +107,7 @@ internal fun GroupsChat(
     val unreadGroups = chatUnread.groupCounts
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsStateWithLifecycle()
     val groupSilenceState by host.groupChatSilence.collectAsStateWithLifecycle()
+    val groupRulesState by host.groupNotificationRules.collectAsStateWithLifecycle()
     var silenceClockMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(groupSilenceState) {
@@ -490,7 +492,9 @@ internal fun GroupsChat(
 
                 var showGroupOverflowMenu by remember(gid) { mutableStateOf(false) }
                 var showGroupMuteMenu by remember(gid) { mutableStateOf(false) }
+                var showGroupNotificationRulesSheet by remember(gid) { mutableStateOf(false) }
                 val activeSilenceRule = groupSilenceState.activeRuleFor(gid, silenceClockMs)
+                val activeNotificationRule = groupRulesState.ruleFor(gid)
                 val groupSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, ChatConversationKey.Group(gid))
                 val persistedGroupList = rememberPersistedChatListState(chatNavigationState, ChatConversationKey.Group(gid))
                 val groupListState = persistedGroupList.listState
@@ -624,7 +628,28 @@ internal fun GroupsChat(
                             overflowMenuTestTag = "group_header_more_menu",
                             alwaysOverflowActions = { dismiss ->
                                 val muteMenuLabel = when (activeSilenceRule) {
-                                    null -> stringResource(R.string.group_mute_chip_label)
+                                    null -> when (activeNotificationRule.deliveryMode) {
+                                        GroupNotificationDeliveryMode.ALL -> {
+                                            val quietWindow = activeNotificationRule.quietHours
+                                            if (quietWindow != null) {
+                                                stringResource(
+                                                    R.string.group_notif_rules_status_quiet,
+                                                    formatQuietHoursRange(quietWindow),
+                                                )
+                                            } else {
+                                                stringResource(R.string.group_mute_chip_label)
+                                            }
+                                        }
+
+                                        GroupNotificationDeliveryMode.MENTIONS_AND_KEYWORDS ->
+                                            stringResource(R.string.group_notif_mode_mentions_title)
+
+                                        GroupNotificationDeliveryMode.BATCHED_DIGEST ->
+                                            stringResource(R.string.group_notif_mode_digest_title)
+
+                                        GroupNotificationDeliveryMode.MUTED ->
+                                            stringResource(R.string.group_mute_status_indefinite)
+                                    }
 
                                     GroupSilenceRule.Indefinite -> stringResource(R.string.group_mute_status_indefinite)
 
@@ -796,9 +821,21 @@ internal fun GroupsChat(
                                         hasActiveRule = activeSilenceRule != null,
                                         onUnmute = { host.unmuteGroup(gid) },
                                         onSilence = { duration -> host.silenceGroup(gid, duration) },
+                                        onOpenNotificationRules = { showGroupNotificationRulesSheet = true },
                                     )
                                 }
                             },
+                        )
+                    }
+                    if (showGroupNotificationRulesSheet) {
+                        GroupNotificationRulesSheet(
+                            groupName = resolvedGroupName,
+                            initialRule = activeNotificationRule,
+                            activeSilenceRule = activeSilenceRule,
+                            onSaveRule = { rule -> host.updateGroupNotificationRule(gid, rule) },
+                            onQuickSnooze = { duration -> host.silenceGroup(gid, duration) },
+                            onUnmute = { host.unmuteGroup(gid) },
+                            onDismiss = { showGroupNotificationRulesSheet = false },
                         )
                     }
                     ChatVoiceCallFeedbackBanner(
