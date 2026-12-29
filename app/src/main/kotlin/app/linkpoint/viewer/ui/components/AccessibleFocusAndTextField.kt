@@ -42,6 +42,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -80,22 +81,36 @@ import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
 import kotlinx.coroutines.launch
 
+private const val NON_MODAL_PANEL_FOCUS_MAX_ATTEMPTS = 10
+
 /**
  * Transfers keyboard/TalkBack focus into a non-modal panel header when mounted or when [focusKey]
  * changes, and restores focus to [restoreFocusRequester] when disposed (WCAG 2.2 SC 2.4.3, G59).
+ *
+ * Retries are bounded to [NON_MODAL_PANEL_FOCUS_MAX_ATTEMPTS] frames and stop immediately as soon
+ * as [panelHasFocus] reports that the panel or any descendant holds focus or `requestFocus`
+ * succeeds, preventing the header from stealing focus from user-tapped inputs or auto-focused
+ * child controls.
  */
 @Composable
 fun NonModalPanelFocusEffect(
     panelFocusRequester: FocusRequester,
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
+    panelHasFocus: () -> Boolean = { false },
 ) {
+    val currentPanelHasFocus by rememberUpdatedState(panelHasFocus)
     LaunchedEffect(focusKey) {
-        // Sheet/modal containers can attach (and steal focus) a few frames after this
-        // effect first runs; a single request is silently lost in that window.
-        // Re-request across the opening frames so the heading ends up focused.
-        repeat(30) {
-            val _ = runCatching { panelFocusRequester.requestFocus() }
+        // Sheet/modal containers can attach a few frames after this effect first runs; a single
+        // request can be silently lost in that window. Retry across a short bounded window only
+        // while nothing inside the panel holds focus, and stop immediately once the panel or any
+        // descendant receives focus.
+        repeat(NON_MODAL_PANEL_FOCUS_MAX_ATTEMPTS) {
+            if (currentPanelHasFocus()) return@LaunchedEffect
+            val focusGranted = runCatching {
+                panelFocusRequester.requestFocus(FocusDirection.Enter)
+            }.getOrDefault(false)
+            if (focusGranted || currentPanelHasFocus()) return@LaunchedEffect
             withFrameNanos { }
         }
     }
