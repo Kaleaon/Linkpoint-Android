@@ -847,210 +847,29 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             )
 
     // 0. Optional half-resolution ES 3.0 planar water reflection pass (before main opaque rendering)
-    val canRunPlanarReflection =
-        GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
-            isEs3 = es3Pipeline,
-            fboBroken = post?.isFboBroken == true,
-            optionalPostAllowed = allowOptionalPostForViewport,
-            pictureInPictureMode = pictureInPictureMode,
-            stereoPreviewEnabled = stereoPreviewEnabled,
-            cubemapOverrideActive = cubemapPoseOverride != null,
-            showWater = effectiveFilter.showWater,
-            isolatedLocalId = effectiveFilter.isolatedLocalId,
-            cameraZ = viewCamPos[2],
-            waterHeight = lighting.waterHeight,
-        )
-    val reflPass = waterReflectionPass
-    if (reflPass != null) {
-        val reflRestoreFbo = post?.activeSceneFboId ?: 0
-        if (!es3Pipeline || post?.isFboBroken == true || !allowOptionalPostForViewport ||
-            pictureInPictureMode || !effectiveFilter.showWater
-        ) {
-            reflPass.releaseTargets()
-        } else if (!canRunPlanarReflection) {
-            reflPass.markSkippedThisFrame()
-        } else if (reflPass.beginPass(vw, vh, wantHdrColorTarget = linearSceneOutput, restoreFbo = reflRestoreFbo)) {
-            runWithMirroredWindingGuard(
-                setFrontFace = GLES20::glFrontFace,
-                setOffscreenReflectionPassActive = { offscreenReflectionPassActive = it },
-                onCompleted = {
-                    reflPass.endPass(
-                        restoreFbo = reflRestoreFbo,
-                        restoreViewportX = vx,
-                        restoreViewportY = vy,
-                        restoreWidth = vw,
-                        restoreHeight = vh,
-                    )
-                },
-                onAborted = {
-                    reflPass.markSkippedThisFrame()
-                    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, reflRestoreFbo)
-                    GLES20.glViewport(vx, vy, vw.coerceAtLeast(1), vh.coerceAtLeast(1))
-                },
-            ) {
-                val reflCamPos = reflectionCulling.reflCamPos
-                val reflectionClipZ = reflectionCulling.prepareReflectionPassMatrices(viewMat, projMat, skyViewMat, viewCamPos, lighting.waterHeight)
-                val suppressReflUnderwaterFog =
-                    GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(viewCamPos[2], reflCamPos[2], lighting.waterHeight)
-                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-                GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-                GLES20.glDepthFunc(GLES20.GL_LESS)
-                GLES20.glDepthMask(true)
-                if (es3Pipeline && uniformBuffers.isReady) {
-                    uniformBuffers.uploadFrame(
-                        viewProj = reflectionCulling.reflViewProjMat,
-                        fogColor = aurora.skyFogHorizonColor,
-                        waterHeight = lighting.waterHeight,
-                        fogDensity = aurora.skyFogDensity,
-                        fogHeightFalloff = aurora.skyFogHeightFalloff,
-                        bloomStrength = aurora.bloomStrength,
-                        toneMapEnabled = if (directToneMap) 1f else 0f,
-                        fogInscatter = aurora.fogInscatterColor,
-                        waterFogColor = lighting.fogColor,
-                        waterFogDensity = lighting.fogDensity,
-                        waterFogKS = lighting.fogKS,
-                        camPos = reflCamPos,
-                        lightCount = activeLights.size,
-                        lightDir = lighting.lightDir,
-                        lightColor = lighting.lightColor,
-                        ambientColor = lighting.ambient,
-                        lightPosRange = lightPosRangeBuf,
-                        lightColorInt = lightColorIntBuf,
-                        waterClipZ = reflectionClipZ,
-                        suppressUnderwaterCamFog = suppressReflUnderwaterFog,
-                    )
-                }
-                if (effectiveFilter.showSky && !studioOverride) {
-                    env.drawSky(
-                        lib[GlesShaderProgramId.SKY],
-                        reflectionCulling.reflSkyViewProjMat,
-                        shaderTimeSeconds,
-                        aurora,
-                        directToneMap = directToneMap,
-                        allowAurora = false,
-                        counters = frameCounters,
-                    )
-                }
-                if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
-                    env.drawTerrain(
-                        lib[GlesShaderProgramId.TERRAIN],
-                        reflectionCulling.reflViewProjMat,
-                        lighting,
-                        reflCamPos,
-                        aurora,
-                        linearOutput = linearSceneOutput,
-                        frustumCuller = reflectionCulling.reflectionFrustumCuller,
-                        maxDrawDistance = effectiveDrawDistanceMeters(),
-                        uboReady = es3Pipeline && uniformBuffers.isReady,
-                        lightCount = activeLights.size,
-                        lightPosRange = lightPosRangeBuf,
-                        lightColorInt = lightColorIntBuf,
-                        projectors = activeProjectors,
-                        projectorBuffers = projectorUniformBuffers,
-                        counters = frameCounters,
-                        skyIbl = skyIblManager,
-                        iblAmbiance = localProbeAmbiance.currentAmbiance,
-                        waterClipZ = reflectionClipZ,
-                        suppressUnderwaterCamFog = suppressReflUnderwaterFog,
-                    )
-                }
-                GLES20.glDisable(GLES20.GL_BLEND)
-                GLES20.glDepthMask(true)
-                GLES20.glEnable(GLES20.GL_CULL_FACE)
-                GLES20.glCullFace(GLES20.GL_BACK)
-                val reflOpaque = reflectionCulling.filterReflectionOpaque(buckets.opaque)
-                val reflOpaqueBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
-                    sourceOpaque = buckets.opaque,
-                    sourceBatches = buckets.opaqueBatches,
-                    filteredOpaque = reflOpaque,
-                    scratch = filteredOpaqueBatchScratch,
-                    instancingEnabled = instancingEnabled,
-                )
-                val reflTransparent =
-                    if (GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
-                            deviceTier = deviceTier,
-                            gpuOverloaded = framePacing.isGpuOverloaded,
-                            thermalThrottling = isThermalThrottling,
-                            budgetTier = currentBudget.tier,
-                        )
-                    ) {
-                        reflectionCulling.filterReflectionTransparent(buckets.transparent)
-                    } else {
-                        emptyList()
-                    }
-                offscreenReflectionPassActive = true
-                drawBucket(
-                    reflOpaque,
-                    lib,
-                    tex,
-                    env,
-                    aurora,
-                    directToneMap,
-                    isTransparentPass = false,
-                    cameraPos = reflCamPos,
-                    viewProj = reflectionCulling.reflViewProjMat,
-                    batches = reflOpaqueBatches,
-                    counters = frameCounters,
-                    suppressUnderwaterCamFog = suppressReflUnderwaterFog,
-                )
-                if (reflTransparent.isNotEmpty()) {
-                    GLES20.glEnable(GLES20.GL_BLEND)
-                    GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-                    GLES20.glDepthMask(false)
-                    GLES20.glEnable(GLES20.GL_CULL_FACE)
-                    GLES20.glCullFace(GLES20.GL_BACK)
-                    try {
-                        drawBucket(
-                            reflTransparent,
-                            lib,
-                            tex,
-                            env,
-                            aurora,
-                            directToneMap,
-                            isTransparentPass = true,
-                            cameraPos = reflCamPos,
-                            viewProj = reflectionCulling.reflViewProjMat,
-                            counters = frameCounters,
-                            suppressUnderwaterCamFog = suppressReflUnderwaterFog,
-                        )
-                    } finally {
-                        GLES20.glDepthMask(true)
-                        GLES20.glDisable(GLES20.GL_BLEND)
-                        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-                        GLES20.glEnable(GLES20.GL_CULL_FACE)
-                        GLES20.glCullFace(GLES20.GL_BACK)
-                    }
-                }
-            }
-            if (es3Pipeline && uniformBuffers.isReady) {
-                uniformBuffers.uploadFrame(
-                    viewProj = viewProjMat,
-                    fogColor = aurora.skyFogHorizonColor,
-                    waterHeight = lighting.waterHeight,
-                    fogDensity = aurora.skyFogDensity,
-                    fogHeightFalloff = aurora.skyFogHeightFalloff,
-                    bloomStrength = aurora.bloomStrength,
-                    toneMapEnabled = if (directToneMap) 1f else 0f,
-                    fogInscatter = aurora.fogInscatterColor,
-                    waterFogColor = lighting.fogColor,
-                    waterFogDensity = lighting.fogDensity,
-                    waterFogKS = lighting.fogKS,
-                    camPos = viewCamPos,
-                    lightCount = activeLights.size,
-                    lightDir = lighting.lightDir,
-                    lightColor = lighting.lightColor,
-                    ambientColor = lighting.ambient,
-                    lightPosRange = lightPosRangeBuf,
-                    lightColorInt = lightColorIntBuf,
-                    waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
-                    suppressUnderwaterCamFog = false,
-                )
-            }
-            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-            GLES20.glDepthFunc(GLES20.GL_LESS)
-            GLES20.glDepthMask(true)
-        }
-    }
+    val canRunPlanarReflection = renderWaterPlanarReflectionPass(
+        vx = vx,
+        vy = vy,
+        vw = vw,
+        vh = vh,
+        pose = pose,
+        fov = fov,
+        vpAspect = vpAspect,
+        es3Pipeline = es3Pipeline,
+        instancingEnabled = instancingEnabled,
+        linearSceneOutput = linearSceneOutput,
+        directToneMap = directToneMap,
+        shaderTimeSeconds = shaderTimeSeconds,
+        allowOptionalPostForViewport = allowOptionalPostForViewport,
+        lib = lib,
+        tex = tex,
+        env = env,
+        buckets = buckets,
+        aurora = aurora,
+        post = post,
+        effectiveFilter = effectiveFilter,
+        studioOverride = studioOverride,
+    )
 
     // 0b. Optional ES 3.0 amortized local reflection probe cubemap capture (1 face/frame)
     val probePass = localProbeCapturePass
