@@ -82,6 +82,7 @@ object ViewportOverlayRoleScanner {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
+            File("../app/src/main/kotlin/app/linkpoint/viewer/ui"),
         )
         return candidates.firstOrNull { it.isDirectory }
             ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
