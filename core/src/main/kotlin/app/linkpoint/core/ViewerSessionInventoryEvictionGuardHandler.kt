@@ -518,6 +518,21 @@ internal fun ViewerSession.requireMutableFolder(folderId: UUID): InventoryFolder
         )
         throw IllegalArgumentException(msg)
     }
+    val protectedAncestor = state.firstProtectedAncestor(folderId)
+    if (protectedAncestor != null) {
+        val msg = "Folder \"${existing.name}\" is inside protected folder \"${protectedAncestor.name}\" and cannot be renamed, moved, deleted, or shared. Unprotect \"${protectedAncestor.name}\" first."
+        val typedReason = SessionNoticeReason.FolderInsideProtectedAncestor(
+            folderName = existing.name,
+            protectedAncestorName = protectedAncestor.name,
+        )
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                text = msg,
+                typedReason = typedReason,
+            ),
+        )
+        throw InventoryGuardException(typedReason, msg)
+    }
     val protectedDescendant = state.firstProtectedDescendant(folderId)
     if (protectedDescendant != null) {
         val msg = "Folder \"${existing.name}\" contains protected folder \"${protectedDescendant.name}\" and cannot be modified. Unprotect it first."

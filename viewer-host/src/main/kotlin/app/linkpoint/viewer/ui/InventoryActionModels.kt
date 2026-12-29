@@ -260,6 +260,7 @@ data class InventoryChipFilterSelection(
 data class InventoryActionCapabilities(
     val isProtectedSystemFolder: Boolean,
     val isUserProtectedFolder: Boolean = false,
+    val hasProtectedAncestor: Boolean = false,
     val hasProtectedDescendant: Boolean = false,
     val canToggleProtection: Boolean = false,
     val isTrashRootFolder: Boolean,

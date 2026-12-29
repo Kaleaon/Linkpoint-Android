@@ -387,6 +387,7 @@
     <string name="core_notice_editable_no_modify">You do not have permission to modify this item.</string>
     <string name="core_notice_event_queue_error">Event queue error: %1$s</string>
     <string name="core_notice_event_queue_gone">Region event queue is no longer available</string>
+    <string name="core_notice_folder_inside_protected_ancestor">Folder %1$s is inside protected folder %2$s and cannot be modified.</string>
     <string name="core_notice_generic_detail" translatable="false">%1$s</string>
     <string name="core_notice_gestures_disabled">Gestures are currently disabled. Enable them in Gestures to play.</string>
     <string name="core_notice_group_ban_failed">Could not update the group ban list.</string>
@@ -423,6 +424,7 @@
     <string name="core_notice_item_in_trash_play_gesture">Cannot play gesture %1$s while it is in Trash.</string>
     <string name="core_notice_item_in_trash_rez">Cannot rez %1$s while it is in Trash.</string>
     <string name="core_notice_item_in_trash_wear">Cannot wear %1$s while it is in Trash.</string>
+    <string name="core_notice_item_inside_protected_folder">Item %1$s is inside protected folder %2$s and cannot be moved or deleted.</string>
     <string name="core_notice_library_folder_cannot_empty">Cannot empty Library folder %1$s.</string>
     <string name="core_notice_library_folder_read_only">Library folders are read-only.</string>
     <string name="core_notice_library_folder_read_only_named">Library folder %1$s is read-only.</string>
@@ -1670,6 +1672,7 @@
     <string name="inventory_properties_title">Item Properties</string>
     <string name="inventory_protect_folder">Protect folder</string>
     <string name="inventory_protected_badge">Protected folder</string>
+    <string name="inventory_protected_by_ancestor_badge">Protected by %1$s</string>
     <string name="inventory_protected_folder_lock_cd">Protected folder</string>
     <string name="inventory_protected_folders_close_cd">Close Protected Folders</string>
     <plurals name="inventory_protected_folders_count">

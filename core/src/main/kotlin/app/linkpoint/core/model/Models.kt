@@ -539,6 +539,14 @@ sealed interface SessionNoticeReason {
     data class SystemFolderProtected(val folderName: String) : SessionNoticeReason
     data class SystemFolderCannotEmpty(val folderName: String) : SessionNoticeReason
     data class UserFolderProtected(val folderName: String) : SessionNoticeReason
+    data class FolderInsideProtectedAncestor(
+        val folderName: String,
+        val protectedAncestorName: String,
+    ) : SessionNoticeReason
+    data class ItemInsideProtectedFolder(
+        val itemName: String,
+        val protectedFolderName: String,
+    ) : SessionNoticeReason
     data class AncestorContainsProtectedFolder(
         val folderName: String,
         val protectedChildName: String,

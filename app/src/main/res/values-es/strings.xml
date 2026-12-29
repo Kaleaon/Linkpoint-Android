@@ -369,6 +369,7 @@
     <string name="core_notice_editable_no_modify">No tienes permiso para modificar este elemento.</string>
     <string name="core_notice_event_queue_error">Error en la cola de eventos: %1$s</string>
     <string name="core_notice_event_queue_gone">La cola de eventos de la región ya no está disponible</string>
+    <string name="core_notice_folder_inside_protected_ancestor">La carpeta %1$s está dentro de la carpeta protegida %2$s y no se puede modificar.</string>
     <string name="core_notice_gestures_disabled">Los gestos están desactivados. Actívalos en Gestos para reproducirlos.</string>
     <string name="core_notice_group_ban_failed">No se pudo actualizar la lista de expulsados del grupo.</string>
     <string name="core_notice_group_ban_failed_detail">No se pudo actualizar la lista de expulsados del grupo: %1$s</string>
@@ -405,6 +406,7 @@
     <string name="core_notice_item_in_trash_play_gesture">No se puede reproducir el gesto %1$s mientras esté en la Papelera.</string>
     <string name="core_notice_item_in_trash_rez">No se puede materializar %1$s mientras esté en la Papelera.</string>
     <string name="core_notice_item_in_trash_wear">No se puede vestir %1$s mientras esté en la Papelera.</string>
+    <string name="core_notice_item_inside_protected_folder">El elemento %1$s está dentro de la carpeta protegida %2$s y no se puede mover ni eliminar.</string>
     <string name="core_notice_library_folder_cannot_empty">No se puede vaciar la carpeta de la Biblioteca %1$s.</string>
     <string name="core_notice_library_folder_read_only">Las carpetas de la Biblioteca son de solo lectura.</string>
     <string name="core_notice_library_folder_read_only_named">La carpeta de la Biblioteca %1$s es de solo lectura.</string>
@@ -1706,6 +1708,7 @@
     <string name="inventory_properties_title">Propiedades del artículo</string>
     <string name="inventory_protect_folder">Proteger carpeta</string>
     <string name="inventory_protected_badge">Carpeta protegida</string>
+    <string name="inventory_protected_by_ancestor_badge">Protegido por %1$s</string>
     <string name="inventory_protected_folder_lock_cd">Carpeta protegida</string>
     <string name="inventory_protected_folders_close_cd">Cerrar carpetas protegidas</string>
     <plurals name="inventory_protected_folders_count">

@@ -369,6 +369,7 @@
     <string name="core_notice_editable_no_modify">Vous n\'avez pas l\'autorisation de modifier cet élément.</string>
     <string name="core_notice_event_queue_error">Erreur de la file d\'événements : %1$s</string>
     <string name="core_notice_event_queue_gone">La file d\'événements de la région n\'est plus disponible</string>
+    <string name="core_notice_folder_inside_protected_ancestor">Le dossier %1$s se trouve dans le dossier protégé %2$s et ne peut pas être modifié.</string>
     <string name="core_notice_gestures_disabled">Les gestes sont actuellement désactivés. Activez-les dans Gestes pour les jouer.</string>
     <string name="core_notice_group_ban_failed">Impossible de mettre à jour la liste des bannissements du groupe.</string>
     <string name="core_notice_group_ban_failed_detail">Impossible de mettre à jour la liste des bannissements du groupe : %1$s</string>
@@ -405,6 +406,7 @@
     <string name="core_notice_item_in_trash_play_gesture">Impossible de jouer le geste %1$s tant qu\'il est dans la corbeille.</string>
     <string name="core_notice_item_in_trash_rez">Impossible de rezzer %1$s tant qu\'il est dans la corbeille.</string>
     <string name="core_notice_item_in_trash_wear">Impossible de porter %1$s tant qu\'il est dans la corbeille.</string>
+    <string name="core_notice_item_inside_protected_folder">L\'élément %1$s se trouve dans le dossier protégé %2$s et ne peut pas être déplacé ni supprimé.</string>
     <string name="core_notice_library_folder_cannot_empty">Impossible de vider le dossier de bibliothèque %1$s.</string>
     <string name="core_notice_library_folder_read_only">Les dossiers de la bibliothèque sont en lecture seule.</string>
     <string name="core_notice_library_folder_read_only_named">Le dossier de bibliothèque %1$s est en lecture seule.</string>
@@ -1706,6 +1708,7 @@
     <string name="inventory_properties_title">Propriétés de l\'article</string>
     <string name="inventory_protect_folder">Protéger le dossier</string>
     <string name="inventory_protected_badge">Dossier protégé</string>
+    <string name="inventory_protected_by_ancestor_badge">Protégé par %1$s</string>
     <string name="inventory_protected_folder_lock_cd">Dossier protégé</string>
     <string name="inventory_protected_folders_close_cd">Fermer les dossiers protégés</string>
     <plurals name="inventory_protected_folders_count">

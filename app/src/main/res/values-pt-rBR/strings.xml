@@ -369,6 +369,7 @@
     <string name="core_notice_editable_no_modify">Você não tem permissão para modificar este item.</string>
     <string name="core_notice_event_queue_error">Erro na fila de eventos: %1$s</string>
     <string name="core_notice_event_queue_gone">A fila de eventos da região não está mais disponível</string>
+    <string name="core_notice_folder_inside_protected_ancestor">A pasta %1$s está dentro da pasta protegida %2$s e não pode ser modificada.</string>
     <string name="core_notice_gestures_disabled">Os gestos estão desativados. Ative-os em Gestos para reproduzir.</string>
     <string name="core_notice_group_ban_failed">Não foi possível atualizar a lista de banidos do grupo.</string>
     <string name="core_notice_group_ban_failed_detail">Não foi possível atualizar a lista de banidos do grupo: %1$s</string>
@@ -405,6 +406,7 @@
     <string name="core_notice_item_in_trash_play_gesture">Não é possível reproduzir o gesto %1$s enquanto ele estiver na Lixeira.</string>
     <string name="core_notice_item_in_trash_rez">Não é possível materializar %1$s enquanto ele estiver na Lixeira.</string>
     <string name="core_notice_item_in_trash_wear">Não é possível vestir %1$s enquanto ele estiver na Lixeira.</string>
+    <string name="core_notice_item_inside_protected_folder">O item %1$s está dentro da pasta protegida %2$s e não pode ser movido nem excluído.</string>
     <string name="core_notice_library_folder_cannot_empty">Não é possível esvaziar a pasta da Biblioteca %1$s.</string>
     <string name="core_notice_library_folder_read_only">As pastas da Biblioteca são somente leitura.</string>
     <string name="core_notice_library_folder_read_only_named">A pasta da Biblioteca %1$s é somente leitura.</string>
@@ -1706,6 +1708,7 @@
     <string name="inventory_properties_title">Propriedades do Item</string>
     <string name="inventory_protect_folder">Proteger pasta</string>
     <string name="inventory_protected_badge">Pasta protegida</string>
+    <string name="inventory_protected_by_ancestor_badge">Protegido por %1$s</string>
     <string name="inventory_protected_folder_lock_cd">Pasta protegida</string>
     <string name="inventory_protected_folders_close_cd">Fechar pastas protegidas</string>
     <plurals name="inventory_protected_folders_count">

@@ -734,7 +734,8 @@ internal suspend fun ViewerSession.moveInventoryItemInternal(
     deferredActiveRefreshes: MutableSet<UUID>? = null,
 ) {
     requireConnected()
-    val source = _inventory.value.findItem(itemId)
+    val state = _inventory.value
+    val source = state.findItem(itemId)
     source?.let {
         requireNotLibraryItem(
             it,
@@ -758,6 +759,25 @@ internal suspend fun ViewerSession.moveInventoryItemInternal(
                 if (allowTrash) CurrentOutfitItemAction.MOVE_TO_TRASH else CurrentOutfitItemAction.MOVE,
             ),
         )
+        val protectingFolder = state.protectingUserFolder(it.parentId)
+        if (protectingFolder != null && (allowTrash || !state.isInSubtree(newFolderId, protectingFolder.id))) {
+            val msg = if (allowTrash) {
+                "Item \"${it.name}\" is inside protected folder \"${protectingFolder.name}\" and cannot be moved to Trash. Unprotect \"${protectingFolder.name}\" first."
+            } else {
+                "Item \"${it.name}\" is inside protected folder \"${protectingFolder.name}\" and cannot be moved outside it. Unprotect \"${protectingFolder.name}\" first."
+            }
+            val typedReason = SessionNoticeReason.ItemInsideProtectedFolder(
+                itemName = it.name,
+                protectedFolderName = protectingFolder.name,
+            )
+            val _ = _notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = typedReason,
+                ),
+            )
+            throw InventoryGuardException(typedReason, msg)
+        }
     }
     if (allowTrash) {
         requireItemNotActivelyWorn(itemId, source, WornItemBlockedAction.TRASH)
