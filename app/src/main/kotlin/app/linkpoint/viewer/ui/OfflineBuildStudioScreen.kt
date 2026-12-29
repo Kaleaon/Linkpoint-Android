@@ -545,8 +545,10 @@ internal fun OfflineBuildStudioScreen(
             }
 
             else -> {
-                statusBanner = null
-                showOutboxQueueDialog = true
+                runGuardedAction {
+                    statusBanner = null
+                    showOutboxQueueDialog = true
+                }
             }
         }
     }
@@ -1125,22 +1127,26 @@ internal fun OfflineBuildStudioScreen(
             onFocusCamera = { center, radius ->
                 cameraState = cameraState.focusOn(center, radius)
             },
-            onShowLinearArray = { showLinearArray = true },
-            onShowColladaExportDialog = { showColladaExportDialog = true },
+            onShowLinearArray = { runGuardedAction { showLinearArray = true } },
+            onShowColladaExportDialog = { runGuardedAction { showColladaExportDialog = true } },
             openQueueOutboxDialog = openQueueOutboxDialog,
             onRequestOpenPfs = { hasOverwriteRisk ->
-                if (hasOverwriteRisk) {
-                    pendingPfsOverwriteAction = PendingPfsOverwriteAction.OPEN
-                } else {
-                    fileLaunchers.launchOpenPfsPicker()
+                runGuardedAction {
+                    if (hasOverwriteRisk) {
+                        pendingPfsOverwriteAction = PendingPfsOverwriteAction.OPEN
+                    } else {
+                        fileLaunchers.launchOpenPfsPicker()
+                    }
                 }
             },
-            onRequestSavePfs = fileLaunchers.launchSavePfsPicker,
+            onRequestSavePfs = { runGuardedAction { fileLaunchers.launchSavePfsPicker() } },
             onRequestRecoverPfs = { hasOverwriteRisk ->
-                if (hasOverwriteRisk) {
-                    pendingPfsOverwriteAction = PendingPfsOverwriteAction.RECOVER
-                } else {
-                    fileLaunchers.launchRecoverPfs(false)
+                runGuardedAction {
+                    if (hasOverwriteRisk) {
+                        pendingPfsOverwriteAction = PendingPfsOverwriteAction.RECOVER
+                    } else {
+                        fileLaunchers.launchRecoverPfs(false)
+                    }
                 }
             },
             onOpenAssetPicker = openOfflineAssetPicker,
