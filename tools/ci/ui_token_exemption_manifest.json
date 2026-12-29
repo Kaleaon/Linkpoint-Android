@@ -2,6 +2,9 @@
   "schema_version": 1,
   "ui_kotlin_source_roots": [
     "app/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui",
+    "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
@@ -27,7 +30,7 @@
       "CameraTextureCaptureDialog.kt",
       "EepCameraLightingCaptureDialog.kt",
       "LocalTextureSketchpadDialog.kt",
-      "QuickPrefsDrawer.kt",
+      "SharedFeaturePrimitives.kt",
       "components/AccessibleControlDefaults.kt",
       "qr/QrPairingSheet.kt"
     ],
@@ -195,6 +198,11 @@
     "ControllerMappingDiagram.kt": 1,
     "WorldPhototoolsOverlay.kt": 1,
     "components/SkinNativeControlPalettes.kt": 3
+  },
+  "brutalist_ui_wash_exempt_canvas_overlays": {
+    "HudOverlayLayoutControls.kt": "L1490: 2D HUD layout safe-area preview frame drawn on a layered canvas; partial alpha preserves visibility of underlying HUD layout guides.",
+    "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
+    "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible."
   },
   "tracked_live_regression_budgets": {}
 }

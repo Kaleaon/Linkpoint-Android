@@ -397,7 +397,18 @@
     </plurals>
     <string name="inventory_action_new_notecard">新しいノートカード</string>
     <string name="inventory_action_sheet_close_cd">%1$sを閉じる</string>
+    <string name="inventory_action_tags_and_label">タグとラベル</string>
+    <string name="inventory_action_tags_and_label_subtitle">ローカルタグまたはカラーラベルを追加</string>
     <string name="inventory_action_upload_local_asset">ローカルアセットをアップロード</string>
+    <string name="inventory_color_label_blue">ブルー</string>
+    <string name="inventory_color_label_gray">グレー</string>
+    <string name="inventory_color_label_green">グリーン</string>
+    <string name="inventory_color_label_none">なし</string>
+    <string name="inventory_color_label_orange">オレンジ</string>
+    <string name="inventory_color_label_pink">ピンク</string>
+    <string name="inventory_color_label_purple">パープル</string>
+    <string name="inventory_color_label_red">レッド</string>
+    <string name="inventory_color_label_yellow">イエロー</string>
     <string name="inventory_create_bulk_upload_assets">アセットを一括アップロード</string>
     <string name="inventory_create_menu">作成</string>
     <string name="inventory_create_menu_title">%1$sに作成</string>
@@ -447,6 +458,7 @@
     <string name="inventory_filter_section_more_types">その他の種類（複数選択）</string>
     <string name="inventory_filter_section_permissions">権限（複数選択）</string>
     <string name="inventory_filter_section_scope">範囲</string>
+    <string name="inventory_filter_section_tags_and_labels">タグとラベル</string>
     <string name="inventory_filter_since_logoff">ログオフ以降</string>
     <string name="inventory_filter_since_logoff_fallback_summary">前回のログオフ履歴がないため、現在のログイン時刻を使用します。</string>
     <string name="inventory_filter_since_logoff_summary">前回のセッション終了以降</string>
@@ -517,6 +529,38 @@
     <string name="inventory_sheet_edit_script">スクリプトを編集</string>
     <string name="inventory_sheet_view_material">マテリアルを表示</string>
     <string name="inventory_sheet_view_script">スクリプトを表示</string>
+    <string name="inventory_smart_collection_apply_action">スマートコレクションを適用または解除</string>
+    <string name="inventory_smart_collection_delete_button">プリセットを削除</string>
+    <string name="inventory_smart_collection_deleted_notice">スマートコレクション「%1$s」を削除しました。</string>
+    <string name="inventory_smart_collection_limit_reached">アカウントごとに最大%1$d件のスマートコレクションを保存できます。</string>
+    <string name="inventory_smart_collection_manage_action">プリセットの名前変更または削除</string>
+    <string name="inventory_smart_collection_manage_title">スマートコレクションを管理</string>
+    <string name="inventory_smart_collection_name_label">プリセット名</string>
+    <string name="inventory_smart_collection_name_placeholder">例: ロールプレイ衣装</string>
+    <string name="inventory_smart_collection_rename_button">名前変更</string>
+    <string name="inventory_smart_collection_renamed_notice">スマートコレクションの名前を「%1$s」に変更しました。</string>
+    <string name="inventory_smart_collection_save_button">保存</string>
+    <string name="inventory_smart_collection_save_helper">現在のフィルターと並び順をこのアカウントにローカル保存します。</string>
+    <string name="inventory_smart_collection_save_preset_button">プリセットを保存</string>
+    <string name="inventory_smart_collection_save_title">スマートコレクションを保存</string>
+    <string name="inventory_smart_collection_saved_notice">スマートコレクション「%1$s」を保存しました。</string>
+    <string name="inventory_smart_collection_starter_demos">整理対象のデモ</string>
+    <string name="inventory_smart_collection_starter_gifts">譲渡可能なギフト</string>
+    <string name="inventory_smart_collection_starter_unpacked">最近開封した項目</string>
+    <string name="inventory_smart_collections_helper">タップして適用または解除。カスタムプリセットを長押しすると名前変更や削除ができます。</string>
+    <string name="inventory_smart_collections_section_title">スマートコレクション</string>
+    <string name="inventory_tags_add_button">追加</string>
+    <plurals name="inventory_tags_count_summary">
+        <item quantity="other">%1$d / %2$d 件のタグ</item>
+    </plurals>
+    <string name="inventory_tags_editor_title">タグとラベル: %1$s</string>
+    <string name="inventory_tags_input_label">新しいタグ</string>
+    <string name="inventory_tags_input_placeholder">例: formal, cyber, mesh</string>
+    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_remove_cd">タグ %1$s を削除</string>
+    <string name="inventory_tags_section_color_label">カラーラベル</string>
+    <string name="inventory_tags_section_tags">タグ</string>
+    <string name="inventory_tags_suggestions_label">既存のタグ</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="other">ゴミ箱内の%1$d件のアイテムを完全に削除しますか？この操作は元に戻せません。</item>
     </plurals>
@@ -1334,6 +1378,10 @@
     <string name="social_people_detail_section_social">ソーシャル</string>
     <string name="social_people_detail_section_utilities">ユーティリティ</string>
     <string name="social_people_follow">フォロー</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="other">レズ記念日まであと %1$d 日</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">今日がレズ記念日</string>
     <string name="social_people_friends_list_empty">グリッドからフレンドリストが送信されませんでした。</string>
     <string name="social_people_friends_offline_empty">オフラインのフレンドはいません。</string>
     <string name="social_people_friends_online_empty">現在オンラインのフレンドはいません。</string>
@@ -1508,6 +1556,12 @@
     <string name="social_profile_edit_classified_listing">クラシファイドを編集</string>
     <string name="social_profile_edit_display_name">表示名を編集する</string>
     <string name="social_profile_edit_pick">ピックを編集</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="other">%1$d 回遭遇 · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="other">%1$d 回遭遇 · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">有効な現実の写真UUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_err_sl_portrait_uuid">有効なSLポートレートUUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_error_delete_classified">クラシファイドを削除できませんでした。</string>
@@ -1579,6 +1633,7 @@
     <plurals name="social_profile_group_roles">
         <item quantity="other">%1$d の役割</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">共通</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s では、グループプロファイルが利用できなくなった。</string>
     <string name="social_profile_groups_empty">パブリックグループがリストされていない。</string>
@@ -1621,8 +1676,23 @@
     <string name="social_profile_request_tp_sent">%1$sにテレポートを依頼しました。</string>
     <string name="social_profile_resident_profile">在留資格情報</string>
     <string name="social_profile_resident_uuid_clip_label">住人UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="other">次のレズ記念日まであと %1$d 日</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">レズ記念日を通知</string>
+    <string name="social_profile_rez_day_remind_active">レズ記念日の通知設定済み</string>
+    <string name="social_profile_rez_day_remind_state_off">レズ記念日の通知はオフです</string>
+    <string name="social_profile_rez_day_remind_state_on">レズ記念日の通知を設定しました</string>
+    <string name="social_profile_rez_day_reminder_canceled">%1$s のレズ記念日リマインダーを解除しました</string>
+    <string name="social_profile_rez_day_reminder_description">%1$s にレズ記念日のお祝いを送りましょう。</string>
+    <string name="social_profile_rez_day_reminder_scheduled">%1$s の毎年のレズ記念日リマインダーを設定しました</string>
+    <string name="social_profile_rez_day_reminder_title">%1$s のレズ記念日</string>
+    <string name="social_profile_rez_day_today">今日がレズ記念日です！</string>
     <string name="social_profile_save_pick">ピックを保存</string>
     <string name="social_profile_share_profile">プロフィールを共有</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="other">共通グループ %1$d 件</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>
     <string name="social_profile_status_clipboard_unavailable">クリップボードにアクセスできませんでした。</string>
     <string name="social_profile_status_copied_uuid">住人UUIDをクリップボードにコピーしました。</string>

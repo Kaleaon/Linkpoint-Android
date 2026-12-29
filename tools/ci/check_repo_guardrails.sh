@@ -2680,7 +2680,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug].each do |lib_task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |lib_task|
         if lint_run.match?(/(?:^|\s)#{Regexp.escape(lib_task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): library task #{lib_task} must run in lib-lint-debug, not app-lint-debug"
         end
@@ -2724,7 +2724,7 @@ else
       errors << "reusable-verify.yml (job lib-lint-debug): must run library :lintDebug tasks"
     else
       lib_lint_run = lib_lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :viewer-theme:lintDebug :viewer-ui-state:lintDebug :viewer-ui-components:lintDebug :feature-build-studio:lintDebug :feature-settings:lintDebug].each do |task|
         unless lib_lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job lib-lint-debug): must run #{task}"
         end
@@ -2750,6 +2750,9 @@ else
         upload_path.include?("viewer-host/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-theme/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-ui-state/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-ui-components/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-build-studio/build/reports/lint-results-*.*") &&
+        upload_path.include?("feature-settings/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lib_lint_report_upload
@@ -2879,6 +2882,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host:testDebugUnitTest
   :viewer-theme:testDebugUnitTest
   :viewer-ui-state:testDebugUnitTest
+  :viewer-ui-components:testDebugUnitTest
+  :feature-build-studio:testDebugUnitTest
+  :feature-settings:testDebugUnitTest
   :app:verifyRoborazziDebug
   :app:compileDebugAndroidTestKotlin
   :app:checkDebugAarMetadata
@@ -2889,6 +2895,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host:lintDebug
   :viewer-theme:lintDebug
   :viewer-ui-state:lintDebug
+  :viewer-ui-components:lintDebug
+  :feature-build-studio:lintDebug
+  :feature-settings:lintDebug
   :app:lintDebug
   :viewer-contracts:lintRelease
   :world:lintRelease
@@ -2897,6 +2906,9 @@ required_ci_baseline_tasks = %w[
   :viewer-host:lintRelease
   :viewer-theme:lintRelease
   :viewer-ui-state:lintRelease
+  :viewer-ui-components:lintRelease
+  :feature-build-studio:lintRelease
+  :feature-settings:lintRelease
   :app:lintRelease
 ]
 required_ci_baseline_tasks.each do |task|
@@ -3183,7 +3195,13 @@ required_common_verification_tasks = %w[
   :viewer-theme:compileDebugUnitTestKotlin
   :viewer-theme:compileReleaseKotlin
   :viewer-ui-state:compileDebugUnitTestKotlin
+  :viewer-ui-components:compileDebugUnitTestKotlin
+  :feature-build-studio:compileDebugUnitTestKotlin
+  :feature-settings:compileDebugUnitTestKotlin
   :viewer-ui-state:compileReleaseKotlin
+  :viewer-ui-components:compileReleaseKotlin
+  :feature-build-studio:compileReleaseKotlin
+  :feature-settings:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata
@@ -4629,15 +4647,25 @@ unless ruleset_only
           end
         end
 
-        check_pdl_no_secrets = lambda do |node, path_label|
+        allowed_build_debug_secrets = %w[
+          DEBUG_KEYSTORE_BASE64
+          DEBUG_KEYSTORE_PASSWORD
+          DEBUG_KEY_ALIAS
+          DEBUG_KEY_PASSWORD
+        ]
+
+        check_pdl_no_secrets = lambda do |node, path_label, allow_debug_signing_secrets|
           case node
           when Hash
-            node.each { |k, v| check_pdl_no_secrets.call(v, "#{path_label}.#{k}") }
+            node.each { |k, v| check_pdl_no_secrets.call(v, "#{path_label}.#{k}", allow_debug_signing_secrets) }
           when Array
-            node.each_with_index { |item, idx| check_pdl_no_secrets.call(item, "#{path_label}[#{idx}]") }
+            node.each_with_index { |item, idx| check_pdl_no_secrets.call(item, "#{path_label}[#{idx}]", allow_debug_signing_secrets) }
           when String
-            if node.match?(/\bsecrets\s*(?:\.|\[)/)
+            node.scan(/\bsecrets\s*(?:\.\s*([A-Za-z0-9_]+)|\[[^\]]*\])/) do |match|
+              secret_name = match[0]
+              next if allow_debug_signing_secrets && secret_name && allowed_build_debug_secrets.include?(secret_name)
               errors << "physical-device-lab.yml (#{path_label}): unprivileged job must not reference secrets.*"
+              break
             end
           end
         end
@@ -4819,7 +4847,7 @@ unless ruleset_only
             if job.key?("environment")
               errors << "physical-device-lab.yml (job #{job_id_s}): unprivileged job must not target an environment (got #{job["environment"].inspect})"
             end
-            check_pdl_no_secrets.call(job, "job #{job_id_s}")
+            check_pdl_no_secrets.call(job, "job #{job_id_s}", expected_build_jobs.key?(job_id_s))
 
             if expected_build_jobs.key?(job_id_s)
               expected_abi_flag = expected_build_jobs[job_id_s]
@@ -5759,7 +5787,7 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
             )
 
     uses_android_library_convention = bool(
-        re.search(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)", stripped)
+        re.search(r"\bid\s*\(\s*\"linkpoint\.android-(?:compose-)?library\"\s*\)", stripped)
     )
     if uses_android_library_convention:
         if not convention_plugin_checked:
@@ -5801,11 +5829,11 @@ for module_name, rel_path, heap_prop, required_tokens in module_specs:
     verified_modules.append((module_name, rel_path))
 
 android_plugin_re = re.compile(
-    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-library)\"\s*\)"
+    r"\b(?:id\s*\(\s*\"(?:com\.android\.(?:application|library|test)|linkpoint\.android-(?:compose-)?library)\"\s*\)"
     r"|alias\s*\(\s*libs\.plugins\.android\.(?:application|library|test)\s*\))"
 )
 robolectric_limiter_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.robolectric-test-limiter\"\s*\)")
-android_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-library\"\s*\)")
+android_library_convention_re = re.compile(r"\bid\s*\(\s*\"linkpoint\.android-(?:compose-)?library\"\s*\)")
 verified_test_limiter_modules: list[str] = []
 
 for build_file in sorted(repo_root.glob("*/build.gradle.kts")):

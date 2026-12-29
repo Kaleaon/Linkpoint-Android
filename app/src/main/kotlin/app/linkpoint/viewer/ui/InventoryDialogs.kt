@@ -286,7 +286,7 @@ internal fun ResidentPickerDialog(
         return
     }
 
-    val shareBodyHeaderReserve = (if (selectedTab == 2) 220.dp else 140.dp) +
+    val shareBodyHeaderReserve = (if (selectedTab == 2) 240.dp else 200.dp) +
         (if (isVerifyingShare || shareBlockedMessage != null) 40.dp else 0.dp)
     ThemedDialog(
         title = dialogTitleOverride ?: stringResource(R.string.inventory_share_dialog_title, target?.name.orEmpty()),

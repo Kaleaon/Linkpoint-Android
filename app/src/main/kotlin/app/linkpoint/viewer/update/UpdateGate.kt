@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +24,7 @@ import app.linkpoint.viewer.ui.asString
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 
 /**
@@ -107,7 +107,7 @@ internal fun UpdateGate(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (s.total > 0) {
-                        LinearProgressIndicator(
+                        ThemedLinearProgressIndicator(
                             progress = { s.fraction },
                             modifier = Modifier.fillMaxWidth().testTag("update_progress"),
                         )
@@ -117,7 +117,7 @@ internal fun UpdateGate(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        ThemedLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text(
                             stringResource(R.string.shell_update_downloading_indeterminate, s.release.tag),
                             style = MaterialTheme.typography.bodySmall,

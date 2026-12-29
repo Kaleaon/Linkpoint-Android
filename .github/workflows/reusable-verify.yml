@@ -22,6 +22,19 @@ on:
       macrobenchmark_outcome:
         description: 'Aggregated outcome of the app-macrobenchmark tests and baseline comparison steps'
         value: ${{ jobs.app-macrobenchmark.outputs.macrobenchmark_outcome }}
+    secrets:
+      DEBUG_KEYSTORE_BASE64:
+        description: 'Optional base64-encoded external debug keystore (outside repo, isolated from release signing)'
+        required: false
+      DEBUG_KEYSTORE_PASSWORD:
+        description: 'Optional store password for the external debug keystore'
+        required: false
+      DEBUG_KEY_ALIAS:
+        description: 'Optional key alias for the external debug keystore'
+        required: false
+      DEBUG_KEY_PASSWORD:
+        description: 'Optional key password for the external debug keystore'
+        required: false
 
 permissions:
   contents: read
@@ -540,6 +553,9 @@ jobs:
             :viewer-host:spotlessCheck \
             :viewer-theme:spotlessCheck \
             :viewer-ui-state:spotlessCheck \
+            :viewer-ui-components:spotlessCheck \
+            :feature-build-studio:spotlessCheck \
+            :feature-settings:spotlessCheck \
             :app:spotlessCheck \
             :wear:spotlessCheck \
             :macrobenchmark:spotlessCheck \
@@ -607,7 +623,7 @@ jobs:
           scope: app-compile-debug
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -638,6 +654,9 @@ jobs:
             :viewer-host:compileDebugKotlin \
             :viewer-theme:compileDebugKotlin \
             :viewer-ui-state:compileDebugKotlin \
+            :viewer-ui-components:compileDebugKotlin \
+            :feature-build-studio:compileDebugKotlin \
+            :feature-settings:compileDebugKotlin \
             :app:compileFilamentMaterials \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
@@ -791,7 +810,7 @@ jobs:
           scope: app-checks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
+          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -834,6 +853,9 @@ jobs:
             :viewer-host:testDebugUnitTest \
             :viewer-theme:testDebugUnitTest \
             :viewer-ui-state:testDebugUnitTest \
+            :viewer-ui-components:testDebugUnitTest \
+            :feature-build-studio:testDebugUnitTest \
+            :feature-settings:testDebugUnitTest \
             :app:compileDebugKotlin \
             :core:compileKotlin \
             :app:compileDebugAndroidTestKotlin \
@@ -870,6 +892,9 @@ jobs:
             --results-dir viewer-host/build/test-results/testDebugUnitTest \
             --results-dir viewer-theme/build/test-results/testDebugUnitTest \
             --results-dir viewer-ui-state/build/test-results/testDebugUnitTest \
+            --results-dir viewer-ui-components/build/test-results/testDebugUnitTest \
+            --results-dir feature-build-studio/build/test-results/testDebugUnitTest \
+            --results-dir feature-settings/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload library JUnit XML reports
@@ -891,7 +916,13 @@ jobs:
             viewer-theme/build/test-results/testDebugUnitTest/**/*.xml
             viewer-theme/build/reports/tests/testDebugUnitTest/**
             viewer-ui-state/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-ui-components/build/test-results/testDebugUnitTest/**/*.xml
+            feature-build-studio/build/test-results/testDebugUnitTest/**/*.xml
+            feature-settings/build/test-results/testDebugUnitTest/**/*.xml
             viewer-ui-state/build/reports/tests/testDebugUnitTest/**
+            viewer-ui-components/build/reports/tests/testDebugUnitTest/**
+            feature-build-studio/build/reports/tests/testDebugUnitTest/**
+            feature-settings/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-checks)
@@ -1494,6 +1525,9 @@ jobs:
             :viewer-host:lintDebug \
             :viewer-theme:lintDebug \
             :viewer-ui-state:lintDebug \
+            :viewer-ui-components:lintDebug \
+            :feature-build-studio:lintDebug \
+            :feature-settings:lintDebug \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
             -Plinkpoint.enableSpotless=false \
@@ -1523,6 +1557,9 @@ jobs:
             viewer-host/build/reports/lint-results-*.*
             viewer-theme/build/reports/lint-results-*.*
             viewer-ui-state/build/reports/lint-results-*.*
+            viewer-ui-components/build/reports/lint-results-*.*
+            feature-build-studio/build/reports/lint-results-*.*
+            feature-settings/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Package dedicated Gradle lint build-cache delta (lib-lint-debug)
@@ -1647,7 +1684,7 @@ jobs:
           scope: app-lint-release
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
+          task-signature: ":viewer-contracts:lintRelease :world:lintRelease :viewer-data:lintRelease :media-audio:lintRelease :viewer-host:lintRelease :viewer-theme:lintRelease :viewer-ui-state:lintRelease :viewer-ui-components:lintRelease :feature-build-studio:lintRelease :feature-settings:lintRelease :app:lintRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentLibraryLintModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -1673,6 +1710,9 @@ jobs:
             :viewer-host:lintRelease \
             :viewer-theme:lintRelease \
             :viewer-ui-state:lintRelease \
+            :viewer-ui-components:lintRelease \
+            :feature-build-studio:lintRelease \
+            :feature-settings:lintRelease \
             :app:lintRelease \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
@@ -1704,6 +1744,9 @@ jobs:
             viewer-host/build/reports/lint-results-*.*
             viewer-theme/build/reports/lint-results-*.*
             viewer-ui-state/build/reports/lint-results-*.*
+            viewer-ui-components/build/reports/lint-results-*.*
+            feature-build-studio/build/reports/lint-results-*.*
+            feature-settings/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Package dedicated Gradle lint build-cache delta (app-lint-release)
@@ -2019,6 +2062,14 @@ jobs:
           profile: debug-x86_64
           fallback_profiles: benchmark-x86_64
 
+      - name: Set up external debug signing keystore (optional)
+        uses: ./.github/actions/setup-debug-keystore
+        with:
+          keystore_base64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          store_password: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          key_alias: ${{ secrets.DEBUG_KEY_ALIAS }}
+          key_password: ${{ secrets.DEBUG_KEY_PASSWORD }}
+
       # The step timeout must fire before the 60-minute job timeout: a
       # job-level timeout cancels the whole job, which continue-on-error
       # cannot absorb and which skips the warn/report/upload steps below
@@ -2258,6 +2309,14 @@ jobs:
         with:
           profile: benchmark-x86_64
           fallback_profiles: debug-x86_64
+
+      - name: Set up external debug signing keystore (optional)
+        uses: ./.github/actions/setup-debug-keystore
+        with:
+          keystore_base64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          store_password: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          key_alias: ${{ secrets.DEBUG_KEY_ALIAS }}
+          key_password: ${{ secrets.DEBUG_KEY_PASSWORD }}
 
       # Only needed as a separate step on manual Publish override runs so AAR
       # metadata and APK assembly failures remain blocking even when
@@ -2713,6 +2772,14 @@ jobs:
           base_dir: ${{ runner.temp }}/import-build-verify/import-build
           profile: debug-x86_64
           fallback_profiles: benchmark-x86_64
+
+      - name: Set up external debug signing keystore (optional)
+        uses: ./.github/actions/setup-debug-keystore
+        with:
+          keystore_base64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          store_password: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          key_alias: ${{ secrets.DEBUG_KEY_ALIAS }}
+          key_password: ${{ secrets.DEBUG_KEY_PASSWORD }}
 
       - name: Assemble exported import-build debug APK
         id: import-build-gradle
