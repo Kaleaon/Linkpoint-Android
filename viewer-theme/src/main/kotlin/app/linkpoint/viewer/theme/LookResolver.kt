@@ -298,6 +298,8 @@ object LookResolver {
             compactSpineWidth = 76.dp * scale,
             sweepAccentBlockWidth = 44.dp * scale,
             sweepEndCapWidth = 24.dp * scale,
+            compactSweepAccentBlockWidth = 20.dp * scale,
+            compactSweepEndCapWidth = 14.dp * scale,
             sectionCapWidth = 18.dp * scale,
             sectionCapHeight = 8.dp * scale,
             settingsCapWidth = 22.dp * scale,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -249,6 +250,24 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
         catalogBacked("BuildStudioSheet.kt"),
         // 06. BuyLandModal.kt (catalog)
         catalogBacked("BuyLandModal.kt"),
+        // 06b. CameraColorEyedropperDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "camera_color_eyedropper_dialog",
+            displayName = "Camera Color Eyedropper Dialog",
+            relativeFilePath = "CameraColorEyedropperDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                CameraColorEyedropperDialog(
+                    hasCameraHardware = true,
+                    cameraPermissionGranted = false,
+                    cameraPermissionDenied = true,
+                    onRequestCameraPermission = {},
+                    onColorSelected = {},
+                    onDismiss = {},
+                )
+            },
+        ),
         // 07. CameraTextureCaptureDialog.kt
         ConcreteOverlayEntry(
             surfaceId = "camera_texture_capture_dialog",
@@ -1510,6 +1529,27 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                     currentLocationLabel = "Ahern (128, 128, 24)",
                     onDismiss = {},
                     onConfirm = {},
+                )
+            },
+        ),
+        // 73b. ViewportColorLoupeDialog.kt
+        ConcreteOverlayEntry(
+            surfaceId = "viewport_color_loupe_dialog",
+            displayName = "Viewport Color Loupe Dialog",
+            relativeFilePath = "ViewportColorLoupeDialog.kt",
+            archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
+            rendersAsDialog = true,
+            content = { _ ->
+                val snapshot = remember {
+                    Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+                        eraseColor(android.graphics.Color.rgb(64, 128, 192))
+                    }
+                }
+                ViewportColorLoupeDialog(
+                    snapshotBitmap = snapshot,
+                    onColorSelected = {},
+                    onDismiss = {},
+                    recycleOnDispose = false,
                 )
             },
         ),

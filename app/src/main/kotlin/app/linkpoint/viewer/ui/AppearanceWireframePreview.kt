@@ -773,7 +773,11 @@ internal fun MaterialYouPaletteTile(
         ),
     ) {
         ThemedRadioRow(
-            title = SettingsThemeStyle.formatTitle(Palettes.MATERIAL_YOU.localizedName(), activeLayout),
+            title = SettingsThemeStyle.formatTitle(
+                Palettes.MATERIAL_YOU.localizedName(),
+                activeLayout,
+                preserveProperNoun = true,
+            ),
             summary = stringResource(
                 if (isDynamicColorSupported()) {
                     R.string.settings_theme_palette_material_you_note
@@ -837,7 +841,11 @@ internal fun PaletteRow(
         ),
     ) {
         ThemedRadioRow(
-            title = SettingsThemeStyle.formatTitle(palette.localizedName(), activeLayout),
+            title = SettingsThemeStyle.formatTitle(
+                palette.localizedName(),
+                activeLayout,
+                preserveProperNoun = true,
+            ),
             summary = palette.localizedNote(),
             selected = selected,
             onClick = onClick,

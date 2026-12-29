@@ -50,7 +50,10 @@
         <item quantity="one">%1$d unread IM</item>
         <item quantity="other">%1$d unread IMs</item>
     </plurals>
-    <string name="wear_complication_im_short">%1$d IM</string>
+    <plurals name="wear_complication_im_short">
+        <item quantity="one">%1$d IM</item>
+        <item quantity="other">%1$d IMs</item>
+    </plurals>
     <string name="wear_complication_im_title">IMs</string>
     <string name="wear_complication_label">Linkpoint Status</string>
     <string name="wear_complication_offline_cd">Linkpoint offline</string>
@@ -135,7 +138,10 @@
         <item quantity="one">%1$d offer</item>
         <item quantity="other">%1$d offers</item>
     </plurals>
-    <string name="wear_unread_im_count">%1$d IM</string>
+    <plurals name="wear_unread_im_count">
+        <item quantity="one">%1$d IM</item>
+        <item quantity="other">%1$d IMs</item>
+    </plurals>
     <string name="wear_voice_live">Mic live</string>
     <string name="wear_voice_muted">Muted</string>
     <string name="wear_voice_off">Voice off</string>

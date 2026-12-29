@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -803,6 +804,7 @@ internal fun DesktopMenuButtonsRow(
                     useFlatWireframeChrome = useFlatWireframeOverflowChrome,
                 )
                 .horizontalScroll(menuScrollState)
+                .desktopHorizontalWheelScroll(menuScrollState)
                 .onFocusChanged { menuBarHasFocus = it.hasFocus }
                 .onPreviewKeyEvent { keyEvent ->
                     if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1163,45 +1165,39 @@ internal fun DesktopMenuButtonsRow(
                 }
             }
         }
-        if (canScrollBackward) {
-            Icon(
-                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronRight else LinkpointIcons.Nav.ChevronLeft,
-                contentDescription = null,
-                tint = overflowChevronTint,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .then(
-                        if (useFlatWireframeOverflowChrome) {
-                            Modifier
-                                .padding(start = overflowRuleWidth)
-                                .background(surfaceBackground.copy(alpha = 1f))
-                        } else {
-                            Modifier
-                        },
+        if (canScrollBackward || canScrollForward) {
+            Box(modifier = Modifier.matchParentSize()) {
+                if (canScrollBackward) {
+                    DesktopOverflowChevronButton(
+                        isStart = true,
+                        isRtl = isRtl,
+                        scrollState = menuScrollState,
+                        tint = overflowChevronTint,
+                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                        ruleWidth = overflowRuleWidth,
+                        surfaceBackground = surfaceBackground,
+                        testTag = "desktop_menu_overflow_start",
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight(),
                     )
-                    .size(14.dp)
-                    .testTag("desktop_menu_overflow_start"),
-            )
-        }
-        if (canScrollForward) {
-            Icon(
-                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
-                contentDescription = null,
-                tint = overflowChevronTint,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .then(
-                        if (useFlatWireframeOverflowChrome) {
-                            Modifier
-                                .padding(end = overflowRuleWidth)
-                                .background(surfaceBackground.copy(alpha = 1f))
-                        } else {
-                            Modifier
-                        },
+                }
+                if (canScrollForward) {
+                    DesktopOverflowChevronButton(
+                        isStart = false,
+                        isRtl = isRtl,
+                        scrollState = menuScrollState,
+                        tint = overflowChevronTint,
+                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                        ruleWidth = overflowRuleWidth,
+                        surfaceBackground = surfaceBackground,
+                        testTag = "desktop_menu_overflow_end",
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight(),
                     )
-                    .size(14.dp)
-                    .testTag("desktop_menu_overflow_end"),
-            )
+                }
+            }
         }
     }
 }
@@ -1910,50 +1906,45 @@ private fun DesktopTaskbarOverflowStrip(
                     useFlatWireframeChrome = useFlatWireframeOverflowChrome,
                 )
                 .horizontalScroll(scrollState)
+                .desktopHorizontalWheelScroll(scrollState)
                 .testTag(stripTestTag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = horizontalArrangement,
             content = content,
         )
-        if (canScrollBackward) {
-            Icon(
-                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronRight else LinkpointIcons.Nav.ChevronLeft,
-                contentDescription = null,
-                tint = chevronTint,
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .then(
-                        if (useFlatWireframeOverflowChrome) {
-                            Modifier
-                                .padding(start = ruleWidth)
-                                .background(barContainerColor.copy(alpha = 1f))
-                        } else {
-                            Modifier
-                        },
+        if (canScrollBackward || canScrollForward) {
+            Box(modifier = Modifier.matchParentSize()) {
+                if (canScrollBackward) {
+                    DesktopOverflowChevronButton(
+                        isStart = true,
+                        isRtl = isRtl,
+                        scrollState = scrollState,
+                        tint = chevronTint,
+                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                        ruleWidth = ruleWidth,
+                        surfaceBackground = barContainerColor,
+                        testTag = startChevronTestTag,
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight(),
                     )
-                    .size(14.dp)
-                    .testTag(startChevronTestTag),
-            )
-        }
-        if (canScrollForward) {
-            Icon(
-                imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
-                contentDescription = null,
-                tint = chevronTint,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .then(
-                        if (useFlatWireframeOverflowChrome) {
-                            Modifier
-                                .padding(end = ruleWidth)
-                                .background(barContainerColor.copy(alpha = 1f))
-                        } else {
-                            Modifier
-                        },
+                }
+                if (canScrollForward) {
+                    DesktopOverflowChevronButton(
+                        isStart = false,
+                        isRtl = isRtl,
+                        scrollState = scrollState,
+                        tint = chevronTint,
+                        useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                        ruleWidth = ruleWidth,
+                        surfaceBackground = barContainerColor,
+                        testTag = endChevronTestTag,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight(),
                     )
-                    .size(14.dp)
-                    .testTag(endChevronTestTag),
-            )
+                }
+            }
         }
     }
 }

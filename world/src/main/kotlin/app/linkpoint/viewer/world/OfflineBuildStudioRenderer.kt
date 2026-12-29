@@ -13,16 +13,19 @@ import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedSubObjectOverlay
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -47,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -78,6 +82,7 @@ class OfflineBuildStudioRenderer(
     private val projectBaseMaterialProvider: (UUID) -> GltfMaterial? = { null },
     private val projectMeshBytesProvider: (UUID) -> ByteArray? = { null },
     private val projectSculptBytesProvider: (UUID) -> ByteArray? = { null },
+    internal val editableMeshProvider: (Long) -> EditableStudioMesh? = { null },
     assetResolver: BuildStudioAsyncAssetResolver? = null,
 ) : TextureView.SurfaceTextureListener,
     Choreographer.FrameCallback,
@@ -112,6 +117,8 @@ class OfflineBuildStudioRenderer(
 
     @Volatile
     internal var sceneGeometryDirty: Boolean = true
+
+    internal val dirtyPrimGeometryIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     @Volatile
     internal var sceneTransformsDirty: Boolean = false
@@ -472,9 +479,42 @@ class OfflineBuildStudioRenderer(
                 onBuildTransformCancel = {
                     callbacks?.onBuildTransformCancel?.invoke()
                 },
+                onSubObjectTranslate = { localId, localDelta, isFinal ->
+                    callbacks?.onSubObjectTranslate?.invoke(localId, localDelta, isFinal)
+                    markPrimGeometryDirty(localId)
+                },
+                onSubObjectTranslateCancel = {
+                    callbacks?.onSubObjectTranslateCancel?.invoke()
+                    framePacer.markDirty(started = started, destroyed = destroyed)
+                },
             ),
         )
     }
+
+    override val subObjectOverlayState: StateFlow<ProjectedSubObjectOverlay>
+        get() = session.subObjectOverlayState
+
+    override fun markPrimGeometryDirty(localId: Long) {
+        if (destroyed) return
+        val _ = dirtyPrimGeometryIds.add(localId)
+        session.reprojectSubObjectOverlay()
+        framePacer.markDirty(started = started, destroyed = destroyed)
+    }
+
+    override fun configureSubObjectOverlay(
+        localId: Long?,
+        mode: SubObjectEditMode,
+        selectedIds: Set<Int>,
+    ) {
+        session.configureSubObjectOverlay(localId, mode, selectedIds)
+        framePacer.markDirty(started = started, destroyed = destroyed)
+    }
+
+    override fun pickSubObjectAtPixels(
+        xPx: Float,
+        yPx: Float,
+        density: Float,
+    ): Int? = session.pickSubObjectAtPixels(xPx, yPx, density)
 
     fun onStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = session.onStylusHover(action, xPx, yPx)
 
@@ -938,12 +978,26 @@ class OfflineBuildStudioRenderer(
                 if (sceneGeometryDirty) {
                     sceneGeometryDirty = false
                     sceneTransformsDirty = false
+                    dirtyPrimGeometryIds.clear()
                     rebuildPrimScene()
                     stageAnchorDirty = true
-                } else if (sceneTransformsDirty) {
-                    sceneTransformsDirty = false
-                    syncPrimTransformsInPlace()
-                    stageAnchorDirty = true
+                } else {
+                    if (dirtyPrimGeometryIds.isNotEmpty()) {
+                        val toRebuild = ArrayList<Long>(dirtyPrimGeometryIds.size)
+                        val iter = dirtyPrimGeometryIds.iterator()
+                        while (iter.hasNext()) {
+                            toRebuild += iter.next()
+                            iter.remove()
+                        }
+                        for (id in toRebuild) {
+                            rebuildSinglePrim(id)
+                        }
+                    }
+                    if (sceneTransformsDirty) {
+                        sceneTransformsDirty = false
+                        syncPrimTransformsInPlace()
+                        stageAnchorDirty = true
+                    }
                 }
                 if (stageAnchorDirty) {
                     stageAnchorDirty = false

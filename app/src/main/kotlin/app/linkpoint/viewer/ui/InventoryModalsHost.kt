@@ -1425,6 +1425,13 @@ private fun InventoryPreviewAndEditorModalsHost(
             val occupancySnapshot = remember(wornAttachmentIds, sceneStructuralRevision, inv) {
                 host.session.attachmentOccupancySnapshot()
             }
+            val defaultReplacePreview = remember(pendingAttach, wornAttachmentIds, sceneStructuralRevision, inv) {
+                host.session.previewAttachConflict(
+                    item = pendingAttach,
+                    attachmentPt = 0,
+                    add = false,
+                )
+            }
             val pointBlockReason = remember(
                 pendingAttach,
                 rlvaEnabled,
@@ -1449,15 +1456,17 @@ private fun InventoryPreviewAndEditorModalsHost(
                 pointBlockReason = pointBlockReason,
                 selectionEnabled = canAttach,
                 occupancySnapshot = occupancySnapshot,
+                defaultReplacePreview = defaultReplacePreview,
                 initialFilter = attachPickerInitialFilter,
                 onSelect = { encodedPt, ptName, add ->
                     if (!canAttach) return@AttachmentPointPickerDialog
+                    val basePt = encodedPt and 0x7F
                     val preview = host.session.previewAttachConflict(
                         item = pendingAttach,
-                        attachmentPt = encodedPt and 0x7F,
+                        attachmentPt = basePt,
                         add = add,
                     )
-                    if (preview.exceedsAttachmentCap) {
+                    if (shouldOpenPickerAttachConflictSheet(basePt, preview, defaultReplacePreview)) {
                         attachPickerItem = null
                         attachPickerInitialFilter = AttachmentPointFilter.ALL
                         pendingAttachConflict = preview

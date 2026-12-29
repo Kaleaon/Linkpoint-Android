@@ -460,6 +460,12 @@ fun WorldChatBar(
     val dictateMicRequester = rememberMicrophonePermissionRequester(
         host = host,
         reason = MicrophonePermissionReason.DICTATION,
+        onGranted = { startDictation() },
+        onDenied = {
+            performHaptic(HapticEffect.REJECT)
+            commandError = micPermissionDeniedMsg
+            slashErrorAnnouncement = micPermissionDeniedMsg
+        },
     )
 
     LaunchedEffect(dictationState) {
@@ -894,14 +900,7 @@ fun WorldChatBar(
                             performHaptic(HapticEffect.TOGGLE_OFF)
                             dictationController.stopListening()
                         } else {
-                            dictateMicRequester.request(
-                                onGranted = { startDictation() },
-                                onDenied = {
-                                    performHaptic(HapticEffect.REJECT)
-                                    commandError = micPermissionDeniedMsg
-                                    slashErrorAnnouncement = micPermissionDeniedMsg
-                                },
-                            )
+                            dictateMicRequester.request()
                         }
                     }
                     val onTranslateToggleClick: () -> Unit = {

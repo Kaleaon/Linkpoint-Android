@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.Materials.CacheKind
 import app.linkpoint.viewer.world.Materials.Companion.DEFAULT_SKIN_SUBSURFACE_COLOR_B
@@ -1140,16 +1142,13 @@ internal fun Materials.resolveLitFaceInstance(
                 mi.setParameter("uTransmission", resolved.transmissionFactor.coerceIn(0f, 1f))
                 mi.setParameter("uThickness", if (resolved.thicknessFactor > 0f) resolved.thicknessFactor else 0f)
                 mi.setParameter("uAbsorption", absorption[0], absorption[1], absorption[2])
+                mi.setParameter("uDispersion", resolveDispersion(resolved))
             }
             if (cacheKind == CacheKind.AVATAR_SKIN_SSS || cacheKind == CacheKind.AVATAR_SKIN_SSS_MASK) {
-                mi.setParameter("uSubsurfaceThickness", DEFAULT_SKIN_SUBSURFACE_THICKNESS)
-                mi.setParameter("uSubsurfacePower", DEFAULT_SKIN_SUBSURFACE_POWER)
-                mi.setParameter(
-                    "uSubsurfaceColor",
-                    DEFAULT_SKIN_SUBSURFACE_COLOR_R,
-                    DEFAULT_SKIN_SUBSURFACE_COLOR_G,
-                    DEFAULT_SKIN_SUBSURFACE_COLOR_B,
-                )
+                val sss = resolveSubsurfaceUniforms(resolved)
+                mi.setParameter("uSubsurfaceThickness", sss.thickness)
+                mi.setParameter("uSubsurfacePower", sss.power)
+                mi.setParameter("uSubsurfaceColor", sss.colorR, sss.colorG, sss.colorB)
             }
             if (effectiveLocalProbeId != 0L) {
                 localBoxProbeBuckets.register(effectiveLocalProbeId, mi)
@@ -1337,6 +1336,9 @@ internal fun Materials.applyLitParams(
         kotlin.math.sin(anisoRot).toFloat(),
         0f,
     )
+    mi.setParameter("uIridescenceFactor", resolveIridescenceFactor(resolved))
+    mi.setParameter("uIridescenceIor", resolveIridescenceIor(resolved))
+    mi.setParameter("uIridescenceThickness", resolveIridescenceThickness(resolved))
     if (useExtendedPbr) {
         val boundClearcoat = if (legacySpec != null) null else clearcoatTexture
         mi.setParameter("uUseClearcoatMap", if (boundClearcoat != null) 1f else 0f)
@@ -1609,4 +1611,70 @@ internal fun Materials.bindPlanarMirrorMapImpl(
             }
         }
     }
+}
+
+internal data class SubsurfaceUniforms(
+    val thickness: Float,
+    val power: Float,
+    val colorR: Float,
+    val colorG: Float,
+    val colorB: Float,
+)
+
+internal fun resolveDispersion(resolved: ResolvedPbr): Float = resolved.dispersion.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+
+internal fun resolveIridescenceFactor(resolved: ResolvedPbr): Float = resolved.iridescenceFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+
+internal fun resolveIridescenceIor(resolved: ResolvedPbr): Float = resolved.iridescenceIor.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: GltfMaterial.DEFAULT_IRIDESCENCE_IOR
+
+internal fun resolveIridescenceThickness(resolved: ResolvedPbr): Float {
+    val maxNm = resolved.iridescenceThicknessMaximum
+        .takeIf { it.isFinite() }
+        ?.coerceAtLeast(0f)
+        ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MAXIMUM
+    if (TextureSlot.IRIDESCENCE_THICKNESS !in resolved.textures) {
+        return maxNm
+    }
+    val minNm = resolved.iridescenceThicknessMinimum
+        .takeIf { it.isFinite() }
+        ?.coerceAtLeast(0f)
+        ?: GltfMaterial.DEFAULT_IRIDESCENCE_THICKNESS_MINIMUM
+    return 0.5f * (minNm + maxNm)
+}
+
+/**
+ * Derives Filament `subsurface` shader uniforms from a resolved PBR material.
+ *
+ * When `KHR_materials_diffuse_transmission` is active (`diffuseTransmissionFactor > 0`), maps
+ * `diffuseTransmissionFactor`, `diffuseTransmissionColorFactor`, and `thicknessFactor` to
+ * `uSubsurfaceThickness` (`0` = thin/full transmission, `1` = opaque), `uSubsurfacePower`, and
+ * `uSubsurfaceColor`. Non-PBR BoM skin faces (`diffuseTransmissionFactor == 0`) keep the exact
+ * `DEFAULT_SKIN_SUBSURFACE_*` constants.
+ */
+internal fun resolveSubsurfaceUniforms(resolved: ResolvedPbr): SubsurfaceUniforms {
+    val dtFactor = resolved.diffuseTransmissionFactor.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+    if (dtFactor <= 0f) {
+        return SubsurfaceUniforms(
+            thickness = DEFAULT_SKIN_SUBSURFACE_THICKNESS,
+            power = DEFAULT_SKIN_SUBSURFACE_POWER,
+            colorR = DEFAULT_SKIN_SUBSURFACE_COLOR_R,
+            colorG = DEFAULT_SKIN_SUBSURFACE_COLOR_G,
+            colorB = DEFAULT_SKIN_SUBSURFACE_COLOR_B,
+        )
+    }
+    val volumeThickness = resolved.thicknessFactor.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+    val volumeAttenuation = 1f / (1f + volumeThickness)
+    val effectiveTransmission = (dtFactor * volumeAttenuation).coerceIn(0f, 1f)
+    val subsurfaceThickness = (1f - effectiveTransmission).coerceIn(0f, 1f)
+    val subsurfacePower = (2.0f + volumeThickness.coerceAtMost(4f) * 2.5f).coerceAtLeast(0.001f)
+    val colorR = resolved.diffuseTransmissionColorFactor.getOrElse(0) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+    val colorG = resolved.diffuseTransmissionColorFactor.getOrElse(1) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+    val colorB = resolved.diffuseTransmissionColorFactor.getOrElse(2) { 1f }.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+    return SubsurfaceUniforms(
+        thickness = subsurfaceThickness,
+        power = subsurfacePower,
+        colorR = colorR,
+        colorG = colorG,
+        colorB = colorB,
+    )
 }

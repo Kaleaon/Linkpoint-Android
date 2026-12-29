@@ -34,6 +34,7 @@ DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
 )
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
@@ -106,6 +107,7 @@ class UiTokenExemptionManifest:
     circle_shape_exempt_files: frozenset[str] = frozenset()
     non_spacing_inline_exemption_allowlists: Mapping[str, frozenset[str]] = None  # type: ignore[assignment]
     win95_chrome_bevel_guarded_files: frozenset[str] = frozenset()
+    non_ui_module_lcars_contract_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -137,6 +139,7 @@ _REQUIRED_MANIFEST_STRING_LIST_KEYS = (
     "verified_container_alpha_exemption_files",
     "window_container_size_breakpoint_exempt_files",
     "circle_shape_exempt_files",
+    "non_ui_module_lcars_contract_files",
 )
 
 
@@ -352,6 +355,13 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/ThemedToolChrome.kt",
             }
         ),
+        non_ui_module_lcars_contract_files=frozenset(
+            {
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/layout/LpLayoutPackDescriptors.kt",
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/NavChrome.kt",
+            }
+        ),
     )
 
 
@@ -478,6 +488,9 @@ def load_ui_token_exemption_manifest(
         circle_shape_exempt_files=frozenset(parsed_lists["circle_shape_exempt_files"]),
         non_spacing_inline_exemption_allowlists=non_spacing_allowlists,
         win95_chrome_bevel_guarded_files=frozenset(parsed_lists["win95_chrome_bevel_guarded_files"]),
+        non_ui_module_lcars_contract_files=frozenset(
+            parsed_lists["non_ui_module_lcars_contract_files"]
+        ),
     )
     return manifest, errors
 
@@ -3609,13 +3622,150 @@ def _evaluate_ratcheted_count_map(
     label: str,
     display_prefix_for_key,
     strict_manifest_checks: bool,
+    enforce_count_ceiling: bool = False,
 ) -> list[str]:
-    '''Reject hits in unlisted files; listed files are exempt with no count ceiling.'''
-    _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
+    """Evaluate a per-file allowlist map.
+
+    When ``enforce_count_ceiling`` is True (used for the four spacing allowlists),
+    enforces exact-count zero-slack ratcheting: unlisted files, growth above
+    budget, stale zero-hit entries, and over-sized budgets all fail.
+    Otherwise, rejects hits in unlisted files while exempting listed files
+    without a count ceiling (preserving commit a8f7389877 policy).
+    """
     violations: list[str] = []
+    if not enforce_count_ceiling:
+        _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
+        for key, hits in sorted(observed_by_key.items()):
+            if hits and key not in allowlist:
+                violations.extend(hits)
+        return violations
+
     for key, hits in sorted(observed_by_key.items()):
-        if hits and key not in allowlist:
+        if not hits:
+            continue
+        budget = allowlist.get(key)
+        if budget is None:
             violations.extend(hits)
+        elif len(hits) > budget:
+            display = display_prefix_for_key(key)
+            violations.append(
+                f"{display}:1: {label} count exceeded {allowlist_name} budget "
+                f"({budget} -> {len(hits)}; fix new violations instead of raising allowlist)"
+            )
+            violations.extend(hits)
+
+    if strict_manifest_checks:
+        for key, budget in sorted(allowlist.items()):
+            actual = len(observed_by_key.get(key, ()))
+            display = display_prefix_for_key(key)
+            if actual == 0:
+                violations.append(
+                    f"{display}:1: stale {allowlist_name} entry "
+                    f"(0 remaining {label} sites, budget was {budget}; remove entry from "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+            elif actual < budget:
+                violations.append(
+                    f"{display}:1: over-sized {allowlist_name} budget "
+                    f"(actual {actual} < budget {budget}; ratchet down in "
+                    f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                )
+    return violations
+
+
+_COMPOSE_TEXT_CALL_RE = re.compile(r"\b(BasicText|Text)\s*\(")
+_COMPOSE_TEXT_QUALIFIER_RE = re.compile(
+    r"(?:^|[^A-Za-z0-9_.])androidx\s*\.\s*compose\s*\.\s*(?:material3|material)\s*\.\s*$"
+)
+_COMPOSE_BASIC_TEXT_QUALIFIER_RE = re.compile(
+    r"(?:^|[^A-Za-z0-9_.])androidx\s*\.\s*compose\s*\.\s*foundation\s*\.\s*text\s*\.\s*$"
+)
+_DECL_KEYWORD_BEFORE_CALL_RE = re.compile(r"\b(?:fun|class|interface|object)\s+$")
+_BOUNDED_MAX_LINES_ARG_RE = re.compile(r"\bmaxLines\s*=\s*([1-9]\d*)(?!\d)")
+_ELLIPSIS_OVERFLOW_ARG_RE = re.compile(
+    r"\bTextOverflow\s*\.\s*(?:Ellipsis|StartEllipsis|MiddleEllipsis)\b"
+)
+
+
+def _extract_call_args_excluding_braces(masked: str, open_paren_idx: int, close_paren_idx: int) -> str:
+    """Return text inside (...) excluding brace-delimited lambda bodies."""
+    brace_depth = 0
+    out: list[str] = []
+    for ch in masked[open_paren_idx + 1 : close_paren_idx]:
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            if brace_depth > 0:
+                brace_depth -= 1
+        elif brace_depth == 0:
+            out.append(" " if ch == "\n" else ch)
+    return "".join(out)
+
+
+def find_bounded_max_lines_text_without_ellipsis_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag Compose Text/BasicText calls with bounded maxLines >= 1 omitting ellipsis overflow.
+
+    Excludes TextField, OutlinedTextField, BasicTextField, non-Compose receiver calls,
+    and function declarations. Preserves wrapper composables that remap TextOverflow.Clip
+    to TextOverflow.Ellipsis (such as PipBoyDecorativeGlyph).
+    """
+    if "maxLines" not in source:
+        return []
+
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+
+    for match in _COMPOSE_TEXT_CALL_RE.finditer(masked):
+        call_name = match.group(1)
+        start = match.start()
+
+        # Skip declarations like `fun Text(...)` or `fun BasicText(...)`.
+        prefix = masked[:start]
+        if _DECL_KEYWORD_BEFORE_CALL_RE.search(prefix) is not None:
+            continue
+
+        # If preceded by '.', allow only Compose text package qualifiers.
+        prev = start - 1
+        while prev >= 0 and masked[prev].isspace():
+            prev -= 1
+        if prev >= 0 and masked[prev] == ".":
+            qual_re = (
+                _COMPOSE_BASIC_TEXT_QUALIFIER_RE
+                if call_name == "BasicText"
+                else _COMPOSE_TEXT_QUALIFIER_RE
+            )
+            if qual_re.search(prefix) is None:
+                continue
+
+        open_paren_idx = match.end() - 1
+        close_paren_idx = _find_matching_delimiter(masked, open_paren_idx, "(", ")")
+        if close_paren_idx < 0:
+            continue
+
+        top_level_args = _extract_top_level_call_args_from_masked(masked, open_paren_idx)
+        max_lines_match = _BOUNDED_MAX_LINES_ARG_RE.search(top_level_args)
+        if max_lines_match is None:
+            continue
+
+        args_without_braces = _extract_call_args_excluding_braces(
+            masked, open_paren_idx, close_paren_idx
+        )
+        if _ELLIPSIS_OVERFLOW_ARG_RE.search(args_without_braces) is not None:
+            continue
+
+        line_idx = _line_index_for_offset(line_starts, start)
+        snippet = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{line_idx + 1}: {call_name}(..., maxLines = {max_lines_match.group(1)}) "
+            f"omits explicit ellipsis overflow (set overflow = TextOverflow.Ellipsis, "
+            f"TextOverflow.StartEllipsis, or TextOverflow.MiddleEllipsis): {snippet}"
+        )
+
     return violations
 
 
@@ -3855,6 +4005,9 @@ def check_ui_semantic_token_invariants(
         violations.extend(
             find_non_zero_literal_elevation_assignment_violations(source, display, rel_ui=rel_ui)
         )
+
+        # 27b. Bounded maxLines Text/BasicText calls omitting explicit ellipsis overflow (zero allowlist)
+        violations.extend(find_bounded_max_lines_text_without_ellipsis_violations(source, display))
 
         # 28-33. LCARS branch checks in UI files outside components/LcarsPrimitives.kt
         if rel_ui != "components/LcarsPrimitives.kt":
@@ -4130,6 +4283,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp .padding(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -4140,6 +4294,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp contentPadding = PaddingValues(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -4150,6 +4305,7 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp Spacer(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -4200,6 +4356,7 @@ def check_ui_semantic_token_invariants(
             label="inline spacing override marker",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
+            enforce_count_ceiling=True,
         )
     )
     violations.extend(
@@ -4295,7 +4452,8 @@ def check_ui_semantic_token_invariants(
             )
             violations.extend(find_non_exhaustive_nav_chrome_when_violations(source, display))
 
-    # --- Non-UI modules: zero LCARS references ---
+    # --- Non-UI modules: zero LCARS references (except explicit UI contract descriptor files) ---
+    matched_non_ui_lcars_contracts: set[str] = set()
     for mod_rel in NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS:
         mod_dir = repo_root / mod_rel
         if not mod_dir.is_dir():
@@ -4304,9 +4462,14 @@ def check_ui_semantic_token_invariants(
             if not kt_file.is_file():
                 continue
             rel_repo = kt_file.relative_to(repo_root).as_posix()
-            violations.extend(
-                find_module_lcars_reference_violations(kt_file.read_text(encoding="utf-8"), rel_repo)
+            lcars_hits = find_module_lcars_reference_violations(
+                kt_file.read_text(encoding="utf-8"), rel_repo
             )
+            if rel_repo in manifest.non_ui_module_lcars_contract_files:
+                if lcars_hits:
+                    matched_non_ui_lcars_contracts.add(rel_repo)
+                continue
+            violations.extend(lcars_hits)
 
     # --- Wear OS module: synced theme, zero raw colors, zero inline dp literals ---
     wear_dir = repo_root / "wear/src/main/kotlin"
@@ -4364,6 +4527,10 @@ def check_ui_semantic_token_invariants(
                     f"{stale_display}:1: stale non_spacing_inline_exemption_allowlists['{marker}'] entry "
                     f"(0 remaining '{marker}' occurrences; remove to lock in progress)"
                 )
+        for rel in sorted(manifest.non_ui_module_lcars_contract_files - matched_non_ui_lcars_contracts):
+            violations.append(
+                f"{rel}:1: stale non_ui_module_lcars_contract_files entry (0 remaining LCARS references; remove exemption)"
+            )
         for rel in sorted(manifest.core_chrome_wrapper_files):
             if rel not in ui_sources:
                 violations.append(
