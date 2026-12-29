@@ -570,6 +570,7 @@ internal fun AlphaBodyMapSheet(
                     } else {
                         Modifier
                             .fillMaxWidth()
+                            // guardrail-allow-fixed-sheet-height: aspect-locked alpha silhouette canvas preview (compact viewport uses viewportBoundedHeightIn)
                             .heightIn(min = 240.dp, max = 380.dp)
                     },
                     contentAlignment = Alignment.Center,

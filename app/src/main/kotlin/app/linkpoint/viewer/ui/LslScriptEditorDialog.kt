@@ -1762,6 +1762,7 @@ private fun LslScriptEditorDialogContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            // guardrail-allow-fixed-dialog-height: compact LSL compile error and lint status banner above code editor
                             .heightIn(max = 220.dp)
                             .verticalScroll(rememberScrollState())
                             .background(
