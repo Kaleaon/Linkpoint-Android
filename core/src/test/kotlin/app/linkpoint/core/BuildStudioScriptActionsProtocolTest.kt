@@ -32,7 +32,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -1508,9 +1507,10 @@ class BuildStudioScriptActionsProtocolTest {
         val updateScriptUrl = "https://sim.example.test/cap/update-script-parallel"
         val inFlight = AtomicInteger(0)
         val maxInFlight = AtomicInteger(0)
+        var parallelFetchGate: CompletableDeferred<Unit>? = null
 
         ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sc = liveIoTestScope()
             val http = FakeHttp { reqUrl, reqBody ->
                 when {
                     reqUrl == seedUrl -> HttpResponse(
@@ -1527,7 +1527,12 @@ class BuildStudioScriptActionsProtocolTest {
                         val active = inFlight.incrementAndGet()
                         val _ = maxInFlight.accumulateAndGet(active, Math::max)
                         try {
-                            delay(60L)
+                            parallelFetchGate?.let { gate ->
+                                if (active >= 4) {
+                                    val _ = gate.complete(Unit)
+                                }
+                                gate.await()
+                            }
                             HttpResponse(200, "default { state_entry() {} }".toByteArray(Charsets.UTF_8))
                         } finally {
                             val _ = inFlight.decrementAndGet()
@@ -1544,7 +1549,6 @@ class BuildStudioScriptActionsProtocolTest {
                     }
 
                     reqUrl.startsWith("https://sim.example.test/upload-parallel/") -> {
-                        delay(60L)
                         HttpResponse(
                             200,
                             Llsd.toXml(
@@ -1579,20 +1583,18 @@ class BuildStudioScriptActionsProtocolTest {
                 }
                 val _ = session.objectProperties.awaitStateValue(what = "parallel prim properties") { it[taskId] }
 
-                val serialStartNs = System.nanoTime()
                 val serialProgress = session.recompileTaskScripts(
                     taskId = taskId,
                     scripts = serialScripts,
                     target = ScriptTarget.MONO,
                     maxConcurrency = 1,
                 )
-                val serialElapsedMs = (System.nanoTime() - serialStartNs) / 1_000_000L
                 assertEquals(1, maxInFlight.get())
                 assertEquals(scriptCount, serialProgress.compiledCount)
 
                 maxInFlight.set(0)
+                parallelFetchGate = CompletableDeferred()
                 val parallelSnapshots = mutableListOf<BulkScriptRecompileProgress>()
-                val parallelStartNs = System.nanoTime()
                 val parallelProgress = session.recompileTaskScripts(
                     taskId = taskId,
                     scripts = parallelScripts,
@@ -1600,7 +1602,6 @@ class BuildStudioScriptActionsProtocolTest {
                     maxConcurrency = 4,
                     onProgress = { parallelSnapshots += it },
                 )
-                val parallelElapsedMs = (System.nanoTime() - parallelStartNs) / 1_000_000L
 
                 assertFalse(parallelProgress.cancelled)
                 assertEquals(scriptCount, parallelProgress.compiledCount)
@@ -1609,13 +1610,10 @@ class BuildStudioScriptActionsProtocolTest {
                     "Expected at least 2 scripts overlapping in flight, got ${maxInFlight.get()}",
                     maxInFlight.get() >= 2,
                 )
-                assertTrue(
-                    "Expected in-flight scripts to stay within maxConcurrency=4, got ${maxInFlight.get()}",
-                    maxInFlight.get() <= 4,
-                )
-                assertTrue(
-                    "Expected bounded parallel (${parallelElapsedMs}ms) to beat serial (${serialElapsedMs}ms)",
-                    parallelElapsedMs < serialElapsedMs,
+                assertEquals(
+                    "Expected bounded parallelism to saturate maxConcurrency=4 without exceeding it",
+                    4,
+                    maxInFlight.get(),
                 )
 
                 val expectedOrder = parallelScripts.map { it.itemId }
@@ -1700,7 +1698,7 @@ class BuildStudioScriptActionsProtocolTest {
         val uploadedCount = AtomicInteger(0)
 
         ScriptTaskFakeSim(taskId, raw, agentId = ownerId).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val sc = liveIoTestScope()
             val http = FakeHttp { reqUrl, _ ->
                 when {
                     reqUrl == seedUrl -> HttpResponse(

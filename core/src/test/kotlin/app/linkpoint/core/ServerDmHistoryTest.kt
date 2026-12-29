@@ -2028,50 +2028,45 @@ class ServerDmHistoryTest {
     }
 
     @Test
-    fun `requestServerDmPage blocks on-demand and pagination fetches under recvim and keeps skipped peers non-terminal`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val postCount = AtomicInteger(0)
-            val mockHttp = object : Http {
-                override suspend fun get(
-                    url: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): HttpResponse = HttpResponse(200, ByteArray(0))
+    fun `requestServerDmPage blocks on-demand and pagination fetches under recvim and keeps skipped peers non-terminal`() = runTest {
+        val postCount = AtomicInteger(0)
+        val mockHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, ByteArray(0))
 
-                override suspend fun post(
-                    url: String,
-                    body: ByteArray,
-                    contentType: String,
-                    headers: Map<String, String>,
-                    timeoutMs: Int,
-                    maxResponseBytes: Int,
-                ): HttpResponse {
-                    val _ = postCount.incrementAndGet()
-                    return HttpResponse(200, historyPageXml(agentId, peerId, 0))
-                }
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postCount.incrementAndGet()
+                return HttpResponse(200, historyPageXml(agentId, peerId, 0))
             }
-
-            val session = createTestViewerSession(http = mockHttp, scope = scope)
-            session.configureConnectedForServerDmTest(
-                agentId = agentId,
-                capabilities = mapOf(Caps.CAP_PERSISTENT_CHAT_HISTORY to "https://sim.agni.lindenlab.com/cap/history"),
-            )
-            val collarId = UUID.randomUUID()
-            session.setRlvaEnabled(true)
-            val _ = session.rlva.processCommand(collarId, "Collar", "@recvimfrom:$peerId=n")
-            session.publishRlvaRestrictionsState()
-
-            session.ensureServerDmThreadLoaded(peerId)
-            session.requestOlderServerDmPage(peerId)
-
-            assertEquals("Blocked peer must not trigger HTTP fetches", 0, postCount.get())
-            assertFalse("Blocked peer must not be added to serverDmTerminalPeers", session.isServerDmTerminalPeer(peerId))
-            assertTrue("Blocked peer must be recorded for re-sync on release", peerId in session.serverDmRlvaSkippedPeers)
-        } finally {
-            scope.cancel()
         }
+
+        val session = createTestViewerSession(http = mockHttp, scope = backgroundScope)
+        session.configureConnectedForServerDmTest(
+            agentId = agentId,
+            capabilities = mapOf(Caps.CAP_PERSISTENT_CHAT_HISTORY to "https://sim.agni.lindenlab.com/cap/history"),
+        )
+        val collarId = UUID.randomUUID()
+        session.setRlvaEnabled(true)
+        val _ = session.rlva.processCommand(collarId, "Collar", "@recvimfrom:$peerId=n")
+        session.publishRlvaRestrictionsState()
+
+        session.ensureServerDmThreadLoaded(peerId)
+        session.requestOlderServerDmPage(peerId)
+
+        assertEquals("Blocked peer must not trigger HTTP fetches", 0, postCount.get())
+        assertFalse("Blocked peer must not be added to serverDmTerminalPeers", session.isServerDmTerminalPeer(peerId))
+        assertTrue("Blocked peer must be recorded for re-sync on release", peerId in session.serverDmRlvaSkippedPeers)
     }
 
     @Test
@@ -2202,7 +2197,7 @@ class ServerDmHistoryTest {
 
     @Test
     fun `releasing recvim restriction or disabling RLVa re-syncs previously skipped server DM threads`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val blockedPeer = testPeerId(20)
             val convUrl = "https://sim.agni.lindenlab.com/cap/convs"
