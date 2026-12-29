@@ -55,6 +55,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             animatedDrawnIds.clear()
             flexDrawnIds.clear()
             texAnimDrawnIds.clear()
+            clearMultiFaceBlendTracking()
             cpuSkinRequiredIds.clear()
             hasPendingStreams = false
             lastMaterialCompletionVersion = -1L
@@ -67,6 +68,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             }
             destroyCategoryBeaconResources()
             physicsOverlayRenderer.destroy(engine, scene)
+            renderMetadataOverlayRenderer.destroy(engine, scene)
             beaconFace?.destroy(engine)
             beaconFace = null
             if (beaconUsesCustomFilamat) {
@@ -248,6 +250,7 @@ internal fun WorldRenderer.abandonStalledEngineOnDestroy() {
     animatedDrawnIds.clear()
     flexDrawnIds.clear()
     texAnimDrawnIds.clear()
+    clearMultiFaceBlendTracking()
     cpuSkinRequiredIds.clear()
     hasPendingStreams = false
     lastMaterialCompletionVersion = -1L
@@ -326,7 +329,11 @@ internal fun WorldRenderer.finishDestroyDrawnBody(
     destroyAvatarSilhouetteResources: (Long) -> Unit,
 ) {
     destroyDrawnSkinningBuffer(d)
+    untrackMultiFaceBlendDrawn(d)
     d.blendEntity = 0
+    d.blendOrderEntity = 0
+    d.appliedBlendOrders = null
+    d.blendOrderState = null
     if (d.isolatedMaterialKey != 0L) {
         val _ = materials.retireIsolated(d.isolatedMaterialKey)
     }

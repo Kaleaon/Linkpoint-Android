@@ -1,13 +1,14 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.env.WaterRippleTierConfig
+import app.linkpoint.viewer.world.gles.resolveGlesWaterRippleConfig
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class BaseQualityTierPinningTest {
 
@@ -211,18 +212,117 @@ class BaseQualityTierPinningTest {
     }
 
     @Test
-    fun runtimeRendererSyncPathsDoNotCallNearestPresetLevel() {
-        val runtimeSyncFiles = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/world/WorldRendererDelegateBridges.kt"),
-            File("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt"),
+    fun pinnedBasePresetLevelPreventsRuntimePolicyDriftWhenNearestPresetDrifts() {
+        val customizedHigh = GraphicsPreset.HIGH.toSnapshot().copy(
+            drawDistanceMeters = 64f,
+            maxDrawnObjects = 350,
+            lodFactor = 0.75f,
+            shadowDetail = 0,
+            dynamicSkyIbl = false,
+            glowOn = false,
+            antiAliasingMode = AntiAliasingMode.NONE,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            maxTextureDimension = 256,
         )
-        for (file in runtimeSyncFiles) {
-            assertTrue("Expected runtime sync file to exist: ${file.path}", file.exists())
-            val source = file.readText()
-            assertFalse(
-                "Runtime sync file ${file.name} must use stored basePresetLevel instead of nearestPresetLevel",
-                source.contains("nearestPresetLevel"),
-            )
-        }
+
+        val driftedNearestLevel = WorldRenderOptimization.nearestPresetLevel(
+            customizedHigh,
+            excludeAntiAliasing = true,
+        )
+        assertTrue(
+            "Expected customized HIGH snapshot nearestPresetLevel to drift downward, got $driftedNearestLevel",
+            driftedNearestLevel <= GraphicsPreset.LOW_MID.level,
+        )
+
+        // Stored basePresetLevel stays pinned to HIGH, and GraphicsPreset.byLevel clamps out-of-range values safely.
+        assertEquals(GraphicsPreset.HIGH.level, customizedHigh.basePresetLevel)
+        val pinnedPreset = GraphicsPreset.byLevel(customizedHigh.basePresetLevel)
+        val driftedPreset = GraphicsPreset.byLevel(driftedNearestLevel)
+        assertEquals(GraphicsPreset.HIGH, pinnedPreset)
+        assertEquals(GraphicsPreset.LOW, GraphicsPreset.byLevel(-1))
+        assertEquals(GraphicsPreset.ULTRA, GraphicsPreset.byLevel(99))
+
+        // SharedEffectsBudgetResolver retains pinned HIGH budgets instead of dropping to the drifted preset.
+        val pinnedEffectsBudget = SharedEffectsBudgetResolver.resolve(
+            preset = pinnedPreset,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = customizedHigh.drawDistanceMeters,
+            governorBudget = defaultGovernorBudget,
+        )
+        val driftedEffectsBudget = SharedEffectsBudgetResolver.resolve(
+            preset = driftedPreset,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = customizedHigh.drawDistanceMeters,
+            governorBudget = defaultGovernorBudget,
+        )
+        assertTrue(pinnedEffectsBudget.maxFilamentLocalLights > driftedEffectsBudget.maxFilamentLocalLights)
+        assertTrue(pinnedEffectsBudget.maxGlesLocalLights > driftedEffectsBudget.maxGlesLocalLights)
+        assertTrue(pinnedEffectsBudget.maxParticles > driftedEffectsBudget.maxParticles)
+        assertTrue(pinnedEffectsBudget.maxWeatherDrops > driftedEffectsBudget.maxWeatherDrops)
+        assertEquals(
+            pinnedEffectsBudget,
+            SharedEffectsBudgetResolver.resolve(
+                preset = pinnedPreset,
+                deviceTier = DeviceTier.HIGH_END,
+                drawDistanceMeters = customizedHigh.drawDistanceMeters,
+                governorBudget = defaultGovernorBudget,
+                effectsBudgetTier = customizedHigh.effectsBudgetTier,
+            ),
+        )
+
+        // GLES water ripple policy stays active at HIGH tier rather than disabling on drifted nearestPresetLevel.
+        val pinnedRippleConfig = resolveGlesWaterRippleConfig(
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = pinnedPreset.level,
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            appliedThermalTier = ThermalHeadroomTier.NORMAL,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        val driftedRippleConfig = resolveGlesWaterRippleConfig(
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = driftedPreset.level,
+            batterySaverEnabled = false,
+            thermalThrottling = false,
+            appliedThermalTier = ThermalHeadroomTier.NORMAL,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        )
+        assertEquals(WaterRippleTierConfig.HIGH, pinnedRippleConfig)
+        assertEquals(WaterRippleTierConfig.DISABLED, driftedRippleConfig)
+
+        // GLES terrain triplanar honors the pinned preset and explicit request while respecting budget/thermal caps.
+        assertTrue(
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = pinnedPreset,
+                deviceTier = DeviceTier.HIGH_END,
+                terrainTriplanarRequested = customizedHigh.terrainTriplanarEnabled,
+            ),
+        )
+        assertFalse(
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                preset = driftedPreset,
+                deviceTier = DeviceTier.HIGH_END,
+            ),
+        )
+        assertFalse(
+            resolveGlesTerrainTriplanarEnabled(
+                es3Pipeline = true,
+                allowOffscreenPostProcessing = true,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                preset = pinnedPreset,
+                deviceTier = DeviceTier.HIGH_END,
+                terrainTriplanarRequested = customizedHigh.terrainTriplanarEnabled,
+            ),
+        )
     }
 }

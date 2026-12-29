@@ -158,8 +158,8 @@ fun Prefs.migrateLegacyImUiSoundSettingsOnce(
     return true
 }
 var Prefs.uiSoundMoneyThreshold: Int
-    get() = sp.getInt("ui_sound_money_threshold", 10).coerceAtLeast(0)
-    set(v) = editPrefs { putInt("ui_sound_money_threshold", v.coerceAtLeast(0)) }
+    get() = resolveUnifiedLindenSalesThreshold()
+    set(v) = writeUnifiedLindenSalesThreshold(v)
 var Prefs.earsAtCamera: Boolean
     get() = sp.getBoolean("ears_at_camera", true)
     set(v) = editPrefs { putBoolean("ears_at_camera", v) }
@@ -210,6 +210,17 @@ var Prefs.spokenReadoutRadarAlerts: Boolean
 var Prefs.spokenReadoutScriptDialogs: Boolean
     get() = sp.getBoolean("spoken_readout_script_dialogs", true)
     set(v) = editPrefs { putBoolean("spoken_readout_script_dialogs", v) }
+var Prefs.sleepTimerDefaultMinutes: Int
+    get() = sp.getInt("sleep_timer_default_minutes", 30).coerceIn(1, 480)
+    set(v) = editPrefs { putInt("sleep_timer_default_minutes", v.coerceIn(1, 480)) }
+var Prefs.sleepTimerFadeSeconds: Int
+    get() = sp.getInt("sleep_timer_fade_seconds", 30).coerceIn(10, 120)
+    set(v) = editPrefs { putInt("sleep_timer_fade_seconds", v.coerceIn(10, 120)) }
+var Prefs.sleepTimerPostFadeAction: app.linkpoint.viewer.audio.SleepTimerPostFadeAction
+    get() = app.linkpoint.viewer.audio.SleepTimerPostFadeAction.fromKey(
+        sp.getString("sleep_timer_post_fade_action", app.linkpoint.viewer.audio.SleepTimerPostFadeAction.PAUSE_STREAM.key),
+    )
+    set(v) = editPrefs { putString("sleep_timer_post_fade_action", v.key) }
 var Prefs.voicePttEnabled: Boolean
     get() = sp.getBoolean("voice_ptt_enabled", false)
     set(v) = editPrefs { putBoolean("voice_ptt_enabled", v) }

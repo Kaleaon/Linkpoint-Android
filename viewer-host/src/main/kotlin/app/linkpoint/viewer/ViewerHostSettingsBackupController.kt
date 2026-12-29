@@ -108,6 +108,7 @@ import app.linkpoint.viewer.data.lodFactor
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.maxDrawnObjects
 import app.linkpoint.viewer.data.maxTextureDimension
+import app.linkpoint.viewer.data.migrateUnifiedLindenSalesThresholdIfNeeded
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
@@ -160,6 +161,8 @@ import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.data.vsyncModeKey
+import app.linkpoint.viewer.data.wayfindingHapticsEnabled
+import app.linkpoint.viewer.data.wayfindingHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsEnabled
 import app.linkpoint.viewer.data.worldHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsQuietMode
@@ -397,6 +400,8 @@ class ViewerHostSettingsBackupController(
         host.worldHapticsQuietMode.value = prefs.worldHapticsQuietMode
         host.musicBeatHapticsEnabled.value = prefs.musicBeatHapticsEnabled
         host.musicBeatHapticsIntensity.value = prefs.musicBeatHapticsIntensity
+        host.wayfindingHapticsEnabled.value = prefs.wayfindingHapticsEnabled
+        host.wayfindingHapticsIntensity.value = prefs.wayfindingHapticsIntensity
         if (!prefs.hapticFeedbackEnabled || !prefs.worldHapticsEnabled || prefs.worldHapticsQuietMode || prefs.worldHapticsIntensity <= 0f) {
             host.worldHaptics.cancelAll()
         }
@@ -422,8 +427,10 @@ class ViewerHostSettingsBackupController(
         )
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
+        val _ = prefs.migrateUnifiedLindenSalesThresholdIfNeeded()
         host.audioSettings.value = AudioSettings.load(prefs)
         host.uiSounds.onSettingsChanged(host.audioSettings.value)
+        host.uiSounds.preloadConfiguredSounds(host.audioSettings.value)
         if (prevHapticsEnabled != host.hapticFeedbackEnabled.value ||
             prevEffectiveUiInteractionOn != host.audioSettings.value.effectiveUiInteractionOn
         ) {

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.layout.LpLayoutModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,11 +46,13 @@ class MaterialYouDynamicColorTest {
                 onBackground = Color(0xFFE6E0E9),
                 surface = Color(0xFF141218),
                 onSurface = Color(0xFFE6E0E9),
+                surfaceVariant = Color(0xFF49454F),
                 onSurfaceVariant = Color(0xFFCAC4D0),
                 error = Color(0xFFF2B8B5),
                 onError = Color(0xFF601410),
                 errorContainer = Color(0xFF8C1D18),
                 onErrorContainer = Color(0xFFF9DEDC),
+                outline = Color(0xFF938F99),
                 outlineVariant = Color(0xFF49454F),
                 surfaceDim = Color(0xFF141218),
                 surfaceBright = Color(0xFF3B383E),
@@ -80,11 +83,13 @@ class MaterialYouDynamicColorTest {
                 onBackground = Color(0xFF1D1B20),
                 surface = Color(0xFFFEF7FF),
                 onSurface = Color(0xFF1D1B20),
+                surfaceVariant = Color(0xFFE7E0EC),
                 onSurfaceVariant = Color(0xFF49454F),
                 error = Color(0xFFB3261E),
                 onError = Color(0xFFFFFFFF),
                 errorContainer = Color(0xFFF9DEDC),
                 onErrorContainer = Color(0xFF410E0B),
+                outline = Color(0xFF79747E),
                 outlineVariant = Color(0xFFCAC4D0),
                 surfaceDim = Color(0xFFDED8E1),
                 surfaceBright = Color(0xFFFEF7FF),
@@ -115,11 +120,13 @@ class MaterialYouDynamicColorTest {
                 onBackground = Color(0xFF222225),
                 surface = Color(0xFF151518),
                 onSurface = Color(0xFF242428),
+                surfaceVariant = Color(0xFF1E1E23),
                 onSurfaceVariant = Color(0xFF202024),
                 error = Color(0xFF28282C),
                 onError = Color(0xFF2C2C30),
                 errorContainer = Color(0xFF262020),
                 onErrorContainer = Color(0xFF2B2323),
+                outline = Color(0xFF222226),
                 outlineVariant = Color(0xFF1C1C20),
                 surfaceDim = Color(0xFF0D0D0F),
                 surfaceBright = Color(0xFF2A2A2F),
@@ -150,11 +157,13 @@ class MaterialYouDynamicColorTest {
                 onBackground = Color(0xFFDFDFE3),
                 surface = Color(0xFFFAFAFC),
                 onSurface = Color(0xFFDCDCE0),
+                surfaceVariant = Color(0xFFE6E6EC),
                 onSurfaceVariant = Color(0xFFE1E1E5),
                 error = Color(0xFFE4E4E8),
                 onError = Color(0xFFE0E0E4),
                 errorContainer = Color(0xFFF4E4E4),
                 onErrorContainer = Color(0xFFE8D8D8),
+                outline = Color(0xFFE2E2E6),
                 outlineVariant = Color(0xFFE8E8EC),
                 surfaceDim = Color(0xFFDCDCE2),
                 surfaceBright = Color(0xFFFFFFFF),
@@ -185,11 +194,13 @@ class MaterialYouDynamicColorTest {
                 onBackground = Color(0xFFF1DFDD),
                 surface = Color(0xFF1A1110),
                 onSurface = Color(0xFFF1DFDD),
+                surfaceVariant = Color(0xFF534341),
                 onSurfaceVariant = Color(0xFFD8C2BF),
                 error = Color(0xFFFFB4AB),
                 onError = Color(0xFF690005),
                 errorContainer = Color(0xFF93000A),
                 onErrorContainer = Color(0xFFFFDAD6),
+                outline = Color(0xFFA08C8A),
                 outlineVariant = Color(0xFF534341),
                 surfaceDim = Color(0xFF1A1110),
                 surfaceBright = Color(0xFF423735),
@@ -220,11 +231,13 @@ class MaterialYouDynamicColorTest {
                 onBackground = Color(0xFF231918),
                 surface = Color(0xFFFFF8F7),
                 onSurface = Color(0xFF231918),
+                surfaceVariant = Color(0xFFF5DDDA),
                 onSurfaceVariant = Color(0xFF534341),
                 error = Color(0xFFBA1A1A),
                 onError = Color(0xFFFFFFFF),
                 errorContainer = Color(0xFFFFDAD6),
                 onErrorContainer = Color(0xFF410002),
+                outline = Color(0xFF857371),
                 outlineVariant = Color(0xFFD8C2BF),
                 surfaceDim = Color(0xFFE8D6D4),
                 surfaceBright = Color(0xFFFFF8F7),
@@ -364,8 +377,14 @@ class MaterialYouDynamicColorTest {
 
                 // Chrome & badge contrast >= 3.15 / 3.0
                 for (bg in borderSurfaces) {
+                    assertContrast("$label outline", scheme.outline, bg, ColorContrast.chromeFloor(false))
                     assertContrast("$label outlineVariant", scheme.outlineVariant, bg, 3.15)
                 }
+                assertNotEquals(
+                    "$label surfaceVariant must stay decoupled from surfaceContainerHigh",
+                    scheme.surfaceContainerHigh,
+                    scheme.surfaceVariant,
+                )
                 for (bg in panelSurfaces) {
                     assertContrast("$label badge", extra.badge, bg, ColorContrast.WCAG_AA_CHROME)
                     assertContrast("$label trackOutline", extra.trackOutline, bg, 3.15)
@@ -458,12 +477,21 @@ class MaterialYouDynamicColorTest {
                     scheme.surfaceDim,
                 )
                 val panelSurfaces = listOf(scheme.background, scheme.surface, scheme.surfaceContainerHigh)
+                val highContrastOutlineSurfaces = textSurfaces + scheme.surfaceContainerLow
 
                 for (bg in textSurfaces) {
                     assertContrast("$label ok", extra.ok, bg, ColorContrast.WCAG_AA_TEXT)
                     assertContrast("$label warn", extra.warn, bg, ColorContrast.WCAG_AA_TEXT)
                     assertContrast("$label info", extra.info, bg, ColorContrast.WCAG_AA_TEXT)
                 }
+                for (bg in highContrastOutlineSurfaces) {
+                    assertContrast("$label outline", scheme.outline, bg, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                }
+                assertNotEquals(
+                    "$label surfaceVariant must stay decoupled from surfaceContainerHigh",
+                    scheme.surfaceContainerHigh,
+                    scheme.surfaceVariant,
+                )
 
                 assertContrast("$label onBadge/badge", extra.onBadge, extra.badge, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$label onOk/ok", extra.onOk, extra.ok, ColorContrast.WCAG_AA_TEXT)
@@ -501,6 +529,197 @@ class MaterialYouDynamicColorTest {
                         error = scheme.error,
                     ),
                 )
+            }
+        }
+    }
+
+    @Test
+    fun dynamicOutlinePreservedAndContrastClampedOnNonVoidLayouts() {
+        val standardCases = syntheticCases.filter {
+            it.name == "standard_dark_wallpaper" || it.name == "standard_light_wallpaper"
+        }
+        assertEquals(2, standardCases.size)
+
+        for (testCase in standardCases) {
+            val scheme = buildLinkpointColorScheme(
+                dynamicScheme = testCase.scheme,
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = false,
+            )
+            val label = "${testCase.name} × ${LayoutPacks.M3_EXPRESSIVE.key}"
+            assertNotEquals(
+                "$label outline must stay distinct from onSurfaceVariant",
+                scheme.onSurfaceVariant,
+                scheme.outline,
+            )
+            val hueDelta = ColorContrast.hueDistance(
+                ColorContrast.toHsl(scheme.outline).h,
+                ColorContrast.toHsl(testCase.scheme.outline).h,
+            )
+            assertTrue(
+                "$label outline must preserve dynamic Monet hue (hueDelta=$hueDelta)",
+                hueDelta < 15.0,
+            )
+            val borderSurfaces = listOf(
+                scheme.background,
+                scheme.surface,
+                scheme.surfaceContainerHigh,
+                scheme.surfaceContainerHighest,
+                scheme.surfaceBright,
+                scheme.surfaceDim,
+            )
+            for (bg in borderSurfaces) {
+                assertContrast("$label outline", scheme.outline, bg, ColorContrast.chromeFloor(false))
+            }
+
+            // Translucent input outline is normalized to full opacity
+            val translucentScheme = buildLinkpointColorScheme(
+                dynamicScheme = testCase.scheme.copy(outline = testCase.scheme.outline.copy(alpha = 0.4f)),
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = false,
+            )
+            assertEquals("$label translucent outline alpha must normalize to 1f", 1f, translucentScheme.outline.alpha, 1e-6f)
+            assertEquals("$label translucent outline must match opaque outline", scheme.outline, translucentScheme.outline)
+
+            // High-contrast mode clamps outline to >= 4.5:1 against borderSurfaces + surfaceContainerLow
+            val highContrastScheme = buildLinkpointColorScheme(
+                dynamicScheme = testCase.scheme,
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = true,
+            )
+            val hcOutlineSurfaces = listOf(
+                highContrastScheme.background,
+                highContrastScheme.surface,
+                highContrastScheme.surfaceContainer,
+                highContrastScheme.surfaceContainerHigh,
+                highContrastScheme.surfaceContainerHighest,
+                highContrastScheme.surfaceBright,
+                highContrastScheme.surfaceDim,
+                highContrastScheme.surfaceContainerLow,
+            )
+            for (bg in hcOutlineSurfaces) {
+                assertContrast(
+                    "$label (highContrast) outline",
+                    highContrastScheme.outline,
+                    bg,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun dynamicSurfaceVariantPreservedAndDecoupledFromSurfaceContainerHigh() {
+        val standardCases = syntheticCases.filter {
+            it.name == "standard_dark_wallpaper" || it.name == "standard_light_wallpaper"
+        }
+        assertEquals(2, standardCases.size)
+
+        for (testCase in standardCases) {
+            val scheme = buildLinkpointColorScheme(
+                dynamicScheme = testCase.scheme,
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = false,
+            )
+            val synthesizedBlend = if (testCase.isLight) {
+                ColorContrast.blend(scheme.surface, Color.White, 0.45f)
+            } else {
+                ColorContrast.blend(scheme.background, scheme.surface, 0.45f)
+            }
+            val label = "${testCase.name} × ${LayoutPacks.M3_EXPRESSIVE.key}"
+
+            assertEquals(
+                "$label surfaceVariant must preserve wallpaper-tinted dynamicScheme.surfaceVariant",
+                testCase.scheme.surfaceVariant,
+                scheme.surfaceVariant,
+            )
+            assertNotEquals(
+                "$label surfaceVariant must not fall back to synthesized blend when distinct",
+                synthesizedBlend,
+                scheme.surfaceVariant,
+            )
+            assertNotEquals(
+                "$label surfaceVariant must differ from surfaceContainerHigh",
+                scheme.surfaceContainerHigh,
+                scheme.surfaceVariant,
+            )
+
+            // When dynamicScheme.surfaceVariant matches surfaceContainerHigh, fall back to synthesized blend
+            val collidingInput = testCase.scheme.copy(surfaceVariant = testCase.scheme.surfaceContainerHigh)
+            val decoupledScheme = buildLinkpointColorScheme(
+                dynamicScheme = collidingInput,
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = false,
+            )
+            assertNotEquals(
+                "$label colliding surfaceVariant must decouple from surfaceContainerHigh",
+                decoupledScheme.surfaceContainerHigh,
+                decoupledScheme.surfaceVariant,
+            )
+            assertEquals(
+                "$label colliding surfaceVariant must fall back to synthesized blend",
+                synthesizedBlend,
+                decoupledScheme.surfaceVariant,
+            )
+
+            // High-contrast mode clamps mid-tone surfaceVariant and still decouples from surfaceContainerHigh
+            val highContrastScheme = buildLinkpointColorScheme(
+                dynamicScheme = testCase.scheme,
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = true,
+            )
+            assertNotEquals(
+                "$label (highContrast) surfaceVariant must differ from surfaceContainerHigh",
+                highContrastScheme.surfaceContainerHigh,
+                highContrastScheme.surfaceVariant,
+            )
+            val hcLuminance = ColorContrast.relativeLuminance(highContrastScheme.surfaceVariant)
+            if (testCase.isLight) {
+                assertTrue(
+                    "$label (highContrast) light surfaceVariant should clamp bright (lum=$hcLuminance)",
+                    hcLuminance >= 0.70,
+                )
+            } else {
+                assertTrue(
+                    "$label (highContrast) dark surfaceVariant should clamp dark (lum=$hcLuminance)",
+                    hcLuminance <= 0.10,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun dynamicVoidLayoutsFallBackToInk2OutlineAndSynthesizedSurfaceVariant() {
+        val voidLayouts = LayoutPacks.ALL.filter { it.useVoidBackground }
+        assertTrue("Expected at least one void layout pack", voidLayouts.isNotEmpty())
+
+        val standardCases = syntheticCases.filter {
+            it.name == "standard_dark_wallpaper" || it.name == "standard_light_wallpaper"
+        }
+        for (testCase in standardCases) {
+            for (layout in voidLayouts) {
+                for (highContrast in listOf(false, true)) {
+                    val scheme = buildLinkpointColorScheme(
+                        dynamicScheme = testCase.scheme,
+                        isLight = testCase.isLight,
+                        layout = layout,
+                        highContrast = highContrast,
+                    )
+                    val expectedSynthesized = ColorContrast.blend(scheme.background, scheme.surface, 0.45f)
+                    val label = "${testCase.name} × ${layout.key} (highContrast=$highContrast)"
+                    assertEquals("$label void outline must fall back to onSurfaceVariant", scheme.onSurfaceVariant, scheme.outline)
+                    assertEquals(
+                        "$label void surfaceVariant must fall back to synthesized blend",
+                        expectedSynthesized,
+                        scheme.surfaceVariant,
+                    )
+                }
             }
         }
     }

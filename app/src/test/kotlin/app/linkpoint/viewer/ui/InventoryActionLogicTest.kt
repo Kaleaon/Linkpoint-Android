@@ -1565,7 +1565,8 @@ class InventoryActionLogicTest {
         )
         assertTrue("OutfitsAppearanceScreen must use wearOutfitFolderResult", outfitsComposablesSrc.contains("wearOutfitFolderResult("))
 
-        val infoSrc = readUiFile("InventoryScreen.kt") + readUiFile("InventoryModalsHost.kt") +
+        val infoSrc = readUiFile("InventoryScreen.kt") + readUiFile("InventoryClassicBody.kt") +
+            readUiFile("InventoryModalsHost.kt") +
             readUiFile("InventorySearchAndStatusSection.kt")
         assertTrue("InfoScreens must use shared AttachmentPointPickerDialog", infoSrc.contains("AttachmentPointPickerDialog("))
         assertTrue("InfoScreens must use wearOutfitFolderResult", infoSrc.contains("wearOutfitFolderResult("))
@@ -2076,6 +2077,7 @@ class InventoryActionLogicTest {
     fun inventoryScreenWiresMultiSelectToolbarCheckboxesBulkBarConfirmDialogAndSnackbar() {
         val infoSrc = listOf(
             "InventoryScreen.kt",
+            "InventoryScreenActionRunners.kt",
             "InventoryModalsHost.kt",
             "InventoryHeaderAndBreadcrumbs.kt",
             "InventoryContentListSection.kt",
@@ -2695,6 +2697,7 @@ class InventoryActionLogicTest {
     fun inventoryScreenWiresFolderLinkNavigationAndOutfitActions() {
         val infoSrc = listOf(
             "InventoryScreen.kt",
+            "InventoryClassicBody.kt",
             "InventoryActionBottomSheet.kt",
             "InventoryActionSheetRows.kt",
         ).joinToString("\n", transform = ::readUiFile)

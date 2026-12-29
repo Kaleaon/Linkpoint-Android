@@ -207,4 +207,119 @@ class BackgroundGeometryWorkerBenchmarkTest {
             worker.shutdown()
         }
     }
+
+    @Test
+    fun benchmarkParallelBuildAndPack24Prims() {
+        val shapeCount = 24
+        val keys = ArrayList<SharedGeometryKey.Prim>(shapeCount)
+        val specs = ArrayList<GeometryBuildSpec.Prim>(shapeCount)
+
+        for (i in 0 until shapeCount) {
+            val params = PrimParams(
+                pathCurve = when (i % 3) {
+                    0 -> 16
+                    1 -> 32
+                    else -> 48
+                },
+                profileCurve = when (i % 4) {
+                    0 -> 0
+                    1 -> 1
+                    2 -> 2
+                    else -> 5
+                },
+                twist = if (i % 5 == 0) 0.35f else 0f,
+                taperX = if (i % 4 == 0) 0.2f else 0f,
+                taperY = i * 0.02f,
+            )
+            val detail = 8 + (i % 3) * 4
+            val _ = keys.add(SharedGeometryKey.Prim(params = params, mirrorMask = 0, detail = detail))
+            val _ = specs.add(
+                GeometryBuildSpec.Prim(
+                    params = params,
+                    mirrorMask = 0,
+                    detail = detail,
+                    scale = Vec3(1f + (i % 3) * 0.5f, 1f, 1.5f),
+                    textures = null,
+                ),
+            )
+        }
+
+        val worker = BackgroundGeometryWorker(
+            threadName = "bench-geom-parallel",
+            maxQueuedRequests = 128,
+            maxReadyEntries = 128,
+            maxReadyBytes = 64L * 1024L * 1024L,
+            workerCount = 2,
+        )
+
+        try {
+            val warmupIterations = 40
+            val sampleCount = 40
+            var sink = 0L
+
+            repeat(warmupIterations) {
+                worker.invalidate()
+                for (i in 0 until shapeCount) {
+                    val _ = worker.enqueue(
+                        key = keys[i],
+                        spec = specs[i],
+                        distanceSq = (shapeCount - i).toFloat() * 4f,
+                        localId = 2_000L + i,
+                    )
+                }
+                assertTrue(worker.awaitIdleForTest(5_000L))
+                val drained = worker.drainReadyWithinBudget(
+                    uploadTimeBudgetNs = Long.MAX_VALUE,
+                    maxEntries = shapeCount,
+                ) { ready ->
+                    sink += ready.estimatedBytes
+                }
+                assertEquals(shapeCount, drained.uploadedCount)
+            }
+
+            val buildSamples = LongArray(sampleCount)
+            for (s in 0 until sampleCount) {
+                worker.invalidate()
+                val buildStart = System.nanoTime()
+                var enqueued = 0
+                for (i in 0 until shapeCount) {
+                    if (worker.enqueue(
+                            key = keys[i],
+                            spec = specs[i],
+                            distanceSq = ((i * 7 + s) % shapeCount + 1).toFloat() * 3.5f,
+                            localId = 2_000L + i,
+                        )
+                    ) {
+                        enqueued++
+                    }
+                }
+                assertTrue(worker.awaitIdleForTest(5_000L))
+                buildSamples[s] = System.nanoTime() - buildStart
+
+                var uploadedBytes = 0L
+                val drained = worker.drainReadyWithinBudget(
+                    uploadTimeBudgetNs = Long.MAX_VALUE,
+                    maxEntries = shapeCount,
+                ) { ready ->
+                    uploadedBytes += ready.estimatedBytes
+                }
+                assertEquals(enqueued, drained.uploadedCount)
+                sink = sink xor uploadedBytes
+            }
+
+            val blackhole = BenchmarkBlackhole()
+            blackhole.consume(sink)
+            val _ = blackhole.flush()
+            assertTrue(blackhole.consumedCount > 0L)
+
+            BenchmarkReporter.recordNanos(
+                suite = "BackgroundGeometryWorkerBenchmarkTest",
+                metric = "parallel_enqueue_build_and_pack_24_prims",
+                samplesNanos = buildSamples,
+                unit = "ms",
+            )
+        } finally {
+            worker.shutdown()
+        }
+    }
 }

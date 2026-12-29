@@ -5,8 +5,10 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -21,6 +23,7 @@ import app.linkpoint.core.sim.StudioProjectRecoveryResult
 import app.linkpoint.core.sim.StudioProjectRecoveryStatus
 import app.linkpoint.core.sim.StudioProjectStore
 import app.linkpoint.viewer.ui.OfflineBuildStudioState
+import app.linkpoint.viewer.ui.bakeEditableMeshesForProject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -235,21 +238,33 @@ class OfflineBuildStudioController(
             if (!dirty.getAndSet(false)) return@withLock null
             withContext(ioDispatcher) {
                 try {
-                    // Capture the scene, workspace settings, and pending journal ordinal together on the scene owner.
-                    val (prims, workspaceSettings, capturedOrdinal) = withContext(mainDispatcher) {
+                    // Capture the scene, editable meshes, workspace settings, and pending journal ordinal together on the scene owner.
+                    data class AutosaveCapture(
+                        val prims: List<LocalScenePrim>,
+                        val editableMeshes: Map<Long, EditableStudioMesh>,
+                        val workspaceSettings: PfsWorkspaceSettings,
+                        val capturedOrdinal: Long,
+                    )
+                    val capture = withContext(mainDispatcher) {
                         synchronized(journalStateLock) {
-                            Triple(
-                                state.buildLocalScenePrims(),
-                                state.snapshotWorkspaceSettings(),
-                                nextPendingJournalOrdinal.get(),
+                            AutosaveCapture(
+                                prims = state.buildLocalScenePrims(),
+                                editableMeshes = state.editableMeshSnapshot(),
+                                workspaceSettings = state.snapshotWorkspaceSettings(),
+                                capturedOrdinal = nextPendingJournalOrdinal.get(),
                             )
                         }
                     }
-                    val project = buildProjectSnapshot(DEFAULT_PROJECT_NAME, prims, workspaceSettings)
+                    val project = buildProjectSnapshot(
+                        projectName = DEFAULT_PROJECT_NAME,
+                        prims = capture.prims,
+                        workspaceSettings = capture.workspaceSettings,
+                        editableMeshes = capture.editableMeshes,
+                    )
                     val store = projectStore()
                     val drainBeforeSave = drainPendingJournalEntriesLocked(
                         store = store,
-                        captureOrdinal = capturedOrdinal,
+                        captureOrdinal = capture.capturedOrdinal,
                     )
                     val watermark = drainBeforeSave.capturedWatermarkSequence
                     val exported = store.saveAtomic(
@@ -443,7 +458,7 @@ class OfflineBuildStudioController(
             try {
                 withContext(ioDispatcher) {
                     val limits = tierDefaultsProvider().pfsReadLimits
-                    val imported = PrimforgeProjectCodec.read(input = input, limits = limits)
+                    val imported = StudioPlanCodec.readProjectResult(input = input, limits = limits)
                     retainProjectMetadata(imported.project)
                     val _ = restoreProjectIntoState(imported.project, guardUserEdits = false)
                     dirty.set(true)
@@ -692,19 +707,25 @@ class OfflineBuildStudioController(
     }
 
     private suspend fun buildProjectSnapshot(projectName: String): PrimforgeProject {
-        val (prims, workspaceSettings) = withContext(mainDispatcher) {
-            state.buildLocalScenePrims() to state.snapshotWorkspaceSettings()
+        val (prims, editableMeshes, workspaceSettings) = withContext(mainDispatcher) {
+            Triple(
+                state.buildLocalScenePrims(),
+                state.editableMeshSnapshot(),
+                state.snapshotWorkspaceSettings(),
+            )
         }
-        return buildProjectSnapshot(projectName, prims, workspaceSettings)
+        return buildProjectSnapshot(projectName, prims, workspaceSettings, editableMeshes)
     }
 
     private fun buildProjectSnapshot(
         projectName: String,
         prims: List<LocalScenePrim>,
         workspaceSettings: PfsWorkspaceSettings,
+        editableMeshes: Map<Long, EditableStudioMesh> = emptyMap(),
     ): PrimforgeProject {
+        val (bakedPrims, bakedMeshAssets) = bakeEditableMeshesForProject(prims, editableMeshes)
         val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
-            prims = prims,
+            prims = bakedPrims,
             pbrMaterials = retainedPbrMaterials,
         )
         val livePbrMaterials = liveRefs.pbrMaterials
@@ -716,13 +737,16 @@ class OfflineBuildStudioController(
             }
         }
         val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
-            prims = prims,
+            prims = bakedPrims,
             textureStore = studioLocalAssetStore,
             pbrMaterials = livePbrMaterials,
         )
-        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(liveRetainedAssets.size + textureAssets.size)
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
+            liveRetainedAssets.size + textureAssets.size + bakedMeshAssets.size,
+        )
         mergedAssets.putAll(liveRetainedAssets)
         mergedAssets.putAll(textureAssets)
+        mergedAssets.putAll(bakedMeshAssets)
         val baseManifest = retainedManifest
         val effectiveName = if (
             projectName == DEFAULT_PROJECT_NAME &&
@@ -741,7 +765,7 @@ class OfflineBuildStudioController(
         return PrimforgeProject(
             manifest = manifest,
             regionName = effectiveName,
-            prims = prims,
+            prims = bakedPrims,
             pbrMaterials = livePbrMaterials,
             assets = mergedAssets,
             workspaceSettings = workspaceSettings,

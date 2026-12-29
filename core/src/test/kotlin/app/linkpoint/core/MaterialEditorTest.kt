@@ -215,4 +215,40 @@ class MaterialEditorTest {
         )
         assertArrayEquals(floatArrayOf(0.1f, 0.2f, 0.3f), edited.material.emissive, 0.001f)
     }
+
+    @Test fun editorProjectionPreservesIridescenceDiffuseTransmissionAndDispersion() {
+        val iridTex = UUID.fromString("dddddddd-0001-4000-8000-000000000001")
+        val dtTex = UUID.fromString("dddddddd-0002-4000-8000-000000000002")
+        val iridXform = TextureTransform(offsetU = 0.2f, offsetV = 0.1f, scaleU = 2f, scaleV = 2f, rotation = 0.25f)
+        val base = baseMaterial().copy(
+            textures = baseMaterial().textures + mapOf(
+                TextureSlot.IRIDESCENCE to iridTex,
+                TextureSlot.DIFFUSE_TRANSMISSION to dtTex,
+            ),
+            transforms = baseMaterial().transforms + mapOf(TextureSlot.IRIDESCENCE to iridXform),
+            iridescenceFactor = 0.7f,
+            iridescenceIor = 1.5f,
+            iridescenceThicknessMinimum = 120f,
+            iridescenceThicknessMaximum = 480f,
+            diffuseTransmissionFactor = 0.55f,
+            diffuseTransmissionColorFactor = floatArrayOf(0.4f, 0.9f, 0.3f),
+            dispersion = 0.6f,
+        )
+
+        val state = resolveEditorState(base, null, materialId)
+        val edited = applyEdit(state, MaterialEdit.RoughnessFactor(0.15f))
+        val doc = buildOverrideDocument(edited)
+        assertNotNull(doc)
+        assertEquals(0.15f, doc!!.roughnessFactor, 1e-5f)
+        assertEquals(0.7f, doc.iridescenceFactor, 1e-5f)
+        assertEquals(1.5f, doc.iridescenceIor, 1e-5f)
+        assertEquals(120f, doc.iridescenceThicknessMinimum, 1e-5f)
+        assertEquals(480f, doc.iridescenceThicknessMaximum, 1e-5f)
+        assertEquals(iridTex, doc.textures[TextureSlot.IRIDESCENCE])
+        assertEquals(iridXform, doc.transforms[TextureSlot.IRIDESCENCE])
+        assertEquals(0.55f, doc.diffuseTransmissionFactor, 1e-5f)
+        assertArrayEquals(floatArrayOf(0.4f, 0.9f, 0.3f), doc.diffuseTransmissionColorFactor, 1e-5f)
+        assertEquals(dtTex, doc.textures[TextureSlot.DIFFUSE_TRANSMISSION])
+        assertEquals(0.6f, doc.dispersion, 1e-5f)
+    }
 }

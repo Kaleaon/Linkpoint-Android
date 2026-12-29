@@ -372,6 +372,40 @@ class NavigationLayoutProjectionMapperTest {
         assertTrue(NavDestination.INVENTORY in dualVisible)
         assertTrue(NavDestination.GROUPS in dualVisible)
         assertTrue(NavDestination.MORE in dualVisible)
+
+        assertEquals(
+            emptyList<NavDestination>(),
+            resolveVisibleNavDestinations(
+                navLayout = projection,
+                chromeMode = RenderedNavChromeMode.DESKTOP_WORKSPACE,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveRenderedNavChromeModeReturnsDesktopWorkspaceWhenDesktopShellActive() {
+        for (chrome in NavChrome.entries) {
+            assertEquals(
+                RenderedNavChromeMode.DESKTOP_WORKSPACE,
+                resolveRenderedNavChromeMode(
+                    effectiveNavChrome = chrome,
+                    useStartRail = true,
+                    isUltraCompact = false,
+                    suppressPspPivotStrip = false,
+                    isDesktopShellActive = true,
+                ),
+            )
+            assertEquals(
+                RenderedNavChromeMode.DESKTOP_WORKSPACE,
+                resolveRenderedNavChromeMode(
+                    effectiveNavChrome = chrome,
+                    useStartRail = false,
+                    isUltraCompact = true,
+                    suppressPspPivotStrip = true,
+                    isDesktopShellActive = true,
+                ),
+            )
+        }
     }
 
     @Test
