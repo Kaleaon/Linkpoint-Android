@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -36,12 +38,27 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.inventory.LinkBulkOperationResult
+import app.linkpoint.core.model.InventoryCrawlProgress
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitCategoryFolderNode
+import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptDialogMacroStep
 import app.linkpoint.core.model.ScriptDialogMacroStepKind
 import app.linkpoint.core.model.TerraformAction
+import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.HudToolbarActionIds
+import app.linkpoint.viewer.data.HudToolbarLayoutSettings
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.ScriptDialogMacro
+import app.linkpoint.viewer.data.ShoppingWishlistBudgetCalculator
+import app.linkpoint.viewer.data.ShoppingWishlistItem
+import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.WishlistDecision
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -52,6 +69,9 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.HudOption
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -626,5 +646,333 @@ class FocusAutoScrollAndPlainChatComposeRobolectricTest {
             .config
             .getOrElseNullable(SemanticsActions.CustomActions) { null }
         assertTrue("Pinned chip must not register custom actions when onUnpinLabel is null", pinnedActions.isNullOrEmpty())
+    }
+
+    @Test
+    fun inventoryHygieneTabRowScrollsLastOffscreenTabInto320dpViewportOnFocus() {
+        val rootId = UUID.fromString("00000000-0000-0000-0000-000000000101")
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = null,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", typeDefault = 8, version = 1),
+            ),
+            items = emptyMap(),
+            loaded = setOf(rootId),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    InventoryHygieneSheetContent(
+                        inv = state,
+                        crawlProgress = InventoryCrawlProgress(isCrawling = false),
+                        activeWornItemIds = emptySet(),
+                        isConnected = true,
+                        isMutationBusy = false,
+                        onScanRemainingFolders = {},
+                        onJumpToFolder = {},
+                        onJumpToItem = {},
+                        onTrashTargetsWithUndo = { _, _ -> },
+                        onReplaceLinks = { _, _ -> LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                        onDeleteLinks = { LinkBulkOperationResult(0, 0, 0, false, emptySet()) },
+                        onDismiss = {},
+                        scanDispatcher = Dispatchers.Unconfined,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val stripBounds = composeRule.onNodeWithTag("inventory_hygiene_tab_row").getUnclippedBoundsInRoot()
+        val lastTab = composeRule.onNodeWithTag(InventoryHygieneTab.DEMOS.testTag)
+        val initialBounds = lastTab.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected last hygiene tab right edge (${initialBounds.right}) to overflow 320dp strip (${stripBounds.right})",
+            initialBounds.right > stripBounds.right,
+        )
+
+        val _ = lastTab.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = lastTab.assertIsFocused()
+        val focusedBounds = lastTab.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected focused hygiene tab left edge (${focusedBounds.left}) within strip left edge (${stripBounds.left})",
+            focusedBounds.left >= stripBounds.left - 1.dp,
+        )
+        assertTrue(
+            "Expected focused hygiene tab right edge (${focusedBounds.right}) within strip right edge (${stripBounds.right})",
+            focusedBounds.right <= stripBounds.right + 1.dp,
+        )
+    }
+
+    @Test
+    fun outfitsBreadcrumbBarScrollsOffscreenAncestorInto320dpViewportOnFocus() {
+        val ids = List(5) { UUID.randomUUID() }
+        val names = listOf("Formal Wear", "Evening Gowns", "Seasonal Gala", "Winter Ball", "Current Look")
+        val trail = ids.mapIndexed { index, id ->
+            OutfitCategoryFolderNode(
+                folder = InventoryFolder(
+                    id = id,
+                    parentId = if (index == 0) null else ids[index - 1],
+                    name = names[index],
+                    typeDefault = -1,
+                    version = 1,
+                ),
+                parentId = if (index == 0) null else ids[index - 1],
+                relativePath = names.take(index + 1).joinToString("/"),
+            )
+        }
+        val lastClickableAncestorId = ids[ids.lastIndex - 1]
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    OutfitsBreadcrumbBar(
+                        breadcrumbTrail = trail,
+                        onNavigateRoot = {},
+                        onNavigateUp = {},
+                        onNavigateToCategory = {},
+                        testTagPrefix = "outfits_focus",
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val stripBounds = composeRule.onNodeWithTag("outfits_focus_breadcrumb_strip").getUnclippedBoundsInRoot()
+        val targetSegment = composeRule.onNodeWithTag("outfits_focus_breadcrumb_segment_$lastClickableAncestorId")
+        val initialBounds = targetSegment.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected ancestor breadcrumb right edge (${initialBounds.right}) to overflow 320dp strip (${stripBounds.right})",
+            initialBounds.right > stripBounds.right,
+        )
+
+        val _ = targetSegment.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = targetSegment.assertIsFocused()
+        val focusedBounds = targetSegment.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected focused breadcrumb left edge (${focusedBounds.left}) within strip left edge (${stripBounds.left})",
+            focusedBounds.left >= stripBounds.left - 1.dp,
+        )
+        assertTrue(
+            "Expected focused breadcrumb right edge (${focusedBounds.right}) within strip right edge (${stripBounds.right})",
+            focusedBounds.right <= stripBounds.right + 1.dp,
+        )
+    }
+
+    @Test
+    fun outfitsCategoryQuickChipsRowScrollsLastOffscreenChipInto320dpViewportOnFocus() {
+        val categories = listOf("Casual", "Formal", "Cyberpunk", "Fantasy", "Sci-Fi", "Seasonal")
+            .map { name ->
+                val id = UUID.randomUUID()
+                OutfitCategoryFolderNode(
+                    folder = InventoryFolder(id = id, parentId = null, name = name, typeDefault = -1, version = 1),
+                    parentId = null,
+                    relativePath = name,
+                )
+            }
+        val lastCategoryId = categories.last().folder.id
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    OutfitsCategoryQuickChipsRow(
+                        topLevelCategories = categories,
+                        activeTopLevelCategoryId = null,
+                        onSelectRoot = {},
+                        onSelectCategory = {},
+                        testTagPrefix = "outfits_chips_focus",
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val stripBounds = composeRule.onNodeWithTag("outfits_chips_focus_category_chips_row").getUnclippedBoundsInRoot()
+        val lastChip = composeRule.onNodeWithTag("outfits_chips_focus_category_chip_$lastCategoryId")
+        val initialBounds = lastChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected last category chip right edge (${initialBounds.right}) to overflow 320dp strip (${stripBounds.right})",
+            initialBounds.right > stripBounds.right,
+        )
+
+        val _ = lastChip.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = lastChip.assertIsFocused()
+        val focusedBounds = lastChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected focused category chip left edge (${focusedBounds.left}) within strip left edge (${stripBounds.left})",
+            focusedBounds.left >= stripBounds.left - 1.dp,
+        )
+        assertTrue(
+            "Expected focused category chip right edge (${focusedBounds.right}) within strip right edge (${stripBounds.right})",
+            focusedBounds.right <= stripBounds.right + 1.dp,
+        )
+    }
+
+    @Test
+    fun shoppingWishlistCategoryChipsScrollLastOffscreenChipInto320dpViewportOnFocus() {
+        val categories = listOf("Accessories", "Dresses", "Footwear", "Hairstyles", "Jewelry", "Outerwear")
+        val items = categories.mapIndexed { idx, category ->
+            ShoppingWishlistItem(
+                id = "wish-$idx",
+                title = "$category Sample",
+                creatorName = "Studio $idx",
+                priceLinden = 250,
+                storeSlurl = "secondlife://Shop/128/128/25",
+                category = category,
+                decision = WishlistDecision.CONSIDERING,
+                createdAtMs = 1_000L + idx,
+                updatedAtMs = 1_000L + idx,
+            )
+        }
+        val budgetRollup = ShoppingWishlistBudgetCalculator.calculate(
+            items = items,
+            ledger = emptyList(),
+            config = LindenSpendGuardrailConfig(dailyCapLinden = 1_000),
+            nowMs = 10_000L,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 320.dp, height = 533.dp)) {
+                    ShoppingWishlistDrawerContent(
+                        items = items,
+                        budgetRollup = budgetRollup,
+                        statusMessage = null,
+                        onWearDemo = {},
+                        onOpenDemoPicker = {},
+                        onTeleport = {},
+                        onToggleDecision = { _, _ -> },
+                        onRemoveItem = {},
+                        onLaunchBuyTour = {},
+                        onRequestTrashSkipped = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val stripBounds = composeRule.onNodeWithTag("shopping_wishlist_category_strip").getUnclippedBoundsInRoot()
+        val lastChip = composeRule.onNodeWithTag("shopping_wishlist_category_Outerwear")
+        val initialBounds = lastChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected last wishlist category chip right edge (${initialBounds.right}) to overflow 320dp strip (${stripBounds.right})",
+            initialBounds.right > stripBounds.right,
+        )
+
+        val _ = lastChip.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = lastChip.assertIsFocused()
+        val focusedBounds = lastChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected focused wishlist chip left edge (${focusedBounds.left}) within strip left edge (${stripBounds.left})",
+            focusedBounds.left >= stripBounds.left - 1.dp,
+        )
+        assertTrue(
+            "Expected focused wishlist chip right edge (${focusedBounds.right}) within strip right edge (${stripBounds.right})",
+            focusedBounds.right <= stripBounds.right + 1.dp,
+        )
+    }
+
+    @Test
+    fun worldCamFlyActionClusterCustomizedBottomStripScrollsOffscreenButtonInto320dpViewportOnFocus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val fakeRenderer = FakeWorldRenderEngine()
+        val customBottomButtons = listOf(
+            HudToolbarActionIds.CORE_POSTURE,
+            HudToolbarActionIds.CORE_CAM,
+            HudToolbarActionIds.CORE_SIT,
+            HudToolbarActionIds.CORE_FLY,
+            HudToolbarActionIds.TOOL_PHOTOTOOLS,
+            HudToolbarActionIds.TOOL_EEP,
+            HudToolbarActionIds.TOOL_OUTFITS,
+        )
+        val customLayout = HudToolbarLayoutSettings(bottomButtons = customBottomButtons)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val up = remember { MutableInteractionSource() }
+                val down = remember { MutableInteractionSource() }
+                Box(modifier = Modifier.size(width = 320.dp, height = 533.dp)) {
+                    WorldCamFlyActionCluster(
+                        host = app.host,
+                        renderer = fakeRenderer,
+                        bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT),
+                        extraHudPadH = 0.dp,
+                        trailingDrawerClearance = 0.dp,
+                        hudBottomClearance = 0.dp,
+                        inputEnabled = true,
+                        chatMiniFeedExpanded = false,
+                        displayedHud = null,
+                        rlvaCanShowHud = true,
+                        hudPanExpanded = false,
+                        onHudPanExpandedChange = {},
+                        hudEditLayoutMode = false,
+                        onHudEditLayoutModeChange = {},
+                        onHudScalePercentChange = {},
+                        isNarrowActionStack = true,
+                        maxClusterWidthDp = 280.dp,
+                        actionChipMinHeight = HUD_MIN_TOUCH_TARGET,
+                        isSeated = false,
+                        isFlying = false,
+                        isConnected = true,
+                        isGroundSitting = false,
+                        parcelAllowsFly = true,
+                        rlvaCanFly = true,
+                        rlvaCanSitGround = true,
+                        rlvaCanUnsit = true,
+                        hapticsEnabled = false,
+                        scriptControls = ScriptControlState(),
+                        upInteraction = up,
+                        downInteraction = down,
+                        onPulseVerticalStep = {},
+                        onCancelVerticalStep = {},
+                        camMode = CameraMode.ORBIT,
+                        touchFirePressed = false,
+                        onTouchFirePressedChange = {},
+                        camControlsExpanded = false,
+                        onToggleCameraControls = {},
+                        isCameraDecoupled = false,
+                        localHoverHeight = 0f,
+                        visibleHudIds = emptyList(),
+                        wornHuds = listOf(HudOption(localId = 101L, pointId = 35, label = "HUD", pointName = "Center")),
+                        detachedSessionHuds = emptyList(),
+                        onOpenHudMenu = {},
+                        onSizeChanged = { _, _ -> },
+                        toolbarLayout = customLayout,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val stripBounds = composeRule.onNodeWithTag("world_bottom_action_strip").getUnclippedBoundsInRoot()
+        val lastButton = composeRule.onNodeWithTag("world_toolbar_bottom_${HudToolbarActionIds.TOOL_OUTFITS}")
+        val initialBounds = lastButton.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected last custom bottom HUD button right edge (${initialBounds.right}) to overflow strip (${stripBounds.right})",
+            initialBounds.right > stripBounds.right,
+        )
+
+        val _ = lastButton.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = lastButton.assertIsFocused()
+        val focusedBounds = lastButton.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected focused HUD button left edge (${focusedBounds.left}) within strip left edge (${stripBounds.left})",
+            focusedBounds.left >= stripBounds.left - 1.dp,
+        )
+        assertTrue(
+            "Expected focused HUD button right edge (${focusedBounds.right}) within strip right edge (${stripBounds.right})",
+            focusedBounds.right <= stripBounds.right + 1.dp,
+        )
     }
 }

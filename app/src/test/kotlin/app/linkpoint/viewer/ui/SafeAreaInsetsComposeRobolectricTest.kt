@@ -2685,8 +2685,11 @@ class SafeAreaInsetsComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule
-            .onNodeWithTag("script_debug_channel_apply")
+            .onNodeWithTag("script_debug_channel_input")
             .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("script_debug_channel_apply")
             .assertIsDisplayed()
         val channelApplyImeBounds = composeRule
             .onNodeWithTag("script_debug_channel_apply")
@@ -2696,7 +2699,7 @@ class SafeAreaInsetsComposeRobolectricTest {
             channelApplyImeBounds.bottom <= (dialogHeightDp - channelImeDp + 2f).dp,
         )
 
-        val _ = composeRule.onNodeWithTag("script_debug_channel_cancel").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("script_debug_channel_cancel").performClick()
         composeRule.waitForIdle()
 
         // 2. Save Macro dialog
@@ -2723,6 +2726,10 @@ class SafeAreaInsetsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule
+            .onNodeWithTag("script_debug_macro_label_input")
+            .performScrollTo()
+            .assertIsDisplayed()
         val macroLabelBounds = composeRule
             .onNodeWithTag("script_debug_macro_label_input")
             .getBoundsInRoot()
@@ -2740,8 +2747,11 @@ class SafeAreaInsetsComposeRobolectricTest {
         )
 
         val _ = composeRule
-            .onNodeWithTag("script_debug_macro_confirm_save")
+            .onNodeWithTag("script_debug_macro_payload_input")
             .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("script_debug_macro_confirm_save")
             .assertIsDisplayed()
         val macroConfirmBounds = composeRule
             .onNodeWithTag("script_debug_macro_confirm_save")
@@ -2781,6 +2791,19 @@ class SafeAreaInsetsComposeRobolectricTest {
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("clean_themed_modal_content"),
+                        )
+                    }
+
+                    "themed_modal_safe_area_ime" -> ThemedModalDialog(
+                        onDismissRequest = {},
+                        paneTitle = "Opt-In Safe Area Modal",
+                        applySafeAreaInsets = true,
+                        applyImePadding = true,
+                    ) { _ ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("opt_in_themed_modal_content"),
                         )
                     }
 
@@ -2857,6 +2880,33 @@ class SafeAreaInsetsComposeRobolectricTest {
         assertEquals(0f, cleanThemedBounds.left.value, 1f)
         assertEquals(width2, cleanThemedBounds.right.value, 1f)
         assertEquals(height2, cleanThemedBounds.bottom.value, 1f)
+
+        // 2b. Opt-in ThemedModalDialog (applySafeAreaInsets = true, applyImePadding = true) clears cutouts, captionBar, and IME without double-counting navBar.
+        composeRule.runOnUiThread { mode = "themed_modal_safe_area_ime" }
+        composeRule.waitForIdle()
+        val optInThemedDecor = ShadowDialog.getLatestDialog()?.window?.decorView ?: hostView
+        val density2b = optInThemedDecor.resources.displayMetrics.density
+        val width2b = optInThemedDecor.width / density2b
+        val height2b = optInThemedDecor.height / density2b
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = optInThemedDecor,
+                captionTop = (44f * density2b).toInt(),
+                navBottom = (48f * density2b).toInt(),
+                cutoutLeft = (36f * density2b).toInt(),
+                cutoutRight = (28f * density2b).toInt(),
+                imeBottom = (180f * density2b).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        val optInThemedBounds = composeRule
+            .onNodeWithTag("opt_in_themed_modal_content")
+            .getUnclippedBoundsInRoot()
+        assertEquals(44f, optInThemedBounds.top.value, 2f)
+        assertEquals(36f, optInThemedBounds.left.value, 2f)
+        assertEquals(width2b - 28f, optInThemedBounds.right.value, 2f)
+        assertEquals(height2b - 180f, optInThemedBounds.bottom.value, 2f)
 
         // 3. Keypad mode with ModalSoftKeyBar does not double-stack bottom navBar inset.
         composeRule.runOnUiThread { mode = "accessible_keypad_safe_area" }

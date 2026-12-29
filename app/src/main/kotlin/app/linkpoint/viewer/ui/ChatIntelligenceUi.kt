@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -90,112 +91,114 @@ internal fun ChatCatchUpDigestCard(
         null -> stringResource(R.string.chat_ai_digest_loading)
     }
 
-    ThemedCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = density.listSpacing, vertical = density.rowVerticalPadding / 2)
-            .testTag(testTagPrefix),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+    ResponsiveReadingChromeContainer(modifier = modifier) {
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = density.listSpacing, vertical = density.rowVerticalPadding / 2)
+                .testTag(testTagPrefix),
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.System.EffectsSparkle,
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.chat_ai_digest_header,
-                            unreadCount,
-                            unreadCount,
-                        ),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.EffectsSparkle,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                        text = tierLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("${testTagPrefix}_tier"),
-                    )
-                }
-                if (state is ChatDigestUiState.Ready) {
-                    ThemedIconButton(
-                        onClick = onToggleExpanded,
-                        stateDescription = stringResource(
-                            if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
-                            contentDescription = stringResource(
-                                if (expanded) R.string.chat_ai_digest_collapse_cd else R.string.chat_ai_digest_expand_cd,
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.chat_ai_digest_header,
+                                unreadCount,
+                                unreadCount,
                             ),
-                            modifier = Modifier.size(18.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = tierLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("${testTagPrefix}_tier"),
                         )
                     }
-                }
-                if (onDismiss != null) {
-                    ThemedIconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("${testTagPrefix}_dismiss"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.chat_ai_digest_dismiss_cd),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
-            AnimatedVisibility(visible = state is ChatDigestUiState.Ready && expanded) {
-                val ready = state as? ChatDigestUiState.Ready
-                if (ready != null) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = density.rowVerticalPadding / 2)
-                            .testTag("${testTagPrefix}_body"),
-                        verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
-                    ) {
-                        ready.digest.bullets.forEachIndexed { index, bullet ->
-                            val bulletText = formatDigestBullet(bullet)
-                            Text(
-                                text = "• $bulletText",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("${testTagPrefix}_bullet_$index"),
+                    if (state is ChatDigestUiState.Ready) {
+                        ThemedIconButton(
+                            onClick = onToggleExpanded,
+                            stateDescription = stringResource(
+                                if (expanded) R.string.a11y_state_expanded else R.string.a11y_state_collapsed,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("${testTagPrefix}_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
+                                contentDescription = stringResource(
+                                    if (expanded) R.string.chat_ai_digest_collapse_cd else R.string.chat_ai_digest_expand_cd,
+                                ),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                        if (ready.digest.slurls.isNotEmpty() || ready.digest.mentions.isNotEmpty()) {
-                            DigestInteractiveBadgesSection(
-                                ready = ready,
-                                cardExpanded = expanded,
-                                onOpenSlurl = onOpenSlurl,
-                                testTagPrefix = testTagPrefix,
+                    }
+                    if (onDismiss != null) {
+                        ThemedIconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("${testTagPrefix}_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.chat_ai_digest_dismiss_cd),
+                                modifier = Modifier.size(18.dp),
                             )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = state is ChatDigestUiState.Ready && expanded) {
+                    val ready = state as? ChatDigestUiState.Ready
+                    if (ready != null) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = density.rowVerticalPadding / 2)
+                                .testTag("${testTagPrefix}_body"),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                        ) {
+                            ready.digest.bullets.forEachIndexed { index, bullet ->
+                                val bulletText = formatDigestBullet(bullet)
+                                Text(
+                                    text = "• $bulletText",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("${testTagPrefix}_bullet_$index"),
+                                )
+                            }
+                            if (ready.digest.slurls.isNotEmpty() || ready.digest.mentions.isNotEmpty()) {
+                                DigestInteractiveBadgesSection(
+                                    ready = ready,
+                                    cardExpanded = expanded,
+                                    onOpenSlurl = onOpenSlurl,
+                                    testTagPrefix = testTagPrefix,
+                                )
+                            }
                         }
                     }
                 }

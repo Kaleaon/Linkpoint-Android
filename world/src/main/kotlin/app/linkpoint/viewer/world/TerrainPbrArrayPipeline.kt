@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -67,6 +68,30 @@ internal fun resolveTerrainPbrEnabled(
     !batterySaverEnabled &&
     !thermalThrottling &&
     !gpuOverloaded
+
+/**
+ * Resolve effective OpenGL ES terrain triplanar shading enablement by gating ES3 + offscreen
+ * post-processing + `BudgetTier.FULL` + `GraphicsPreset.HIGH`+ against Battery Saver, thermal
+ * throttling (including `ThermalHeadroomTier.PRE_THROTTLE`), GPU overload, and the active
+ * [DeviceTier]'s [RenderTierPolicy.allowHeavyPostAndAa] policy.
+ */
+internal fun resolveGlesTerrainTriplanarEnabled(
+    es3Pipeline: Boolean,
+    allowOffscreenPostProcessing: Boolean,
+    batterySaverEnabled: Boolean,
+    budgetTier: AdaptiveFrameGovernor.BudgetTier,
+    preset: GraphicsPreset,
+    deviceTier: DeviceTier,
+    thermalThrottling: Boolean = false,
+    gpuOverloaded: Boolean = false,
+): Boolean = es3Pipeline &&
+    allowOffscreenPostProcessing &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    !gpuOverloaded &&
+    RenderTierPolicy.forTier(deviceTier).allowHeavyPostAndAa &&
+    budgetTier == AdaptiveFrameGovernor.BudgetTier.FULL &&
+    preset.level >= GraphicsPreset.HIGH.level
 
 internal fun resolveTerrainPbrArrayDimension(
     deviceTier: DeviceTier,

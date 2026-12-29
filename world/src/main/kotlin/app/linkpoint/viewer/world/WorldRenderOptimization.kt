@@ -894,6 +894,20 @@ object WorldRenderOptimization {
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
 
     /**
+     * Apply a governor [lodScaleMultiplier] to the user's configured [userLodFactor] without
+     * mutating saved preferences, clamping to the same `0.25f` runtime floor used by renderers.
+     */
+    fun resolveEffectiveLodFactor(
+        userLodFactor: Float,
+        lodScaleMultiplier: Float,
+    ): Float {
+        val clampedUser = clampLodFactor(userLodFactor)
+        val safeScale = if (lodScaleMultiplier.isNaN()) 1.0f else lodScaleMultiplier.coerceIn(0.1f, 1.0f)
+        if (safeScale >= 0.999f) return clampedUser
+        return (clampedUser * safeScale).coerceAtLeast(0.25f)
+    }
+
+    /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
      *
      * Skips shadow casting for:
@@ -1534,12 +1548,20 @@ object WorldRenderOptimization {
 
     /**
      * Whether dedicated Filament subsurface avatar skin rendering (`avatar_skin_sss` /
-     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy] and material readiness.
+     * `avatar_skin_sss_mask`) is permitted under the active [tierPolicy], power mode,
+     * [AdaptiveFrameGovernor.BudgetTier], thermal state, and material readiness.
      */
     fun isAvatarSkinSubsurfaceAllowed(
         tierPolicy: RenderTierPolicy = RenderTierPolicy.STANDARD,
         materialReady: Boolean = true,
-    ): Boolean = tierPolicy.allowAvatarSkinSubsurface && materialReady
+        batterySaverActive: Boolean = false,
+        budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        thermalThrottling: Boolean = false,
+    ): Boolean = tierPolicy.allowAvatarSkinSubsurface &&
+        materialReady &&
+        !batterySaverActive &&
+        budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
+        !thermalThrottling
 
     /**
      * Whether attaching the optional or tier-deferred material [materialName] via

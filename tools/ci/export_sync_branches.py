@@ -107,6 +107,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-host/src/test/",
     "viewer-theme/src/test/",
     "viewer-ui-state/src/test/",
+    "viewer-ui-state/src/testFixtures/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
