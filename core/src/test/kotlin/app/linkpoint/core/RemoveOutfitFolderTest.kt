@@ -478,12 +478,13 @@ class RemoveOutfitFolderTest {
                     ),
                 )
 
-                // Seed active gestures.
+                // Seed active gestures without mutating the seeded COF snapshot.
                 val _ = session.activateGesturesBatch(
                     listOf(
                         testItem(id = folderGestureId, parentId = outfitFolderId, name = "Wave", assetType = ViewerSession.AT_GESTURE, invType = 20),
                         testItem(id = unrelatedGestureId, parentId = otherFolderId, name = "Dance", assetType = ViewerSession.AT_GESTURE, invType = 20),
                     ),
+                    syncCof = false,
                 )
 
                 val wearingBefore = sim.packets.count { it.first == Msg.AgentIsNowWearing }

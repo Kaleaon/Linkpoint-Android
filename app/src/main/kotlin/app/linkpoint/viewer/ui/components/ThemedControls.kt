@@ -396,25 +396,14 @@ fun ThemedButton(
         null
     }
     val treatmentModifier = when {
-        applySkeuomorphBevel -> {
-            val buttonCornerRadii = resolveThemedSurfaceCornerRadii(resolvedShape)
-            val buttonCornerRadius = buttonCornerRadii?.let { maxOf(it.topStart, it.topEnd) }
-                ?: resolveThemedSurfaceUniformCornerRadius(resolvedShape)
-                ?: layout.cornerSmall.coerceAtLeast(8.dp)
-            val buttonBottomCornerRadius = buttonCornerRadii?.let { maxOf(it.bottomStart, it.bottomEnd) }
-                ?: buttonCornerRadius
-            Modifier
-                .clip(resolvedShape)
-                .roundedTactileBevel(
-                    cornerRadius = buttonCornerRadius,
-                    bottomCornerRadius = buttonBottomCornerRadius,
-                    raised = !isPressed,
-                    drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
-                    omitBottomEdgeWhenFlat = false,
-                    cornerRadii = buttonCornerRadii,
-                    enabled = enabled,
-                )
-        }
+        applySkeuomorphBevel -> Modifier.skeuomorphRoundedBevelForShape(
+            shape = resolvedShape,
+            fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+            raised = !isPressed,
+            drawRim = border == null && variant != ThemedButtonVariant.OUTLINED,
+            omitBottomEdgeWhenFlat = false,
+            enabled = enabled,
+        )
 
         !applySurfaceTreatment -> Modifier
 
@@ -1360,14 +1349,14 @@ fun ThemedFilledTonalIconButton(
         .then(retroBevelModifier)
         .then(
             if (isSkeuomorphBevel && baseContainer != Color.Transparent) {
-                Modifier
-                    .clip(shape)
-                    .roundedTactileBevel(
-                        cornerRadius = if (shape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !active && !isPressed,
-                        drawRim = drawBevelRim,
-                        enabled = enabled,
-                    )
+                Modifier.skeuomorphRoundedBevelForShape(
+                    shape = shape,
+                    fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                    raised = !active && !isPressed,
+                    drawRim = drawBevelRim,
+                    omitBottomEdgeWhenFlat = false,
+                    enabled = enabled,
+                )
             } else {
                 Modifier
             },
