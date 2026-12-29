@@ -1922,6 +1922,7 @@ fun BuildStudioSheet(
                 )
             },
             translationController = host.chatTranslationController,
+            documentAudioReader = host.documentAudioReader,
         )
     }
 

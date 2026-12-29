@@ -170,6 +170,7 @@ interface ViewerHostAudioVoiceDomain {
     )
     fun setVoicePttEnabled(enabled: Boolean)
     fun setVoicePttToggleMode(toggle: Boolean)
+    fun onDictationStateChanged(listening: Boolean)
     fun isSpatialHeadsetHookPttActive(): Boolean
     fun dispatchBackgroundHeadsetPttMediaButton(mediaButtonIntent: Intent?): Boolean
     fun setVoiceHardwarePttBinding(binding: HardwarePttBinding)
@@ -823,6 +824,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
                         override fun onReceive(context: Context?, intent: Intent?) {
                             if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
                                 spokenReadout.onAudioBecomingNoisy()
+                                documentAudioReader.onAudioBecomingNoisy()
                             }
                         }
                     }
@@ -845,6 +847,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
                             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
                                 if (!AndroidHeadsetRouteDetector.isHeadsetOutputConnected(app, voiceEngine.audioRoutingState)) {
                                     spokenReadout.onAudioBecomingNoisy()
+                                    documentAudioReader.onAudioBecomingNoisy()
                                 }
                             }
                         }
@@ -1041,6 +1044,13 @@ internal class ViewerHostAudioVoiceDomainImpl(
         }
     }
 
+    override fun onDictationStateChanged(listening: Boolean) {
+        with(host) {
+            spokenReadout.onDictationStateChanged(listening)
+            documentAudioReader.onDictationStateChanged(listening)
+        }
+    }
+
     internal fun refreshParcelAudioLocale(refreshContext: Context) {
         with(host) {
             parcelAudio.refreshLocale(refreshContext)
@@ -1056,7 +1066,9 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     internal fun refreshSpokenReadoutLocale(refreshContext: Context) {
         with(host) {
-            spokenReadout.refreshLocale(AppLocaleController.resolveEffectiveLocale(refreshContext))
+            val effectiveLocale = AppLocaleController.resolveEffectiveLocale(refreshContext)
+            spokenReadout.refreshLocale(effectiveLocale)
+            documentAudioReader.refreshLocale(effectiveLocale)
         }
     }
 

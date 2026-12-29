@@ -22,6 +22,9 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.DocumentAudioDocument
+import app.linkpoint.viewer.audio.DocumentAudioPlaybackStatus
+import app.linkpoint.viewer.audio.DocumentAudioSourceKind
 import app.linkpoint.viewer.calendar.CalendarEventDraft
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderScheduler
@@ -82,6 +85,11 @@ internal fun GroupNoticeCard(
     val isEventLike = remember(notice.subject, notice.body) {
         Ics.looksLikeEventNotice(notice.subject, notice.body)
     }
+    val readerState by host.documentAudioReader.state.collectAsStateWithLifecycle()
+    val noticeDocId = "group_notice:${notice.id}"
+    val isThisNoticeActive = readerState.isDocumentActive(noticeDocId)
+    val isThisNoticePlaying = readerState.isDocumentPlaying(noticeDocId)
+    val isThisNoticePaused = isThisNoticeActive && readerState.isPaused
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
@@ -295,11 +303,82 @@ internal fun GroupNoticeCard(
                 }
             }
 
+            if (isThisNoticeActive && readerState.paragraphCount > 0) {
+                val paragraphNum = (readerState.currentParagraphIndex + 1).coerceIn(1, readerState.paragraphCount)
+                val statusText = if (isThisNoticePlaying) {
+                    stringResource(R.string.document_audio_playing_status, paragraphNum, readerState.paragraphCount)
+                } else {
+                    stringResource(R.string.document_audio_paused_status, paragraphNum, readerState.paragraphCount)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("notice_audio_status_${notice.id}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Media.VolumeOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointPoliteStatus(),
+                    )
+                }
+            }
+            if (isThisNoticeActive || (readerState.documentId == noticeDocId && readerState.status == DocumentAudioPlaybackStatus.ERROR)) {
+                DocumentAudioDegradedEngineNotice(
+                    engineStatus = readerState.engineStatus,
+                    missingLocaleTag = readerState.missingLocaleTag,
+                    showNotice = true,
+                )
+            }
+
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                if (notice.body.isNotBlank()) {
+                    val noticeAudioDoc = remember(notice.id, notice.subject, notice.body, fallbackNoticeTitle) {
+                        DocumentAudioDocument(
+                            id = noticeDocId,
+                            title = notice.subject.ifBlank { fallbackNoticeTitle },
+                            sourceKind = DocumentAudioSourceKind.GROUP_NOTICE,
+                            rawText = notice.body,
+                        )
+                    }
+                    val listenLabel = stringResource(
+                        when {
+                            isThisNoticePlaying -> R.string.document_audio_pause_action
+                            isThisNoticePaused -> R.string.document_audio_resume_action
+                            else -> R.string.document_audio_listen_action
+                        },
+                    )
+                    ThemedButton(
+                        onClick = { host.documentAudioReader.togglePlayPause(noticeAudioDoc) },
+                        selected = isThisNoticeActive,
+                        variant = if (isThisNoticeActive) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("notice_listen_${notice.id}"),
+                    ) {
+                        Icon(
+                            imageVector = if (isThisNoticePlaying) LinkpointIcons.Media.Pause else LinkpointIcons.Media.VolumeOn,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(listenLabel)
+                    }
+                }
                 val onExportIcs: () -> Unit = {
                     if (!isExportingIcs) {
                         isExportingIcs = true
