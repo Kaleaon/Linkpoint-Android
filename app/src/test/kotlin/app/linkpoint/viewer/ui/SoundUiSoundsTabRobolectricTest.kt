@@ -1,14 +1,20 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -21,8 +27,11 @@ import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.damageAlertSoundOn
+import app.linkpoint.viewer.data.uiSoundMutedEventNames
 import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -302,7 +311,6 @@ class SoundUiSoundsTabRobolectricTest {
         }
     }
 
-
     @Test
     fun uiSoundInventoryPickerDialogUsesLinkpointStateBlockForEmptyState() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -444,6 +452,86 @@ class SoundUiSoundsTabRobolectricTest {
         }
     }
 
+    @Test
+    fun combatDamageAlertMuteSynchronizesAcrossCombatStatusSheetAndSoundUiSoundsTabAndPersists() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalSettings = app.host.audioSettings.value
+        var showCombatSheet by mutableStateOf(true)
+
+        try {
+            app.host.setAudio {
+                it.copy(
+                    uiSoundsOn = true,
+                    worldEventSoundsOn = true,
+                    mutedUiSoundEffects = emptySet(),
+                    customUiSoundUuids = emptyMap(),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showCombatSheet) {
+                        CombatStatusSheet(host = app.host, onClose = {})
+                    } else {
+                        SoundScreen(host = app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Mute damage alert sound in CombatStatusSheet
+            val combatSwitch = composeRule.onNodeWithTag("combat_damage_alert_sound_switch")
+            val _ = combatSwitch.performScrollTo().assertIsOn().performClick()
+            composeRule.waitForIdle()
+
+            val _ = combatSwitch.assertIsOff()
+            val _ = composeRule.onNodeWithTag("combat_damage_threshold_button").performScrollTo().assertIsNotEnabled()
+            assertTrue(UiSoundEffect.HEALTH_REDUCTION in app.host.audioSettings.value.mutedUiSoundEffects)
+            assertFalse(app.host.audioSettings.value.damageAlertSoundOn)
+            assertFalse(app.host.audioSettings.value.shouldPlayHealthReductionAlert(25f))
+
+            // Persists across reload in both mutedUiSoundEffects and legacy damageAlertSoundOn
+            val reloadedMuted = AudioSettings.load(app.host.prefs)
+            assertTrue(UiSoundEffect.HEALTH_REDUCTION in reloadedMuted.mutedUiSoundEffects)
+            assertFalse(reloadedMuted.damageAlertSoundOn)
+            assertFalse(app.host.prefs.damageAlertSoundOn)
+            assertTrue(UiSoundEffect.HEALTH_REDUCTION.name in app.host.prefs.uiSoundMutedEventNames)
+
+            // SoundUiSoundsTab immediately shows HEALTH_REDUCTION switched off with preview disabled
+            showCombatSheet = false
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_screen_tab_ui_sounds").performClick()
+            composeRule.waitForIdle()
+            val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_health_reduction"))
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_ui_event_switch_health_reduction").assertIsOff()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_preview_health_reduction").assertIsNotEnabled()
+
+            // Expand card and tap Reset in SoundUiSoundsTab -> re-enables both surfaces
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_health_reduction").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_reset_health_reduction").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("sound_ui_event_switch_health_reduction").assertIsOn()
+            val _ = composeRule.onNodeWithTag("sound_ui_event_preview_health_reduction").assertIsEnabled()
+            assertTrue(app.host.audioSettings.value.shouldPlayHealthReductionAlert(25f))
+
+            // Mute HEALTH_REDUCTION via SoundUiSoundsTab switch -> disables CombatStatusSheet controls
+            val _ = composeRule.onNodeWithTag("sound_ui_event_switch_health_reduction").performClick()
+            composeRule.waitForIdle()
+            assertFalse(app.host.audioSettings.value.shouldPlayHealthReductionAlert(25f))
+
+            showCombatSheet = true
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("combat_damage_alert_sound_switch").performScrollTo().assertIsOff()
+            val _ = composeRule.onNodeWithTag("combat_damage_threshold_button").performScrollTo().assertIsNotEnabled()
+        } finally {
+            app.host.setAudio { originalSettings }
+        }
+    }
 
     @Suppress("UNCHECKED_CAST")
     private fun setInventory(host: ViewerHost, state: InventoryState) {
