@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.calendar
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -154,5 +158,63 @@ class RezDayReminderSupportTest {
         assertEquals(mapOf(residentId to 3), upcoming)
         assertFalse(otherResidentId in upcoming)
         assertNotNull(upcoming[residentId])
+    }
+
+    @Test
+    fun scheduledEventReminderJsonRoundTripPreservesDefaultsNullOmissionAndFailsClosed() {
+        val reminder = ScheduledEventReminder(
+            id = "evt_1",
+            title = "Jazz Night",
+            regionName = "Blue Note",
+            localX = 64,
+            localY = 192,
+            localZ = 28,
+            slurl = "secondlife://Blue%20Note/64/192/28",
+            startTimeUtcMs = 1_800_000_000_000L,
+            endTimeUtcMs = 1_800_003_600_000L,
+            leadTimeMinutes = 30,
+            triggerAtUtcMs = 1_799_998_200_000L,
+            gridScope = "",
+            seriesId = "  ",
+            readyKit = EventReadyKit(
+                outfitFolderId = "folder-1",
+                outfitLabel = "Jazz Outfit",
+                lookPresetId = null,
+                inviteFriendIds = emptyList(),
+                sendOfflineSlurl = false,
+            ),
+        )
+
+        val encoded = reminder.toJson()
+        // explicitNulls = false: blank gridScope/seriesId and null readyKit fields are omitted.
+        assertFalse("gridScope" in encoded)
+        assertFalse("seriesId" in encoded)
+        val kitObj = encoded["readyKit"]!!.jsonObject
+        assertFalse("lookPresetId" in kitObj)
+        assertFalse("lookPresetName" in kitObj)
+        // encodeDefaults = true: non-null defaults are emitted.
+        assertTrue("inviteFriendIds" in kitObj)
+        assertTrue("sendOfflineSlurl" in kitObj)
+        assertTrue("description" in encoded)
+        assertTrue("stageIndex" in encoded)
+
+        val decoded = ScheduledEventReminder.fromJson(encoded)
+        assertEquals(reminder.copy(seriesId = ""), decoded)
+
+        // Unknown keys ignored; wrong primitive types fail closed.
+        val withUnknown = Json.parseToJsonElement(
+            """{"id":"evt_2","title":"Live","startTimeUtcMs":1800000000000,"extra":"ignored"}""",
+        ).jsonObject
+        val decodedUnknown = ScheduledEventReminder.fromJson(withUnknown)
+        assertNotNull(decodedUnknown)
+        assertEquals(128, decodedUnknown!!.localX)
+        assertEquals(25, decodedUnknown.localZ)
+
+        val badType = buildJsonObject {
+            put("id", "evt_3")
+            put("title", "Bad")
+            put("startTimeUtcMs", "not-a-long")
+        }
+        assertNull(ScheduledEventReminder.fromJson(badType))
     }
 }

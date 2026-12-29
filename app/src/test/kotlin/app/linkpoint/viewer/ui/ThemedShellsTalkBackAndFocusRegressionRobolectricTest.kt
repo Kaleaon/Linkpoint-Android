@@ -34,6 +34,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeLeft
@@ -199,7 +200,7 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w400dp-h900dp-port")
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun lcarsCompactBottomBar_assignsBlockColorsByActiveVisibleIndex() {
         val reorderedCompact = listOf(
             NavDestination.MAP,
@@ -241,6 +242,10 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
+        // Initial scroll-snap to selected CHAT scrolls slot-0 MAP under the start-edge overflow fade;
+        // scroll MAP back into view before rasterizing its pill interior.
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").performScrollTo()
         composeRule.waitForIdle()
 
         val view = requireNotNull(rootView)

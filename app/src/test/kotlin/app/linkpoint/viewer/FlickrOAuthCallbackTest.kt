@@ -40,6 +40,7 @@ class FlickrOAuthCallbackTest {
         FlickrOAuthCallbackBus.clear()
         FlickrOAuthColdStartCompleter.exchangeOverrideForTesting = null
         FlickrOAuthColdStartCompleter.buildCredentialsOverrideForTesting = null
+        FlickrOAuthColdStartCompleter.ioDispatcherOverrideForTesting = null
     }
 
     @After
@@ -47,6 +48,7 @@ class FlickrOAuthCallbackTest {
         FlickrOAuthCallbackBus.clear()
         FlickrOAuthColdStartCompleter.exchangeOverrideForTesting = null
         FlickrOAuthColdStartCompleter.buildCredentialsOverrideForTesting = null
+        FlickrOAuthColdStartCompleter.ioDispatcherOverrideForTesting = null
     }
 
     @Test
@@ -228,6 +230,8 @@ class FlickrOAuthCallbackTest {
             )
         }
 
+        FlickrOAuthColdStartCompleter.ioDispatcherOverrideForTesting = Dispatchers.Unconfined
+
         val callbackIntent = Intent(app, MainActivity::class.java).apply {
             action = Intent.ACTION_VIEW
             data = Uri.parse("linkpoint://oauth/flickr?oauth_token=recreate-tok&oauth_verifier=444-555-666")
@@ -237,12 +241,7 @@ class FlickrOAuthCallbackTest {
             val savedState = Bundle().apply { putBoolean("recreated", true) }
             val _ = controller.create(savedState).start().resume()
 
-            // Wait for background IO coroutine + main looper toast dispatch
-            val deadline = System.currentTimeMillis() + 5_000L
-            while (FlickrAccountStore.loadAccount(prefs) == null && System.currentTimeMillis() < deadline) {
-                ShadowLooper.idleMainLooper()
-                Thread.sleep(10L)
-            }
+            // Pump the main looper so the cold-start coroutine completes and dispatches its toast
             ShadowLooper.idleMainLooper()
 
             // Intent data must be cleared to prevent replays on rotation

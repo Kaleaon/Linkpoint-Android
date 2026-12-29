@@ -7,11 +7,14 @@ import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.Directory
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileTreeElement
 import org.gradle.api.file.RelativePath
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
+import org.gradle.api.provider.ValueSource
+import org.gradle.api.provider.ValueSourceParameters
 import org.gradle.api.specs.Spec
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFiles
@@ -28,6 +31,7 @@ import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.Serializable
 import java.lang.management.ManagementFactory
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -542,11 +546,78 @@ class TestShardExcludeSpec(
     }
 }
 
+const val TEST_SHARD_KNOWN_CLASS_KEYS_SHA256_PROPERTY = "linkpoint.testShardKnownClassKeysSha256"
+
+fun discoverKnownTestClassKeys(testSourceDir: File): List<String> {
+    if (!testSourceDir.isDirectory) return emptyList()
+    return testSourceDir
+        .walkTopDown()
+        .filter { file ->
+            file.isFile &&
+                file.name.endsWith("Test.kt") &&
+                !file.name.endsWith("BenchmarkTest.kt")
+        }.map { file ->
+            val relPath = file.relativeTo(testSourceDir).path.replace(File.separatorChar, '/').removeSuffix(".kt")
+            canonicalTestShardKey(relPath)
+        }.filter { it.isNotEmpty() }
+        .distinct()
+        .sorted()
+        .toList()
+}
+
+abstract class DiscoveredTestClassKeysValueSource : ValueSource<List<String>, DiscoveredTestClassKeysValueSource.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val testSourceDir: DirectoryProperty
+    }
+
+    override fun obtain(): List<String> {
+        val dir = parameters.testSourceDir.orNull?.asFile ?: return emptyList()
+        return discoverKnownTestClassKeys(dir)
+    }
+}
+
+fun filterTestShardKeysForRoborazzi(
+    classKeys: Collection<String>,
+    roborazziOnly: Boolean = false,
+    excludeRoborazzi: Boolean = false,
+): List<String> {
+    if (roborazziOnly && excludeRoborazzi) {
+        throw GradleException(
+            "$ROBORAZZI_ONLY_PROPERTY and $EXCLUDE_ROBORAZZI_PROPERTY cannot both be true.",
+        )
+    }
+    return classKeys
+        .asSequence()
+        .map(::normalizeTimingManifestKey)
+        .filter { it.isNotEmpty() }
+        .filter { key ->
+            when {
+                roborazziOnly -> isRoborazziTestClassKey(key)
+                excludeRoborazzi -> !isRoborazziTestClassKey(key)
+                else -> true
+            }
+        }.distinct()
+        .sorted()
+        .toList()
+}
+
+private fun sha256HexOfLines(lines: List<String>): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    for (line in lines) {
+        digest.update(line.toByteArray(Charsets.UTF_8))
+        digest.update('\n'.code.toByte())
+    }
+    return digest.digest().joinToString(separator = "") { b ->
+        String.format(java.util.Locale.ROOT, "%02x", b.toInt() and 0xff)
+    }
+}
+
 fun configureTestSharding(
     test: Test,
     shard: TestShardConfig?,
     timingManifestFile: File? = null,
     timingManifestContent: String? = null,
+    knownTestClassKeys: Collection<String> = emptyList(),
     roborazziOnly: Boolean = false,
     excludeRoborazzi: Boolean = false,
 ) {
@@ -569,9 +640,19 @@ fun configureTestSharding(
                 roborazziOnly = roborazziOnly,
                 excludeRoborazzi = excludeRoborazzi,
             )
+        val filteredKnownKeys =
+            filterTestShardKeysForRoborazzi(
+                classKeys = knownTestClassKeys,
+                roborazziOnly = roborazziOnly,
+                excludeRoborazzi = excludeRoborazzi,
+            )
         val weightedAssignments =
-            if (timings.isNotEmpty()) {
-                computeWeightedTestShardAssignments(timings, shard.count)
+            if (timings.isNotEmpty() || filteredKnownKeys.isNotEmpty()) {
+                computeWeightedTestShardAssignments(
+                    classTimingsSeconds = timings,
+                    shardCount = shard.count,
+                    knownTestClassKeys = filteredKnownKeys,
+                )
             } else {
                 emptyMap()
             }
@@ -582,6 +663,13 @@ fun configureTestSharding(
                     .withPropertyName(TEST_SHARD_TIMING_MANIFEST_PROPERTY)
                     .withPathSensitivity(PathSensitivity.NONE)
                     .normalizeLineEndings()
+        }
+        if (filteredKnownKeys.isNotEmpty()) {
+            val _ =
+                test.inputs.property(
+                    TEST_SHARD_KNOWN_CLASS_KEYS_SHA256_PROPERTY,
+                    sha256HexOfLines(filteredKnownKeys),
+                )
         }
         val _ =
             test.inputs.property(
