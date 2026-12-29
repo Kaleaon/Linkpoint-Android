@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -120,6 +121,7 @@ import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrame
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.ViewportTouchController
 import kotlin.math.abs
@@ -830,6 +832,7 @@ private fun TouchCockpitHeader(
                     )
                 }
             }
+            val hudToggleInteractionSource = remember { MutableInteractionSource() }
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
@@ -838,8 +841,14 @@ private fun TouchCockpitHeader(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.chipShape)
+                    .themedInteractiveState(
+                        interactionSource = hudToggleInteractionSource,
+                        shape = look.chipShape,
+                    )
                     .audioToggleable(
                         value = presentationState.showWornHudsOnExternalDisplay,
+                        interactionSource = hudToggleInteractionSource,
+                        indication = LocalIndication.current,
                         role = Role.Switch,
                         onValueChange = { next ->
                             performHaptic(if (next) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF)

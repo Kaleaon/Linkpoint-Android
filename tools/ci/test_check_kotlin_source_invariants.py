@@ -4110,7 +4110,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
             allowlists.legacy_fixed_height_container_allowlist,
             allowlists.legacy_ungated_multi_button_row_allowlist,
-            allowlists.legacy_raw_clickable_surface_allowlist,
         ):
             for key in mapping:
                 self.assertTrue(
@@ -4578,6 +4577,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(len(missing_shared), 1)
 
+        self.assertFalse(hasattr(UiRatchetedTokenAllowlists, "legacy_raw_clickable_surface_allowlist"))
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
             allowlists = UiRatchetedTokenAllowlists(
@@ -4590,7 +4591,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_fixed_height_container_allowlist={},
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
-                legacy_raw_clickable_surface_allowlist={"LegacyScreen.kt": 1},
             )
             violations = check_ui_semantic_token_invariants(
                 tmp_root,
@@ -4603,12 +4603,16 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ratcheted_allowlists=allowlists,
             )
             legacy_hits = [v for v in violations if "LegacyScreen.kt" in v]
-            self.assertEqual(legacy_hits, [], f"Listed file should be exempt regardless of count: {legacy_hits}")
+            self.assertEqual(
+                len(legacy_hits),
+                2,
+                f"Expected raw clickable surfaces to fail unconditionally without allowlist exemptions: {violations}",
+            )
             unlisted_hits = [v for v in violations if "UnlistedScreen.kt" in v]
             self.assertEqual(
                 len(unlisted_hits),
                 2,
-                f"Expected unlisted raw clickable surface violations, got: {violations}",
+                f"Expected raw clickable surface violations, got: {violations}",
             )
 
     def test_viewer_ui_state_lcars_token_violations_fail_check_repo(self) -> None:
