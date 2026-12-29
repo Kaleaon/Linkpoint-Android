@@ -9,8 +9,9 @@ import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 
 /**
- * Shared full-workspace host for [AreaSearchPanel] used by both [NavDestination.OBJECTS] and
- * [MoreScreen.AREA_SEARCH] so tablet viewports span the full content pane across all layout packs.
+ * Shared reading-measure host for [AreaSearchPanel] used by both [NavDestination.OBJECTS] and
+ * [MoreScreen.AREA_SEARCH] so the single-column search and inspector stay within the active
+ * layout pack's reading measure on tablet viewports.
  */
 @Composable
 internal fun AreaSearchWorkspaceHost(
@@ -20,7 +21,7 @@ internal fun AreaSearchWorkspaceHost(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
     ResponsiveScreenContainer(
-        widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+        widthPolicy = PanelContentWidthPolicy.READING,
         contentPadding = if (hasShellOverlayBottom) {
             PaddingValues(
                 start = densityTokens.screenPadding,
