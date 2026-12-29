@@ -347,6 +347,7 @@ internal fun ShoppingWishlistComparisonCard(
                 },
                 enabled = !isPurchased,
                 variant = if (isBuy || isPurchased) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                selected = isBuy || isPurchased,
                 colors = if (isBuy) {
                     ButtonDefaults.buttonColors(
                         containerColor = cs.tertiaryContainer,

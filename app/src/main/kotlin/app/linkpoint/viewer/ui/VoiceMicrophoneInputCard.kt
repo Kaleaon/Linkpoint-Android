@@ -160,6 +160,7 @@ internal fun VoiceMicrophoneInputCard(
                                 }
                             },
                             variant = if (checkActive) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
+                            checked = checkActive,
                             colors = if (checkActive) {
                                 ButtonDefaults.filledTonalButtonColors(
                                     containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
