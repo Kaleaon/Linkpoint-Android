@@ -161,9 +161,16 @@ internal class WeatherRenderer(
         timeSeconds: Float,
         enabledByFilter: Boolean,
         maxDropCount: Int = capacityDropCount,
+        waterHeight: Float = Float.NEGATIVE_INFINITY,
     ) {
         val effectiveDropCount = resolveActiveDropCount(maxDropCount, capacityDropCount)
-        val shouldDraw = enabledByFilter && effectiveDropCount > 0 && frame.isPrecipitationVisible && frame.activeDensity > 0.01f
+        val shouldDraw = shouldDrawPrecipitation(
+            frame = frame,
+            cameraZ = cameraPos[2],
+            enabledByFilter = enabledByFilter,
+            effectiveDropCount = effectiveDropCount,
+            waterHeight = waterHeight,
+        )
         if (!shouldDraw) {
             if (inScene && entity != 0) {
                 scene.remove(entity)
@@ -212,6 +219,7 @@ internal class WeatherRenderer(
         inst.setParameter("uSwayAmp", frame.swayAmplitudeMeters)
         inst.setParameter("uTint", frame.tintR, frame.tintG, frame.tintB)
         inst.setParameter("uLightningBoost", frame.lightningFlashIntensity)
+        inst.setParameter("uWaterHeight", resolveShaderWaterHeight(waterHeight))
     }
 
     fun destroy() {
@@ -235,6 +243,7 @@ internal class WeatherRenderer(
 
     companion object {
         const val DROP_COUNT = 1024
+        internal const val NO_WATER_HEIGHT_SENTINEL = -1e6f
         private const val VERTEX_BYTES_PER_DROP = 4 * (12 + 8 + 8)
         private const val INDEX_BYTES_PER_DROP = 6 * 2
         const val BYTES_PER_DROP = VERTEX_BYTES_PER_DROP + INDEX_BYTES_PER_DROP
@@ -247,5 +256,25 @@ internal class WeatherRenderer(
             maxDropCount: Int,
             capacity: Int = DROP_COUNT,
         ): Int = maxDropCount.coerceIn(0, capacity.coerceAtLeast(0))
+
+        internal fun resolveShaderWaterHeight(waterHeight: Float): Float = if (waterHeight.isFinite()) waterHeight else NO_WATER_HEIGHT_SENTINEL
+
+        internal fun isCameraUnderwater(
+            cameraZ: Float,
+            waterHeight: Float,
+        ): Boolean = waterHeight.isFinite() && cameraZ.isFinite() && cameraZ < waterHeight
+
+        internal fun shouldDrawPrecipitation(
+            frame: WeatherFrame,
+            cameraZ: Float,
+            enabledByFilter: Boolean,
+            effectiveDropCount: Int,
+            waterHeight: Float = Float.NEGATIVE_INFINITY,
+        ): Boolean = enabledByFilter &&
+            effectiveDropCount > 0 &&
+            frame.isPrecipitationVisible &&
+            !frame.underwater &&
+            !isCameraUnderwater(cameraZ, waterHeight) &&
+            frame.activeDensity > 0.01f
     }
 }

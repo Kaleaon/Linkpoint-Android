@@ -294,6 +294,31 @@ if (skipNativeBuild) {
     }
 }
 
+val skipFilamentMaterials =
+    providers
+        .gradleProperty("linkpoint.skipFilamentMaterials")
+        .map { it.equals("true", ignoreCase = true) }
+        .orElse(false)
+        .get()
+
+if (skipFilamentMaterials) {
+    val blockedSkipFilamentMaterialsTaskPattern =
+        Regex(
+            """^(?:assemble|bundle(?!.*ClassesTo(?:Compile|Runtime)Jar$)|package(?!(?:.*Resources$|.*UnitTestForUnitTest$))|connected|build$)|Atd.*AndroidTest""",
+        )
+    tasks.configureEach {
+        if (blockedSkipFilamentMaterialsTaskPattern.containsMatchIn(name)) {
+            val blockedTaskPath = path
+            doFirst {
+                throw org.gradle.api.GradleException(
+                    "linkpoint.skipFilamentMaterials=true cannot be used with packaging, bundle, APK, or device-test task(s): " +
+                        "$blockedTaskPath. Omit -Plinkpoint.skipFilamentMaterials=true so Filament .filamat materials are compiled and staged.",
+                )
+            }
+        }
+    }
+}
+
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
@@ -750,7 +775,7 @@ androidComponents {
             StageAppFunctionsSchemaAssetsTask::outputAssetsDir,
         )
     }
-    if (compileFilamentMaterials != null) {
+    if (compileFilamentMaterials != null && !skipFilamentMaterials) {
         onVariants { variant ->
             val stageTaskName =
                 "stage${variant.name.replaceFirstChar { it.uppercaseChar() }}FilamentMaterialsAssets"
@@ -885,9 +910,12 @@ dependencies {
     implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
-    // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
-    // to app compileClasspath without introducing unverified transitive lifecycle-service 2.1.0 POM.
-    implementation(libs.androidx.work.runtime) {
+    // WorkManager is already pulled in transitively at runtime by
+    // androidx.glance:glance-appwidget; compileOnly exposes it to the app
+    // compileClasspath (ScheduledGroupNoticeWorker/Coordinator) without a
+    // forbidden main implementation dependency or unverified transitive
+    // lifecycle-service 2.1.0 POM.
+    compileOnly(libs.androidx.work.runtime) {
         isTransitive = false
     }
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -933,6 +961,9 @@ dependencies {
         testImplementation(libs.filament.android)
         testImplementation(libs.androidx.appsearch)
         testImplementation(libs.androidx.biometric)
+        testImplementation(libs.androidx.work.runtime) {
+            isTransitive = false
+        }
     }
     if (hasAnyUnitTestSources || hasAndroidTestSources) {
         debugImplementation(platform(libs.compose.bom))

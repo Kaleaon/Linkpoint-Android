@@ -164,7 +164,6 @@
     "components/ThemedInlineStatusBanner.kt"
   ],
   "verified_container_alpha_exemption_files": [
-    "LslScriptEditorDialog.kt",
     "WorldMovementPadOverlay.kt"
   ],
   "window_container_size_breakpoint_exempt_files": [
@@ -181,12 +180,11 @@
     "WorldChatBarSupport.kt",
     "WorldRadialPieMenu.kt",
     "WorldViewportLabelsAndReticle.kt",
-    "components/FrutigerAeroNativeControls.kt",
     "components/LiquidGlassShaders.kt",
+    "components/RetroBevelAndSurfaceModifiers.kt",
     "components/SkinRadioControl.kt",
     "components/SkinSliderControl.kt",
-    "components/SkinSwitchControl.kt",
-    "components/ThemedSurfacesAndCards.kt"
+    "components/SkinSwitchControl.kt"
   ],
   "non_ui_module_lcars_contract_files": [
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostResources.kt",
