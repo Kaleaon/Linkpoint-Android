@@ -75,6 +75,7 @@ fun resolveThemedSurfaceRuleStyle(
     containerColor: Color? = null,
     colorScheme: ColorScheme? = null,
     allowRuleBorderRouting: Boolean = true,
+    backdropColor: Color? = null,
 ): ThemedCardRuleStyle {
     val routeExplicitBorder = shouldRouteExplicitCardBorderToRule(
         look = look,
@@ -103,17 +104,39 @@ fun resolveThemedSurfaceRuleStyle(
             ruleColor = Color.Transparent,
         )
     }
+    val specifiedBackdrop = backdropColor
+        ?.takeIf { it != Color.Transparent && it != Color.Unspecified && it.alpha > 0f }
+        ?.let { bg ->
+            if (bg.alpha < 1f) {
+                ColorContrast.compositeOver(bg, look.cardContrastSurface)
+            } else {
+                bg.copy(alpha = 1f)
+            }
+        }
     val contrastBg = when {
-        containerColor == null || containerColor == Color.Transparent -> look.cardContrastSurface
-        containerColor.alpha < 1f && colorScheme != null -> containerColor.compositeOver(colorScheme.surface)
+        containerColor == null || containerColor == Color.Transparent ->
+            specifiedBackdrop ?: look.cardContrastSurface
+
+        containerColor.alpha < 1f && specifiedBackdrop != null ->
+            containerColor.compositeOver(specifiedBackdrop)
+
+        containerColor.alpha < 1f && colorScheme != null ->
+            containerColor.compositeOver(colorScheme.surface)
+
         else -> containerColor
     }
     val routedBorderColor = if (routeExplicitBorder) (border?.brush as? SolidColor)?.value else null
     val tintColor = routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
-    val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
-        ?: look.headerDividerColor
+    val resolvedRuleColor = when {
+        tintColor != null ->
+            ColorContrast.ensureMinContrast(tintColor, contrastBg, look.chromeFloor)
+
+        specifiedBackdrop != null ->
+            ColorContrast.ensureMinContrast(look.headerDividerColor, contrastBg, look.chromeFloor)
+
+        else -> look.headerDividerColor
+    }
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,
         bottomRuleWidth = bottomWidth,
@@ -565,6 +588,7 @@ fun ThemedSurface(
     allowRuleBorderRouting: Boolean = true,
     allowNeutralCardFillNormalization: Boolean = true,
     enabled: Boolean = true,
+    backdropColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -620,6 +644,7 @@ fun ThemedSurface(
         containerColor = style.containerColor,
         colorScheme = cs,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        backdropColor = backdropColor,
     )
     val ruleDecorationModifier = if (ruleStyle.topRuleWidth > 0.dp || ruleStyle.bottomRuleWidth > 0.dp) {
         Modifier.drawWithContent {
