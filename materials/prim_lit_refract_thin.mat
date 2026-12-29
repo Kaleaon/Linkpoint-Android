@@ -7,6 +7,7 @@
 // linear RG transmission/thickness map (uTransmissionThicknessMap) while preserving
 // spot-light projectors and standalone uOcclusionMap within the 9-sampler FL1 cap.
 //!define PBR_LIT_SKIP_LOCAL_BOX_PROBE
+//!define PBR_LIT_REFRACT_THIN
 material {
     name : prim_lit_refract_thin,
     shadingModel : lit,
