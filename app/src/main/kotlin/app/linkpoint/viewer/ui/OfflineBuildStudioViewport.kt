@@ -162,6 +162,7 @@ internal fun OfflineBuildStudioViewport(
     sceneGeometryVersion: Int = 0,
     sceneTransformVersion: Int = 0,
     projectAssetsVersion: Int = 0,
+    arrayGhostPreview: app.linkpoint.core.scene.ProceduralArrayGhostPreview? = null,
     paused: Boolean = false,
     forceFallback: Boolean = false,
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
@@ -327,6 +328,14 @@ internal fun OfflineBuildStudioViewport(
     LaunchedEffect(activeRenderer, sceneTransformVersion) {
         if (sceneTransformVersion > 0) {
             activeRenderer?.markSceneTransformsDirty()
+        }
+    }
+    LaunchedEffect(activeRenderer, arrayGhostPreview) {
+        activeRenderer?.setArrayGhostPreview(arrayGhostPreview)
+    }
+    DisposableEffect(activeRenderer) {
+        onDispose {
+            activeRenderer?.setArrayGhostPreview(null)
         }
     }
 

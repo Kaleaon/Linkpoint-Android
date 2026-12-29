@@ -2119,6 +2119,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_state_off">ARRÊT</string>
     <string name="shell_state_on">MARCHE</string>
     <string name="shell_subview_build_align_short">ALIG</string>
+    <string name="shell_subview_build_array_short">MAT</string>
     <string name="shell_subview_build_contents_short">CONT</string>
     <string name="shell_subview_build_create_short">NOUV</string>
     <string name="shell_subview_build_features_short">FONC</string>

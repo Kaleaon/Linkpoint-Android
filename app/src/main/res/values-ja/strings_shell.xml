@@ -1975,6 +1975,7 @@
     <string name="shell_state_off">オフ</string>
     <string name="shell_state_on">オン</string>
     <string name="shell_subview_build_align_short">整列</string>
+    <string name="shell_subview_build_array_short">配列</string>
     <string name="shell_subview_build_contents_short">中身</string>
     <string name="shell_subview_build_create_short">作成</string>
     <string name="shell_subview_build_features_short">機能</string>

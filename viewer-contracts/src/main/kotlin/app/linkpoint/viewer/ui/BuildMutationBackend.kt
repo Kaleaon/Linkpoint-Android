@@ -25,6 +25,8 @@ import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.ProceduralArrayInstance
+import app.linkpoint.core.scene.ProceduralArrayMode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
@@ -33,6 +35,44 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
+
+/** Phase of a procedural array batch creation run. */
+enum class ProceduralArrayCreatePhase {
+    REZZING,
+    LINKING,
+    COMPLETED,
+    CANCELLED,
+    FAILED,
+}
+
+/** Live progress snapshot emitted during [BuildMutationBackend.createProceduralArray]. */
+data class ProceduralArrayCreateProgress(
+    val createdCount: Int,
+    val totalCount: Int,
+    val phase: ProceduralArrayCreatePhase,
+    val createdLocalIds: List<Long> = emptyList(),
+)
+
+/** Request payload for batch procedural array creation in live or offline Build Studio. */
+data class ProceduralArrayCreateRequest(
+    val mode: ProceduralArrayMode,
+    val instances: List<ProceduralArrayInstance>,
+    val sourceLocalId: Long? = null,
+    val preset: PrimPreset = PrimPreset.BOX,
+    val autoLink: Boolean = true,
+    val label: String = "Array (${instances.size})",
+)
+
+/** Outcome of [BuildMutationBackend.createProceduralArray]. */
+data class ProceduralArrayCreateResult(
+    val createdLocalIds: List<Long>,
+    val linked: Boolean = false,
+    val cancelled: Boolean = false,
+    val errorMessage: String? = null,
+) {
+    val succeeded: Boolean
+        get() = createdLocalIds.isNotEmpty() && !cancelled && errorMessage == null
+}
 
 /**
  * Backend-agnostic transform delta for batch position/rotation/scale updates.
@@ -160,6 +200,19 @@ interface BuildMutationBackend {
         localIds: List<Long>,
         onError: (String) -> Unit = {},
     ): Boolean
+
+    /**
+     * Creates a batch of parametric prim instances in [request], cloning [request.sourceLocalId]
+     * when provided or rezzing [request.preset] otherwise, and optionally linking them root-first.
+     */
+    suspend fun createProceduralArray(
+        request: ProceduralArrayCreateRequest,
+        onProgress: (ProceduralArrayCreateProgress) -> Unit = {},
+        onError: (String) -> Unit = {},
+    ): ProceduralArrayCreateResult = ProceduralArrayCreateResult(
+        createdLocalIds = emptyList(),
+        errorMessage = disconnectedMessage,
+    )
 
     // ---- Transforms & alignment ----
 

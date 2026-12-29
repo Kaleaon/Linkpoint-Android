@@ -382,6 +382,7 @@
     <string name="enum_asset_blacklist_type_sound">Sound</string>
     <string name="enum_asset_blacklist_type_texture">Texture</string>
     <string name="enum_build_studio_tab_align">Align</string>
+    <string name="enum_build_studio_tab_array">Array</string>
     <string name="enum_build_studio_tab_contents">Contents</string>
     <string name="enum_build_studio_tab_create">Create</string>
     <string name="enum_build_studio_tab_features">Features</string>
@@ -1827,6 +1828,83 @@
         <item quantity="one">Undid alignment (%1$d linkset restored)</item>
         <item quantity="other">Undid alignment (%1$d linksets restored)</item>
     </plurals>
+    <string name="world_build_array_align_curve">Align to Curve</string>
+    <string name="world_build_array_align_tangent">Align to Tangent</string>
+    <string name="world_build_array_auto_link_title">Auto-link generated prims</string>
+    <string name="world_build_array_blocker_invalid_count">Array must contain at least 1 prim.</string>
+    <string name="world_build_array_blocker_parcel_capacity">Requested %1$d prims exceeds the %2$d remaining parcel prims.</string>
+    <string name="world_build_array_blocker_parcel_forbids">This parcel does not allow creating objects.</string>
+    <string name="world_build_array_blocker_too_many_prims">Requested %1$d prims exceeds the %2$d prim limit.</string>
+    <string name="world_build_array_cancel_action">Cancel</string>
+    <plurals name="world_build_array_cleanup_partial_action">
+        <item quantity="one">Delete %1$d Partial Prim</item>
+        <item quantity="other">Delete %1$d Partial Prims</item>
+    </plurals>
+    <plurals name="world_build_array_generate_action">
+        <item quantity="one">Generate %1$d Prim</item>
+        <item quantity="other">Generate %1$d Prims</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">Arch</string>
+    <string name="world_build_array_mode_grid">Grid</string>
+    <string name="world_build_array_mode_linear">Linear</string>
+    <string name="world_build_array_mode_radial">Radial</string>
+    <string name="world_build_array_mode_section">Array Mode</string>
+    <string name="world_build_array_mode_spiral">Spiral</string>
+    <string name="world_build_array_param_arc_angle">Arc Angle</string>
+    <string name="world_build_array_param_count">Count</string>
+    <string name="world_build_array_param_grid_x">Columns (X)</string>
+    <string name="world_build_array_param_grid_y">Rows (Y)</string>
+    <string name="world_build_array_param_grid_z">Layers (Z)</string>
+    <string name="world_build_array_param_offset_x">Offset X</string>
+    <string name="world_build_array_param_offset_y">Offset Y</string>
+    <string name="world_build_array_param_offset_z">Offset Z</string>
+    <string name="world_build_array_param_radius">Radius</string>
+    <string name="world_build_array_param_rise_per_step">Rise per Step</string>
+    <string name="world_build_array_param_rot_step_z">Rotation Step Z</string>
+    <string name="world_build_array_param_spacing_x">Spacing X</string>
+    <string name="world_build_array_param_spacing_y">Spacing Y</string>
+    <string name="world_build_array_param_spacing_z">Spacing Z</string>
+    <string name="world_build_array_param_span_angle">Span Angle</string>
+    <string name="world_build_array_param_steps">Steps</string>
+    <string name="world_build_array_param_total_sweep">Total Sweep</string>
+    <string name="world_build_array_param_voussoirs">Segments</string>
+    <string name="world_build_array_parcel_capacity">Parcel capacity remaining: %1$d prims</string>
+    <plurals name="world_build_array_partial_cleanup_message">
+        <item quantity="one">Generation stopped after %1$d prim was created.</item>
+        <item quantity="other">Generation stopped after %1$d prims were created.</item>
+    </plurals>
+    <string name="world_build_array_preflight_blocked">Blocked</string>
+    <string name="world_build_array_preflight_ready">Ready</string>
+    <string name="world_build_array_preflight_summary">%1$d / %2$d prims · %3$s m max span · %4$s</string>
+    <string name="world_build_array_preflight_unlinked">Unlinked</string>
+    <string name="world_build_array_progress_creating">Generating %1$d / %2$d…</string>
+    <string name="world_build_array_progress_linking">Linking generated prims…</string>
+    <string name="world_build_array_source_preset">From Preset</string>
+    <string name="world_build_array_source_section">Source</string>
+    <string name="world_build_array_source_selected">From Selected Prim</string>
+    <string name="world_build_array_status_cancelled">Array generation cancelled.</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="one">Deleted %1$d partial prim.</item>
+        <item quantity="other">Deleted %1$d partial prims.</item>
+    </plurals>
+    <string name="world_build_array_status_failed">Array generation failed.</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="one">Generated %1$d prim.</item>
+        <item quantity="other">Generated %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="one">Generated and linked %1$d prim.</item>
+        <item quantity="other">Generated and linked %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="one">Undid array generation (%1$d prim deleted).</item>
+        <item quantity="other">Undid array generation (%1$d prims deleted).</item>
+    </plurals>
+    <string name="world_build_array_stepper_decrease_cd">Decrease %1$s</string>
+    <string name="world_build_array_stepper_increase_cd">Increase %1$s</string>
+    <string name="world_build_array_unit_degrees" translatable="false">°</string>
+    <string name="world_build_array_unit_meters" translatable="false"> m</string>
+    <string name="world_build_array_warning_span_unlinked">Span (%1$s m) exceeds %2$s m link limit — prims will be generated unlinked.</string>
     <string name="world_build_axis_decrease_cd">Decrease %1$s by %2$s</string>
     <string name="world_build_axis_increase_cd">Increase %1$s by %2$s</string>
     <string name="world_build_axis_step_group_cd">Step size</string>
@@ -2899,6 +2977,7 @@
     <string name="world_build_studio_swatch_unpin_cd">Unpin swatch</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sync with Diffuse UV</string>
     <string name="world_build_studio_tab_align">Align</string>
+    <string name="world_build_studio_tab_array">Array</string>
     <string name="world_build_studio_tab_contents">Contents</string>
     <string name="world_build_studio_tab_create">Create</string>
     <string name="world_build_studio_tab_features">Features</string>

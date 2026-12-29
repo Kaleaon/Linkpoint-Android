@@ -416,6 +416,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterPrimSyncCache.markDirty()
     parcelOverlayRenderer.resetAfterContextLoss()
     physicsOverlayRenderer.resetAfterContextLoss()
+    arrayGhostOverlayRenderer.resetAfterContextLoss()
     textures?.collectActiveTextureIds = null
     textures?.onBeforeDestroyTexture = null
     textures?.onAssetTextureUploaded = null
@@ -989,6 +990,9 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             if (aggressive || !renderDebugFilter.showPhysicsShapes) {
                 physicsOverlayRenderer.clearGpuResources()
             }
+            if (aggressive || arrayGhostPreview == null) {
+                arrayGhostOverlayRenderer.clearGpuResources()
+            }
         },
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
@@ -1553,6 +1557,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         waterPrimRenderer.destroy()
         parcelOverlayRenderer.destroy()
         physicsOverlayRenderer.destroy()
+        arrayGhostOverlayRenderer.destroy()
         hudPass?.destroy()
         hudPass = null
         postBloomPass?.destroy()

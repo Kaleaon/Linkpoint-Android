@@ -398,6 +398,7 @@
     <string name="enum_asset_blacklist_type_sound">Звук</string>
     <string name="enum_asset_blacklist_type_texture">Текстура</string>
     <string name="enum_build_studio_tab_align">Выравнивание</string>
+    <string name="enum_build_studio_tab_array">Массив</string>
     <string name="enum_build_studio_tab_contents">Содержимое</string>
     <string name="enum_build_studio_tab_create">Создать</string>
     <string name="enum_build_studio_tab_features">Функции</string>
@@ -1874,6 +1875,95 @@
         <item quantity="many">Выравнивание отменено (%1$d наборов восстановлено)</item>
         <item quantity="other">Выравнивание отменено (%1$d наборов восстановлено)</item>
     </plurals>
+    <string name="world_build_array_align_curve">Выровнять по кривой</string>
+    <string name="world_build_array_align_tangent">Выровнять по касательной</string>
+    <string name="world_build_array_auto_link_title">Автоматически связывать примы</string>
+    <string name="world_build_array_blocker_invalid_count">Массив должен содержать хотя бы 1 прим.</string>
+    <string name="world_build_array_blocker_parcel_capacity">Запрошено %1$d примов, но на участке осталось только %2$d.</string>
+    <string name="world_build_array_blocker_parcel_forbids">На этом участке запрещено создание объектов.</string>
+    <string name="world_build_array_blocker_too_many_prims">Запрошено %1$d примов, что превышает лимит %2$d.</string>
+    <string name="world_build_array_cancel_action">Отмена</string>
+    <plurals name="world_build_array_cleanup_partial_action">
+        <item quantity="one">Удалить %1$d частичный прим</item>
+        <item quantity="few">Удалить %1$d частичных прима</item>
+        <item quantity="many">Удалить %1$d частичных примов</item>
+        <item quantity="other">Удалить %1$d частичных примов</item>
+    </plurals>
+    <plurals name="world_build_array_generate_action">
+        <item quantity="one">Создать %1$d прим</item>
+        <item quantity="few">Создать %1$d прима</item>
+        <item quantity="many">Создать %1$d примов</item>
+        <item quantity="other">Создать %1$d примов</item>
+    </plurals>
+    <string name="world_build_array_mode_arch">Арка</string>
+    <string name="world_build_array_mode_grid">Сетка</string>
+    <string name="world_build_array_mode_linear">Линейный</string>
+    <string name="world_build_array_mode_radial">Радиальный</string>
+    <string name="world_build_array_mode_section">Режим массива</string>
+    <string name="world_build_array_mode_spiral">Спираль</string>
+    <string name="world_build_array_param_arc_angle">Угол дуги</string>
+    <string name="world_build_array_param_count">Количество</string>
+    <string name="world_build_array_param_grid_x">Столбцы (X)</string>
+    <string name="world_build_array_param_grid_y">Строки (Y)</string>
+    <string name="world_build_array_param_grid_z">Слои (Z)</string>
+    <string name="world_build_array_param_offset_x">Смещение X</string>
+    <string name="world_build_array_param_offset_y">Смещение Y</string>
+    <string name="world_build_array_param_offset_z">Смещение Z</string>
+    <string name="world_build_array_param_radius">Радиус</string>
+    <string name="world_build_array_param_rise_per_step">Подъём ступени</string>
+    <string name="world_build_array_param_rot_step_z">Шаг поворота Z</string>
+    <string name="world_build_array_param_spacing_x">Интервал X</string>
+    <string name="world_build_array_param_spacing_y">Интервал Y</string>
+    <string name="world_build_array_param_spacing_z">Интервал Z</string>
+    <string name="world_build_array_param_span_angle">Угол пролёта</string>
+    <string name="world_build_array_param_steps">Ступени</string>
+    <string name="world_build_array_param_total_sweep">Общий угол</string>
+    <string name="world_build_array_param_voussoirs">Сегменты</string>
+    <string name="world_build_array_parcel_capacity">Свободно на участке: %1$d примов</string>
+    <plurals name="world_build_array_partial_cleanup_message">
+        <item quantity="one">Создание остановлено после %1$d прима.</item>
+        <item quantity="few">Создание остановлено после %1$d примов.</item>
+        <item quantity="many">Создание остановлено после %1$d примов.</item>
+        <item quantity="other">Создание остановлено после %1$d примов.</item>
+    </plurals>
+    <string name="world_build_array_preflight_blocked">Заблокировано</string>
+    <string name="world_build_array_preflight_ready">Готово</string>
+    <string name="world_build_array_preflight_summary">%1$d / %2$d примов · размах %3$s м · %4$s</string>
+    <string name="world_build_array_preflight_unlinked">Без связи</string>
+    <string name="world_build_array_progress_creating">Создание %1$d / %2$d…</string>
+    <string name="world_build_array_progress_linking">Связывание созданных примов…</string>
+    <string name="world_build_array_source_preset">Из заготовки</string>
+    <string name="world_build_array_source_section">Источник</string>
+    <string name="world_build_array_source_selected">Из выбранного прима</string>
+    <string name="world_build_array_status_cancelled">Создание массива отменено.</string>
+    <plurals name="world_build_array_status_cleaned_partial">
+        <item quantity="one">Удалён %1$d частичный прим.</item>
+        <item quantity="few">Удалены %1$d частичных прима.</item>
+        <item quantity="many">Удалены %1$d частичных примов.</item>
+        <item quantity="other">Удалены %1$d частичных примов.</item>
+    </plurals>
+    <string name="world_build_array_status_failed">Не удалось создать массив.</string>
+    <plurals name="world_build_array_status_generated">
+        <item quantity="one">Создан %1$d прим.</item>
+        <item quantity="few">Создано %1$d прима.</item>
+        <item quantity="many">Создано %1$d примов.</item>
+        <item quantity="other">Создано %1$d примов.</item>
+    </plurals>
+    <plurals name="world_build_array_status_generated_linked">
+        <item quantity="one">Создан и связан %1$d прим.</item>
+        <item quantity="few">Созданы и связаны %1$d прима.</item>
+        <item quantity="many">Созданы и связаны %1$d примов.</item>
+        <item quantity="other">Созданы и связаны %1$d примов.</item>
+    </plurals>
+    <plurals name="world_build_array_status_undone">
+        <item quantity="one">Создание массива отменено (удалён %1$d прим).</item>
+        <item quantity="few">Создание массива отменено (удалены %1$d прима).</item>
+        <item quantity="many">Создание массива отменено (удалены %1$d примов).</item>
+        <item quantity="other">Создание массива отменено (удалены %1$d примов).</item>
+    </plurals>
+    <string name="world_build_array_stepper_decrease_cd">Уменьшить %1$s</string>
+    <string name="world_build_array_stepper_increase_cd">Увеличить %1$s</string>
+    <string name="world_build_array_warning_span_unlinked">Размах (%1$s м) превышает лимит связывания %2$s м — примы будут созданы несвязанными.</string>
     <string name="world_build_axis_decrease_cd">Уменьшить %1$s на %2$s</string>
     <string name="world_build_axis_increase_cd">Увеличить %1$s на %2$s</string>
     <string name="world_build_axis_step_group_cd">Размер шага</string>
@@ -3035,6 +3125,7 @@
     <string name="world_build_studio_swatch_unpin_cd">Открепить образец</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
+    <string name="world_build_studio_tab_array">Массив</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
     <string name="world_build_studio_tab_create">Создать</string>
     <string name="world_build_studio_tab_features">Свойства</string>

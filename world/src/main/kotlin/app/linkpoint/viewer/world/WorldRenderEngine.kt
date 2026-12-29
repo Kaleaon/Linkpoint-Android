@@ -22,6 +22,7 @@ import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.LiveFacialOverride
 import app.linkpoint.core.scene.MultiAvatarPoseState
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
@@ -240,6 +241,9 @@ interface WorldRenderEngine :
     var onWorldPick: ((PickHit) -> Unit)?
     var buildModeSelectionActive: Boolean
         get() = false
+        set(_) {}
+    var arrayGhostPreview: ProceduralArrayGhostPreview?
+        get() = null
         set(_) {}
     var boxSelectModeEnabled: Boolean
         get() = false

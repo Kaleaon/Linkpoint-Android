@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
@@ -97,6 +98,9 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     @Volatile
     override var rlvaEnabled: Boolean = false
+
+    @Volatile
+    override var arrayGhostPreview: ProceduralArrayGhostPreview? = null
 
     @Volatile
     override var rlvaVisionSphere: RlvaVisionSphereState = RlvaVisionSphereState.INACTIVE

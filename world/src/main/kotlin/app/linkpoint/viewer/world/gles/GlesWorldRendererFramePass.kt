@@ -1577,6 +1577,15 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             directToneMap = directToneMap,
             counters = frameCounters,
         )
+        arrayGhostOverlayRenderer.syncAndDraw(
+            program = lib[GlesShaderProgramId.PRIM_UNLIT],
+            viewProj = viewProjMat,
+            whiteTextureId = tex.whiteTextureId,
+            preview = arrayGhostPreview,
+            isEs3 = es3Pipeline,
+            directToneMap = directToneMap,
+            counters = frameCounters,
+        )
     }
 
     // 6. Particles & 3D sky beacons

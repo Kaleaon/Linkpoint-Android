@@ -127,6 +127,7 @@ internal data class BuildUndoRedoUiState(
     val canRedo: Boolean,
     val preferBatchUndo: Boolean,
     val preferBatchRedo: Boolean,
+    val preferBatchCreationUndo: Boolean = false,
     val undoContentDesc: String,
     val redoContentDesc: String,
 )
@@ -142,11 +143,15 @@ internal fun resolveBuildUndoRedoUiState(
     lastEditWasBatch: Boolean,
     nextUndoKindLabel: String?,
     nextRedoKindLabel: String?,
+    canUndoBatchCreation: Boolean = false,
 ): BuildUndoRedoUiState {
-    val preferBatchUndo = canUndoBatch && (activeTab == BuildStudioTab.ALIGN || lastEditWasBatch || !canUndoBuild)
+    val preferBatchCreationUndo = canUndoBatchCreation && (activeTab == BuildStudioTab.ARRAY || (!canUndoBatch && !canUndoBuild))
+    val preferBatchUndo = !preferBatchCreationUndo && canUndoBatch && (activeTab == BuildStudioTab.ALIGN || lastEditWasBatch || !canUndoBuild)
     val preferBatchRedo = canRedoBatch && (activeTab == BuildStudioTab.ALIGN || lastEditWasBatch || !canRedoBuild)
     val alignLabel = resources.getString(R.string.world_build_align_edit_kind)
+    val arrayLabel = resources.getString(R.string.world_build_studio_tab_array)
     val undoContentDesc = when {
+        preferBatchCreationUndo -> resources.getString(R.string.world_build_undo_kind_cd, arrayLabel)
         preferBatchUndo -> resources.getString(R.string.world_build_undo_kind_cd, alignLabel)
         nextUndoKindLabel != null -> resources.getString(R.string.world_build_undo_kind_cd, nextUndoKindLabel)
         else -> resources.getString(R.string.shell_undo_action)
@@ -157,10 +162,11 @@ internal fun resolveBuildUndoRedoUiState(
         else -> resources.getString(R.string.shell_redo_action)
     }
     return BuildUndoRedoUiState(
-        canUndo = canUndoBatch || (hasSelectedObject && canUndoBuild),
+        canUndo = canUndoBatchCreation || canUndoBatch || (hasSelectedObject && canUndoBuild),
         canRedo = canRedoBatch || (hasSelectedObject && canRedoBuild),
         preferBatchUndo = preferBatchUndo,
         preferBatchRedo = preferBatchRedo,
+        preferBatchCreationUndo = preferBatchCreationUndo,
         undoContentDesc = undoContentDesc,
         redoContentDesc = redoContentDesc,
     )

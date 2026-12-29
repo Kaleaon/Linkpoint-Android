@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.composeTrsMatrix
@@ -252,6 +253,10 @@ class OfflineBuildStudioRenderer(
     internal var activeRequiredColorSpaces: Map<UUID, Set<TextureColorSpace>> = emptyMap()
 
     internal val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.BUILD_STUDIO)
+    internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+
+    @Volatile
+    private var arrayGhostPreview: ProceduralArrayGhostPreview? = null
 
     internal val uploadedPrimsByLocalId = LinkedHashMap<Long, UploadedStudioPrim<GpuFace>>()
     internal val primLightEntitiesByLocalId = LinkedHashMap<Long, Int>()
@@ -702,6 +707,9 @@ class OfflineBuildStudioRenderer(
             trimDispatcher = trimDispatcher,
             fromStoppedHandler = fromStoppedHandler,
         )
+        if (arrayGhostPreview == null) {
+            scene?.let { arrayGhostOverlayRenderer.clearGpuResources(engine, it) }
+        }
     }
 
     private fun drainPendingGpuCacheFlush(fromStoppedHandler: Boolean = false) {
@@ -934,6 +942,18 @@ class OfflineBuildStudioRenderer(
                     stageAnchorDirty = false
                     syncStageAnchorInPlace(updateLightingRig = true)
                 }
+                val activeScene = scene
+                val activeMaterials = materials
+                if (activeScene != null && activeMaterials != null) {
+                    arrayGhostOverlayRenderer.sync(
+                        engine = engine,
+                        scene = activeScene,
+                        tm = engine.transformManager,
+                        materials = activeMaterials,
+                        lighting = currentLighting(),
+                        preview = arrayGhostPreview,
+                    )
+                }
 
                 updateCameraTransform()
                 session.updateGizmoFrame(
@@ -1069,6 +1089,11 @@ class OfflineBuildStudioRenderer(
 
     private fun clearFloorGrid() = floorGrid.clear(engine, scene)
 
+    override fun setArrayGhostPreview(preview: ProceduralArrayGhostPreview?) {
+        arrayGhostPreview = preview
+        framePacer.markDirty(started = started, destroyed = destroyed)
+    }
+
     override fun destroy() {
         if (destroyed) return
         destroyed = true
@@ -1109,6 +1134,8 @@ class OfflineBuildStudioRenderer(
             destroySceneResources = {
                 clearPrimScene()
                 clearFloorGrid()
+                scene?.let { arrayGhostOverlayRenderer.destroy(engine, it) }
+                    ?: arrayGhostOverlayRenderer.abandonCpuOnly()
                 shadowCatcherFloor.destroy(engine, scene)
                 lightingRig.destroy(engine, scene)
                 view?.colorGrading = null
@@ -1151,6 +1178,7 @@ class OfflineBuildStudioRenderer(
         primLightEntities.clear()
         primLightEntitiesByLocalId.clear()
         floorGrid.abandonCpuOnly()
+        arrayGhostOverlayRenderer.abandonCpuOnly()
         textureLoadQueue.clear()
         textureBudgetController.clearCpuOnly()
         assetResolver.clearAll()
