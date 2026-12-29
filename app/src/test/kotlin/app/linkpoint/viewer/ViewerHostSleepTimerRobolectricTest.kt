@@ -66,15 +66,16 @@ class ViewerHostSleepTimerRobolectricTest {
     @Test
     fun parcelAudioPlayerStopForSleepTimerClearsContinuityWithoutTriggeringManualStopCallback() {
         val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(context)
+        val playerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sleepMultiplier = MutableStateFlow(1f)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         var manualStopCalls = 0
         val player = ParcelAudioPlayer(
             context = context,
-            session = context.host.session,
-            prefs = Prefs(context),
-            scope = scope,
-            settings = MutableStateFlow(AudioSettings()),
+            session = host.session,
+            prefs = host.prefs,
+            scope = playerScope,
+            settings = host.audioSettings,
             sleepTimerVolumeMultiplier = sleepMultiplier,
             onManualPlaybackStopped = { manualStopCalls++ },
         )
@@ -90,7 +91,8 @@ class ViewerHostSleepTimerRobolectricTest {
             assertEquals(2, manualStopCalls)
         } finally {
             player.release()
-            scope.cancel()
+            playerScope.cancel()
+            host.close()
         }
     }
 
