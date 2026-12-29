@@ -1341,6 +1341,7 @@ fun BuildStudioSheet(
                 )
             },
             scrollableBody = false,
+            compactBodyHeaderReserve = 180.dp,
             embeddedInSheet = embeddedInSheet,
             applyReadingMeasure = false,
             modifier = modifier.testTag("build_studio_sheet"),

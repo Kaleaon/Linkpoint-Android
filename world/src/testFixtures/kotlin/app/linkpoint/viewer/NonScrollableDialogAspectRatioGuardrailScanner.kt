@@ -4,7 +4,8 @@ import java.io.File
 
 /**
  * Fast JVM static CI guardrail scanner enforcing that [ThemedDialog] calls with
- * `scrollableBody = false` do not contain unbounded `.aspectRatio(...)` views that can clip
+ * `scrollableBody = false` and [ThemedModalDialog] calls (including scrollable `verticalScroll`
+ * bodies) do not contain unbounded `.aspectRatio(...)` views that can clip or overflow
  * content or controls on compact landscape phone viewports.
  *
  * Placed in `world/src/testFixtures` alongside [CompactChromeLazyScrollGuardrailScanner] so
@@ -20,7 +21,7 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
             get() = violations.isEmpty()
 
         fun formatFailures(): String = buildString {
-            appendLine("Non-scrollable ThemedDialog unbounded aspectRatio guardrail violations (${violations.size}):")
+            appendLine("Dialog unbounded aspectRatio guardrail violations (${violations.size}):")
             for (violation in violations) {
                 appendLine("  - $violation")
             }
@@ -32,14 +33,15 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
      * `aspectRatio(...)` inside `ThemedDialog(..., scrollableBody = false)`.
      * Stale entries fail the scan once remediated so the allowlist ratchets downward.
      */
-    val LEGACY_ALLOWLIST: Set<String> = setOf(
-        "CameraTextureCaptureDialog.kt",
-    )
+    val LEGACY_ALLOWLIST: Set<String> = emptySet()
 
     private val THEMED_DIALOG_CALL_RE = Regex("""\bThemedDialog\s*\(""")
+    private val THEMED_MODAL_DIALOG_CALL_RE = Regex("""\bThemedModalDialog\s*\(""")
     private val SCROLLABLE_BODY_FALSE_RE = Regex("""\bscrollableBody\s*=\s*false\b""")
     private val ASPECT_RATIO_CALL_RE = Regex("""\.\s*aspectRatio\s*\(""")
     private val BOX_WITH_CONSTRAINTS_CALL_RE = Regex("""\bBoxWithConstraints\s*[({]""")
+    private val FUNCTION_DECL_RE = Regex("""\bfun\s+(?:<[^>]+>\s*)?(?:[\w.<>,\s?]+\.)?([A-Za-z_]\w*)\s*\(""")
+    private val IDENTIFIER_CALL_RE = Regex("""\b([A-Z][A-Za-z0-9_]*)\s*\(""")
     private val HEIGHT_BOUND_MODIFIER_RE = Regex(
         """\.\s*(?:heightIn|height|size|requiredHeight|requiredHeightIn|viewportBoundedAspectRatio|viewportBoundedHeightIn)\s*\(""",
     )
@@ -104,6 +106,8 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
         masked: String,
     ): List<String> {
         val violations = mutableListOf<String>()
+        val reportedOffsets = mutableSetOf<Int>()
+
         for (match in THEMED_DIALOG_CALL_RE.findAll(masked)) {
             val openParen = masked.indexOf('(', match.range.first)
             if (openParen < 0) continue
@@ -112,22 +116,108 @@ object NonScrollableDialogAspectRatioGuardrailScanner {
             if (!SCROLLABLE_BODY_FALSE_RE.containsMatchIn(argsText)) continue
 
             val bodyRange = findDialogBodyBraceRange(masked, closeParen) ?: continue
-            val bodyText = masked.substring(bodyRange.first, bodyRange.last + 1)
-            val boxRanges = findBoxWithConstraintsBodyRanges(bodyText)
+            scanBodyRangeForUnboundedAspectRatio(
+                relPath = relPath,
+                masked = masked,
+                bodyRange = bodyRange,
+                contextLabel = "ThemedDialog(scrollableBody = false)",
+                reportedOffsets = reportedOffsets,
+                violations = violations,
+            )
+        }
 
-            for (arMatch in ASPECT_RATIO_CALL_RE.findAll(bodyText)) {
-                val offsetInBody = arMatch.range.first
-                if (boxRanges.any { offsetInBody in it }) continue
-                val chainContext = extractModifierChainContext(bodyText, offsetInBody)
-                if (HEIGHT_BOUND_MODIFIER_RE.containsMatchIn(chainContext)) continue
+        val modalBodyRanges = mutableListOf<IntRange>()
+        for (match in THEMED_MODAL_DIALOG_CALL_RE.findAll(masked)) {
+            val openParen = masked.indexOf('(', match.range.first)
+            if (openParen < 0) continue
+            val closeParen = findMatchingDelimiter(masked, openParen, '(', ')') ?: continue
+            val bodyRange = findDialogBodyBraceRange(masked, closeParen) ?: continue
+            modalBodyRanges += bodyRange
+            scanBodyRangeForUnboundedAspectRatio(
+                relPath = relPath,
+                masked = masked,
+                bodyRange = bodyRange,
+                contextLabel = "ThemedModalDialog",
+                reportedOffsets = reportedOffsets,
+                violations = violations,
+            )
+        }
 
-                val lineNumber = lineNumberAt(masked, bodyRange.first + offsetInBody)
-                violations += "$relPath:$lineNumber: unbounded aspectRatio(...) inside " +
-                    "ThemedDialog(scrollableBody = false); wrap in BoxWithConstraints or apply " +
-                    "an explicit height constraint (heightIn/height/viewportBoundedAspectRatio)"
+        if (modalBodyRanges.isNotEmpty()) {
+            val sameFileFunctions = indexSameFileFunctions(masked)
+            val queue = ArrayDeque<IntRange>()
+            val visitedFunctions = mutableSetOf<String>()
+            modalBodyRanges.forEach { queue.addLast(it) }
+            while (queue.isNotEmpty()) {
+                val range = queue.removeFirst()
+                val text = masked.substring(range.first, range.last + 1)
+                for (callMatch in IDENTIFIER_CALL_RE.findAll(text)) {
+                    val fnName = callMatch.groupValues[1]
+                    if (!visitedFunctions.add(fnName)) continue
+                    val fnRanges = sameFileFunctions[fnName] ?: continue
+                    for (fnRange in fnRanges) {
+                        scanBodyRangeForUnboundedAspectRatio(
+                            relPath = relPath,
+                            masked = masked,
+                            bodyRange = fnRange,
+                            contextLabel = "ThemedModalDialog helper $fnName",
+                            reportedOffsets = reportedOffsets,
+                            violations = violations,
+                        )
+                        queue.addLast(fnRange)
+                    }
+                }
             }
         }
+
         return violations
+    }
+
+    private fun scanBodyRangeForUnboundedAspectRatio(
+        relPath: String,
+        masked: String,
+        bodyRange: IntRange,
+        contextLabel: String,
+        reportedOffsets: MutableSet<Int>,
+        violations: MutableList<String>,
+    ) {
+        val bodyText = masked.substring(bodyRange.first, bodyRange.last + 1)
+        val boxRanges = findBoxWithConstraintsBodyRanges(bodyText)
+
+        for (arMatch in ASPECT_RATIO_CALL_RE.findAll(bodyText)) {
+            val offsetInBody = arMatch.range.first
+            if (boxRanges.any { offsetInBody in it }) continue
+            val chainContext = extractModifierChainContext(bodyText, offsetInBody)
+            if (HEIGHT_BOUND_MODIFIER_RE.containsMatchIn(chainContext)) continue
+
+            val absoluteOffset = bodyRange.first + offsetInBody
+            if (!reportedOffsets.add(absoluteOffset)) continue
+
+            val lineNumber = lineNumberAt(masked, absoluteOffset)
+            violations += "$relPath:$lineNumber: unbounded aspectRatio(...) inside " +
+                "$contextLabel; wrap in BoxWithConstraints or apply " +
+                "an explicit height constraint (heightIn/height/viewportBoundedAspectRatio)"
+        }
+    }
+
+    private fun indexSameFileFunctions(masked: String): Map<String, List<IntRange>> {
+        val result = mutableMapOf<String, MutableList<IntRange>>()
+        for (match in FUNCTION_DECL_RE.findAll(masked)) {
+            val fnName = match.groupValues[1]
+            val openParen = masked.indexOf('(', match.range.first)
+            if (openParen < 0) continue
+            val closeParen = findMatchingDelimiter(masked, openParen, '(', ')') ?: continue
+            var i = closeParen + 1
+            while (i < masked.length && masked[i] != '{' && masked[i] != '=' && masked[i] != '\n') {
+                i++
+            }
+            while (i < masked.length && masked[i].isWhitespace()) i++
+            if (i < masked.length && masked[i] == '{') {
+                val closeBrace = findMatchingDelimiter(masked, i, '{', '}') ?: continue
+                result.getOrPut(fnName) { mutableListOf() }.add(i..closeBrace)
+            }
+        }
+        return result
     }
 
     private fun findDialogBodyBraceRange(source: String, closeParen: Int): IntRange? {

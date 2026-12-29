@@ -46,6 +46,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedBorderTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -302,8 +304,8 @@ fun SimulatorAlertModalDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f, highContrast = LocalLinkpointLook.current.highContrast),
-                border = LocalLinkpointLook.current.borderStroke(color = cs.primaryContainer.copy(alpha = 0.35f)),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {

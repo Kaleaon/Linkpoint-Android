@@ -6,6 +6,8 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.viewer.data.InventoryColorLabel
+import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.util.UUID
@@ -171,6 +173,8 @@ data class InventoryFilterState(
     val dateFilter: InventoryDateFilter = InventoryDateFilter(),
     val linkFilter: InventoryLinkFilter? = null,
     val emptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.DEFAULT,
+    val tagFilter: String? = null,
+    val colorLabelFilter: InventoryColorLabel? = null,
 ) {
     val effectiveLinkFilter: InventoryLinkFilter
         get() = linkFilter ?: InventoryLinkFilter.defaultFor(tab)
@@ -181,12 +185,19 @@ data class InventoryFilterState(
     val hasActiveEmptyFolderFilter: Boolean
         get() = emptyFolderVisibility != EmptyFolderVisibility.ALWAYS_SHOW
 
+    val normalizedTagFilter: String?
+        get() = tagFilter?.let(InventoryItemTagEntry::normalizeTag)
+
+    val hasActiveTagOrColorFilter: Boolean
+        get() = normalizedTagFilter != null || colorLabelFilter != null
+
     val hasActiveItemFilter: Boolean
         get() = assetFilter != InventoryAssetFilter.ALL ||
             permissionFilters.isNotEmpty() ||
             demosOnly ||
             dateFilter.isActive ||
-            hasActiveLinkFilter
+            hasActiveLinkFilter ||
+            hasActiveTagOrColorFilter
 }
 
 /**
@@ -201,7 +212,8 @@ data class InventoryChipFilterSelection(
      * Counts all active filter rules across category (`assetFilter` excluding [InventoryAssetFilter.ALL]),
      * additive extra asset types (`selectedAssetTypes`), permission toggles (`permissionFilters`),
      * Trash inclusion (`includeTrash`), Demo-only filtering (`demosOnly`), creation-date filtering (`dateFilter`),
-     * non-default link visibility filtering (`linkFilter`), and non-default empty-folder hiding (`emptyFolderVisibility`).
+     * non-default link visibility filtering (`linkFilter`), non-default empty-folder hiding (`emptyFolderVisibility`),
+     * custom tag filtering (`tagFilter`), and color label filtering (`colorLabelFilter`).
      */
     val activeFilterCount: Int
         get() = (if (filterState.assetFilter != InventoryAssetFilter.ALL) 1 else 0) +
@@ -211,7 +223,9 @@ data class InventoryChipFilterSelection(
             (if (filterState.demosOnly) 1 else 0) +
             (if (filterState.dateFilter.isActive) 1 else 0) +
             (if (filterState.hasActiveLinkFilter) 1 else 0) +
-            (if (filterState.hasActiveEmptyFolderFilter) 1 else 0)
+            (if (filterState.hasActiveEmptyFolderFilter) 1 else 0) +
+            (if (filterState.normalizedTagFilter != null) 1 else 0) +
+            (if (filterState.colorLabelFilter != null) 1 else 0)
 
     /** True when at least one inventory filter rule is active. */
     val hasActiveFilters: Boolean
@@ -234,6 +248,19 @@ data class InventoryChipFilterSelection(
             linkFilter = linkFilter.takeUnless { it == InventoryLinkFilter.defaultFor(filterState.tab) },
         ),
     )
+
+    /** Toggles or selects a normalized custom tag filter. */
+    fun selectTagFilter(tag: String?): InventoryChipFilterSelection {
+        val normalized = tag?.let(InventoryItemTagEntry::normalizeTag)
+        val next = if (normalized != null && normalized.equals(filterState.normalizedTagFilter, ignoreCase = true)) null else normalized
+        return copy(filterState = filterState.copy(tagFilter = next))
+    }
+
+    /** Toggles or selects an optional color label filter. */
+    fun selectColorLabelFilter(label: InventoryColorLabel?): InventoryChipFilterSelection {
+        val next = if (label != null && label == filterState.colorLabelFilter) null else label
+        return copy(filterState = filterState.copy(colorLabelFilter = next))
+    }
 
     /**
      * Toggles an extra asset-type chip (e.g. Gesture, Script, Sound) and resets `assetFilter`

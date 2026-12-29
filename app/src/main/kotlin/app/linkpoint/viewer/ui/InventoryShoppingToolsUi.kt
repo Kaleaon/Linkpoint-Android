@@ -55,6 +55,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -1415,7 +1416,7 @@ fun InventoryUnpackStatusBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.medium,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f)),
+        border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(border, alpha = 0.65f)),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)

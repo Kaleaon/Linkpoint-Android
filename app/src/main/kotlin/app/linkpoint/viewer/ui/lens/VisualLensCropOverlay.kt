@@ -6,13 +6,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,6 +83,7 @@ import kotlin.math.roundToInt
 internal const val CROP_NUDGE_STEP: Float = 0.04f
 internal const val CROP_RESIZE_STEP: Float = 0.04f
 internal val CROP_CORNER_EXCLUSION_MAX_HALF_HEIGHT = 48.dp
+private val CROP_OVERLAY_COMPACT_STACK_HEIGHT_THRESHOLD = 340.dp
 
 internal enum class CropDragHandle {
     NONE,
@@ -466,20 +470,14 @@ fun VisualLensCropOverlay(
             drawLine(accent, Offset(rightPx, bottomPx), Offset(rightPx, bottomPx - cornerLen), cornerStroke)
         }
 
-        // Top instructional header.
+        // Top instructional header & bottom single-pointer adjustment and action bar.
         val density = look.densityTokens
-        HingeSafeOverlayFrame(
-            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
-            paneContentAlignment = Alignment.TopCenter,
-            paneTestTag = "visual_lens_crop_top_hinge_pane",
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        val headerCard: @Composable (Modifier) -> Unit = { surfaceModifier ->
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
+                modifier = surfaceModifier
                     .viewportOverlayTopSafeAreaPadding()
                     .padding(density.screenPadding)
                     .fillMaxWidth()
@@ -505,20 +503,12 @@ fun VisualLensCropOverlay(
                 }
             }
         }
-
-        // Bottom single-pointer adjustment and action bar.
-        HingeSafeOverlayFrame(
-            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
-            paneContentAlignment = Alignment.BottomCenter,
-            paneTestTag = "visual_lens_crop_bottom_hinge_pane",
-            modifier = Modifier.fillMaxSize(),
-        ) {
+        val actionBarCard: @Composable (Modifier) -> Unit = { surfaceModifier ->
             ThemedSurface(
                 role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                modifier = surfaceModifier
                     .viewportOverlayBottomSafeAreaPadding()
                     .padding(density.screenPadding)
                     .fillMaxWidth()
@@ -630,6 +620,38 @@ fun VisualLensCropOverlay(
                                 .testTag("visual_lens_crop_scan"),
                         )
                     }
+                }
+            }
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            if (maxHeight < CROP_OVERLAY_COMPACT_STACK_HEIGHT_THRESHOLD) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    headerCard(Modifier)
+                    actionBarCard(Modifier)
+                }
+            } else {
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                    paneContentAlignment = Alignment.TopCenter,
+                    paneTestTag = "visual_lens_crop_top_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    headerCard(Modifier.align(Alignment.TopCenter))
+                }
+
+                HingeSafeOverlayFrame(
+                    verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    paneContentAlignment = Alignment.BottomCenter,
+                    paneTestTag = "visual_lens_crop_bottom_hinge_pane",
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    actionBarCard(Modifier.align(Alignment.BottomCenter))
                 }
             }
         }
