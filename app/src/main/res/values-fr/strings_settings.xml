@@ -1922,6 +1922,11 @@
     <string name="settings_graphics_preset_ultra">Extrême</string>
     <string name="settings_graphics_progressive_avatar_summary">Charge votre avatar, les résidents proches et les attachements avant le décor</string>
     <string name="settings_graphics_progressive_avatar_title">Chargement progressif des avatars</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">Intervalle de palier</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">Durée entre chaque doublement de la distance d\'affichage (5 s–30 s)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">Commence à 32 m à la connexion ou téléportation puis double jusqu\'à la distance cible</string>
+    <string name="settings_graphics_progressive_draw_distance_title">Distance d\'affichage progressive</string>
     <string name="settings_graphics_section_aurora_shaders">Atmosphère aurore et shaders</string>
     <string name="settings_graphics_section_custom">Paramètres graphiques personnalisés</string>
     <string name="settings_graphics_section_quality_speed">Qualité et vitesse (Faible à Ultra)</string>

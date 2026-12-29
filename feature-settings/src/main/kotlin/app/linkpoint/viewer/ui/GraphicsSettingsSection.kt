@@ -41,6 +41,7 @@ import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -72,6 +73,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AndroidGameMode
@@ -81,6 +84,7 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
@@ -91,9 +95,6 @@ import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 private enum class GraphicsSettingsTab(val label: String, @param:StringRes val labelRes: Int) {
     GENERAL("General", labelRes = ViewerResourceBridge.stringResByName("enum_graphics_settings_tab_general", "General")),
@@ -111,7 +112,10 @@ private enum class GraphicsSettingsTab(val label: String, @param:StringRes val l
  */
 @Composable
 private fun predictivePreloadStatsSuffix(totalMipsDecoded: Long, totalMipsUpgraded: Long): String = if (totalMipsDecoded > 0L || totalMipsUpgraded > 0L) {
-    viewerPluralStringResource("settings_graphics_predictive_preload_stats_suffix", " · %1\$d preview mip preloaded, %2\$d upgraded", " · %1\$d preview mips preloaded, %2\$d upgraded",
+    viewerPluralStringResource(
+        "settings_graphics_predictive_preload_stats_suffix",
+        " · %1\$d preview mip preloaded, %2\$d upgraded",
+        " · %1\$d preview mips preloaded, %2\$d upgraded",
         totalMipsDecoded.toInt(),
         totalMipsDecoded,
         totalMipsUpgraded,
@@ -151,6 +155,8 @@ fun GraphicsSettingsPanel(
     val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
     val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val progressiveDrawDistanceEnabled by host.progressiveDrawDistanceEnabled.collectAsStateWithLifecycle()
+    val progressiveDrawDistanceIntervalSeconds by host.progressiveDrawDistanceIntervalSeconds.collectAsStateWithLifecycle()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
@@ -293,7 +299,8 @@ fun GraphicsSettingsPanel(
 
     ThemedToolPanel(
         title = viewerStringResource("settings_graphics_panel_title", "Graphics & Quality"),
-        subtitle = viewerPluralStringResource("settings_graphics_panel_subtitle", "%1\$s · %2\$dm draw · %3\$d obj · %4\$sx LOD%5\$s", "%1\$s · %2\$dm draw · %3\$d objs · %4\$sx LOD%5\$s",
+        subtitle = viewerPluralStringResource(
+            "settings_graphics_panel_subtitle", "%1\$s · %2\$dm draw · %3\$d obj · %4\$sx LOD%5\$s", "%1\$s · %2\$dm draw · %3\$d objs · %4\$sx LOD%5\$s",
             maxDrawnObjects,
             statusLabel,
             drawDistanceMeters.roundToInt(),
@@ -318,7 +325,9 @@ fun GraphicsSettingsPanel(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Restart,
-                    contentDescription = viewerStringResource("settings_graphics_settings_reset_graphics_to_recommended_cd", "Reset graphics quality to recommended %1\$s preset",
+                    contentDescription = viewerStringResource(
+                        "settings_graphics_settings_reset_graphics_to_recommended_cd",
+                        "Reset graphics quality to recommended %1\$s preset",
                         stringResource(recommendedPreset.labelRes),
                     ),
                 )
@@ -353,11 +362,15 @@ fun GraphicsSettingsPanel(
                 role = Role.RadioButton,
                 compact = true,
             )
-            val hzDisplayLabel = viewerStringResource("settings_graphics_power_hz_display", "%1\$d Hz display",
+            val hzDisplayLabel = viewerStringResource(
+                "settings_graphics_power_hz_display",
+                "%1\$d Hz display",
                 displayTelemetry.refreshRateHz.roundToInt(),
             )
             val chargingLabel = viewerStringResource("settings_graphics_power_charging", "Charging")
-            val batteryPercentLabel = viewerStringResource("settings_graphics_power_battery_percent", "%1\$d%% battery",
+            val batteryPercentLabel = viewerStringResource(
+                "settings_graphics_power_battery_percent",
+                "%1\$d%% battery",
                 displayTelemetry.powerState.batteryPercent,
             )
             val osPowerSaverLabel = viewerStringResource("settings_graphics_power_os_saver", "OS Power Saver")
@@ -407,12 +420,16 @@ fun GraphicsSettingsPanel(
             val vsyncBadgeKindLabel = stringResource(previewVSyncDecision.statusBadgeKind.labelRes)
             val vsyncBadgeSuffixRes = previewVSyncDecision.statusBadgeSuffix.labelRes
             val vsyncBadgeLabel = if (vsyncBadgeSuffixRes == null) {
-                viewerStringResource("settings_graphics_vsync_badge", "%1\$s %2\$dHz",
+                viewerStringResource(
+                    "settings_graphics_vsync_badge",
+                    "%1\$s %2\$dHz",
                     vsyncBadgeKindLabel,
                     previewVSyncDecision.statusBadgeHz,
                 )
             } else {
-                viewerStringResource("settings_graphics_vsync_badge_suffixed", "%1\$s %2\$dHz (%3\$s)",
+                viewerStringResource(
+                    "settings_graphics_vsync_badge_suffixed",
+                    "%1\$s %2\$dHz (%3\$s)",
                     vsyncBadgeKindLabel,
                     previewVSyncDecision.statusBadgeHz,
                     stringResource(vsyncBadgeSuffixRes),
@@ -477,7 +494,9 @@ fun GraphicsSettingsPanel(
         // ---- 1. Second Life 7-step Quality & Speed Master Slider ----
         ThemedSectionTitle(viewerStringResource("settings_graphics_section_quality_speed", "Quality and Speed (Low to Ultra)"))
         Text(
-            text = viewerStringResource("settings_graphics_settings_detected_tier", "Detected device tier: %1\$s · Recommended: %2\$s",
+            text = viewerStringResource(
+                "settings_graphics_settings_detected_tier",
+                "Detected device tier: %1\$s · Recommended: %2\$s",
                 detectedTierLabel,
                 stringResource(recommendedPreset.labelRes),
             ),
@@ -515,7 +534,9 @@ fun GraphicsSettingsPanel(
 
         if (worldPreset != null && exactPreset == null) {
             Text(
-                text = viewerStringResource("settings_graphics_avatar_differs_from_tier", "Avatar settings differ from %1\$s tier.",
+                text = viewerStringResource(
+                    "settings_graphics_avatar_differs_from_tier",
+                    "Avatar settings differ from %1\$s tier.",
                     stringResource(worldPreset.labelRes),
                 ),
                 style = MaterialTheme.typography.labelSmall,
@@ -546,7 +567,9 @@ fun GraphicsSettingsPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             ThemedSectionTitle(
-                title = viewerStringResource("settings_graphics_section_saved_presets", "Saved Graphics Presets (%1\$d/%2\$d)",
+                title = viewerStringResource(
+                    "settings_graphics_section_saved_presets",
+                    "Saved Graphics Presets (%1\$d/%2\$d)",
                     savedPresets.size,
                     SavedGraphicsPresetCodec.MAX_SAVED_PRESETS,
                 ),
@@ -722,7 +745,9 @@ fun GraphicsSettingsPanel(
                 val drawDistanceScaledDown = effectiveDrawDistance < drawDistanceMeters - 0.5f
                 val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
                 val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
-                    viewerStringResource("settings_graphics_slider_effective_value", "%1\$s (active %2\$s)",
+                    viewerStringResource(
+                        "settings_graphics_slider_effective_value",
+                        "%1\$s (active %2\$s)",
                         AccessibleControlsDefaults.formatSliderValue(drawDistanceMeters, SliderValueUnit.METERS),
                         AccessibleControlsDefaults.formatSliderValue(effectiveDrawDistance, SliderValueUnit.METERS),
                     )
@@ -747,6 +772,45 @@ fun GraphicsSettingsPanel(
                     },
                     sliderModifier = Modifier.testTag("settings_draw_distance_slider"),
                 )
+                ThemedSwitchRow(
+                    title = viewerStringResource(
+                        "settings_graphics_progressive_draw_distance_title",
+                        "Progressive Draw Distance",
+                    ),
+                    summary = viewerStringResource(
+                        "settings_graphics_progressive_draw_distance_summary",
+                        "Start at 32m on login or teleport and double toward target draw distance",
+                    ),
+                    checked = progressiveDrawDistanceEnabled,
+                    onCheckedChange = { host.setProgressiveDrawDistanceEnabled(it) },
+                    modifier = Modifier.testTag("settings_progressive_draw_distance_toggle"),
+                )
+                if (progressiveDrawDistanceEnabled) {
+                    val stepIntervalFormattedValue = viewerStringResource(
+                        "settings_graphics_progressive_draw_distance_interval_value",
+                        "%1\$ds",
+                        progressiveDrawDistanceIntervalSeconds,
+                    )
+                    ThemedLabeledSlider(
+                        label = viewerStringResource(
+                            "settings_graphics_progressive_draw_distance_interval_label",
+                            "Step Interval",
+                        ),
+                        summary = viewerStringResource(
+                            "settings_graphics_progressive_draw_distance_interval_summary",
+                            "Time between each draw distance doubling step (5s–30s)",
+                        ),
+                        value = progressiveDrawDistanceIntervalSeconds.toFloat(),
+                        onValueChange = { host.setProgressiveDrawDistanceIntervalSeconds(it.roundToInt()) },
+                        valueRange = RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat()..RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat(),
+                        steps = RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS -
+                            RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS - 1,
+                        unit = SliderValueUnit.INTEGER,
+                        valueFormatter = { stepIntervalFormattedValue },
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.cardPadding),
+                        sliderModifier = Modifier.testTag("settings_progressive_draw_distance_interval_slider"),
+                    )
+                }
                 val effectiveMaxObjects = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
                     userMaxDrawnObjects = maxDrawnObjects,
                     drawnObjectsScale = activeGovernorBudget.drawnObjectsScale,
@@ -754,7 +818,9 @@ fun GraphicsSettingsPanel(
                 val maxObjectsScaledDown = effectiveMaxObjects < maxDrawnObjects
                 val maxObjectsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxObjectsScaledDown)?.localizedLabel()
                 val maxObjectsEffectiveLabel = if (maxObjectsBadgeLabel != null) {
-                    viewerStringResource("settings_graphics_slider_effective_value", "%1\$s (active %2\$s)",
+                    viewerStringResource(
+                        "settings_graphics_slider_effective_value",
+                        "%1\$s (active %2\$s)",
                         AccessibleControlsDefaults.formatSliderValue(maxDrawnObjects.toFloat(), SliderValueUnit.INTEGER),
                         AccessibleControlsDefaults.formatSliderValue(effectiveMaxObjects.toFloat(), SliderValueUnit.INTEGER),
                     )
@@ -836,7 +902,9 @@ fun GraphicsSettingsPanel(
                 val lodScaledDown = effectiveLod < lodFactor - 0.01f
                 val lodBadgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledDown)?.localizedLabel()
                 val lodEffectiveLabel = if (lodBadgeLabel != null) {
-                    viewerStringResource("settings_graphics_slider_effective_value", "%1\$s (active %2\$s)",
+                    viewerStringResource(
+                        "settings_graphics_slider_effective_value",
+                        "%1\$s (active %2\$s)",
                         AccessibleControlsDefaults.formatSliderValue(lodFactor, SliderValueUnit.MULTIPLIER),
                         AccessibleControlsDefaults.formatSliderValue(effectiveLod, SliderValueUnit.MULTIPLIER),
                     )
@@ -870,7 +938,9 @@ fun GraphicsSettingsPanel(
                     (maxArc <= 0 && effectiveMaxArc > 0)
                 val maxArcBadgeLabel = controlCap.sliderGovernorBadgeKey(maxArcScaledDown)?.localizedLabel()
                 val maxArcEffectiveLabel = if (maxArcBadgeLabel != null) {
-                    viewerStringResource("settings_graphics_slider_effective_value", "%1\$s (active %2\$s)",
+                    viewerStringResource(
+                        "settings_graphics_slider_effective_value",
+                        "%1\$s (active %2\$s)",
                         "$maxArc ARC",
                         "$effectiveMaxArc ARC",
                     )
@@ -950,7 +1020,9 @@ fun GraphicsSettingsPanel(
                 )
                 val friendsSummary = if (maxArc > 0) {
                     val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
-                    viewerStringResource("avatar_render_settings_always_show_friends_summary", "Prioritize friends in full detail above the %1\$s ARC limit, within active device crowd and safety limits",
+                    viewerStringResource(
+                        "avatar_render_settings_always_show_friends_summary",
+                        "Prioritize friends in full detail above the %1\$s ARC limit, within active device crowd and safety limits",
                         arcLabel,
                     )
                 } else {
@@ -973,7 +1045,9 @@ fun GraphicsSettingsPanel(
                 ) {
                     Text(
                         if (avatarOverrides.isNotEmpty()) {
-                            viewerStringResource("avatar_render_settings_open_button_with_count", "Avatar Render Settings (%1\$d)",
+                            viewerStringResource(
+                                "avatar_render_settings_open_button_with_count",
+                                "Avatar Render Settings (%1\$d)",
                                 avatarOverrides.size,
                             )
                         } else {
@@ -1402,22 +1476,18 @@ private fun predictivePreloadSummaryText(
     totalMipsDecoded: Long,
     totalMipsUpgraded: Long,
 ): String = when (summaryKey) {
-    PredictivePreloadSummaryKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_predictive_preload_summary_battery_saver", "Paused while Battery Saver is active to reduce background texture uploads",
-    )
+    PredictivePreloadSummaryKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_predictive_preload_summary_battery_saver", "Paused while Battery Saver is active to reduce background texture uploads")
 
-    PredictivePreloadSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_predictive_preload_summary_thermal", "Paused while thermal protection is active to reduce background texture uploads",
-    )
+    PredictivePreloadSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_predictive_preload_summary_thermal", "Paused while thermal protection is active to reduce background texture uploads")
 
-    PredictivePreloadSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_predictive_preload_summary_constrained", "Disabled on constrained devices to keep background texture uploads within budget",
-    )
+    PredictivePreloadSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_predictive_preload_summary_constrained", "Disabled on constrained devices to keep background texture uploads within budget")
 
     PredictivePreloadSummaryKey.ENABLED -> {
         val statsSuffix = predictivePreloadStatsSuffix(totalMipsDecoded, totalMipsUpgraded)
         viewerStringResource("settings_graphics_predictive_preload_summary_active", "Active — preloads low-res mipmaps (32–128px) in the expanded frustum before objects enter view%1\$s", statsSuffix)
     }
 
-    PredictivePreloadSummaryKey.DISABLED -> viewerStringResource("settings_graphics_predictive_preload_summary_off", "Off — textures load only after objects enter the active viewport",
-    )
+    PredictivePreloadSummaryKey.DISABLED -> viewerStringResource("settings_graphics_predictive_preload_summary_off", "Off — textures load only after objects enter the active viewport")
 }
 
 @Composable
@@ -1426,21 +1496,22 @@ private fun stereoPreviewSummaryText(
     xrRuntimeLabel: String,
     xrIpdMm: Float,
 ): String = when (summaryKey) {
-    StereoPreviewSummaryKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_openxr_stereo_summary_battery_saver", "Paused while Battery Saver is active to avoid dual-eye GPU load",
-    )
+    StereoPreviewSummaryKey.BATTERY_SAVER -> viewerStringResource("settings_graphics_openxr_stereo_summary_battery_saver", "Paused while Battery Saver is active to avoid dual-eye GPU load")
 
-    StereoPreviewSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_openxr_stereo_summary_thermal", "Paused while thermal protection is active to reduce GPU heat",
-    )
+    StereoPreviewSummaryKey.THERMAL_THROTTLING -> viewerStringResource("settings_graphics_openxr_stereo_summary_thermal", "Paused while thermal protection is active to reduce GPU heat")
 
-    StereoPreviewSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_openxr_stereo_summary_constrained", "Disabled on constrained devices to avoid dual-eye GPU load",
-    )
+    StereoPreviewSummaryKey.CONSTRAINED_TIER -> viewerStringResource("settings_graphics_openxr_stereo_summary_constrained", "Disabled on constrained devices to avoid dual-eye GPU load")
 
-    StereoPreviewSummaryKey.ENABLED -> viewerStringResource("settings_graphics_openxr_stereo_summary_active", "Runtime: %1\$s · Active (%2\$s mm IPD)",
+    StereoPreviewSummaryKey.ENABLED -> viewerStringResource(
+        "settings_graphics_openxr_stereo_summary_active",
+        "Runtime: %1\$s · Active (%2\$s mm IPD)",
         xrRuntimeLabel,
         LocaleFormatters.formatDecimal(xrIpdMm, decimals = 0),
     )
 
-    StereoPreviewSummaryKey.DISABLED -> viewerStringResource("settings_graphics_openxr_stereo_summary_off", "Runtime: %1\$s · Off",
+    StereoPreviewSummaryKey.DISABLED -> viewerStringResource(
+        "settings_graphics_openxr_stereo_summary_off",
+        "Runtime: %1\$s · Off",
         xrRuntimeLabel,
     )
 }

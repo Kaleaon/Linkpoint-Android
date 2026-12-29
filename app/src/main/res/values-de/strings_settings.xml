@@ -1878,6 +1878,11 @@
     <string name="settings_graphics_preset_ultra">Extrem</string>
     <string name="settings_graphics_progressive_avatar_summary">Lädt deinen Avatar, nahe Bewohner und getragene Anhänge vor der Umgebung</string>
     <string name="settings_graphics_progressive_avatar_title">Progressives Avatar-Laden</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">Schrittintervall</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">Zeit zwischen jeder Verdopplung der Sichtweite (5 s–30 s)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">Startet bei Anmeldung oder Teleport bei 32 m und verdoppelt sich bis zur Zielsichtweite</string>
+    <string name="settings_graphics_progressive_draw_distance_title">Progressive Sichtweite</string>
     <string name="settings_graphics_section_aurora_shaders">Aurora-Atmosphäre &amp; Shader</string>
     <string name="settings_graphics_section_custom">Benutzerdefinierte Grafikeinstellungen</string>
     <string name="settings_graphics_section_quality_speed">Qualität und Geschwindigkeit (Niedrig bis Ultra)</string>

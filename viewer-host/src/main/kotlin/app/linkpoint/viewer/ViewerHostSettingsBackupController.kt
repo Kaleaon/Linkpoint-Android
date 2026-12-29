@@ -130,6 +130,8 @@ import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.data.performanceMonitorEnabled
 import app.linkpoint.viewer.data.playTypingAnimation
 import app.linkpoint.viewer.data.predictiveTexturePreloading
+import app.linkpoint.viewer.data.progressiveDrawDistanceEnabled
+import app.linkpoint.viewer.data.progressiveDrawDistanceIntervalSeconds
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.quickTouchEnabled
 import app.linkpoint.viewer.data.radarAlertChatRange
@@ -335,6 +337,11 @@ class ViewerHostSettingsBackupController(
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
         host.gpuSkinningEnabled.value = prefs.gpuSkinningEnabled
         host.drawDistanceMeters.value = prefs.drawDistanceMeters
+        host.progressiveDrawDistanceEnabled.value = prefs.progressiveDrawDistanceEnabled
+        host.progressiveDrawDistanceIntervalSeconds.value = prefs.progressiveDrawDistanceIntervalSeconds
+        if (!prefs.progressiveDrawDistanceEnabled) {
+            host.progressiveDrawDistanceController.cancel()
+        }
         host.maxDrawnObjects.value = prefs.maxDrawnObjects
         host.lodFactor.value = prefs.lodFactor
         host.dynamicResolutionEnabled.value = prefs.dynamicResolutionEnabled

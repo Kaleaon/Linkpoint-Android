@@ -1834,6 +1834,11 @@
     <string name="settings_graphics_preset_ultra">최고</string>
     <string name="settings_graphics_progressive_avatar_summary">월드 배경보다 내 아바타, 주변 주민 및 착용 부착물을 먼저 스트리밍합니다</string>
     <string name="settings_graphics_progressive_avatar_title">점진적 아바타 로딩</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">단계 간격</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">그리기 거리를 2배씩 늘리는 각 단계 사이의 시간(5초–30초)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d초</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">로그인 또는 텔레포트 시 32m에서 시작해 목표 그리기 거리까지 2배씩 확대합니다</string>
+    <string name="settings_graphics_progressive_draw_distance_title">점진적 그리기 거리</string>
     <string name="settings_graphics_section_aurora_shaders">오로라 대기 및 셰이더</string>
     <string name="settings_graphics_section_custom">사용자 지정 그래픽 설정</string>
     <string name="settings_graphics_section_quality_speed">품질 및 속도 (낮음~울트라)</string>

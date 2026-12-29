@@ -548,6 +548,12 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
                 val _ = assetBlacklistStore.clearTemporary()
                 griefGuard.onSessionOrRegionReset()
+                if (progressiveDrawDistanceEnabled.value) {
+                    progressiveDrawDistanceController.start(
+                        targetDrawDistanceMeters = drawDistanceMeters.value,
+                        intervalSeconds = progressiveDrawDistanceIntervalSeconds.value,
+                    )
+                }
             }
             lastRegionHandle = handle
         }
@@ -901,6 +907,14 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     griefGuard.onSessionOrRegionReset()
                     griefPanicShieldController.reset()
                     safeArrivalOverrideController.reset()
+                    if (progressiveDrawDistanceEnabled.value) {
+                        progressiveDrawDistanceController.start(
+                            targetDrawDistanceMeters = drawDistanceMeters.value,
+                            intervalSeconds = progressiveDrawDistanceIntervalSeconds.value,
+                        )
+                    } else {
+                        progressiveDrawDistanceController.reset()
+                    }
                     crowdDietController.clear()
                     preTeleportReadinessCoordinator.cancel()
                     syncForegroundService()
@@ -928,6 +942,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     }
                     clearConnectedOutboxUiState()
                     safeArrivalOverrideController.reset()
+                    progressiveDrawDistanceController.reset()
                     crowdDietController.clear()
                     preTeleportReadinessCoordinator.cancel()
                     shortcutOutfitEquipCoordinator.cancelPending()

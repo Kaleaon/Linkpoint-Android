@@ -46,6 +46,9 @@ interface ViewerHostGraphicsCameraDomain {
     val adaptiveExposure: MutableStateFlow<Boolean>
     val stereoPreviewEnabled: MutableStateFlow<Boolean>
     val drawDistanceMeters: MutableStateFlow<Float>
+    val progressiveDrawDistanceEnabled: MutableStateFlow<Boolean>
+    val progressiveDrawDistanceIntervalSeconds: MutableStateFlow<Int>
+    val progressiveDrawDistanceState: StateFlow<ProgressiveDrawDistanceState>
     val keepWorldSceneInBackground: MutableStateFlow<Boolean>
     val pictureInPictureEnabled: MutableStateFlow<Boolean>
     val radarAlertDrawDistance: MutableStateFlow<Boolean>
@@ -124,6 +127,9 @@ interface ViewerHostGraphicsCameraDomain {
     fun selectCrowdDietPreset(preset: CrowdDietPreset)
     fun setStereoPreviewEnabled(on: Boolean)
     fun setDrawDistanceMeters(meters: Float)
+    fun setProgressiveDrawDistanceEnabled(enabled: Boolean)
+    fun setProgressiveDrawDistanceIntervalSeconds(seconds: Int)
+    fun resolveEffectiveDrawDistanceMeters(): Float
     fun setKeepWorldSceneInBackground(enabled: Boolean)
     fun setPictureInPictureEnabled(enabled: Boolean)
     fun setKeepWifiOn(on: Boolean)
@@ -253,6 +259,29 @@ internal class ViewerHostGraphicsCameraDomainImpl(
 
     /** 3D viewport draw distance in meters (64..256m). */
     override val drawDistanceMeters = MutableStateFlow(prefs.drawDistanceMeters)
+
+    /** Opt-in progressive draw distance stepping after login and region arrival (default off). */
+    override val progressiveDrawDistanceEnabled = MutableStateFlow(prefs.progressiveDrawDistanceEnabled)
+
+    /** Interval in seconds between progressive draw distance doubling steps (5..30 s, default 20 s). */
+    override val progressiveDrawDistanceIntervalSeconds = MutableStateFlow(prefs.progressiveDrawDistanceIntervalSeconds)
+
+    /** Strictly in-memory progressive draw distance controller (never mutates persisted Prefs). */
+    internal val progressiveDrawDistanceController = ProgressiveDrawDistanceController(
+        scope = scope,
+        onStateChanged = {
+            with(host) {
+                val effectiveDraw = resolveEffectiveDrawDistanceMeters()
+                session.updateDrawDistance(effectiveDraw)
+                currentActiveWorldRenderEngine()?.let { engine ->
+                    engine.drawDistanceMeters = effectiveDraw
+                }
+            }
+        },
+    )
+
+    override val progressiveDrawDistanceState: StateFlow<ProgressiveDrawDistanceState> =
+        progressiveDrawDistanceController.state
 
     /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
     override val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
@@ -575,7 +604,33 @@ internal class ViewerHostGraphicsCameraDomainImpl(
         with(host) {
             prefs.drawDistanceMeters = meters
             drawDistanceMeters.value = prefs.drawDistanceMeters
+            progressiveDrawDistanceController.cancel()
         }
+    }
+
+    override fun setProgressiveDrawDistanceEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.progressiveDrawDistanceEnabled = enabled
+            progressiveDrawDistanceEnabled.value = enabled
+            if (!enabled) {
+                progressiveDrawDistanceController.cancel()
+            }
+        }
+    }
+
+    override fun setProgressiveDrawDistanceIntervalSeconds(seconds: Int) {
+        with(host) {
+            prefs.progressiveDrawDistanceIntervalSeconds = seconds
+            progressiveDrawDistanceIntervalSeconds.value = prefs.progressiveDrawDistanceIntervalSeconds
+        }
+    }
+
+    override fun resolveEffectiveDrawDistanceMeters(): Float = with(host) {
+        resolveEffectiveDrawDistanceMeters(
+            savedDrawDistanceMeters = drawDistanceMeters.value,
+            safeArrivalState = safeArrivalOverrideState.value,
+            progressiveState = progressiveDrawDistanceState.value,
+        )
     }
 
     override fun setKeepWorldSceneInBackground(enabled: Boolean) {
