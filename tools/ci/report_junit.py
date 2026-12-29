@@ -13,6 +13,7 @@ Uses only the Python standard library and works with `permissions: contents: rea
 import argparse
 from datetime import datetime, timezone
 import glob
+import hashlib
 import json
 import math
 import os
@@ -210,20 +211,35 @@ def canonical_test_shard_key(classname):
     return raw
 
 
-def discover_kotlin_test_keys(test_src_dir):
-    """Return the set of canonical shard keys for all `.kt` files under `test_src_dir`."""
+def is_roborazzi_test_shard_key(raw_key):
+    """Return True if a test class key matches ROBORAZZI_TEST_CLASS_PATTERNS in TestConfigHelpers.kt."""
+    key = canonical_test_shard_key(raw_key)
+    if not key:
+        return False
+    simple_name = key.rsplit("/", 1)[-1]
+    return (
+        simple_name.endswith("VisualSnapshotTest")
+        or simple_name == "CatalogVisualSnapshotCompletenessTest"
+    )
+
+
+def discover_kotlin_test_keys(test_src_dir, *, exclude_roborazzi=False):
+    """Return the set of canonical shard keys for all `*Test.kt` files (excluding `*BenchmarkTest.kt`) under `test_src_dir`."""
     keys = set()
     if not test_src_dir or not os.path.isdir(test_src_dir):
         return keys
     root = os.path.abspath(test_src_dir)
     for dirpath, _dirnames, filenames in os.walk(root):
         for filename in filenames:
-            if not filename.endswith(".kt"):
+            if not filename.endswith("Test.kt") or filename.endswith("BenchmarkTest.kt"):
                 continue
             rel = os.path.relpath(os.path.join(dirpath, filename), root)
             key = canonical_test_shard_key(rel)
-            if key:
-                keys.add(key)
+            if not key:
+                continue
+            if exclude_roborazzi and is_roborazzi_test_shard_key(key):
+                continue
+            keys.add(key)
     return keys
 
 
@@ -262,6 +278,7 @@ def build_shard_timings_document(
     *,
     existing_doc=None,
     valid_keys=None,
+    exclude_roborazzi=True,
     source_description="app/build/test-results/testDebugUnitTest",
 ):
     """Build a deterministic schema-v1 test shard timing manifest JSON document."""
@@ -271,6 +288,8 @@ def build_shard_timings_document(
             key = canonical_test_shard_key(raw_key)
             if not key:
                 continue
+            if exclude_roborazzi and is_roborazzi_test_shard_key(key):
+                continue
             if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)) and float(raw_val) >= 0.0:
                 merged[key] = round(float(raw_val), 3)
 
@@ -278,11 +297,16 @@ def build_shard_timings_document(
         key = canonical_test_shard_key(raw_key)
         if not key:
             continue
+        if exclude_roborazzi and is_roborazzi_test_shard_key(key):
+            continue
         if isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool) and math.isfinite(float(raw_val)) and float(raw_val) >= 0.0:
             merged[key] = round(float(raw_val), 3)
 
-    if valid_keys:
+    if valid_keys is not None:
         merged = {k: v for k, v in merged.items() if k in valid_keys}
+
+    if exclude_roborazzi:
+        merged = {k: v for k, v in merged.items() if not is_roborazzi_test_shard_key(k)}
 
     ordered = {k: merged[k] for k in sorted(merged.keys())}
     return {
@@ -362,9 +386,15 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
-MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 10.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 100.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
+HANDSHAKE_OPERATION_NAMES = frozenset({"region_handshake", "relogin_region_handshake"})
+MIN_HANDSHAKE_BASELINE_ELAPSED_MS = 1.0
+MIN_PROVENANCE_REGION_HANDSHAKE_MS = MIN_HANDSHAKE_BASELINE_ELAPSED_MS
+REGION_HANDSHAKE_OPERATIONS = HANDSHAKE_OPERATION_NAMES
+LIVE_TEST_INSTRUMENTATION_DIR = "core/src/liveTest"
+LIVE_LATENCY_METRICS_FILE = "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt"
 DEFAULT_PING_RTT_MIN_DELTA_MS = 25.0
 DEFAULT_PACKET_LOSS_WARN_DELTA = 0.005
 DEFAULT_PACKET_LOSS_FAIL_DELTA = 0.01
@@ -372,6 +402,7 @@ DEFAULT_ASSET_COMPLETION_WARN_DELTA = 0.02
 DEFAULT_ASSET_COMPLETION_FAIL_DELTA = 0.10
 
 _RUN_ID_RE = re.compile(r"^[1-9][0-9]*$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 _WORKFLOW_INPUT_DEFAULT_RE = re.compile(r"^\s+default:\s*['\"]?([^'\"\s#]+)['\"]?\s*(?:#.*)?$")
 _WORKFLOW_ENV_FALLBACK_RE = re.compile(
     r"^\s+([A-Z0-9_]+):\s*\$\{\{\s*inputs\.([a-z0-9_]+)\s*\|\|\s*['\"]([^'\"]+)['\"]\s*\}\}\s*(?:#.*)?$"
@@ -381,6 +412,59 @@ _WORKFLOW_PERMISSION_ENTRY_RE = re.compile(r"^\s+([a-z0-9_-]+):\s*([a-z0-9_-]+)\
 
 def is_valid_run_id(run_id):
     return isinstance(run_id, str) and bool(_RUN_ID_RE.fullmatch(run_id.strip()))
+
+
+def is_valid_sha256_hex(value):
+    return isinstance(value, str) and bool(_SHA256_HEX_RE.fullmatch(value.strip()))
+
+
+def compute_live_instrumentation_digest(repo_root=None):
+    """Compute a deterministic SHA-256 digest of live-test instrumentation files.
+
+    Covers all regular files under ``core/src/liveTest/**`` and
+    ``core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt``.
+    """
+    root = os.path.abspath(
+        os.fspath(repo_root) if repo_root is not None else os.path.join(_CI_DIR, "..", "..")
+    )
+    live_test_dir = os.path.join(root, *LIVE_TEST_INSTRUMENTATION_DIR.split("/"))
+    metrics_file = os.path.join(root, *LIVE_LATENCY_METRICS_FILE.split("/"))
+    if not os.path.isdir(live_test_dir):
+        raise FileNotFoundError(
+            f"Live-test instrumentation directory not found: {live_test_dir}"
+        )
+    if not os.path.isfile(metrics_file):
+        raise FileNotFoundError(
+            f"Live latency metrics file not found: {metrics_file}"
+        )
+
+    entries = []
+    for dirpath, dirnames, filenames in os.walk(live_test_dir):
+        dirnames.sort()
+        for filename in sorted(filenames):
+            abs_path = os.path.join(dirpath, filename)
+            if not os.path.isfile(abs_path):
+                continue
+            rel_posix = os.path.relpath(abs_path, root).replace(os.sep, "/")
+            entries.append((rel_posix, abs_path))
+
+    if not entries:
+        raise ValueError(
+            f"No live-test instrumentation files found under {live_test_dir}"
+        )
+
+    entries.append((LIVE_LATENCY_METRICS_FILE, metrics_file))
+    entries.sort(key=lambda item: item[0])
+
+    hasher = hashlib.sha256()
+    for rel_posix, abs_path in entries:
+        with open(abs_path, "rb") as fh:
+            content = fh.read().replace(b"\r\n", b"\n")
+        header = f"{rel_posix}\n{len(content)}\n".encode("utf-8")
+        hasher.update(header)
+        hasher.update(content)
+        hasher.update(b"\n")
+    return hasher.hexdigest()
 
 
 def _round_ms_metric(value):
@@ -416,9 +500,11 @@ def resolve_latency_noise_floor(
     and ``allow_uncapped`` is ``False``, the floor is capped by
     ``max(abs(base_ms) * min_delta_rel_cap, min_abs_floor)`` so oversized
     overrides or defaults never blind regression gates while small baselines
-    tolerate bounded sub-10ms runner jitter (preserving tighter explicit
-    ``metric_override`` values). Explicit ``allowUncappedNoiseFloor`` opt-out
-    entries remain bounded by ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
+    tolerate bounded runner jitter configured by ``minAbsNoiseFloorMs``
+    (defaulting to ``MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS``, while preserving
+    tighter explicit ``metric_override`` values). Explicit
+    ``allowUncappedNoiseFloor`` opt-out entries remain bounded by
+    ``MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP``.
     """
     if metric_override is not None:
         base_floor = max(0.0, float(metric_override))
@@ -441,6 +527,8 @@ def validate_latency_baseline_document(
     source="<latency-baseline>",
     *,
     require_run_provenance=False,
+    expected_instrumentation_sha256=None,
+    allow_pending_calibration=False,
 ):
     """Strictly validate a live-latency baseline JSON document and return it."""
     if not isinstance(data, dict):
@@ -457,7 +545,49 @@ def validate_latency_baseline_document(
             f"(expected {LATENCY_BASELINE_SCHEMA_VERSION})"
         )
 
-    if "commit" in data or require_run_provenance:
+    if expected_instrumentation_sha256 is not None:
+        if not is_valid_sha256_hex(expected_instrumentation_sha256):
+            raise ValueError(
+                f"Expected instrumentationSha256 must be a 64-character lowercase hexadecimal "
+                f"SHA-256 digest (got {expected_instrumentation_sha256!r})"
+            )
+        expected_instrumentation_sha256 = expected_instrumentation_sha256.strip()
+
+    has_pending_calibration = "pendingCalibration" in data
+    if has_pending_calibration:
+        if require_run_provenance and not allow_pending_calibration:
+            raise ValueError(
+                f"Latency baseline file {source!r} must not contain 'pendingCalibration'; "
+                "re-run the refresh workflow and promote a calibrated baseline."
+            )
+        pending = data.get("pendingCalibration")
+        if not isinstance(pending, dict):
+            raise ValueError(
+                f"Latency baseline file {source!r} 'pendingCalibration' must be a JSON object"
+            )
+        reason = pending.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.reason must be a non-empty string"
+            )
+        target_digest = pending.get("targetInstrumentationSha256")
+        if not is_valid_sha256_hex(target_digest):
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.targetInstrumentationSha256 "
+                f"must be a 64-character lowercase hexadecimal SHA-256 digest (got {target_digest!r})"
+            )
+        if (
+            expected_instrumentation_sha256 is not None
+            and target_digest.strip() != expected_instrumentation_sha256
+        ):
+            raise ValueError(
+                f"Latency baseline file {source!r} pendingCalibration.targetInstrumentationSha256 "
+                f"({target_digest.strip()}) does not match current instrumentation digest "
+                f"({expected_instrumentation_sha256})."
+            )
+
+    commit_info = None
+    if "commit" in data or require_run_provenance or expected_instrumentation_sha256 is not None:
         commit_info = data.get("commit")
         if not isinstance(commit_info, dict):
             raise ValueError(f"Latency baseline file {source!r} 'commit' must be a JSON object")
@@ -479,6 +609,28 @@ def validate_latency_baseline_document(
                 raise ValueError(
                     f"Latency baseline file {source!r} commit.runId must be a positive integer "
                     f"GitHub Actions run ID string (got {run_id_val!r})"
+                )
+        if (
+            "instrumentationSha256" in commit_info
+            or (require_run_provenance and not has_pending_calibration)
+            or (expected_instrumentation_sha256 is not None and not has_pending_calibration)
+        ):
+            digest_val = commit_info.get("instrumentationSha256")
+            if not is_valid_sha256_hex(digest_val):
+                raise ValueError(
+                    f"Latency baseline file {source!r} commit.instrumentationSha256 must be a "
+                    f"64-character lowercase hexadecimal SHA-256 digest (got {digest_val!r})"
+                )
+            if (
+                expected_instrumentation_sha256 is not None
+                and not has_pending_calibration
+                and digest_val.strip() != expected_instrumentation_sha256
+            ):
+                raise ValueError(
+                    f"Latency baseline file {source!r} commit.instrumentationSha256 "
+                    f"({digest_val.strip()}) does not match current instrumentation digest "
+                    f"({expected_instrumentation_sha256}); re-run the baseline refresh workflow "
+                    "on main before promoting."
                 )
 
     if "environment" in data and not isinstance(data.get("environment"), dict):
@@ -508,6 +660,13 @@ def validate_latency_baseline_document(
         default_min_rel_cap = _require_finite_number(
             defaults.get("minDeltaRelCap"),
             f"Latency baseline file {source!r} defaults.minDeltaRelCap",
+            non_negative=True,
+        )
+    default_min_abs_floor = MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS
+    if "minAbsNoiseFloorMs" in defaults:
+        default_min_abs_floor = _require_finite_number(
+            defaults.get("minAbsNoiseFloorMs"),
+            f"Latency baseline file {source!r} defaults.minAbsNoiseFloorMs",
             non_negative=True,
         )
     if default_soft > default_hard:
@@ -630,6 +789,7 @@ def validate_latency_baseline_document(
         )
 
     placeholder_login_keys = []
+    sub_ms_handshake_entries = []
 
     for key, entry in metrics.items():
         if not isinstance(key, str) or not key.strip():
@@ -654,6 +814,11 @@ def validate_latency_baseline_document(
             abs_tol=1e-9,
         ):
             placeholder_login_keys.append(key)
+        if (
+            operation_name in HANDSHAKE_OPERATION_NAMES
+            and entry_elapsed < MIN_HANDSHAKE_BASELINE_ELAPSED_MS
+        ):
+            sub_ms_handshake_entries.append((key, entry_elapsed))
         allow_zero_elapsed = False
         if "allowZeroElapsedMs" in entry:
             raw_allow_zero = entry["allowZeroElapsedMs"]
@@ -703,6 +868,13 @@ def validate_latency_baseline_document(
                 f"Latency baseline entry {key!r} minDeltaRelCap",
                 non_negative=True,
             )
+        entry_min_abs_floor = default_min_abs_floor
+        if "minAbsNoiseFloorMs" in entry:
+            entry_min_abs_floor = _require_finite_number(
+                entry["minAbsNoiseFloorMs"],
+                f"Latency baseline entry {key!r} minAbsNoiseFloorMs",
+                non_negative=True,
+            )
         allow_uncapped = False
         if "allowUncappedNoiseFloor" in entry:
             raw_allow_uncapped = entry["allowUncappedNoiseFloor"]
@@ -724,6 +896,7 @@ def validate_latency_baseline_document(
                 metric_override=entry_min_delta,
                 default_min_delta=default_min_delta,
                 min_delta_rel_cap=entry_rel_cap,
+                min_abs_floor=entry_min_abs_floor,
                 allow_uncapped=False,
             )
             if entry_elapsed != 0.0:
@@ -800,6 +973,36 @@ def validate_latency_baseline_document(
             f"{PLACEHOLDER_LOGIN_ELAPSED_MS:.1f} ms placeholder cluster across "
             f"{len(placeholder_login_keys)} login metric(s) ({sample_keys}{suffix}); "
             "refresh the baseline from a live CI run before enabling --require-run-provenance"
+        )
+
+    if require_run_provenance and not has_pending_calibration and sub_ms_handshake_entries:
+        sample_items = ", ".join(
+            f"{k!r} ({val:.3f}ms)" for k, val in sub_ms_handshake_entries[:5]
+        )
+        suffix = (
+            f", ... (+{len(sub_ms_handshake_entries) - 5} more)"
+            if len(sub_ms_handshake_entries) > 5
+            else ""
+        )
+        raise ValueError(
+            f"Latency baseline file {source!r} contains {len(sub_ms_handshake_entries)} "
+            f"sub-millisecond (< {MIN_HANDSHAKE_BASELINE_ELAPSED_MS:.1f} ms) handshake "
+            f"baseline(s) ({sample_items}{suffix}); post-connect polling artifacts cannot "
+            "pass --require-run-provenance"
+        )
+
+    if (
+        has_pending_calibration
+        and expected_instrumentation_sha256 is not None
+        and isinstance(commit_info, dict)
+        and isinstance(commit_info.get("instrumentationSha256"), str)
+        and commit_info["instrumentationSha256"].strip() == expected_instrumentation_sha256
+        and not sub_ms_handshake_entries
+    ):
+        raise ValueError(
+            f"Latency baseline file {source!r} already matches instrumentationSha256 "
+            f"({expected_instrumentation_sha256}) with calibrated handshakes, but still "
+            "carries a stale 'pendingCalibration' block; remove pendingCalibration."
         )
 
     if "telemetry" in data:
@@ -1006,6 +1209,7 @@ def validate_latency_baseline_workflow_alignment(
     )
     optional_mappings = (
         ("minDeltaRelCap", "min_delta_rel_cap", "MIN_DELTA_REL_CAP", float),
+        ("minAbsNoiseFloorMs", "min_abs_noise_floor_ms", "MIN_ABS_NOISE_FLOOR_MS", float),
     )
     expected_mappings = list(required_mappings)
     for mapping in optional_mappings:
@@ -1062,7 +1266,13 @@ def validate_latency_baseline_workflow_alignment(
         )
 
 
-def load_latency_baseline(baseline_path, *, require_run_provenance=False):
+def load_latency_baseline(
+    baseline_path,
+    *,
+    require_run_provenance=False,
+    expected_instrumentation_sha256=None,
+    allow_pending_calibration=False,
+):
     if not baseline_path:
         return None
     if not os.path.isfile(baseline_path):
@@ -1072,6 +1282,8 @@ def load_latency_baseline(baseline_path, *, require_run_provenance=False):
         data,
         source=baseline_path,
         require_run_provenance=require_run_provenance,
+        expected_instrumentation_sha256=expected_instrumentation_sha256,
+        allow_pending_calibration=allow_pending_calibration,
     )
 
 
@@ -1086,6 +1298,7 @@ def _compare_ms_metric(
     hard_pct,
     min_delta_ms,
     min_delta_rel_cap,
+    min_abs_floor=MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
     allow_uncapped,
 ):
     effective_min_delta = resolve_latency_noise_floor(
@@ -1093,6 +1306,7 @@ def _compare_ms_metric(
         metric_override=min_delta_ms,
         default_min_delta=min_delta_ms,
         min_delta_rel_cap=min_delta_rel_cap,
+        min_abs_floor=min_abs_floor,
         allow_uncapped=allow_uncapped,
     )
     delta_ms = float(current_ms) - float(base_ms)
@@ -1189,10 +1403,13 @@ def build_latency_baseline_document(
     hard_threshold_pct=None,
     min_delta_ms=None,
     min_delta_rel_cap=None,
+    min_abs_noise_floor_ms=None,
     commit_sha=None,
     commit_branch=None,
     provenance_workflow=None,
     provenance_run_id=None,
+    instrumentation_sha256=None,
+    repo_root=None,
     opensim_version="0.9.3.0",
     generated_at_utc=None,
 ):
@@ -1221,6 +1438,15 @@ def build_latency_baseline_document(
         min_delta_rel_cap
         if min_delta_rel_cap is not None
         else existing_defaults.get("minDeltaRelCap", DEFAULT_LATENCY_MIN_DELTA_REL_CAP)
+    )
+    resolved_min_abs_floor = (
+        float(min_abs_noise_floor_ms)
+        if min_abs_noise_floor_ms is not None
+        else (
+            float(existing_defaults["minAbsNoiseFloorMs"])
+            if "minAbsNoiseFloorMs" in existing_defaults
+            else None
+        )
     )
     resolved_p50_soft = float(existing_defaults.get("p50SoftThresholdPct", resolved_soft))
     resolved_p50_hard = float(existing_defaults.get("p50HardThresholdPct", resolved_hard))
@@ -1380,6 +1606,16 @@ def build_latency_baseline_document(
         commit_obj["workflow"] = workflow_candidate
     if run_id_candidate:
         commit_obj["runId"] = run_id_candidate
+    instrumentation_candidate = (instrumentation_sha256 or "").strip()
+    if not instrumentation_candidate and (commit_obj or repo_root is not None):
+        try:
+            instrumentation_candidate = compute_live_instrumentation_digest(repo_root)
+        except (FileNotFoundError, ValueError):
+            if repo_root is not None:
+                raise
+            instrumentation_candidate = ""
+    if instrumentation_candidate:
+        commit_obj["instrumentationSha256"] = instrumentation_candidate
     if commit_obj:
         doc["commit"] = commit_obj
 
@@ -1387,11 +1623,15 @@ def build_latency_baseline_document(
         "os": "Linux",
         "opensimVersion": opensim_version,
     }
-    doc["defaults"] = {
+    defaults_doc = {
         "softThresholdPct": resolved_soft,
         "hardThresholdPct": resolved_hard,
         "minDeltaMs": resolved_min_delta,
         "minDeltaRelCap": resolved_min_rel_cap,
+    }
+    if resolved_min_abs_floor is not None:
+        defaults_doc["minAbsNoiseFloorMs"] = resolved_min_abs_floor
+    defaults_doc.update({
         "p50SoftThresholdPct": resolved_p50_soft,
         "p50HardThresholdPct": resolved_p50_hard,
         "p95SoftThresholdPct": resolved_p95_soft,
@@ -1403,7 +1643,8 @@ def build_latency_baseline_document(
         "packetLossFailDelta": resolved_loss_fail,
         "assetCompletionWarnDelta": resolved_asset_warn,
         "assetCompletionFailDelta": resolved_asset_fail,
-    }
+    })
+    doc["defaults"] = defaults_doc
     doc["metrics"] = metrics
     if telemetry:
         doc["telemetry"] = telemetry
@@ -1419,6 +1660,9 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     default_min_delta = float(defaults.get("minDeltaMs", DEFAULT_LATENCY_MIN_DELTA_MS))
     default_rel_cap = float(defaults.get("minDeltaRelCap", DEFAULT_LATENCY_MIN_DELTA_REL_CAP))
     default_min_rel_cap = default_rel_cap
+    default_min_abs_floor = float(
+        defaults.get("minAbsNoiseFloorMs", MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS)
+    )
     default_p50_soft = float(defaults.get("p50SoftThresholdPct", default_soft))
     default_p50_hard = float(defaults.get("p50HardThresholdPct", default_hard))
     default_p95_soft = float(defaults.get("p95SoftThresholdPct", default_soft))
@@ -1463,7 +1707,8 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                         base_ms,
                         metric_override=base_entry.get("minDeltaMs"),
                         default_min_delta=default_min_delta,
-                        min_delta_rel_cap=default_min_rel_cap,
+                        min_delta_rel_cap=float(base_entry.get("minDeltaRelCap", default_min_rel_cap)),
+                        min_abs_floor=float(base_entry.get("minAbsNoiseFloorMs", default_min_abs_floor)),
                         allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
                     )
                     if has_base
@@ -1494,7 +1739,8 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                         base_ms,
                         metric_override=base_entry.get("minDeltaMs"),
                         default_min_delta=default_min_delta,
-                        min_delta_rel_cap=default_min_rel_cap,
+                        min_delta_rel_cap=float(base_entry.get("minDeltaRelCap", default_min_rel_cap)),
+                        min_abs_floor=float(base_entry.get("minAbsNoiseFloorMs", default_min_abs_floor)),
                         allow_uncapped=bool(base_entry.get("allowUncappedNoiseFloor", False)),
                     )
                     if has_base
@@ -1544,6 +1790,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
             hard_pct = float(base_entry.get("hardThresholdPct", default_hard))
             min_delta = float(base_entry.get("minDeltaMs", default_min_delta))
             rel_cap = float(base_entry.get("minDeltaRelCap", default_rel_cap))
+            min_abs_floor = float(base_entry.get("minAbsNoiseFloorMs", default_min_abs_floor))
             allow_uncapped = bool(base_entry.get("allowUncappedNoiseFloor", False))
 
             rows.append(
@@ -1557,6 +1804,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                     hard_pct=hard_pct,
                     min_delta_ms=min_delta,
                     min_delta_rel_cap=rel_cap,
+                    min_abs_floor=min_abs_floor,
                     allow_uncapped=allow_uncapped,
                 )
             )
@@ -1587,6 +1835,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                                 hard_pct=pct_hard,
                                 min_delta_ms=min_delta,
                                 min_delta_rel_cap=rel_cap,
+                                min_abs_floor=min_abs_floor,
                                 allow_uncapped=allow_uncapped,
                             )
                         )
@@ -1632,6 +1881,7 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
                         hard_pct=ping_hard,
                         min_delta_ms=ping_min_delta,
                         min_delta_rel_cap=float(t_base.get("minDeltaRelCap", default_rel_cap)),
+                        min_abs_floor=float(t_base.get("minAbsNoiseFloorMs", default_min_abs_floor)),
                         allow_uncapped=bool(t_base.get("allowUncappedNoiseFloor", False)),
                     )
                 )
@@ -2183,7 +2433,17 @@ def build_arg_parser():
     ap.add_argument(
         "--require-run-provenance",
         action="store_true",
-        help="When used with --validate-latency-baseline, require commit.workflow, commit.runId, and 40-char commit.sha.",
+        help="When used with --validate-latency-baseline, require commit.workflow, commit.runId, commit.instrumentationSha256, and 40-char commit.sha.",
+    )
+    ap.add_argument(
+        "--check-instrumentation-root",
+        default="",
+        help="When used with --validate-latency-baseline, verify commit.instrumentationSha256 matches live-test instrumentation files under this repo root.",
+    )
+    ap.add_argument(
+        "--allow-pending-calibration",
+        action="store_true",
+        help="When used with --validate-latency-baseline, allow a bounded pendingCalibration block targeting the current instrumentation digest.",
     )
     ap.add_argument(
         "--write-latency-baseline",
@@ -2217,6 +2477,12 @@ def build_arg_parser():
         help="Override defaults.minDeltaRelCap when writing a candidate baseline.",
     )
     ap.add_argument(
+        "--min-abs-noise-floor-ms",
+        type=float,
+        default=None,
+        help="Override defaults.minAbsNoiseFloorMs when writing a candidate baseline.",
+    )
+    ap.add_argument(
         "--commit-sha",
         default="",
         help="Git commit SHA to record in commit.sha when using --write-latency-baseline.",
@@ -2235,6 +2501,11 @@ def build_arg_parser():
         "--provenance-run-id",
         default="",
         help="GitHub Actions run ID to record in commit.runId when using --write-latency-baseline.",
+    )
+    ap.add_argument(
+        "--instrumentation-sha256",
+        default="",
+        help="Optional explicit live-test instrumentation SHA-256 digest to record in commit.instrumentationSha256 when using --write-latency-baseline.",
     )
     ap.add_argument(
         "--opensim-version",
@@ -2271,6 +2542,11 @@ def build_arg_parser():
         action="store_true",
         help="When used with --write-shard-timings, merge new measurements with any existing manifest at the output path.",
     )
+    ap.add_argument(
+        "--include-roborazzi-shard-timings",
+        action="store_true",
+        help="When used with --write-shard-timings, retain Roborazzi snapshot classes instead of excluding them.",
+    )
     return ap
 
 
@@ -2280,9 +2556,16 @@ def main(argv=None):
 
     if args.validate_latency_baseline:
         try:
+            expected_digest = (
+                compute_live_instrumentation_digest(args.check_instrumentation_root)
+                if args.check_instrumentation_root
+                else None
+            )
             baseline_doc = load_latency_baseline(
                 args.validate_latency_baseline,
                 require_run_provenance=args.require_run_provenance,
+                expected_instrumentation_sha256=expected_digest,
+                allow_pending_calibration=args.allow_pending_calibration,
             )
             assert baseline_doc is not None
             if args.check_refresh_workflow:
@@ -2319,12 +2602,18 @@ def main(argv=None):
                     existing_doc = json.load(fh)
             except (OSError, ValueError):
                 existing_doc = None
-        valid_keys = discover_kotlin_test_keys(args.test_src_dir) if args.test_src_dir else None
+        exclude_roborazzi = not args.include_roborazzi_shard_timings
+        valid_keys = (
+            discover_kotlin_test_keys(args.test_src_dir, exclude_roborazzi=exclude_roborazzi)
+            if args.test_src_dir
+            else None
+        )
         source_desc = ", ".join(result_inputs) if result_inputs else "app/build/test-results/testDebugUnitTest"
         manifest_doc = build_shard_timings_document(
             class_timings,
             existing_doc=existing_doc,
             valid_keys=valid_keys,
+            exclude_roborazzi=exclude_roborazzi,
             source_description=source_desc,
         )
         out_parent = os.path.dirname(os.path.abspath(args.write_shard_timings))
@@ -2345,7 +2634,10 @@ def main(argv=None):
     latency_baseline = None
     if args.latency_baseline:
         try:
-            latency_baseline = load_latency_baseline(args.latency_baseline)
+            latency_baseline = load_latency_baseline(
+                args.latency_baseline,
+                allow_pending_calibration=True,
+            )
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             print(
                 f"Latency baseline validation failed for {args.latency_baseline}: {exc}",
@@ -2363,10 +2655,12 @@ def main(argv=None):
                 hard_threshold_pct=args.hard_threshold_pct,
                 min_delta_ms=args.min_delta_ms,
                 min_delta_rel_cap=args.min_delta_rel_cap,
+                min_abs_noise_floor_ms=args.min_abs_noise_floor_ms,
                 commit_sha=args.commit_sha or None,
                 commit_branch=args.commit_branch or None,
                 provenance_workflow=args.provenance_workflow or None,
                 provenance_run_id=args.provenance_run_id or None,
+                instrumentation_sha256=args.instrumentation_sha256 or None,
                 opensim_version=args.opensim_version,
             )
             out_parent = os.path.dirname(os.path.abspath(args.write_latency_baseline))

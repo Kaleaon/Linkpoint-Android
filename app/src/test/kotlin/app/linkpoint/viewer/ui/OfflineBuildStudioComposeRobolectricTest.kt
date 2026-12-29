@@ -13,6 +13,7 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,11 +42,13 @@ import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.MinimalRgbaPngCodec
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.ObjectPermissionsLogic
+import app.linkpoint.core.scene.BLANK_MATERIAL_ASSET_ID
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
@@ -2287,5 +2290,167 @@ class OfflineBuildStudioComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_prim_chip_${childB.localId}").performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(rootA.localId), state.selectedLocalIds)
+    }
+
+    @Test
+    fun offlinePbrBaseMaterialDisablesBrowseAppliesBlankMaterialRejectsLocalUuidAndKeepsTextureSlotBrowseEnabled() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        // Navigate to Texture tab -> PBR mode
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("build_texture_mode_pbr").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // PBR Base Material Browse button is disabled offline
+        val baseBrowse = composeRule.onNodeWithTag("build_pbr_base_browse")
+        val _ = baseBrowse.performScrollTo()
+        val _ = baseBrowse.assertIsNotEnabled()
+
+        // One-tap Blank Material button applies BLANK_MATERIAL_ASSET_ID offline
+        val blankBtn = composeRule.onNodeWithTag("build_pbr_apply_blank_material")
+        val _ = blankBtn.performScrollTo()
+        val _ = blankBtn.assertIsEnabled()
+        val _ = blankBtn.assertHeightIsAtLeast(48.dp)
+        val _ = blankBtn.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(BLANK_MATERIAL_ASSET_ID, state.scene.get(prim.localId)!!.materialIds[0])
+        val _ = composeRule.onNodeWithTag("build_pbr_base_name")
+            .performScrollTo()
+            .assertTextContains(app.getString(R.string.world_build_studio_pbr_blank_material))
+
+        // Pasting a synthetic local texture UUID into the manual field is rejected by OfflineSceneBuildBackend
+        val syntheticLocalUuid = UUID.fromString("4c504c54-4c54-4123-8123-000000000001")
+        assertTrue(LocalTextureRegistry.isLocalTextureId(syntheticLocalUuid))
+        val _ = composeRule.onNodeWithTag("build_pbr_base_manual_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val uuidField = composeRule.onNodeWithTag("build_pbr_base_uuid")
+        val _ = uuidField.performScrollTo()
+        val _ = uuidField.performTextClearance()
+        val _ = uuidField.performTextInput(syntheticLocalUuid.toString())
+        val _ = composeRule.onNodeWithTag("build_pbr_apply_material").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(BLANK_MATERIAL_ASSET_ID, state.scene.get(prim.localId)!!.materialIds[0])
+        val _ = composeRule.onNodeWithTag("offline_build_status_banner")
+            .assertIsDisplayed()
+            .assertTextContains(OfflineSceneBuildBackend.OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_MESSAGE)
+
+        // Applying a valid non-local material UUID succeeds and unlocks PBR surface overrides and texture slot Browse
+        val validMaterialUuid = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val _ = uuidField.performScrollTo()
+        val _ = uuidField.performTextClearance()
+        val _ = uuidField.performTextInput(validMaterialUuid.toString())
+        val _ = composeRule.onNodeWithTag("build_pbr_apply_material").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(validMaterialUuid, state.scene.get(prim.localId)!!.materialIds[0])
+        val _ = composeRule.onNodeWithTag("build_pbr_double_sided").performScrollTo().assertIsEnabled()
+
+        for (slotTag in listOf(
+            "build_pbr_tex_base_browse",
+            "build_pbr_tex_mr_browse",
+            "build_pbr_tex_normal_browse",
+            "build_pbr_tex_emissive_browse",
+        )) {
+            val _ = composeRule.onNodeWithTag(slotTag).performScrollTo().assertIsEnabled()
+        }
+
+        // Tapping a PBR texture slot Browse button opens LocalTexturePickerSheet
+        val _ = composeRule.onNodeWithTag("build_pbr_tex_base_browse").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("local_texture_picker_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineAssetPickerSheetHostRejectsNonTextureAssetTypeAndOpensOnlyForTextures() {
+        assertTrue(isOfflineAssetPickerSupported(InventoryActionLogic.ASSET_TEXTURE))
+        assertFalse(isOfflineAssetPickerSupported(InventoryActionLogic.ASSET_MATERIAL))
+
+        val textureStore = StudioLocalAssetStore()
+        val unsupportedMsg = app.getString(R.string.offline_build_asset_picker_textures_only)
+        var currentRequest by mutableStateOf<OfflineAssetPickerRequest?>(
+            OfflineAssetPickerRequest(
+                assetType = InventoryActionLogic.ASSET_MATERIAL,
+                title = "Material",
+                onPicked = { _, _ -> },
+            ),
+        )
+        val errors = mutableListOf<String>()
+        var dismissCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineAssetPickerSheetHost(
+                    request = currentRequest,
+                    textureStore = textureStore,
+                    unsupportedAssetTypeMessage = unsupportedMsg,
+                    dependencies = LocalTexturePickerDependencies(),
+                    onSceneVersionChanged = {},
+                    onError = { errors += it },
+                    onDismiss = {
+                        dismissCount++
+                        currentRequest = null
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithTag("local_texture_picker_sheet").fetchSemanticsNodes().size)
+        assertEquals(listOf(unsupportedMsg), errors)
+        assertEquals(1, dismissCount)
+        assertNull(currentRequest)
+
+        // Requesting ASSET_TEXTURE opens LocalTexturePickerSheet normally
+        composeRule.runOnUiThread {
+            currentRequest = OfflineAssetPickerRequest(
+                assetType = InventoryActionLogic.ASSET_TEXTURE,
+                title = "Texture",
+                onPicked = { _, _ -> },
+            )
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("local_texture_picker_sheet").assertIsDisplayed()
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun buildStudioPbrSectionEnablesBaseBrowseAndHidesBlankMaterialWhenServerInventoryIsSupported() {
+        val state = OfflineBuildStudioState()
+        val prim = state.createPrim(OfflinePrimShapePreset.BOX)
+        val offlineBackend = OfflineSceneBuildBackend(state)
+        val liveCapableBackend = object : BuildMutationBackend by offlineBackend {
+            override val supportsServerInventory: Boolean = true
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                Column {
+                    BuildStudioPbrSection(
+                        backend = liveCapableBackend,
+                        liveObject = prim,
+                        faceIdx = 0,
+                        faceCount = 6,
+                        sceneVersion = state.scene.version,
+                        capabilities = emptyMap(),
+                        assetDisplayNames = emptyMap(),
+                        onStatus = { _, _ -> },
+                        onSceneVersionRefresh = {},
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("build_pbr_base_browse").assertIsEnabled()
+        assertEquals(0, composeRule.onAllNodesWithTag("build_pbr_apply_blank_material").fetchSemanticsNodes().size)
     }
 }

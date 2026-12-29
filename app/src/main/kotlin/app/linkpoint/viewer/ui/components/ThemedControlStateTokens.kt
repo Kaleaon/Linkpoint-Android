@@ -82,11 +82,7 @@ fun Modifier.themedInteractiveState(
     pointerIcon: PointerIcon? = PointerIcon.Hand,
     stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),
     borderWidth: Dp = LocalLinkpointLook.current.controlBorderWidth,
-    drawBorder: Boolean = LocalLinkpointLook.current.let { look ->
-        !look.retroControlBevel.enabled &&
-            !look.usesRetroBevelChrome() &&
-            !look.usesSkeuomorphTactileBevel()
-    },
+    drawBorder: Boolean = LocalLinkpointLook.current.shouldDrawInteractiveBorder(),
     enableHover: Boolean = true,
 ): Modifier {
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -141,6 +137,21 @@ internal fun rememberRetroBevelPolarity(
         selectedOrChecked = selectedOrChecked,
         pressed = isPressed,
     )
+}
+
+@Composable
+internal fun rememberBevelRaised(
+    look: ResolvedLook,
+    interactionSource: MutableInteractionSource,
+    selectedOrActive: Boolean = false,
+    enabled: Boolean = true,
+): Boolean {
+    val isPressed = if (enabled && (look.usesSkeuomorphTactileBevel() || look.usesRetroBevelChrome())) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    return !selectedOrActive && !isPressed
 }
 
 @Composable

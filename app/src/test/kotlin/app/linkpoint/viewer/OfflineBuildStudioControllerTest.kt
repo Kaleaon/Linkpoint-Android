@@ -9,6 +9,8 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.BuildCoordinateFrame
+import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
@@ -16,6 +18,9 @@ import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.PfsManifest
+import app.linkpoint.core.sim.PfsWorkspaceSettings
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.ui.OfflinePrimShapePreset
@@ -919,18 +924,104 @@ class OfflineBuildStudioControllerTest {
         val historical = store.readJournal().entries
         assertEquals(listOf(1L, 2L), historical.map { it.sequence })
 
-        // A new controller edits before ensureLoaded initializes the historical sequence.
+        // A new controller edits before ensureLoaded runs; the store assigns a monotonic sequence.
         val second = newController(debounceMs = 60_000L)
         val _ = second.state.createPrim(position = Vec3(144f, 128f, 25f))
         advanceTimeBy(10L)
         val before = store.readJournal().entries
-        assertEquals(listOf(1L, 2L, 1L), before.map { it.sequence })
+        assertEquals(listOf(1L, 2L, 3L), before.map { it.sequence })
         val currentPrims = second.state.primsSnapshot()
 
         assertTrue(runCatching { second.recoverFromStore() }.isFailure)
         assertEquals(before, store.readJournal().entries)
         assertEquals(currentPrims, second.state.primsSnapshot())
         assertTrue(second.persistenceState.value.hasUnsavedChanges)
+    }
+
+    @Test
+    fun preInitEditAutosavePrunesPriorSessionJournalEntriesSoStaleEditsNeverReplay() = runTest {
+        val first = newController(debounceMs = 60_000L)
+        first.ensureLoaded()
+        val stalePrim = first.state.createPrim(position = Vec3(120f, 128f, 25f))
+        val _ = first.state.updateFaceAppearance(stalePrim.localId) { it.copy(glow = 0.5f) }
+        advanceTimeBy(10L)
+        val store = first.projectStore()
+        assertEquals(listOf(1L, 2L), store.readJournal().entries.map { it.sequence })
+
+        // New controller edits before ensureLoaded() and flushes autosave.
+        val second = newController(debounceMs = 60_000L)
+        val freshPrim = second.state.createPrim(position = Vec3(150f, 128f, 25f))
+        advanceTimeBy(10L)
+        assertEquals(listOf(1L, 2L, 3L), store.readJournal().entries.map { it.sequence })
+
+        assertNotNull(second.flushPendingAutosaveNow())
+        assertTrue(
+            "Autosave after pre-init edit must prune all superseded prior-session journal entries",
+            store.readJournal().entries.isEmpty(),
+        )
+
+        // Relaunching a third controller must load only the autosaved scene without stale edits.
+        val third = newController(debounceMs = 60_000L)
+        third.ensureLoaded()
+        val loaded = third.state.primsSnapshot()
+        assertEquals(1, loaded.size)
+        assertEquals(freshPrim.localId, loaded.single().localId)
+        assertEquals(150f, loaded.single().position.x, 1e-4f)
+    }
+
+    @Test
+    fun ensureLoadedReplaysLegacyCollidingSessionJournalInSessionOrder() = runTest {
+        val store = OfflineBuildStudioController.studioProjectStore(tempFilesDir)
+        val primV1 = app.linkpoint.core.sim.LocalScenePrim(
+            localId = 42L,
+            name = "Legacy Prim",
+            x = 120f,
+            y = 128f,
+            z = 25f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+        )
+        val primV2 = primV1.copy(x = 130f)
+        val primV3 = primV1.copy(x = 155f)
+
+        // Simulate a legacy journal with colliding sequences across sessions: [1L (s1), 2L (s1), 1L (s2)].
+        store.appendJournalEntry(
+            app.linkpoint.core.sim.StudioJournalEntry(
+                sequence = 1L,
+                localId = 42L,
+                editKind = app.linkpoint.core.sim.StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                beforeJson = "",
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV1),
+                sessionId = "legacy-session-1",
+            ),
+        )
+        store.appendJournalEntry(
+            app.linkpoint.core.sim.StudioJournalEntry(
+                sequence = 2L,
+                localId = 42L,
+                editKind = app.linkpoint.core.sim.StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV1),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV2),
+                sessionId = "legacy-session-1",
+            ),
+        )
+        store.appendJournalEntry(
+            app.linkpoint.core.sim.StudioJournalEntry(
+                sequence = 1L,
+                localId = 42L,
+                editKind = app.linkpoint.core.sim.StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                beforeJson = PrimforgeProjectCodec.encodePrimJson(primV2),
+                afterJson = PrimforgeProjectCodec.encodePrimJson(primV3),
+                sessionId = "legacy-session-2",
+            ),
+        )
+
+        val recovered = newController(debounceMs = 60_000L)
+        recovered.ensureLoaded()
+        val restored = recovered.state.primsSnapshot().single()
+        assertEquals(42L, restored.localId)
+        assertEquals(155f, restored.position.x, 1e-4f)
     }
 
     @Test
@@ -1796,5 +1887,255 @@ class OfflineBuildStudioControllerTest {
         assertArrayEquals(deletedMeshBytes, restoredAutosave.assets[deletedMeshId]?.bytes)
         assertArrayEquals(deletedPbrTexBytes, restoredAutosave.assets[deletedPbrTexId]?.bytes)
         assertEquals(0.6f, restoredAutosave.pbrMaterials[deletedMatId]?.metallicFactor ?: -1f, 1e-4f)
+    }
+
+    @Test
+    fun pfsRoundTripPreservesLinkOrderBarePrimNamesAndWorkspaceSettings() = runTest {
+        val rootId = 5001L
+        val childFirstId = 5002L
+        val childSecondId = 5003L
+        val customWorkspace = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(
+                frame = BuildCoordinateFrame.REFERENCE,
+                snapEnabled = true,
+                gridUnitMeters = 0.25f,
+                snapToSubUnits = true,
+                rotationStepDegrees = 30f,
+                decimalPrecision = 4,
+                stretchBothSides = false,
+                stretchTextures = true,
+                selectOwnedOnly = true,
+                selectMovableOnly = false,
+                limitSelectDistance = false,
+                maxSelectDistanceMeters = 96f,
+            ),
+            targetParcelBudget = 1200,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = false,
+        )
+        val sourceProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Linkset Roundtrip"),
+            regionName = "Linkset Roundtrip",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = rootId,
+                    name = "Archway Root",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 1f,
+                    fullId = UUID(0L, rootId),
+                    parentId = 0L,
+                    linkOrder = 0,
+                    inspectInfo = null,
+                ),
+                LocalScenePrim(
+                    localId = childFirstId,
+                    name = "Left Pillar",
+                    x = -1f,
+                    y = 0f,
+                    z = 1.5f,
+                    sx = 0.5f,
+                    sy = 0.5f,
+                    sz = 3f,
+                    fullId = UUID(0L, childFirstId),
+                    parentId = rootId,
+                    linkOrder = 4,
+                    inspectInfo = null,
+                ),
+                LocalScenePrim(
+                    localId = childSecondId,
+                    name = "Keystone",
+                    x = 0f,
+                    y = 0f,
+                    z = 3f,
+                    sx = 1f,
+                    sy = 0.6f,
+                    sz = 0.6f,
+                    fullId = UUID(0L, childSecondId),
+                    parentId = rootId,
+                    linkOrder = 2,
+                    inspectInfo = null,
+                ),
+            ),
+            workspaceSettings = customWorkspace,
+        )
+        val inputBytes = ByteArrayOutputStream().also {
+            val _ = PrimforgeProjectCodec.write(sourceProject, it)
+        }.toByteArray()
+
+        val controller = newController(debounceMs = 60_000L)
+        val _ = controller.importPfs(ByteArrayInputStream(inputBytes))
+
+        // Verify restored state has bare prim names and workspace settings.
+        assertEquals("Archway Root", controller.state.inspectInfoFor(rootId)?.name)
+        assertEquals("Left Pillar", controller.state.inspectInfoFor(childFirstId)?.name)
+        assertEquals("Keystone", controller.state.inspectInfoFor(childSecondId)?.name)
+        assertEquals(customWorkspace, controller.state.snapshotWorkspaceSettings())
+
+        // Export and verify linkOrder, bare prim names (null inspectInfo), and workspaceSettings survive verbatim.
+        val exportedBytes = ByteArrayOutputStream().also {
+            val _ = controller.exportPfs(it)
+        }.toByteArray()
+        val reimported = PrimforgeProjectCodec.read(ByteArrayInputStream(exportedBytes)).project
+        val primsById = reimported.prims.associateBy { it.localId }
+        assertEquals("Archway Root", primsById.getValue(rootId).name)
+        assertEquals(0, primsById.getValue(rootId).linkOrder)
+        assertEquals(null, primsById.getValue(rootId).inspectInfo)
+        assertEquals("Left Pillar", primsById.getValue(childFirstId).name)
+        assertEquals(4, primsById.getValue(childFirstId).linkOrder)
+        assertEquals(null, primsById.getValue(childFirstId).inspectInfo)
+        assertEquals("Keystone", primsById.getValue(childSecondId).name)
+        assertEquals(2, primsById.getValue(childSecondId).linkOrder)
+        assertEquals(null, primsById.getValue(childSecondId).inspectInfo)
+        assertEquals(customWorkspace, reimported.workspaceSettings)
+
+        // Mutating a workspace setting marks controller dirty and flushes updated settings to disk.
+        controller.state.updateTargetParcelBudget(1850)
+        assertTrue(controller.persistenceState.value.hasUnsavedChanges)
+        assertNotNull(controller.flushPendingAutosaveNow())
+        val persisted = controller.projectStore().openWithRecovery().project!!
+        assertEquals(1850, persisted.workspaceSettings?.targetParcelBudget)
+    }
+
+    @Test
+    fun roundTripPreservesLinkOrderBarePrimNamesAndWorkspaceSettingsAcrossControllerAndLinksetReconciler() = runTest {
+        val rootPrim = LocalScenePrim(
+            localId = 1001L,
+            name = "Bridge Deck",
+            x = 128f,
+            y = 128f,
+            z = 25f,
+            sx = 6f,
+            sy = 2f,
+            sz = 0.4f,
+            fullId = UUID(0L, 1001L),
+            parentId = 0L,
+            linkOrder = 1,
+            inspectInfo = null,
+        )
+        val childFirst = LocalScenePrim(
+            localId = 1002L,
+            name = "East Rail",
+            x = 0f,
+            y = 1f,
+            z = 0.6f,
+            sx = 6f,
+            sy = 0.1f,
+            sz = 0.8f,
+            fullId = UUID(0L, 1002L),
+            parentId = 1001L,
+            linkOrder = 3,
+            inspectInfo = null,
+        )
+        val childSecond = LocalScenePrim(
+            localId = 1003L,
+            name = "West Rail",
+            x = 0f,
+            y = -1f,
+            z = 0.6f,
+            sx = 6f,
+            sy = 0.1f,
+            sz = 0.8f,
+            fullId = UUID(0L, 1003L),
+            parentId = 1001L,
+            linkOrder = 2,
+            inspectInfo = null,
+        )
+        val customWorkspace = PfsWorkspaceSettings(
+            gridSettings = BuildGridSettings(
+                frame = BuildCoordinateFrame.REFERENCE,
+                snapEnabled = true,
+                gridUnitMeters = 0.125f,
+                snapToSubUnits = true,
+                rotationStepDegrees = 30f,
+                decimalPrecision = 4,
+                stretchBothSides = false,
+                stretchTextures = true,
+                selectOwnedOnly = true,
+                selectMovableOnly = false,
+                limitSelectDistance = false,
+                maxSelectDistanceMeters = 64f,
+            ),
+            targetParcelBudget = 450,
+            copySelectionKeepTool = true,
+            copySelectionCenterCopy = false,
+            copySelectionRotateCopy = false,
+        )
+        val initialProject = PrimforgeProject(
+            manifest = PfsManifest(projectName = "Bridge Project"),
+            regionName = "Bridge Project",
+            prims = listOf(rootPrim, childFirst, childSecond),
+            workspaceSettings = customWorkspace,
+        )
+        val initialArchive = ByteArrayOutputStream().also {
+            val _ = PrimforgeProjectCodec.write(initialProject, it)
+        }.toByteArray()
+
+        val controller1 = newController(filesDir = File(tempFilesDir, "c1"), debounceMs = 40L)
+        controller1.ensureLoaded()
+        val _ = controller1.importPfs(ByteArrayInputStream(initialArchive))
+
+        assertEquals(customWorkspace, controller1.state.snapshotWorkspaceSettings())
+        assertEquals("Bridge Deck", controller1.state.inspectInfoFor(1001L)?.name)
+        assertEquals("East Rail", controller1.state.inspectInfoFor(1002L)?.name)
+        assertEquals("West Rail", controller1.state.inspectInfoFor(1003L)?.name)
+
+        // Mutate workspace settings and verify autosave triggers and persists the change.
+        controller1.state.updateTargetParcelBudget(900)
+        controller1.state.toggleCopySelectionRotateCopy(true)
+        assertTrue(controller1.persistenceState.value.hasUnsavedChanges)
+        advanceTimeBy(100L)
+        advanceUntilIdle()
+        assertFalse(controller1.persistenceState.value.hasUnsavedChanges)
+
+        // Export and reopen in a second controller to verify full round-trip fidelity.
+        val exportedBytes = ByteArrayOutputStream().also {
+            val _ = controller1.exportPfs(it)
+        }.toByteArray()
+        val reopenedProject = PrimforgeProjectCodec.read(ByteArrayInputStream(exportedBytes)).project
+        assertEquals(900, reopenedProject.workspaceSettings?.targetParcelBudget)
+        assertEquals(true, reopenedProject.workspaceSettings?.copySelectionRotateCopy)
+        assertEquals(customWorkspace.gridSettings, reopenedProject.workspaceSettings?.gridSettings)
+
+        val reopenedById = reopenedProject.prims.associateBy { it.localId }
+        val sortedChildren = reopenedProject.prims
+            .filter { it.parentId == 1001L }
+            .sortedBy { it.linkOrder }
+            .map { it.localId }
+        assertEquals(listOf(1003L, 1002L), sortedChildren)
+        assertEquals("Bridge Deck", reopenedById.getValue(1001L).name)
+        assertEquals(1, reopenedById.getValue(1001L).linkOrder)
+        assertNull(reopenedById.getValue(1001L).inspectInfo)
+        assertEquals("East Rail", reopenedById.getValue(1002L).name)
+        assertEquals(3, reopenedById.getValue(1002L).linkOrder)
+        assertNull(reopenedById.getValue(1002L).inspectInfo)
+        assertEquals("West Rail", reopenedById.getValue(1003L).name)
+        assertEquals(2, reopenedById.getValue(1003L).linkOrder)
+        assertNull(reopenedById.getValue(1003L).inspectInfo)
+
+        // Importing a legacy v1 archive without workspaceSettings resets workspace settings to defaults
+        // while keeping bare prim custom names and null inspectInfo.
+        val v1Zip = ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { zip ->
+                val manifest = """{"schemaVersion":1,"projectId":"v1-legacy","projectName":"Legacy V1","assetIndex":{}}"""
+                val scene = """{"regionName":"Legacy V1","prims":[{"localId":1010,"name":"Legacy Column","linkOrder":2}]}"""
+                zip.putNextEntry(java.util.zip.ZipEntry(PrimforgeProjectCodec.MANIFEST_ENTRY))
+                zip.write(manifest.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry(PrimforgeProjectCodec.SCENE_ENTRY))
+                zip.write(scene.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        val _ = controller1.importPfs(ByteArrayInputStream(v1Zip))
+        assertEquals(PfsWorkspaceSettings(), controller1.state.snapshotWorkspaceSettings())
+        val legacyExported = controller1.snapshotProject().prims.single()
+        assertEquals("Legacy Column", legacyExported.name)
+        assertEquals(2, legacyExported.linkOrder)
+        assertNull(legacyExported.inspectInfo)
     }
 }

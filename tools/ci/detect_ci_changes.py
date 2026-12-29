@@ -105,6 +105,7 @@ CORE_RE = re.compile(
     r"|build-logic/src/test/"
     r"|wear-contract/"
     r"|test-vectors/"
+    r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
@@ -147,6 +148,7 @@ APP_TEST_AND_LINT_RE = re.compile(
     r"|tools/ci/setup_filament_matc\.sh$"
     r"|tools/ci/filament_matc\.sha256$"
     r"|\.github/actions/setup-(android-sdk|filament-matc)/"
+    r"|tools/ci/app_test_shard_timings\.json$"
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
@@ -159,7 +161,9 @@ WEAR_RE = re.compile(
     r"wear/"
     r"|wear-contract/src/main/"
     r"|wear-contract/build\.gradle"
+    r"|core/src/main/"
     r"|core/src/testFixtures/"
+    r"|core/build\.gradle"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
     r"|tools/ci/real_dispatcher_test_baseline\.txt$"
     r"|\.github/actions/setup-android-sdk/"
@@ -807,6 +811,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and debug lint.")
         else:
             lines.append("Running Android SDK setup and Android debug lint.")
+    elif job == "lib-lint-debug":
+        if not flags["app"]:
+            lines.append("No app, core main, or material changes detected; skipping Android SDK and library debug lint.")
+        else:
+            lines.append("Running Android SDK setup and Android library debug lint.")
     elif job == "app-lint-release":
         if not flags["app"]:
             lines.append("No app, core main, or material changes detected; skipping Android SDK and release lint.")
@@ -1091,6 +1100,7 @@ def main(argv: list[str] | None = None) -> int:
             "app-unit-tests",
             "app-roborazzi",
             "app-lint-debug",
+            "lib-lint-debug",
             "app-lint-release",
             "app-build",
             "app-instrumentation",

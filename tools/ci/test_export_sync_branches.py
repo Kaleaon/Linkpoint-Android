@@ -1362,6 +1362,23 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("cancel-in-progress: true", text)
         self.assertIn("contents: read", text)
         self.assertIn("contents: write", text)
+        wf_json = subprocess.check_output(
+            [
+                "ruby",
+                "-e",
+                (
+                    'require "yaml"; require "json"; '
+                    'data = YAML.safe_load(File.read(ARGV[0], encoding: "UTF-8"), '
+                    'permitted_classes: [Symbol], aliases: true); '
+                    'puts JSON.generate(data)'
+                ),
+                str(SYNC_WORKFLOW),
+            ],
+            text=True,
+        )
+        wf = json.loads(wf_json)
+        job = (wf.get("jobs") or {}).get("sync-branches") or {}
+        self.assertEqual(job.get("if"), "github.ref == 'refs/heads/main'")
         self.assertIn("LINKPOINT_TESTS_REPO", text)
         self.assertIn("TESTS_REPO_TOKEN", text)
         self.assertNotIn("--max-import-files", text)

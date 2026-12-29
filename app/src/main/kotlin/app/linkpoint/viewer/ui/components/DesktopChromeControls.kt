@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui.components
 
 import android.graphics.BlurMaskFilter
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,8 +28,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -352,6 +353,24 @@ internal fun Modifier.desktopShadow(
 }
 
 /**
+ * Resolves whether desktop chrome controls should stroke a flat interactive hover/press border
+ * via [Modifier.themedInteractiveState]. Suppresses flat borders when a custom frame modifier is
+ * installed or when the active look renders a sharp retro bevel or rounded Skeuomorph tactile
+ * bevel, matching [Modifier.themedInteractiveState]'s default bevel policy.
+ */
+internal fun shouldDrawDesktopChromeInteractiveBorder(
+    look: ResolvedLook,
+    isSharpBevel: Boolean,
+    hasCustomFrameModifier: Boolean,
+): Boolean {
+    val isRoundedBevel = look.surfaceTreatment == SurfaceTreatment.BEVEL && !isSharpBevel
+    return !hasCustomFrameModifier &&
+        !isSharpBevel &&
+        !isRoundedBevel &&
+        !look.usesSkeuomorphTactileBevel()
+}
+
+/**
  * Shared accessible menu bar header trigger used by [app.linkpoint.viewer.ui.DesktopMenuButtonsRow]
  * and [app.linkpoint.viewer.ui.Win95MenuBarStrip].
  *
@@ -468,12 +487,16 @@ internal fun DesktopMenuBarTrigger(
                 enabled = true,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -487,7 +510,7 @@ internal fun DesktopMenuBarTrigger(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = expanded,
@@ -550,12 +573,18 @@ internal fun DesktopDropdownMenuItemRow(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val stateTokens = rememberThemedControlStateTokens()
+    val disabledContentColor = if (isActive) {
+        stateTokens.dropdownSelectedDisabledContentColor
+    } else {
+        stateTokens.dropdownDisabledContentColor
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val interactiveModifier = if (checked != null) {
         Modifier.audioToggleable(
             value = checked,
             interactionSource = interactionSource,
-            indication = LocalIndication.current,
+            indication = ripple(),
             enabled = enabled,
             role = Role.Checkbox,
             sound = toggleSound,
@@ -564,7 +593,7 @@ internal fun DesktopDropdownMenuItemRow(
     } else {
         Modifier.audioClickable(
             interactionSource = interactionSource,
-            indication = LocalIndication.current,
+            indication = ripple(),
             enabled = enabled,
             role = Role.Button,
             sound = sound,
@@ -611,7 +640,7 @@ internal fun DesktopDropdownMenuItemRow(
                     Icon(
                         imageVector = LinkpointIcons.Status.Confirm,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = if (enabled) cs.primary else disabledContentColor,
                         modifier = Modifier
                             .size(14.dp)
                             .testTag("desktop_menu_check_$id"),
@@ -622,7 +651,11 @@ internal fun DesktopDropdownMenuItemRow(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = if (isActive) cs.onSecondaryContainer else cs.onSurface,
+            color = when {
+                !enabled -> disabledContentColor
+                isActive -> cs.onSecondaryContainer
+                else -> cs.onSurface
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -635,7 +668,7 @@ internal fun DesktopDropdownMenuItemRow(
                     fontSize = metadataFontSize(10.sp),
                     lineHeight = metadataLineHeight(10.sp, 14.sp),
                 ),
-                color = cs.onSurfaceVariant,
+                color = if (enabled) cs.onSurfaceVariant else disabledContentColor,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -674,7 +707,7 @@ internal fun DesktopStatusActionButton(
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -959,7 +992,7 @@ internal fun DesktopInlineChatInput(
                     .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
-                        indication = LocalIndication.current,
+                        indication = ripple(),
                         role = Role.Button,
                         sound = submitSound,
                         onClick = onSubmit,
@@ -1128,8 +1161,8 @@ internal fun resolveMacAquaControlGelColors(
 /**
  * Resolves the default shape for [DesktopTaskbarWindowPill] and [DesktopTaskbarToggleButton]
  * from [look], using `look.desktopAdaptation.taskbar.buttonRadius` under [SurfaceTreatment.GLOSS],
- * [SurfaceTreatment.AQUA_PORCELAIN], and [SurfaceTreatment.FROSTED], and preserving [defaultShape]
- * for other themes.
+ * [SurfaceTreatment.AQUA_PORCELAIN], [SurfaceTreatment.FROSTED], or
+ * [ResolvedLook.usesMacAquaFloatingDock], and preserving [defaultShape] for other themes.
  */
 internal fun resolveDesktopTaskbarControlShape(
     look: ResolvedLook,
@@ -1137,7 +1170,8 @@ internal fun resolveDesktopTaskbarControlShape(
 ): Shape = if (
     look.surfaceTreatment == SurfaceTreatment.GLOSS ||
     look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
-    look.surfaceTreatment == SurfaceTreatment.FROSTED
+    look.surfaceTreatment == SurfaceTreatment.FROSTED ||
+    look.usesMacAquaFloatingDock
 ) {
     RoundedCornerShape(look.desktopAdaptation.taskbar.buttonRadius)
 } else {
@@ -1186,7 +1220,9 @@ internal fun resolveDesktopTaskbarControlBorderColors(
     taskbarBackdrop: Color = colorScheme.surfaceContainer,
     isActive: Boolean,
     isMinimized: Boolean = false,
+    highContrast: Boolean = false,
 ): DesktopTaskbarControlChromeColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val preferred = when {
         isActive -> colorScheme.primary
 
@@ -1203,11 +1239,11 @@ internal fun resolveDesktopTaskbarControlBorderColors(
         fg = preferred,
         bg1 = opaqueContainer,
         bg2 = opaqueBackdrop,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     if (
-        ColorContrast.contrastRatio(dualBorder, opaqueContainer) >= ColorContrast.WCAG_AA_CHROME &&
-        ColorContrast.contrastRatio(dualBorder, opaqueBackdrop) >= ColorContrast.WCAG_AA_CHROME
+        ColorContrast.contrastRatio(dualBorder, opaqueContainer) >= chromeFloor &&
+        ColorContrast.contrastRatio(dualBorder, opaqueBackdrop) >= chromeFloor
     ) {
         return DesktopTaskbarControlChromeColors(
             containerColor = containerColor,
@@ -1225,13 +1261,13 @@ internal fun resolveDesktopTaskbarControlBorderColors(
     val adjustedContainer = ColorContrast.ensureMinContrast(
         fg = opaqueContainer,
         bg = borderAnchor,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val adjustedBorder = ColorContrast.ensureMinContrastAgainstBoth(
         fg = preferred,
         bg1 = adjustedContainer,
         bg2 = opaqueBackdrop,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return DesktopTaskbarControlChromeColors(
         containerColor = adjustedContainer,
@@ -1326,6 +1362,7 @@ internal fun DesktopTaskbarWindowPill(
         taskbarBackdrop = taskbarBackdrop,
         isActive = isFocused,
         isMinimized = isMinimized,
+        highContrast = look.highContrast,
     )
     val basePillColor = resolvedPillChrome.containerColor
     val pillBorderColor = resolvedPillChrome.borderColor
@@ -1401,12 +1438,16 @@ internal fun DesktopTaskbarWindowPill(
                 enabled = true,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 role = Role.Button,
                 sound = sound,
                 onClick = onClick,
@@ -1420,7 +1461,7 @@ internal fun DesktopTaskbarWindowPill(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = isFocused,
@@ -1559,6 +1600,7 @@ internal fun DesktopTaskbarToggleButton(
         containerColor = rawContainerColor,
         taskbarBackdrop = taskbarBackdrop,
         isActive = active,
+        highContrast = look.highContrast,
     )
     val baseContainerColor = resolvedToggleChrome.containerColor
     val borderColor = resolvedToggleChrome.borderColor
@@ -1623,13 +1665,17 @@ internal fun DesktopTaskbarToggleButton(
                 enabled = enabled,
                 shape = shape,
                 pointerIcon = PointerIcon.Hand,
-                drawBorder = !hasCustomFrameModifier && !isSharpBevel,
+                drawBorder = shouldDrawDesktopChromeInteractiveBorder(
+                    look = look,
+                    isSharpBevel = isSharpBevel,
+                    hasCustomFrameModifier = hasCustomFrameModifier,
+                ),
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioToggleable(
                 value = active,
                 interactionSource = interactionSource,
-                indication = LocalIndication.current,
+                indication = ripple(),
                 enabled = enabled,
                 role = Role.Button,
                 sound = sound,
@@ -1644,7 +1690,7 @@ internal fun DesktopTaskbarToggleButton(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         applySurfaceTreatment = applyTreatment,
-        bevelRaised = rememberSkeuomorphBevelRaised(
+        bevelRaised = rememberBevelRaised(
             look = look,
             interactionSource = interactionSource,
             selectedOrActive = active,
@@ -1652,6 +1698,7 @@ internal fun DesktopTaskbarToggleButton(
         ),
         enabled = enabled,
     ) {
+        val resolvedContentColor = LocalContentColor.current
         Row(
             modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -1661,7 +1708,7 @@ internal fun DesktopTaskbarToggleButton(
                 Icon(
                     imageVector = LinkpointIcons.Status.Confirm,
                     contentDescription = null,
-                    tint = contentColor,
+                    tint = resolvedContentColor,
                     modifier = Modifier
                         .size(11.dp)
                         .then(
@@ -1673,7 +1720,7 @@ internal fun DesktopTaskbarToggleButton(
                         ),
                 )
             }
-            content(contentColor)
+            content(resolvedContentColor)
         }
     }
 }

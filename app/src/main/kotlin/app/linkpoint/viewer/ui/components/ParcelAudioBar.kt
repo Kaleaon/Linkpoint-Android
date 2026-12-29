@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
@@ -67,7 +70,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
@@ -257,6 +262,25 @@ internal fun resolveParcelAudioBarCornerRadius(
     layout.cornerLarge
 } else {
     0.dp
+}
+
+/**
+ * Resolves the surface clip [Shape] for [ParcelAudioBar]. Preserves [RoundedCornerShape] when
+ * [barCornerRadius] is positive (floating Liquid Glass pill), uses [CutCornerShape] matching
+ * [chamferSize] when Stargate tactical framing is active so the background does not bleed past
+ * diagonal corner brackets, and falls back to [RectangleShape] otherwise.
+ */
+internal fun resolveParcelAudioBarShape(
+    barCornerRadius: Dp,
+    layout: LayoutPack,
+    chamferSize: Dp,
+): Shape = when {
+    barCornerRadius > 0.dp -> RoundedCornerShape(barCornerRadius)
+
+    LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ->
+        CutCornerShape(chamferSize)
+
+    else -> RectangleShape
 }
 
 /** Resolves the outer perimeter border for [ParcelAudioBar], omitting double borders when framed or frosted. */
@@ -480,7 +504,12 @@ fun ParcelAudioBarContent(
         floatingOverlay = floatingOverlay,
         layout = layout,
     )
-    val barShape: Shape = if (barCornerRadius > 0.dp) RoundedCornerShape(barCornerRadius) else RectangleShape
+    val stargateChamferSize = layout.cornerSmall.coerceAtLeast(4.dp)
+    val barShape = resolveParcelAudioBarShape(
+        barCornerRadius = barCornerRadius,
+        layout = layout,
+        chamferSize = stargateChamferSize,
+    )
     val surfaceTreatmentModifier = when {
         look.retroControlBevel.enabled -> Modifier.retroBevelChrome(
             look = look,
@@ -509,37 +538,7 @@ fun ParcelAudioBarContent(
             drawRim = false,
         )
 
-        look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
-            val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
-            val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
-            val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
-            Modifier.drawWithCache {
-                val sheenHeight = size.height * 0.48f
-                val sheenBrush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to aeroGlossColors.highlight.copy(alpha = upperPeak),
-                        0.85f to aeroGlossColors.highlight.copy(alpha = upperFloor),
-                        1.0f to Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = sheenHeight,
-                )
-                val edgePx = ruleWidth.toPx()
-                val edgeColor = aeroGlossColors.highlight.copy(alpha = edgeAlpha)
-                onDrawBehind {
-                    drawRect(
-                        brush = sheenBrush,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, sheenHeight),
-                    )
-                    drawRect(
-                        color = edgeColor,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, edgePx),
-                    )
-                }
-            }
-        }
+        look.surfaceTreatment == SurfaceTreatment.GLOSS -> Modifier
 
         look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN -> Modifier.macAquaPorcelainSurface(
             cornerRadius = 0.dp,
@@ -560,9 +559,49 @@ fun ParcelAudioBarContent(
             pack = layout,
             colorScheme = cs,
             containerColor = baseContainerColor,
-            chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+            chamferSize = stargateChamferSize,
             includeCyberpunkCornerTicks = true,
         )
+    }
+
+    val fallbackGlossSheenModifier = if (
+        !look.retroControlBevel.enabled &&
+        !isSharpBevel &&
+        !isRoundedBevel &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        !glassEnabled
+    ) {
+        val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
+        val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+        val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
+        Modifier.drawWithCache {
+            val sheenHeight = size.height * 0.48f
+            val sheenBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to aeroGlossColors.highlight.copy(alpha = upperPeak),
+                    0.85f to aeroGlossColors.highlight.copy(alpha = upperFloor),
+                    1.0f to Color.Transparent,
+                ),
+                startY = 0f,
+                endY = sheenHeight,
+            )
+            val edgePx = ruleWidth.toPx()
+            val edgeColor = aeroGlossColors.highlight.copy(alpha = edgeAlpha)
+            onDrawBehind {
+                drawRect(
+                    brush = sheenBrush,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, sheenHeight),
+                )
+                drawRect(
+                    color = edgeColor,
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, edgePx),
+                )
+            }
+        }
+    } else {
+        Modifier
     }
 
     val surfaceBorder = resolveParcelAudioBarSurfaceBorder(
@@ -593,7 +632,11 @@ fun ParcelAudioBarContent(
             glassAlpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
             refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(fallbackGlossSheenModifier),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -843,6 +886,7 @@ private fun ParcelAudioBarActionButton(
     }
 
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
+    val interactionSource = remember { MutableInteractionSource() }
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -852,9 +896,15 @@ private fun ParcelAudioBarActionButton(
                     minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
+                .linkpointFocusRingIndicator(interactionSource, shape = shape)
                 .themedEnabledState(enabled)
                 .clip(shape)
                 .background(containerColor, shape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = shape,
+                )
                 .then(
                     if (resolvedBorder != null) {
                         Modifier.themedBorder(border = resolvedBorder, shape = shape)
@@ -863,6 +913,8 @@ private fun ParcelAudioBarActionButton(
                     },
                 )
                 .audioClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = enabled,
                     role = Role.Button,
                     sound = null,
@@ -965,6 +1017,7 @@ private fun ParcelAudioToggleButton(
     val look = LocalLinkpointLook.current
     val shape = look.buttonShape
     val resolvedBorder = resolveParcelAudioControlBorder(look = look, borderColor = borderColor, borderWidth = borderWidth)
+    val interactionSource = remember { MutableInteractionSource() }
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         Box(
@@ -974,8 +1027,14 @@ private fun ParcelAudioToggleButton(
                     minHeight = minTouchTarget,
                 )
                 .minimumInteractiveComponentSize()
+                .linkpointFocusRingIndicator(interactionSource, shape = shape)
                 .clip(shape)
                 .background(containerColor, shape)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = true,
+                    shape = shape,
+                )
                 .then(
                     if (resolvedBorder != null) {
                         Modifier.themedBorder(border = resolvedBorder, shape = shape)
@@ -985,6 +1044,8 @@ private fun ParcelAudioToggleButton(
                 )
                 .audioToggleable(
                     value = checked,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     role = Role.Switch,
                     sound = { null },
                     onValueChange = { _ -> onToggle() },

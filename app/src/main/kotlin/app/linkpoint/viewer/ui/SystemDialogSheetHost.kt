@@ -61,6 +61,7 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ExperiencePermissionDecision
 import app.linkpoint.core.model.ExperiencePermissionPrompt
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -74,6 +75,7 @@ import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.core.model.ScriptDialogMacroReplayState
 import app.linkpoint.core.model.ScriptDialogRecordingState
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ScriptDialogMacro
@@ -1088,6 +1090,15 @@ private fun SimulatorAlertSheetContent(
     }
 }
 
+internal fun isTeleportRequestBlockedByRlva(
+    rlvaEnabled: Boolean,
+    rlva: RlvaEngine,
+    offer: PendingOffer,
+): Boolean = rlvaEnabled &&
+    offer is PendingOffer.TeleportRequest &&
+    !MuteListCodec.isLinden(offer.fromName) &&
+    !rlva.canAcceptTeleportRequest(offer.fromId)
+
 @Composable
 private fun OfferSheetContent(
     host: ViewerHost,
@@ -1107,6 +1118,13 @@ private fun OfferSheetContent(
     val lureBlockedByRlva = remember(rlvaEnabled, rlvaRestrictions, offer) {
         rlvaEnabled && offer is PendingOffer.Lure &&
             !host.session.rlva.canAcceptTeleportLure(offer.fromAgentId)
+    }
+    val teleportRequestBlockedByRlva = remember(rlvaEnabled, rlvaRestrictions, offer) {
+        isTeleportRequestBlockedByRlva(
+            rlvaEnabled = rlvaEnabled,
+            rlva = host.session.rlva,
+            offer = offer,
+        )
     }
     val blockableSenderId = if (offer is PendingOffer.GroupInvitation) {
         null
@@ -1300,6 +1318,13 @@ private fun OfferSheetContent(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                if (teleportRequestBlockedByRlva) {
+                    Text(
+                        text = stringResource(R.string.system_dialog_tp_request_rlva_blocked),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
 
@@ -1336,7 +1361,7 @@ private fun OfferSheetContent(
                         host.conferenceTarget.value = offer.sessionId to offer.sessionName
                     }
                 },
-                enabled = isConnected && !lureBlockedByRlva,
+                enabled = isConnected && !lureBlockedByRlva && !teleportRequestBlockedByRlva,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("offer_accept_button"),
@@ -2101,126 +2126,6 @@ private fun ScriptDialogSheetContent(
                         .testTag("script_dialog_ignore"),
                 ) {
                     Text(stringResource(R.string.shell_root_ignore))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScriptDialogHistoryList(
-    entries: List<ScriptDialogHistoryEntry>,
-    mutedNotice: String?,
-    onReopen: (ScriptDialogHistoryEntry) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val objectFallback = stringResource(R.string.system_dialog_object_fallback)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("script_dialog_history_list"),
-        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-    ) {
-        if (!mutedNotice.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = mutedNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
-                liveRegionMode = LiveRegionMode.Assertive,
-                modifier = Modifier.testTag("script_dialog_history_muted_notice"),
-            )
-        }
-        if (entries.isEmpty()) {
-            Text(
-                text = stringResource(R.string.script_dialog_history_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(vertical = look.densityTokens.listSpacing)
-                    .testTag("script_dialog_history_empty"),
-            )
-        } else {
-            entries.forEachIndexed { index, entry ->
-                val outcomeLabel = when (entry.outcome) {
-                    ScriptDialogHistoryOutcome.SELECTED -> stringResource(
-                        R.string.script_dialog_history_outcome_selected,
-                        entry.selectedResponse.orEmpty(),
-                    )
-
-                    ScriptDialogHistoryOutcome.REPLIED -> stringResource(R.string.script_dialog_history_outcome_replied)
-
-                    ScriptDialogHistoryOutcome.DISMISSED -> stringResource(R.string.script_dialog_history_outcome_dismissed)
-
-                    ScriptDialogHistoryOutcome.SUPERSEDED -> stringResource(R.string.script_dialog_history_outcome_superseded)
-                }
-                ThemedSurface(
-                    shape = look.cardShape,
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerHigh,
-                    contentColor = cs.onSurface,
-                    border = look.borderStroke(color = cs.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("script_dialog_history_item_$index"),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(look.densityTokens.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = entry.objectName.ifBlank { objectFallback },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(look.densityTokens.itemSpacing))
-                            ThemedSurface(
-                                shape = look.badgeShape,
-                                role = ThemedSurfaceRole.BADGE,
-                                containerColor = cs.surfaceContainerLowest,
-                                contentColor = cs.onSurfaceVariant,
-                                useDefaultBorder = look.usesWireframeHudChrome,
-                                modifier = Modifier.testTag("script_dialog_history_outcome_$index"),
-                            ) {
-                                Text(
-                                    text = outcomeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = look.densityTokens.itemSpacing, vertical = 2.dp),
-                                )
-                            }
-                        }
-                        if (entry.message.isNotBlank()) {
-                            Text(
-                                text = entry.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            ThemedButton(
-                                onClick = { onReopen(entry) },
-                                variant = ThemedButtonVariant.TONAL,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("script_dialog_history_reopen_$index"),
-                            ) {
-                                Text(stringResource(R.string.script_dialog_history_reopen))
-                            }
-                        }
-                    }
                 }
             }
         }

@@ -138,6 +138,7 @@ internal fun MapInspectorSheet(
             defaultSelectedZ
         }
         val headerTitle = sel?.regionName ?: (r.name ?: "—")
+        val inspectorScrollState = rememberScrollState()
 
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
@@ -150,7 +151,13 @@ internal fun MapInspectorSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = if (isCompactPortrait) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.rowVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(if (isCompactPortrait) 6.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (isCompactPortrait) {
+                        LocalLinkpointDensity.current.compactSpacing
+                    } else {
+                        LocalLinkpointDensity.current.listSpacing
+                    },
+                ),
             ) {
                 if (isCompactPortrait) {
                     MapInspectorPeekHandle(
@@ -184,13 +191,13 @@ internal fun MapInspectorSheet(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(max = expandedMaxHeight)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(inspectorScrollState)
                             .testTag("map_inspector_scroll")
                     } else {
                         Modifier
                             .fillMaxWidth()
                             .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(inspectorScrollState)
                             .testTag("map_inspector_scroll")
                     }
                     Column(

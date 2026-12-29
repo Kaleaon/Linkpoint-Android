@@ -357,14 +357,14 @@ class AdaptiveSplitCockpitTest {
 
         assertTrue(worldSrc.contains("isSplitCockpitDocked: Boolean = false"))
         assertTrue(worldSrc.contains("onOpenDockedPane: ((SplitCockpitPane) -> Unit)? = null"))
-        assertTrue(worldSrc.contains("LaunchedEffect(isSplitCockpitDocked)"))
+        assertTrue(worldSrc.contains("LaunchedEffect(isSplitCockpitDocked, isDesktopFloatersActive)"))
         assertTrue(
-            worldSrc.contains("isSplitCockpitDocked && activeTool == ActiveWorldTool.VOICE_MIXER"),
+            worldSrc.contains("(isSplitCockpitDocked || isDesktopFloatersActive) && activeTool == ActiveWorldTool.VOICE_MIXER"),
         )
         assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.VOICE)"))
         assertTrue(worldSrc.contains("onOpenDockedPane(SplitCockpitPane.OBJECTS)"))
         assertTrue(worldSrc.contains("openDocked(SplitCockpitPane.SEARCH)"))
         assertTrue(worldSrc.contains("onOpenMoreDestination(\"AREA_SEARCH\")"))
-        assertTrue(worldSrc.contains("ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked)"))
+        assertTrue(worldSrc.contains("ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked && !isDesktopFloatersActive)"))
     }
 }

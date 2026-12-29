@@ -403,4 +403,78 @@ class BinauralHrtfMixerTest {
         assertEquals(4, mixer.activeSourceCount)
         assertTrue("Looping channels must not receive stale completion callbacks", finished.isEmpty())
     }
+
+    @Test
+    fun pitchRatioResamplesSpatialSlotFrequencyAndDurationWithoutAffectingNonSpatialSlot() {
+        fun zeroCrossings(samples: FloatArray, start: Int, end: Int): Int {
+            var crossings = 0
+            for (i in (start + 1) until end) {
+                if ((samples[i - 1] <= 0f && samples[i] > 0f) || (samples[i - 1] >= 0f && samples[i] < 0f)) {
+                    crossings++
+                }
+            }
+            return crossings
+        }
+
+        val tone = sineWave(freqHz = 440f, frames = 4096)
+        val basePose = SpatialAudio.computeSourcePose(eastListener, Vec3(2f, 0f, 0f), gain = 0.9f)!!
+
+        // 1.0x reference spatial tone.
+        val mixerNormal = BinauralHrtfMixer()
+        mixerNormal.setListenerPose(eastListener)
+        assertTrue(mixerNormal.startSource(1, tone, loop = true, fallbackLeft = 0.9f, fallbackRight = 0.9f, pose = basePose.copy(pitchRatio = 1.0f)))
+        val (lNormal, _) = renderBlocks(mixerNormal, blocks = 10)
+
+        // 2.0x approaching Doppler spatial tone -> ~2x zero crossings after initial block ramp.
+        val mixerFast = BinauralHrtfMixer()
+        mixerFast.setListenerPose(eastListener)
+        assertTrue(mixerFast.startSource(1, tone, loop = true, fallbackLeft = 0.9f, fallbackRight = 0.9f, pose = basePose.copy(pitchRatio = 2.0f)))
+        val (lFast, _) = renderBlocks(mixerFast, blocks = 10)
+
+        // 0.5x receding Doppler spatial tone -> ~0.5x zero crossings after initial block ramp.
+        val mixerSlow = BinauralHrtfMixer()
+        mixerSlow.setListenerPose(eastListener)
+        assertTrue(mixerSlow.startSource(1, tone, loop = true, fallbackLeft = 0.9f, fallbackRight = 0.9f, pose = basePose.copy(pitchRatio = 0.5f)))
+        val (lSlow, _) = renderBlocks(mixerSlow, blocks = 10)
+
+        val zcNormal = zeroCrossings(lNormal, start = 512, end = lNormal.size)
+        val zcFast = zeroCrossings(lFast, start = 512, end = lFast.size)
+        val zcSlow = zeroCrossings(lSlow, start = 512, end = lSlow.size)
+
+        assertTrue("Expected 2.0x pitch ratio to roughly double frequency (normal=$zcNormal, fast=$zcFast)", zcFast > zcNormal * 1.75)
+        assertTrue("Expected 0.5x pitch ratio to roughly halve frequency (normal=$zcNormal, slow=$zcSlow)", zcSlow < zcNormal * 0.65)
+
+        // Non-spatial HUD slot must ignore pitchRatio and stay at 1.0x.
+        val mixerHud = BinauralHrtfMixer()
+        mixerHud.setListenerPose(eastListener)
+        assertTrue(
+            mixerHud.startSource(
+                channel = 1,
+                pcmMono44k = tone,
+                loop = true,
+                fallbackLeft = 0.9f,
+                fallbackRight = 0.9f,
+                pose = basePose.copy(pitchRatio = 2.0f),
+                nonSpatial = true,
+            ),
+        )
+        mixerHud.updateSourcePose(1, basePose.copy(pitchRatio = 2.0f))
+        val (lHud, _) = renderBlocks(mixerHud, blocks = 10)
+        val zcHud = zeroCrossings(lHud, start = 512, end = lHud.size)
+        assertTrue("Non-spatial HUD slot must stay at 1.0x pitch (normal=$zcNormal, hud=$zcHud)", abs(zcHud - zcNormal) <= 4)
+
+        // One-shot completion happens sooner at 2.0x pitch than at 1.0x pitch.
+        val shortClip = sineWave(freqHz = 440f, frames = 1024)
+        var finishedFastBlocks = -1
+        val fastOneShot = BinauralHrtfMixer(onChannelFinished = { finishedFastBlocks = 1 })
+        fastOneShot.setListenerPose(eastListener)
+        assertTrue(fastOneShot.startSource(1, shortClip, loop = false, fallbackLeft = 0.9f, fallbackRight = 0.9f, pose = basePose.copy(pitchRatio = 2.0f)))
+        val out = ShortArray(BinauralHrtfMixer.BLOCK_FRAMES * 2)
+        var blocksRun = 0
+        while (finishedFastBlocks < 0 && blocksRun < 10) {
+            val _ = fastOneShot.renderBlock(out)
+            blocksRun++
+        }
+        assertTrue("1024-frame one-shot at 2.0x pitch should finish in <= 3 blocks (took $blocksRun)", blocksRun in 2..3)
+    }
 }

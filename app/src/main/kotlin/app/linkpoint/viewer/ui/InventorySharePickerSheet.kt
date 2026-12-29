@@ -1592,7 +1592,13 @@ internal fun InventoryPickerBrowserContent(
                                     bottom = if (itemAction != null) 4.dp else LocalLinkpointDensity.current.rowVerticalPadding,
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(if (itemAction != null) 8.dp else 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                if (itemAction != null) {
+                                    LocalLinkpointDensity.current.compactSpacing
+                                } else {
+                                    LocalLinkpointDensity.current.listSpacing
+                                },
+                            ),
                         ) {
                             val stateTokens = rememberThemedControlStateTokens()
                             Icon(
