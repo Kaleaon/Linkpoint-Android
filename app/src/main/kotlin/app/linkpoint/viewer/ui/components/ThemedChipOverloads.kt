@@ -204,7 +204,7 @@ fun ThemedChip(
             Text(
                 text = displayLabel,
                 style = LocalTextStyle.current.copy(
-                    fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                    fontWeight = if (isActive) {
                         FontWeight.Bold
                     } else {
                         FontWeight.Medium
