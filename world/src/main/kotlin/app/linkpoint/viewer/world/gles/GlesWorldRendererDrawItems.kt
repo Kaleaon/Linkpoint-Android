@@ -34,8 +34,8 @@ import app.linkpoint.viewer.world.resolveRlvaEffectiveTextureId
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarLoadPhase
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
-import app.linkpoint.viewer.world.shared.SharedSecondaryMaterialMapPolicy
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.defaultTextureUsage
@@ -415,13 +415,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         ownerAv != null &&
         renderDebugFilter.isolatedLocalId != localId &&
         avatarRevealCoordinator.isAttachmentDisplayGated(ownerAv.localId)
-    val avatarQualityForObj = if (ownerAv != null) {
-        resolveAvatarQualityPolicy(tierPolicy = tierPolicy, budget = budget)
-    } else {
-        null
-    }
-    val effectivePbrEnabled = avatarQualityForObj?.avatarPbrEnabled ?: pbrMaterialsEnabled
-    val allowAvatarSecondaryMaps = avatarQualityForObj?.allowAvatarSecondaryMaps ?: true
+
+    val avatarQuality = resolveAvatarQualityPolicy(budget)
+    val isAvatarAttachment = ownerAv != null
+    val pbrAllowed = if (isAvatarAttachment) avatarQuality.avatarPbrEnabled else pbrMaterialsEnabled
 
     for (i in d.faces.indices) {
         val buf = d.faces[i]
@@ -438,7 +435,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val matId = o.materialIds.getOrNull(buf.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
         val matOverride = session.scene.overridesFor(o.localId)?.get(buf.faceIndex)
         val pbr =
-            if (effectivePbrEnabled && (matId != null || matOverride != null)) {
+            if (pbrAllowed && (matId != null || matOverride != null)) {
                 val fetched =
                     if (matId != null) {
                         materialFetcher?.request(matId)
@@ -687,17 +684,17 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 d.appliedSpecularIds[i] != null ||
                 d.appliedSpecularColorIds[i] != null
         val secondaryPolicy =
-            SharedSecondaryMaterialMapPolicy.resolve(
+            SharedAvatarQualityPolicy.resolveSecondaryMaterialMaps(
                 tierPolicy = tierPolicy,
                 budget = budget,
+                avatarQuality = avatarQuality,
+                isAvatarAttachment = isAvatarAttachment,
                 baseTargetDimension = targetDim,
                 distanceMeters = distMeters,
                 currentlyBound = hadSecondaryBound,
             )
-        val allowSecondaryMapsForFace =
-            secondaryPolicy.allowSecondaryMaps && allowAvatarSecondaryMaps && !rlvaSuppressesSecondary
         val es3Pipeline = useEs3Pipeline
-        if (es3Pipeline && !isJelly && allowSecondaryMapsForFace) {
+        if (es3Pipeline && !isJelly && secondaryPolicy.allowSecondaryMaps && !rlvaSuppressesSecondary) {
             normalId =
                 resolveGlesNormalTextureId(
                     isEs3 = es3Pipeline,
@@ -953,10 +950,11 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
         val faceBumpiness = LegacySurfaceMaterial.normalizedBumpiness(app?.bumpiness ?: 0)
         val effectiveLegacyBump =
             if (
-                effectivePbrEnabled &&
+                pbrAllowed &&
                 es3Pipeline &&
                 !isJelly &&
-                allowSecondaryMapsForFace &&
+                secondaryPolicy.allowSecondaryMaps &&
+                !rlvaSuppressesSecondary &&
                 normalTex == null
             ) {
                 resolveEffectiveLegacyBumpiness(
@@ -964,7 +962,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     legacyMaterial = legacyMat,
                     bumpiness = faceBumpiness,
                     hud = false,
-                    allowSecondaryMaps = allowSecondaryMapsForFace,
+                    allowSecondaryMaps = secondaryPolicy.allowSecondaryMaps,
                 )
             } else {
                 LegacySurfaceMaterial.BUMP_NONE
@@ -1052,7 +1050,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                 isJelly = isJelly,
                 shininess = faceShininess,
                 bumpiness = if (effectiveHasNormalMap) faceBumpiness else LegacySurfaceMaterial.BUMP_NONE,
-                pbrMaterialsEnabled = effectivePbrEnabled,
+                pbrMaterialsEnabled = pbrAllowed,
                 allowClearcoatSheen = isGlesClearcoatSheenAllowed(deviceTier = deviceTier),
             )
         val drawColor = GlesPbrColorSpace.resolveDrawColor(app, resolvedFaceMat.effectivePbr, isJelly)
@@ -1381,36 +1379,6 @@ internal fun GlesWorldRenderer.runPredictiveTexturePreload(
             onItemBecameTransparent = { id -> drawn[id]?.hasTransparentFace = true },
         )
     ) {
-        retainedDrawCache.invalidate()
-    }
-}
-
-internal fun GlesWorldRenderer.syncDrawCacheInvalidationState() {
-    val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
-    if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
-        lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
-        retainedDrawCache.invalidate()
-    }
-    val currentHighlightTransparent = renderDebugFilter.highlightTransparent
-    if (currentHighlightTransparent != lastHighlightTransparent) {
-        lastHighlightTransparent = currentHighlightTransparent
-        retainedDrawCache.invalidate()
-    }
-    val currentSecondaryMapsAllowed = currentBudget.allowSecondaryMaterialMaps
-    if (currentSecondaryMapsAllowed != lastSecondaryMapsAllowed) {
-        lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
-        retainedDrawCache.invalidate()
-    }
-    val currentPbrMaterialsEnabled = pbrMaterialsEnabled
-    if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
-        lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
-        retainedDrawCache.invalidate()
-        hudPass?.pbrMaterialsEnabled = currentPbrMaterialsEnabled
-        hudPass?.markTexturesDirty()
-    }
-    val currentAvatarPbrMode = avatarPbrMaterialsMode
-    if (currentAvatarPbrMode != lastAvatarPbrMaterialsMode) {
-        lastAvatarPbrMaterialsMode = currentAvatarPbrMode
         retainedDrawCache.invalidate()
     }
 }

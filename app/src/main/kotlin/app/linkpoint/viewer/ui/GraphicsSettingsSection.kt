@@ -899,9 +899,6 @@ internal fun GraphicsSettingsPanel(
                     },
                     sliderModifier = Modifier.testTag("settings_arc_slider"),
                 )
-                val avatarSafetyCeiling = deviceTier == DeviceTier.CONSTRAINED ||
-                    thermalProtectionActive ||
-                    effectiveBatterySaver
                 val effectiveMaxNonImpostors = activeCrowdBudget.maxNonImpostorAvatars
                 val maxNonImpostorsCapped = effectiveMaxNonImpostors in 1 until RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
                     (maxNonImpostorAvatars <= 0 || effectiveMaxNonImpostors < maxNonImpostorAvatars)
@@ -909,23 +906,28 @@ internal fun GraphicsSettingsPanel(
                 MaxNonImpostorAvatarsSliderCard(
                     maxNonImpostorAvatars = maxNonImpostorAvatars,
                     onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
-                    safetyCeilingActive = avatarSafetyCeiling || maxNonImpostorsCapped,
+                    safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
+                        thermalProtectionActive ||
+                        effectiveBatterySaver ||
+                        maxNonImpostorsCapped,
                     sliderTestTag = "settings_max_non_impostor_avatars_slider",
                     effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
                     governorBadgeLabel = maxNonImpostorsBadgeLabel,
                     badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
                 )
-                AvatarQualityControlsSection(
+                AvatarQualityBudgetControls(
                     avatarLodFactor = avatarLodFactor,
                     onAvatarLodFactorChange = host::setAvatarLodFactor,
                     avatarPbrMaterialsMode = avatarPbrMaterialsMode,
                     onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
                     avatarDrawDistanceMeters = avatarDrawDistanceMeters,
-                    onAvatarDrawDistanceChange = host::setAvatarDrawDistanceMeters,
+                    onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
                     maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                     onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
-                    safetyCeilingActive = avatarSafetyCeiling,
-                    tagPrefix = "settings",
+                    safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
+                        thermalProtectionActive ||
+                        effectiveBatterySaver,
+                    testTagPrefix = "settings",
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.settings_graphics_avatar_physics_label),

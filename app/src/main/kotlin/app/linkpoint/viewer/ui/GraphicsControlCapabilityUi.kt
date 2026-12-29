@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,14 +17,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.world.FrameRateCap
-import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
-import kotlin.math.roundToInt
 
 @Composable
 internal fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendLabels(
@@ -260,32 +255,4 @@ internal fun bloomStrengthSummaryRes(summaryKey: BloomStrengthSummaryKey): Int =
     BloomStrengthSummaryKey.CONSTRAINED_TIER -> R.string.settings_graphics_bloom_strength_summary_constrained
     BloomStrengthSummaryKey.ENABLED -> R.string.settings_graphics_bloom_strength_summary_on
     BloomStrengthSummaryKey.NEEDS_GLOW -> R.string.settings_graphics_bloom_strength_summary_needs_glow
-}
-
-@Composable
-internal fun GraphicsQualityMasterSlider(
-    exactPreset: GraphicsPreset?,
-    sliderLevel: Int,
-    onApplyPreset: (GraphicsPreset) -> Unit,
-) {
-    val presetLabels = GraphicsPreset.entries.associateWith { stringResource(it.labelRes) }
-    val customPresetPrefix = stringResource(R.string.settings_graphics_status_custom, "%1\$s")
-    ThemedLabeledSlider(
-        label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
-        summary = exactPreset?.let { stringResource(it.summaryRes) }
-            ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
-        value = sliderLevel.toFloat(),
-        onValueChange = { raw ->
-            onApplyPreset(GraphicsPreset.byLevel(raw.roundToInt()))
-        },
-        valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
-        steps = GraphicsPreset.entries.size - 2,
-        unit = SliderValueUnit.INTEGER,
-        valueFormatter = { v ->
-            val p = GraphicsPreset.byLevel(v.roundToInt())
-            val pLabel = presetLabels[p] ?: p.label
-            if (exactPreset == null) customPresetPrefix.format(pLabel) else pLabel
-        },
-        sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
-    )
 }

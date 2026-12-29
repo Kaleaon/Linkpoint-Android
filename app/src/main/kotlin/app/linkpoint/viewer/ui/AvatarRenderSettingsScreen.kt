@@ -354,17 +354,17 @@ internal fun AvatarRenderSettingsScreen(
                                 badgeTestTag = "avatar_render_max_non_impostor_avatars_governor_badge",
                             )
 
-                            AvatarQualityControlsSection(
+                            AvatarQualityBudgetControls(
                                 avatarLodFactor = avatarLodFactor,
                                 onAvatarLodFactorChange = host::setAvatarLodFactor,
                                 avatarPbrMaterialsMode = avatarPbrMaterialsMode,
                                 onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
                                 avatarDrawDistanceMeters = avatarDrawDistanceMeters,
-                                onAvatarDrawDistanceChange = host::setAvatarDrawDistanceMeters,
+                                onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
                                 maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
                                 onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
                                 safetyCeilingActive = safetyCeilingActive,
-                                tagPrefix = "avatar_render",
+                                testTagPrefix = "avatar_render",
                             )
 
                             ThemedCard(

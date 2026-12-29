@@ -1487,7 +1487,16 @@ internal fun DesktopTaskbarWindowPill(
         shape = shape,
         containerColor = pillContainerColor,
         contentColor = pillContentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) null else look.borderStroke(pillBorderColor, width = pillBorderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || pillBorderWidth <= 0.dp) {
+            null
+        } else {
+            look.borderStroke(
+                color = pillBorderColor,
+                width = pillBorderWidth,
+                containerColor = basePillColor,
+                extraBackgrounds = listOf(taskbarBackdrop),
+            )
+        },
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -1733,7 +1742,16 @@ internal fun DesktopTaskbarToggleButton(
         shape = shape,
         containerColor = containerColor,
         contentColor = contentColor,
-        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) null else look.borderStroke(borderColor, width = borderWidth),
+        border = if (hasCustomFrameModifier || isSharpBevel || borderWidth <= 0.dp) {
+            null
+        } else {
+            look.borderStroke(
+                color = borderColor,
+                width = borderWidth,
+                containerColor = baseContainerColor,
+                extraBackgrounds = listOf(taskbarBackdrop),
+            )
+        },
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,

@@ -31,6 +31,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -40,6 +42,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -79,6 +82,10 @@ object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     const val SNAPSHOT_TABLET_TNG_WORLD_GFX_HUD = "lcars_tablet_1024dp_tng_world_gfx_hud.png"
 
     const val SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE = "lcars_tablet_1024dp_tng_desktop_workspace.png"
+    const val SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER = "lcars_tablet_1024dp_tng_desktop_floater.png"
+    const val SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150 = "lcars_tablet_1024dp_tng_desktop_floater_font_scale_150.png"
+    const val SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200 = "lcars_tablet_1024dp_tng_desktop_floater_font_scale_200.png"
+    const val SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL = "lcars_tablet_1024dp_tng_desktop_floater_rtl.png"
     const val SNAPSHOT_PHONE_TNG_LOGIN_HEADER = "lcars_phone_360dp_tng_login_header.png"
     const val SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150 = "lcars_phone_360dp_tng_shell_font_scale_150.png"
     const val SNAPSHOT_PHONE_TNG_SHELL_RTL = "lcars_phone_360dp_tng_shell_rtl.png"
@@ -97,6 +104,10 @@ object LcarsVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         SNAPSHOT_PHONE_TNG_WORLD_GFX_HUD,
         SNAPSHOT_TABLET_TNG_WORLD_GFX_HUD,
         SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE,
+        SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER,
+        SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150,
+        SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200,
+        SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL,
         SNAPSHOT_PHONE_TNG_LOGIN_HEADER,
         SNAPSHOT_PHONE_TNG_SHELL_FONT_SCALE_150,
         SNAPSHOT_PHONE_TNG_SHELL_RTL,
@@ -690,5 +701,141 @@ class LcarsVisualSnapshotTest {
             }
         }
         captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_PHONE_LANDSCAPE_640DP_TNG_SHELL)
+    }
+
+    @Composable
+    private fun LcarsDesktopFloaterSnapshotFixture(
+        fontScale: Float = 1.0f,
+        layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    ) {
+        LcarsDeterministicFixture(
+            palette = lcarsTngPalette,
+            fontScale = fontScale,
+            layoutDirection = layoutDirection,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    val viewport = LpViewport(1024, 768)
+                    FloaterWindowFrame(
+                        panelId = "lcars_active",
+                        title = "Local Chat // Bridge",
+                        rect = LpRect(xDp = 24, yDp = 24, widthDp = 346, heightDp = 300),
+                        viewport = viewport,
+                        stackIndex = 3,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(
+                            text = "Active 346dp LCARS floater verifying bounded elbow badge and readable title.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                    FloaterWindowFrame(
+                        panelId = "lcars_extra",
+                        title = "Inventory // Cargo",
+                        rect = LpRect(xDp = 400, yDp = 24, widthDp = 346, heightDp = 300),
+                        viewport = viewport,
+                        stackIndex = 2,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                        titleBarExtraAction = {
+                            ThemedHudChip(
+                                label = "New Window",
+                                onClick = {},
+                            )
+                        },
+                    ) {
+                        Text(
+                            text = "346dp LCARS floater with titleBarExtraAction collapsing inline caption controls cleanly.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                    FloaterWindowFrame(
+                        panelId = "lcars_inactive",
+                        title = "Nearby Radar // Sector 001",
+                        rect = LpRect(xDp = 24, yDp = 360, widthDp = 360, heightDp = 280),
+                        viewport = viewport,
+                        stackIndex = 1,
+                        isFocused = false,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(
+                            text = "Inactive LCARS floater showing bounded SYS elbow badge and aligned titlebar.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngDesktopFloater() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDesktopFloaterSnapshotFixture(fontScale = 1.0f, layoutDirection = LayoutDirection.Ltr)
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngDesktopFloaterFontScale150() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDesktopFloaterSnapshotFixture(fontScale = 1.5f, layoutDirection = LayoutDirection.Ltr)
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngDesktopFloaterFontScale200() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDesktopFloaterSnapshotFixture(fontScale = 2.0f, layoutDirection = LayoutDirection.Ltr)
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpLcarsTngDesktopFloaterRtl() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            LcarsDesktopFloaterSnapshotFixture(fontScale = 1.0f, layoutDirection = LayoutDirection.Rtl)
+        }
+        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL)
     }
 }

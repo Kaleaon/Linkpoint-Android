@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.resolveTerminalBarHeaderRuleStrokeWidth
 import app.linkpoint.viewer.ui.shouldCollapseFloaterCaptionActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,13 +17,19 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
 
     private val palette = Palettes.byKey("ink")
 
-    private fun resolveChrome(layout: LayoutPack, isShaded: Boolean, isActive: Boolean = true): ResolvedFloaterChrome {
-        val colorScheme = buildLinkpointColorScheme(palette, layout)
+    private fun resolveChrome(
+        layout: LayoutPack,
+        isShaded: Boolean,
+        isActive: Boolean = true,
+        highContrast: Boolean = false,
+    ): ResolvedFloaterChrome {
+        val colorScheme = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
         return resolveFloaterChromeInternal(
             layout = layout,
             colorScheme = colorScheme,
             isActive = isActive,
             isShaded = isShaded,
+            highContrast = highContrast,
         )
     }
 
@@ -243,5 +250,37 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
                 canClose = true,
             ),
         )
+    }
+
+    @Test
+    fun terminalBarHeaderRuleStrokeMatchesChromeBorderWidthWhenExpandedAndZeroWhenShaded() {
+        for (layout in listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+            for (highContrast in listOf(false, true)) {
+                val expanded = resolveChrome(layout, isShaded = false, highContrast = highContrast)
+                val shaded = resolveChrome(layout, isShaded = true, highContrast = highContrast)
+                assertEquals(DesktopHeaderStyle.TERMINAL_BAR, expanded.headerStyle)
+                assertEquals(DesktopHeaderStyle.TERMINAL_BAR, shaded.headerStyle)
+
+                val expandedStroke = resolveTerminalBarHeaderRuleStrokeWidth(chrome = expanded, shaded = false)
+                assertEquals(
+                    "${layout.key}[hc=$highContrast] expanded TERMINAL_BAR rule must match chrome.borderWidth",
+                    expanded.borderWidth.coerceAtLeast(1.dp),
+                    expandedStroke,
+                )
+                if (highContrast) {
+                    assertTrue(
+                        "${layout.key} High Contrast expanded TERMINAL_BAR rule must be >= 2dp, was $expandedStroke",
+                        expandedStroke >= 2.dp,
+                    )
+                }
+
+                val shadedStroke = resolveTerminalBarHeaderRuleStrokeWidth(chrome = shaded, shaded = true)
+                assertEquals(
+                    "${layout.key}[hc=$highContrast] shaded TERMINAL_BAR rule must be 0.dp",
+                    0.dp,
+                    shadedStroke,
+                )
+            }
+        }
     }
 }

@@ -108,11 +108,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             budget = budget,
             userMaxNonImpostorAvatars = maxNonImpostorAvatars,
         )
-        val avatarQuality = resolveAvatarQualityPolicy(
-            tierPolicy = tierPolicyForSync,
-            budget = budget,
-            worldDrawDistanceMeters = drawDist,
-        )
+        val avatarQuality = resolveAvatarQualityPolicy(budget)
         // Ensure poses, `.anim` tracks, VisualParams morphs, ARC JellyDolls, and progressive BoM are ready.
         if (!freezeFrameEnabled) {
             val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
@@ -202,7 +198,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
                     friendIdsVersion = friendIdsVersion.get(),
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-                    maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
+                    maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarRenderer.alwaysShowFriends,
                 )
             }
@@ -233,8 +229,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-            maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
-            isRiggedAttachment = attachmentIsRiggedLookup,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
@@ -295,8 +291,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             val o = c.obj
             val dist = sqrt(c.distSq)
             val effectiveRadius = if (c.ownerAvatar != null) maxOf(meshRadius(o), AVATAR_ATTACHMENT_MIN_RADIUS) else meshRadius(o)
-            val currentMeshLod = drawn[o.localId]?.meshLod ?: staticInstancePool.meshLodFor(o.localId)
             val objectLodFactor = if (c.ownerAvatar != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
+            val currentMeshLod = drawn[o.localId]?.meshLod ?: staticInstancePool.meshLodFor(o.localId)
             val meshLod = if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
                 MeshLod.selectLodName(dist, effectiveRadius, objectLodFactor, currentLod = currentMeshLod)
             } else {

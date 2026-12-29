@@ -715,6 +715,7 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
     var resortTransparentDrawCache = false
     var anyDrawnMoved = false
     val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+    val avatarQuality = resolveAvatarQualityPolicy()
     for (i in movedIds.indices) {
         val localId = movedIds[i]
         if (skipIds != null && skipIds.isNotEmpty() && localId in skipIds) continue
@@ -756,7 +757,8 @@ internal fun GlesWorldRenderer.patchMovedDrawnTransforms(movedIds: LongArray, no
             val dist = sqrt(dx * dx + dy * dy + dz * dz)
             val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
             val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
-            val desiredLod = MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = d.meshLod)
+            val objectLodFactor = if (ownerAv != null) avatarQuality.effectiveAvatarLodFactor else effectiveLodFactor
+            val desiredLod = MeshLod.selectLodName(dist, rad, objectLodFactor, currentLod = d.meshLod)
             if (desiredLod != d.meshLod) {
                 forceSync = true
                 invalidateDrawCache = true
@@ -896,6 +898,7 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
     )
     if (cullingParams.bypassBackgroundPrepCache) return
     val filter = resolveEffectiveGlesRenderFilter(renderDebugFilter, cinematicLook.isolateSelfOnly, selfLocalId)
+    val avatarQuality = resolveAvatarQualityPolicy()
     bgPrepWorker.scheduleIfStale(
         cullingParams = cullingParams,
         scene = session.scene,
@@ -933,9 +936,9 @@ internal fun GlesWorldRenderer.scheduleBackgroundCullingIfStale(selfLocalId: Lon
         occlusionConfig = buildOcclusionConfig(filter),
         friendAvatarIds = friendAvatarIds,
         friendIdsVersion = friendIdsVersion.get(),
-        maxAvatarDistanceMeters = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
-        maxAttachmentsPerAvatar = resolveAvatarQualityPolicy().effectiveMaxAttachmentsPerAvatar,
-        isRiggedAttachment = attachmentIsRiggedLookup,
+        maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+        isRiggedMesh = meshes::peekIsRigged,
         alwaysShowFriends = avatarTracker.alwaysShowFriends,
     )
 }
@@ -989,17 +992,12 @@ internal fun GlesWorldRenderer.syncSceneObjects(
     val exemptIds = selectedLocalIds
     val meshDecodeVer = meshes.decodeCompletionVersion
     val maxObjects = effectiveMaxDrawnObjects()
-    val tierPolicyForSync = RenderTierPolicy.forTier(deviceTier)
     val crowdBudget = SharedCrowdBudgetPolicy.resolve(
-        tierPolicy = tierPolicyForSync,
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
         budget = budget,
         userMaxNonImpostorAvatars = maxNonImpostorAvatars,
     )
-    val avatarQuality = resolveAvatarQualityPolicy(
-        tierPolicy = tierPolicyForSync,
-        budget = budget,
-        worldDrawDistanceMeters = drawDist,
-    )
+    val avatarQuality = resolveAvatarQualityPolicy(budget)
     val jellyStateVer = avatarTracker.jellyDollStateVersion
     val reflCuller = reflectionCulling.reflectionFrustumCuller
     val reflWaterHeight = session.region.value?.waterHeight ?: lighting.waterHeight
@@ -1035,7 +1033,7 @@ internal fun GlesWorldRenderer.syncSceneObjects(
                     planarMirrorLocalId = mirrorLocalId,
                     friendIdsVersion = friendIdsVersion.get(),
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-                    maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
+                    maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarTracker.alwaysShowFriends,
                 )
             }
@@ -1068,8 +1066,8 @@ internal fun GlesWorldRenderer.syncSceneObjects(
             occlusionConfig = buildOcclusionConfig(filter),
             friendAvatarIds = friendAvatarIds,
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-            maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
-            isRiggedAttachment = attachmentIsRiggedLookup,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarTracker.alwaysShowFriends,
         )
     cubemapCapture.markSceneSynced(activeFrameCubemapToken)
@@ -1779,3 +1777,28 @@ internal fun shouldRunGlesSceneSync(
     structuralVersion != lastStructuralVersion ||
     jellyDollStateVersion != lastJellyDollStateVersion ||
     nowNanos - lastSyncNanos > syncIntervalNanos
+
+internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
+    val currentHighlightTransparent = renderDebugFilter.highlightTransparent
+    if (currentHighlightTransparent != lastHighlightTransparent) {
+        lastHighlightTransparent = currentHighlightTransparent
+        retainedDrawCache.invalidate()
+    }
+    val currentSecondaryMapsAllowed = currentBudget.allowSecondaryMaterialMaps
+    if (currentSecondaryMapsAllowed != lastSecondaryMapsAllowed) {
+        lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
+        retainedDrawCache.invalidate()
+    }
+    val currentPbrMaterialsEnabled = pbrMaterialsEnabled
+    if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
+        lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
+        retainedDrawCache.invalidate()
+        hudPass?.pbrMaterialsEnabled = currentPbrMaterialsEnabled
+        hudPass?.markTexturesDirty()
+    }
+    val currentAvatarPbrMaterialsMode = avatarPbrMaterialsMode
+    if (currentAvatarPbrMaterialsMode != lastAvatarPbrMaterialsMode) {
+        lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
+        retainedDrawCache.invalidate()
+    }
+}

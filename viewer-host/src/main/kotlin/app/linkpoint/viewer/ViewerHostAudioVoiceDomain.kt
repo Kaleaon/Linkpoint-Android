@@ -182,6 +182,8 @@ interface ViewerHostAudioVoiceDomain {
     fun setAuroraProgressiveAvatarStreaming(enabled: Boolean)
     fun setHudVoiceCaptionsScale(scale: Float)
     fun setHudSoundRadarScale(scale: Float)
+
+    fun setHudSideToolbarScale(scale: Float)
     fun setSoundRadarVisible(visible: Boolean)
     fun syncVoiceLiveCaptionsVisibility(enabled: Boolean)
     fun performanceDeckNotificationState(): LiveSetNotificationState?
@@ -1113,6 +1115,10 @@ internal class ViewerHostAudioVoiceDomainImpl(
 
     override fun setHudSoundRadarScale(scale: Float) = with(host) {
         updateHudOverlayLayoutSettings { it.copy(soundRadarScale = scale) }
+    }
+
+    override fun setHudSideToolbarScale(scale: Float) = with(host) {
+        updateHudOverlayLayoutSettings { it.copy(sideToolbarScale = scale) }
     }
 
     override fun setSoundRadarVisible(visible: Boolean) = with(host) {

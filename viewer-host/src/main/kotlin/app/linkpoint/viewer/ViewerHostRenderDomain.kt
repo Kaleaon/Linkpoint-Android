@@ -467,13 +467,13 @@ internal class ViewerHostRenderDomainImpl(
     /** Independent avatar attachment mesh LOD factor (`0f` = Match World, `0.5f..4.0f` = override). */
     override val avatarLodFactor = MutableStateFlow(prefs.avatarLodFactor)
 
-    /** Per-avatar body-attachment PBR & secondary material map mode. */
+    /** Per-avatar PBR material policy (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
     override val avatarPbrMaterialsMode = MutableStateFlow(prefs.avatarPbrMaterialsMode)
 
-    /** Independent remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = override). */
+    /** Remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = cap). */
     override val avatarDrawDistanceMeters = MutableStateFlow(prefs.avatarDrawDistanceMeters)
 
-    /** Max body attachments rendered per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = numeric cap). */
+    /** Max rendered body attachments per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = cap). */
     override val maxAttachmentsPerAvatar = MutableStateFlow(prefs.maxAttachmentsPerAvatar)
 
     /** Hide all non-self, non-friend avatars and their non-HUD body attachments locally (default false). */

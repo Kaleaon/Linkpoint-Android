@@ -632,4 +632,58 @@ class HudToolbarCustomizerComposeRobolectricTest {
             composeRule.onAllNodes(isHeading() and hasText(availableTitle)).fetchSemanticsNodes().isNotEmpty(),
         )
     }
+
+    @Test
+    fun sideToolbarDockRailScalesChipsWhilePreserving48dpTouchFloorAndTalkBackLabels() {
+        var scale by mutableStateOf(HudOverlayLayoutSettings.MIN_CLUSTER_SCALE)
+        val actions = listOf(
+            HudToolbarActionIds.SHORTCUT_INVENTORY,
+            HudToolbarActionIds.SHORTCUT_WORLD_MAP,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldHudSideToolbarDockRail(
+                        edge = HudToolbarDockEdge.LEFT,
+                        actionIds = actions,
+                        displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                        maxRailHeightDp = 420.dp,
+                        maxRailWidthDp = 200.dp,
+                        sideToolbarScale = scale,
+                        onTriggerAction = {},
+                        onOpenCustomizer = {},
+                        onRemoveAction = {},
+                        onToggleDisplayMode = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstChip = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.SHORTCUT_INVENTORY}")
+        firstChip.assertIsDisplayed()
+        firstChip.assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        firstChip.assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        val compactBounds = firstChip.getUnclippedBoundsInRoot()
+        val compactDesc = firstChip.fetchSemanticsNode().config
+            .getOrElseNullable(SemanticsProperties.ContentDescription) { null }
+        assertTrue(
+            "Side toolbar chip must preserve non-empty TalkBack contentDescription at min scale",
+            !compactDesc.isNullOrEmpty() && compactDesc.any { it.isNotBlank() },
+        )
+
+        composeRule.runOnUiThread {
+            scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE
+        }
+        composeRule.waitForIdle()
+
+        firstChip.assertIsDisplayed()
+        firstChip.assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        val largeBounds = firstChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Increasing sideToolbarScale must increase rendered chip height (${largeBounds.bottom - largeBounds.top} vs ${compactBounds.bottom - compactBounds.top})",
+            (largeBounds.bottom - largeBounds.top) > (compactBounds.bottom - compactBounds.top),
+        )
+    }
 }

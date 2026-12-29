@@ -250,9 +250,9 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
             hudRenderer.invalidateTextures()
         }
-        val currentAvatarPbrMode = avatarPbrMaterialsMode
-        if (currentAvatarPbrMode != lastAvatarPbrMaterialsMode) {
-            lastAvatarPbrMaterialsMode = currentAvatarPbrMode
+        val currentAvatarPbrMaterialsMode = avatarPbrMaterialsMode
+        if (currentAvatarPbrMaterialsMode != lastAvatarPbrMaterialsMode) {
+            lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
             forceSync = true
         }
         val structuralVer = session.scene.structuralVersion
@@ -818,6 +818,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
     with(host) {
         if (movedIds.isEmpty()) return
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val avatarQuality = resolveAvatarQualityPolicy()
         batchScope.withLocalTransformTransaction {
             for (i in movedIds.indices) {
                 val localId = movedIds[i]
@@ -939,7 +940,7 @@ private fun WorldRendererSceneSyncDelegate.patchMovedDrawnTransforms(movedIds: L
                             camY = camPos[1],
                             camZ = camPos[2],
                             currentMeshLod = d.meshLod,
-                            effectiveLodFactor = effectiveLodFactor,
+                            effectiveLodFactor = avatarQuality.effectiveAvatarLodFactor,
                             isAvatarAttachment = true,
                         )
                     ) {
@@ -1012,17 +1013,11 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
         } else {
             baseFilter
         }
-        val drawDist = effectiveDrawDistanceMeters()
-        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-        val avatarQuality = resolveAvatarQualityPolicy(
-            tierPolicy = tierPolicy,
-            budget = currentBudget,
-            worldDrawDistanceMeters = drawDist,
-        )
+        val avatarQuality = resolveAvatarQualityPolicy()
         bgPrepWorker.scheduleIfStale(
             cullingParams = cullingParams,
             scene = session.scene,
-            drawDistanceMeters = drawDist,
+            drawDistanceMeters = effectiveDrawDistanceMeters(),
             culler = frustumCuller,
             filter = filter,
             selfLocalId = selfLocalId,
@@ -1039,7 +1034,7 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             isHeadRiggedMesh = meshes::peekIsHeadRigged,
             jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
             crowdBudget = SharedCrowdBudgetPolicy.resolve(
-                tierPolicy = tierPolicy,
+                tierPolicy = RenderTierPolicy.forTier(deviceTier),
                 budget = currentBudget,
                 userMaxNonImpostorAvatars = maxNonImpostorAvatars,
             ),
@@ -1048,8 +1043,8 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             friendAvatarIds = friendAvatarIds,
             friendIdsVersion = friendIdsVersion.get(),
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
-            maxAttachmentsPerAvatar = avatarQuality.effectiveMaxAttachmentsPerAvatar,
-            isRiggedAttachment = attachmentIsRiggedLookup,
+            maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
+            isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
         )
     }

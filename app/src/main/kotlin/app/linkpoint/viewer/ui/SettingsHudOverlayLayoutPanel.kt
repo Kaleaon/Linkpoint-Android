@@ -29,6 +29,7 @@ internal fun SettingsHudOverlayLayoutPanel(
     onEdit2dHudLayout: (() -> Unit)?,
 ) {
     val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsStateWithLifecycle()
+    val hudToolbarLayout by host.hudToolbarLayoutSettings.collectAsStateWithLifecycle()
     val hudClusterVisibility by host.hudClusterVisibility.collectAsStateWithLifecycle()
     val thumbstickPlacement by host.thumbstickPlacement.collectAsStateWithLifecycle()
     var showToolbarButtonsSheet by remember { mutableStateOf(false) }
@@ -69,6 +70,7 @@ internal fun SettingsHudOverlayLayoutPanel(
             onVoiceCaptionsScaleChange = host::setHudVoiceCaptionsScale,
             onHopItineraryScaleChange = host::setHudHopItineraryScale,
             onSoundRadarScaleChange = host::setHudSoundRadarScale,
+            onSideToolbarScaleChange = host::setHudSideToolbarScale,
             onHorizontalPaddingChange = host::setHudHorizontalPadding,
             onTopPaddingChange = host::setHudTopPadding,
             onBottomPaddingChange = host::setHudBottomPadding,
@@ -82,6 +84,7 @@ internal fun SettingsHudOverlayLayoutPanel(
             tagPrefix = "settings_hud_layout",
             showSummary = true,
             visibility = hudClusterVisibility,
+            toolbarLayout = hudToolbarLayout,
             thumbstickPlacement = thumbstickPlacement,
             previewOrientation = previewOrientation,
             onTopEssentialsBarVisibleChange = host::setHudTopEssentialsBarVisible,

@@ -910,6 +910,49 @@ fun ThemedHudSurface(
     }
 }
 
+/** Resolved contrast-safe surface, border, and prompt text colors for [ThemedTerminalBanner]. */
+internal data class TerminalBannerColors(
+    val containerColor: Color,
+    val borderColor: Color,
+    val promptTextColor: Color,
+    val border: BorderStroke,
+)
+
+/**
+ * Resolves WCAG-compliant banner surface, border, and prompt text colors for [ThemedTerminalBanner],
+ * respecting [ResolvedLook.chromeFloor] and [ResolvedLook.textFloor] across standard and High
+ * Contrast modes.
+ */
+internal fun resolveTerminalBannerColors(
+    layout: LayoutPack,
+    colorScheme: ColorScheme,
+    look: ResolvedLook,
+): TerminalBannerColors {
+    val bannerSurface = look.headerBackground
+    val rawBorderColor = ColorContrast.ensureMinContrast(
+        colorScheme.primary,
+        bannerSurface,
+        look.chromeFloor,
+    )
+    val border = look.borderStroke(
+        color = rawBorderColor,
+        width = layout.borderWidth.coerceAtLeast(1.dp),
+        containerColor = bannerSurface,
+    )
+    val resolvedBorderColor = (border.brush as? SolidColor)?.value ?: rawBorderColor
+    val promptTextColor = ColorContrast.ensureMinContrast(
+        look.headerForeground,
+        bannerSurface,
+        look.textFloor,
+    )
+    return TerminalBannerColors(
+        containerColor = bannerSurface,
+        borderColor = resolvedBorderColor,
+        promptTextColor = promptTextColor,
+        border = border,
+    )
+}
+
 /**
  * Framed wireframe terminal banner with a `1.dp` contrast-verified border, a bold `>` prompt
  * cue, and a bottom rule matching the Terminal layout grid language.
@@ -922,16 +965,10 @@ fun ThemedTerminalBanner(
     val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val bannerSurface = look.headerBackground
-    val borderColor = ColorContrast.ensureMinContrast(
-        cs.primary,
-        bannerSurface,
-        ColorContrast.WCAG_AA_CHROME,
-    )
-    val promptTextColor = ColorContrast.ensureMinContrast(
-        look.headerForeground,
-        bannerSurface,
-        ColorContrast.WCAG_AA_TEXT,
+    val bannerColors = resolveTerminalBannerColors(
+        layout = layout,
+        colorScheme = cs,
+        look = look,
     )
     val bannerLabel = label
         .removePrefix("//")
@@ -943,8 +980,8 @@ fun ThemedTerminalBanner(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.cardShape,
-            containerColor = bannerSurface,
-            border = look.borderStroke(borderColor, width = layout.borderWidth.coerceAtLeast(1.dp)),
+            containerColor = bannerColors.containerColor,
+            border = bannerColors.border,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -958,12 +995,12 @@ fun ThemedTerminalBanner(
                     text = ">",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = promptTextColor,
+                    color = bannerColors.promptTextColor,
                 )
                 Text(
                     text = bannerLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = promptTextColor,
+                    color = bannerColors.promptTextColor,
                 )
             }
         }
@@ -1253,7 +1290,7 @@ fun ThemedHudChip(
                     text = displayLabel,
                     style = LocalTextStyle.current.copy(
                         fontFamily = resolvedLook.hudChipLabelFontFamily,
-                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                        fontWeight = if (isActive) {
                             FontWeight.Bold
                         } else {
                             FontWeight.Medium
@@ -1407,7 +1444,7 @@ fun ThemedHudChip(
     val effectiveSeparatorBorder = if (
         enabled &&
         recessedColors == null &&
-        !showStatefulActiveCue &&
+        (!showStatefulActiveCue || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) &&
         effectiveBorder != null &&
         separatorColor != null
     ) {
@@ -1742,7 +1779,7 @@ fun ThemedHudChip(
                         text = displayLabel,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = resolvedLook.hudChipLabelFontFamily,
-                            fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                             letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
                         ),
                         color = chipFg,

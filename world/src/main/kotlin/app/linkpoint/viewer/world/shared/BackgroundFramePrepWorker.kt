@@ -9,9 +9,7 @@ import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.PredictiveTextureRequest
 import app.linkpoint.core.scene.PredictiveTextureUsage
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SceneStore
-import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
 import java.util.concurrent.ExecutorService
@@ -58,7 +56,7 @@ class BackgroundFramePrepWorker(
         val planarMirrorLocalId: Long? = null,
         val friendIdsVersion: Long = 0L,
         val maxAvatarDistanceMeters: Float? = null,
-        val maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        val maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         val alwaysShowFriends: Boolean = false,
     ) {
         fun matches(
@@ -87,7 +85,7 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long? = null,
             friendIdsVersion: Long = 0L,
             maxAvatarDistanceMeters: Float? = null,
-            maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+            maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
             alwaysShowFriends: Boolean = false,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
@@ -169,7 +167,7 @@ class BackgroundFramePrepWorker(
         val planarMirrorLocalId: Long? = null,
         val friendIdsVersion: Long = 0L,
         val maxAvatarDistanceMeters: Float? = null,
-        val maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        val maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         val alwaysShowFriends: Boolean = false,
     ) {
         fun matches(
@@ -196,7 +194,7 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long? = null,
             friendIdsVersion: Long = 0L,
             maxAvatarDistanceMeters: Float? = null,
-            maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+            maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
             alwaysShowFriends: Boolean = false,
         ): Boolean = matchesCullingKey(
             cachedSceneVersion = this.sceneVersion,
@@ -264,12 +262,12 @@ class BackgroundFramePrepWorker(
         val selfAvatarId: UUID?,
         val priorVisibleLocalIds: Set<Long>,
         val isHeadRiggedMesh: (UUID) -> Boolean,
+        val isRiggedMesh: (UUID) -> Boolean = { false },
         val reflectionCuller: FrustumCuller? = null,
         val localProbeVolume: LocalProbeCullingVolume? = null,
         val planarMirrorCuller: FrustumCuller? = null,
         val occlusionConfig: OcclusionCullingConfig? = null,
         val friendAvatarIds: Set<UUID> = emptySet(),
-        val isRiggedAttachment: (SimObject) -> Boolean = { false },
     )
 
     /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
@@ -346,7 +344,7 @@ class BackgroundFramePrepWorker(
         planarMirrorLocalId: Long? = null,
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
-        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         alwaysShowFriends: Boolean = false,
     ): Boolean {
         if (closed) return false
@@ -436,6 +434,7 @@ class BackgroundFramePrepWorker(
         priorVisibleLocalIds: Set<Long> = emptySet(),
         meshDecodeVersion: Long = 0L,
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
+        isRiggedMesh: (UUID) -> Boolean = { false },
         jellyDollStateVersion: Long = 0L,
         crowdBudget: CrowdBudgetResolution,
         maxDrawnObjects: Int = 0,
@@ -448,8 +447,7 @@ class BackgroundFramePrepWorker(
         friendAvatarIds: Set<UUID> = emptySet(),
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
-        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
-        isRiggedAttachment: (SimObject) -> Boolean = { false },
+        maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         alwaysShowFriends: Boolean = false,
     ) {
         if (closed || cullingParams.bypassBackgroundPrepCache) return
@@ -508,6 +506,7 @@ class BackgroundFramePrepWorker(
             priorVisibleLocalIds = priorVisibleLocalIds,
             meshDecodeVersion = meshDecodeVersion,
             isHeadRiggedMesh = isHeadRiggedMesh,
+            isRiggedMesh = isRiggedMesh,
             jellyDollStateVersion = jellyDollStateVersion,
             cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
             maxDrawnObjects = maxDrawnObjects,
@@ -522,7 +521,6 @@ class BackgroundFramePrepWorker(
             friendIdsVersion = friendIdsVersion,
             maxAvatarDistanceMeters = maxAvatarDistanceMeters,
             maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
-            isRiggedAttachment = isRiggedAttachment,
             alwaysShowFriends = alwaysShowFriends,
         )
     }
@@ -553,6 +551,7 @@ class BackgroundFramePrepWorker(
         priorVisibleLocalIds: Set<Long> = emptySet(),
         meshDecodeVersion: Long = 0L,
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
+        isRiggedMesh: (UUID) -> Boolean = { false },
         jellyDollStateVersion: Long = 0L,
         cullWorldAnimeshByScreenSize: Boolean = false,
         maxDrawnObjects: Int = 0,
@@ -566,8 +565,7 @@ class BackgroundFramePrepWorker(
         friendAvatarIds: Set<UUID> = emptySet(),
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
-        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
-        isRiggedAttachment: (SimObject) -> Boolean = { false },
+        maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         alwaysShowFriends: Boolean = false,
     ) {
         if (closed) return
@@ -621,12 +619,12 @@ class BackgroundFramePrepWorker(
                 selfAvatarId = selfAvatarId,
                 priorVisibleLocalIds = priorVisibleCopy,
                 isHeadRiggedMesh = isHeadRiggedMesh,
+                isRiggedMesh = isRiggedMesh,
                 reflectionCuller = reflectionCuller,
                 localProbeVolume = localProbeVolume,
                 planarMirrorCuller = planarMirrorCuller,
                 occlusionConfig = occlusionConfigCopy,
                 friendAvatarIds = friendCopy,
-                isRiggedAttachment = isRiggedAttachment,
             )
         val taskToSubmit: Pair<PendingCullRequest, Long>? =
             synchronized(cullLock) {
@@ -696,7 +694,7 @@ class BackgroundFramePrepWorker(
                     friendAvatarIds = request.friendAvatarIds,
                     maxAvatarDistanceMeters = key.maxAvatarDistanceMeters,
                     maxAttachmentsPerAvatar = key.maxAttachmentsPerAvatar,
-                    isRiggedAttachment = request.isRiggedAttachment,
+                    isRiggedMesh = request.isRiggedMesh,
                     alwaysShowFriends = key.alwaysShowFriends,
                 )
             val prepared =
@@ -778,7 +776,7 @@ class BackgroundFramePrepWorker(
         planarMirrorLocalId: Long? = null,
         friendIdsVersion: Long = 0L,
         maxAvatarDistanceMeters: Float? = null,
-        maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+        maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         alwaysShowFriends: Boolean = false,
     ): SceneCullingResult? {
         val snap = latest ?: return null
@@ -1043,8 +1041,8 @@ class BackgroundFramePrepWorker(
             cachedPlanarMirrorLocalId: Long?,
             cachedFriendIdsVersion: Long,
             cachedMaxAvatarDistanceMeters: Float?,
-            cachedMaxAttachmentsPerAvatar: Int,
-            cachedAlwaysShowFriends: Boolean,
+            cachedMaxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+            cachedAlwaysShowFriends: Boolean = false,
             sceneVersion: Long,
             camPos: Vec3,
             drawDistanceMeters: Float,
@@ -1070,8 +1068,8 @@ class BackgroundFramePrepWorker(
             planarMirrorLocalId: Long?,
             friendIdsVersion: Long,
             maxAvatarDistanceMeters: Float?,
-            maxAttachmentsPerAvatar: Int,
-            alwaysShowFriends: Boolean,
+            maxAttachmentsPerAvatar: Int = app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
+            alwaysShowFriends: Boolean = false,
         ): Boolean {
             if (cachedSceneVersion != sceneVersion) return false
             if (cachedBlacklistVersion != blacklistVersion) return false

@@ -105,33 +105,43 @@ enum class SsaoQuality(
 }
 
 /**
- * Per-avatar PBR & secondary material map quality mode applied to body attachments without
- * affecting world prims, terrain, or HUD attachments.
+ * Per-avatar PBR material policy controlling glTF 2.0 PBR and secondary material maps on
+ * avatar body attachments independently of world prims and terrain.
  */
 enum class AvatarPbrMaterialsMode(
     val key: String,
     val label: String,
     val shortLabel: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val shortLabelRes: Int,
 ) {
     MATCH_WORLD(
         key = "match_world",
         label = "Match World",
         shortLabel = "Match",
+        labelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_MATCH_WORLD),
+        shortLabelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_MATCH_WORLD_SHORT_LABEL),
     ),
     FULL(
         key = "full",
         label = "Full PBR",
         shortLabel = "Full",
+        labelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_FULL),
+        shortLabelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_FULL_SHORT_LABEL),
     ),
     BASE_COLOR_ONLY(
         key = "base_color_only",
         label = "Base Color Only",
         shortLabel = "Base",
+        labelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_BASE_COLOR_ONLY),
+        shortLabelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_BASE_COLOR_ONLY_SHORT_LABEL),
     ),
     OFF(
         key = "off",
         label = "Off",
         shortLabel = "Off",
+        labelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_OFF),
+        shortLabelRes = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_AVATAR_PBR_MATERIALS_MODE_OFF_SHORT_LABEL),
     ),
     ;
 
@@ -173,13 +183,13 @@ object RenderSettingBounds {
     const val MAX_MAX_NON_IMPOSTOR_AVATARS: Int = 65
 
     const val AVATAR_LOD_FACTOR_MATCH_WORLD: Float = 0f
-    const val MIN_AVATAR_LOD_FACTOR: Float = MIN_LOD_FACTOR
-    const val MAX_AVATAR_LOD_FACTOR: Float = MAX_LOD_FACTOR
+    const val MIN_AVATAR_LOD_FACTOR: Float = 0.5f
+    const val MAX_AVATAR_LOD_FACTOR: Float = 4.0f
     const val DEFAULT_AVATAR_LOD_FACTOR: Float = AVATAR_LOD_FACTOR_MATCH_WORLD
 
     const val AVATAR_DRAW_DISTANCE_MATCH_WORLD: Float = 0f
     const val MIN_AVATAR_DRAW_DISTANCE_METERS: Float = 16f
-    const val MAX_AVATAR_DRAW_DISTANCE_METERS: Float = MAX_DRAW_DISTANCE_METERS
+    const val MAX_AVATAR_DRAW_DISTANCE_METERS: Float = 512f
     const val DEFAULT_AVATAR_DRAW_DISTANCE_METERS: Float = AVATAR_DRAW_DISTANCE_MATCH_WORLD
 
     const val MAX_ATTACHMENTS_PER_AVATAR_AUTO: Int = -1
@@ -196,16 +206,22 @@ object RenderSettingBounds {
 
     fun clampLodFactor(factor: Float): Float = factor.coerceIn(MIN_LOD_FACTOR, MAX_LOD_FACTOR)
 
-    fun clampAvatarLodFactor(factor: Float): Float = if (!factor.isFinite() || factor <= 0f) {
+    fun clampAvatarLodFactor(factor: Float): Float = if (!factor.isFinite() || factor <= AVATAR_LOD_FACTOR_MATCH_WORLD) {
         AVATAR_LOD_FACTOR_MATCH_WORLD
     } else {
         factor.coerceIn(MIN_AVATAR_LOD_FACTOR, MAX_AVATAR_LOD_FACTOR)
     }
 
-    fun clampAvatarDrawDistance(meters: Float): Float = if (!meters.isFinite() || meters <= 0f) {
+    fun clampAvatarDrawDistance(meters: Float): Float = if (!meters.isFinite() || meters <= AVATAR_DRAW_DISTANCE_MATCH_WORLD) {
         AVATAR_DRAW_DISTANCE_MATCH_WORLD
     } else {
         meters.coerceIn(MIN_AVATAR_DRAW_DISTANCE_METERS, MAX_AVATAR_DRAW_DISTANCE_METERS)
+    }
+
+    fun clampMaxAttachmentsPerAvatar(limit: Int): Int = when {
+        limit <= MAX_ATTACHMENTS_PER_AVATAR_AUTO -> MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        limit == MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED
+        else -> limit.coerceIn(MIN_MAX_ATTACHMENTS_PER_AVATAR, MAX_MAX_ATTACHMENTS_PER_AVATAR)
     }
 
     fun clampAvatarPhysicsDetail(detail: Float): Float = if (detail.isFinite()) {
@@ -224,12 +240,6 @@ object RenderSettingBounds {
         limit <= MAX_NON_IMPOSTOR_AVATARS_AUTO -> MAX_NON_IMPOSTOR_AVATARS_AUTO
         limit == MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> MAX_NON_IMPOSTOR_AVATARS_UNLIMITED
         else -> limit.coerceIn(MIN_MAX_NON_IMPOSTOR_AVATARS, MAX_MAX_NON_IMPOSTOR_AVATARS)
-    }
-
-    fun clampMaxAttachmentsPerAvatar(limit: Int): Int = when {
-        limit <= MAX_ATTACHMENTS_PER_AVATAR_AUTO -> MAX_ATTACHMENTS_PER_AVATAR_AUTO
-        limit == MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED -> MAX_ATTACHMENTS_PER_AVATAR_UNLIMITED
-        else -> limit.coerceIn(MIN_MAX_ATTACHMENTS_PER_AVATAR, MAX_MAX_ATTACHMENTS_PER_AVATAR)
     }
 
     fun clampMaxTextureDimension(dimension: Int): Int = when {
@@ -336,13 +346,17 @@ data class GraphicsQualitySnapshot(
         abs(avatarPhysicsDetail - other.avatarPhysicsDetail) < 0.02f &&
         maxNonImpostorAvatars == other.maxNonImpostorAvatars &&
         (
-            (avatarLodFactor == RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD && other.avatarLodFactor == RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD) ||
+            (avatarLodFactor <= 0f && other.avatarLodFactor <= 0f) ||
                 (avatarLodFactor > 0f && other.avatarLodFactor > 0f && abs(avatarLodFactor - other.avatarLodFactor) < 0.05f)
             ) &&
         avatarPbrMaterialsMode == other.avatarPbrMaterialsMode &&
         (
-            (avatarDrawDistanceMeters == RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD && other.avatarDrawDistanceMeters == RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD) ||
-                (avatarDrawDistanceMeters > 0f && other.avatarDrawDistanceMeters > 0f && abs(avatarDrawDistanceMeters - other.avatarDrawDistanceMeters) < 1f)
+            (avatarDrawDistanceMeters <= 0f && other.avatarDrawDistanceMeters <= 0f) ||
+                (
+                    avatarDrawDistanceMeters > 0f &&
+                        other.avatarDrawDistanceMeters > 0f &&
+                        abs(avatarDrawDistanceMeters - other.avatarDrawDistanceMeters) < 1f
+                    )
             ) &&
         maxAttachmentsPerAvatar == other.maxAttachmentsPerAvatar
 

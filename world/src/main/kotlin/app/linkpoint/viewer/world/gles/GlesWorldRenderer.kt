@@ -359,6 +359,67 @@ class GlesWorldRenderer(
 
     @Volatile override var pbrMaterialsEnabled: Boolean = true
 
+    @Volatile override var avatarLodFactor: Float = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarLodFactor(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile override var avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    @Volatile override var avatarDrawDistanceMeters: Float = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_AVATAR_DRAW_DISTANCE_METERS
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarDrawDistance(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    @Volatile override var maxAttachmentsPerAvatar: Int = app.linkpoint.viewer.world.RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
+        set(value) {
+            val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxAttachmentsPerAvatar(value)
+            if (field != clamped) {
+                field = clamped
+                forceSync = true
+            }
+        }
+
+    internal fun resolveAvatarQualityPolicy(
+        budget: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
+    ): app.linkpoint.viewer.world.shared.AvatarQualityResolution = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
+        tierPolicy = RenderTierPolicy.forTier(deviceTier),
+        budget = budget,
+        worldLodFactor = lodFactor,
+        userAvatarLodFactor = avatarLodFactor,
+        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
+        userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
+        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
+        rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
+        userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+        batterySaverEnabled = effectiveBatterySaver,
+        thermalProtectionActive = appliedThermalTier == app.linkpoint.viewer.world.ThermalHeadroomTier.THROTTLED,
+    )
+
+    internal fun isPbrEnabledForObject(o: SimObject): Boolean {
+        val attachRoot = session.scene.attachmentRoot(o)
+        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+            resolveAvatarQualityPolicy().avatarPbrEnabled
+        } else {
+            pbrMaterialsEnabled
+        }
+    }
+
     @Volatile override var gpuSkinningEnabled: Boolean = true
 
     internal var lastA11ySyncFingerprint: Int = 0
@@ -406,73 +467,6 @@ class GlesWorldRenderer(
                 forceSync = true
             }
         }
-
-    @Volatile
-    override var avatarLodFactor: Float = RenderSettingBounds.AVATAR_LOD_FACTOR_MATCH_WORLD
-        set(value) {
-            val clamped = RenderSettingBounds.clampAvatarLodFactor(value)
-            if (field != clamped) {
-                field = clamped
-                forceSync = true
-            }
-        }
-
-    @Volatile
-    override var avatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.MATCH_WORLD
-        set(value) {
-            if (field != value) {
-                field = value
-                forceSync = true
-            }
-        }
-
-    @Volatile
-    override var avatarDrawDistanceMeters: Float = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD
-        set(value) {
-            val clamped = RenderSettingBounds.clampAvatarDrawDistance(value)
-            if (field != clamped) {
-                field = clamped
-                forceSync = true
-            }
-        }
-
-    @Volatile
-    override var maxAttachmentsPerAvatar: Int = RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO
-        set(value) {
-            val clamped = RenderSettingBounds.clampMaxAttachmentsPerAvatar(value)
-            if (field != clamped) {
-                field = clamped
-                forceSync = true
-            }
-        }
-
-    internal fun resolveAvatarQualityPolicy(
-        tierPolicy: RenderTierPolicy = RenderTierPolicy.forTier(deviceTier),
-        budget: AdaptiveFrameGovernor.BudgetSnapshot = currentBudget,
-        worldDrawDistanceMeters: Float = effectiveDrawDistanceMeters(),
-    ): app.linkpoint.viewer.world.shared.AvatarQualityResolution = app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy.resolve(
-        worldLodFactor = lodFactor,
-        worldPbrMaterialsEnabled = pbrMaterialsEnabled,
-        worldDrawDistanceMeters = worldDrawDistanceMeters,
-        avatarLodFactorOverride = avatarLodFactor,
-        avatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        avatarDrawDistanceOverrideMeters = avatarDrawDistanceMeters,
-        userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
-        rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
-        tierPolicy = tierPolicy,
-        budget = budget,
-    )
-
-    internal fun isBodyAvatarAttachment(o: SimObject): Boolean {
-        val attachRoot = session.scene.attachmentRoot(o) ?: return false
-        return !AttachmentPoint.isHud(attachRoot.attachmentPoint)
-    }
-
-    internal fun isPbrEnabledForObject(o: SimObject): Boolean = if (isBodyAvatarAttachment(o)) {
-        resolveAvatarQualityPolicy().avatarPbrEnabled
-    } else {
-        pbrMaterialsEnabled
-    }
 
     @Volatile override var dynamicResolutionEnabled: Boolean = true
         set(value) {
@@ -791,7 +785,7 @@ class GlesWorldRenderer(
     internal var lastHighlightTransparent = false
     internal var lastSecondaryMapsAllowed = true
     internal var lastPbrMaterialsEnabled = true
-    internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.MATCH_WORLD
+    internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
     internal var sunShadowSceneMotionDirty = false
     internal var projectorShadowSceneMotionDirty = false
     internal val markSunShadowSceneMotionDirty: () -> Unit = {

@@ -67,19 +67,23 @@ var Prefs.avatarLodFactor: Float
         )
     }
 
-/** Avatar body-attachment PBR & secondary material map mode (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
-var Prefs.avatarPbrMaterialsMode: app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+/** Avatar PBR material mode key (`match_world`, `full`, `base_color_only`, `off`). */
+var Prefs.avatarPbrMaterialsModeKey: String
     get() = app.linkpoint.viewer.world.AvatarPbrMaterialsMode.byKey(
-        sp.getString(
-            "avatar_pbr_materials_mode",
-            app.linkpoint.viewer.world.AvatarPbrMaterialsMode.DEFAULT.key,
-        ),
-    )
+        sp.getString("avatar_pbr_materials_mode", app.linkpoint.viewer.world.AvatarPbrMaterialsMode.DEFAULT.key),
+    ).key
     set(v) = editPrefs {
-        putString("avatar_pbr_materials_mode", v.key)
+        putString("avatar_pbr_materials_mode", app.linkpoint.viewer.world.AvatarPbrMaterialsMode.byKey(v).key)
     }
 
-/** Independent remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = override). */
+/** Avatar PBR material mode (`MATCH_WORLD`, `FULL`, `BASE_COLOR_ONLY`, `OFF`). */
+var Prefs.avatarPbrMaterialsMode: app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+    get() = app.linkpoint.viewer.world.AvatarPbrMaterialsMode.byKey(avatarPbrMaterialsModeKey)
+    set(v) {
+        avatarPbrMaterialsModeKey = v.key
+    }
+
+/** Remote avatar draw distance in meters (`0f` = Match World, `16f..512f` = cap). */
 var Prefs.avatarDrawDistanceMeters: Float
     get() = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarDrawDistance(
         sp.getFloat(
@@ -94,7 +98,7 @@ var Prefs.avatarDrawDistanceMeters: Float
         )
     }
 
-/** Max body attachments rendered per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = numeric cap). */
+/** Max rendered body attachments per remote avatar (`-1` = Auto, `0` = Unlimited, `1..64` = numeric cap). */
 var Prefs.maxAttachmentsPerAvatar: Int
     get() = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxAttachmentsPerAvatar(
         sp.getInt(
@@ -259,10 +263,6 @@ fun Prefs.applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQua
         putInt("max_texture_dimension", s.maxTextureDimension)
         putInt("max_avatar_complexity", s.maxAvatarComplexity)
         putInt("max_non_impostor_avatars", s.maxNonImpostorAvatars)
-        putFloat("avatar_lod_factor", s.avatarLodFactor)
-        putString("avatar_pbr_materials_mode", s.avatarPbrMaterialsMode.key)
-        putFloat("avatar_draw_distance_meters", s.avatarDrawDistanceMeters)
-        putInt("max_attachments_per_avatar", s.maxAttachmentsPerAvatar)
         putString("anti_aliasing_mode", s.antiAliasingMode.key)
         putString("ssao_quality", s.ssaoQuality.key)
         putBoolean("ssr_enabled", s.ssrEnabled)
@@ -272,6 +272,10 @@ fun Prefs.applyGraphicsSnapshot(snapshot: app.linkpoint.viewer.world.GraphicsQua
         putBoolean("aurora_sky_enabled", s.auroraSkyEnabled)
         putBoolean("pbr_materials_enabled", s.pbrMaterialsEnabled)
         putFloat("avatar_physics_detail", s.avatarPhysicsDetail)
+        putFloat("avatar_lod_factor", s.avatarLodFactor)
+        putString("avatar_pbr_materials_mode", s.avatarPbrMaterialsMode.key)
+        putFloat("avatar_draw_distance_meters", s.avatarDrawDistanceMeters)
+        putInt("max_attachments_per_avatar", s.maxAttachmentsPerAvatar)
     }
 }
 
