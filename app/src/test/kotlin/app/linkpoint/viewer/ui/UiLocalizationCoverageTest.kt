@@ -4848,7 +4848,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
             "viewer/ui/QuickPrefsEditMode.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
-            "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),
+            "viewer/ui/SharedMediaLogicAndProber.kt" to setOf("locale_root"),
             "viewer/ui/WorldChatSlashCommands.kt" to setOf("locale_root"),
             "viewer/ui/WorldScreenStateSyncEffects.kt" to setOf("locale_root"),
             "viewer/ui/WearableColorTintUi.kt" to setOf("locale_root"),
