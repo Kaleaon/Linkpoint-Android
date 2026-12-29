@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 2638,
+  "import_build_file_count": 2667,
   "included_exact_files": [
     "tools/ci/app_test_shard_timings.json",
     "tools/ci/baseline_common.py",
@@ -48,6 +48,9 @@
     "viewer-host/src/test/",
     "viewer-theme/src/test/",
     "viewer-ui-state/src/test/",
+    "viewer-ui-components/src/test/",
+    "feature-build-studio/src/test/",
+    "feature-settings/src/test/",
     "viewer-ui-state/src/testFixtures/",
     "macrobenchmark/",
     "mockgrid/",
@@ -58,7 +61,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "74a765046c6e56c1cef31f7f923af6d60d519662",
-  "tests_only_file_count": 7012,
-  "tests_only_total_files": 7013
+  "source_sha": "4b7527da270539cdc1e3ba72eda4e72460dee927",
+  "tests_only_file_count": 7025,
+  "tests_only_total_files": 7026
 }

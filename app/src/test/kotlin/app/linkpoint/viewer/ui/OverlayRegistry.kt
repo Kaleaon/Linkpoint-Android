@@ -941,7 +941,7 @@ object OverlayRegistry {
         surfaceId = "themed_commerce_confirmation_dialog",
         displayName = "Commerce Confirmation Shell",
         archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
-        sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedCommerceConfirmationDialog.kt",
+        sourceFile = "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedCommerceConfirmationDialog.kt",
         rootTag = "overlay_themed_commerce_confirmation_dialog",
         rendersAsDialog = true,
         content = { _ ->
@@ -1067,7 +1067,7 @@ object OverlayRegistry {
             surfaceId = "build_studio_sheet",
             displayName = "Build Studio Sheet",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
+            sourceFile = "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheet.kt",
             rootTag = "build_studio_sheet",
             content = { host ->
                 BuildStudioSheet(
@@ -1152,7 +1152,7 @@ object OverlayRegistry {
             surfaceId = "custom_theme_studio",
             displayName = "Custom Theme Studio",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
-            sourceFile = "app/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
+            sourceFile = "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/CustomThemeStudioSection.kt",
             rootTag = "custom_theme_studio",
             rendersAsDialog = true,
             content = { _ ->

@@ -1316,7 +1316,7 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(viewerHostSrc.contains("incomingCallRingtone.isRinging.value"))
         assertTrue(viewerHostSrc.contains("audioFocusCoordinator.isRingtoneFocusActive"))
         assertTrue(
-            viewerHostSrc.contains("onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) }"),
+            viewerHostSrc.contains("onPlayAlertSound = { record -> with(host) { foregroundAlertRouter.onNotificationPresented(record) } }"),
         )
         assertTrue(viewerHostSrc.contains("uiSoundPolicy.canPlay("))
         assertTrue(viewerHostSrc.contains("uiSounds.play("))
@@ -1324,22 +1324,22 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.startObserving()"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.stopObserving()"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.warmUpAsync()"))
-        assertTrue(viewerHostSrc.contains("onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() }"))
+        assertTrue(viewerHostSrc.contains("onAudioModeChanged = { with(host) { systemAudioPolicyGate.warmUpAsync() } }"))
 
         val soundScreenSrc = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)"))
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.TELEPORT)"))
-        assertTrue(soundScreenSrc.contains("host.previewNotificationTone(channel)"))
+        assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.CHAT_MESSAGE)"))
         assertTrue(soundScreenSrc.contains("host.stopNotificationTonePreview()"))
         assertTrue(soundScreenSrc.contains("Lifecycle.Event.ON_PAUSE"))
         assertTrue(soundScreenSrc.contains("userInitiated = true"))
 
         val notifSettingsSrc = File(
             rootDir,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
         ).readText() + File(
             rootDir,
-            "app/src/main/kotlin/app/linkpoint/viewer/ui/KeywordAlertsSettingsPanel.kt",
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/KeywordAlertsSettingsPanel.kt",
         ).readText()
         assertTrue(notifSettingsSrc.contains("host.previewNotificationTone(channel)"))
         assertTrue(notifSettingsSrc.contains("host.stopNotificationTonePreview()"))
