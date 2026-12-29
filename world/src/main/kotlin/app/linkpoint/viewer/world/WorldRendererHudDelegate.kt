@@ -409,6 +409,13 @@ internal class WorldRendererHudDelegate(
                     host.camera.shutterSpeed,
                     host.camera.sensitivity,
                 )
+                val focusDistanceMeters = OffscreenHiResSnapshotPolicy.resolveOffscreenFocusDistanceMeters(
+                    dofEnabled = view.depthOfFieldOptions.enabled,
+                    appliedFocusDistanceMeters = host.appliedDofFocusDistanceMeters,
+                )
+                if (focusDistanceMeters != null) {
+                    offscreenCamera.setFocusDistance(focusDistanceMeters)
+                }
                 val customProjection = arCoreCustomProjection
                 if (arCoreSessionActive && customProjection != null) {
                     offscreenCamera.setCustomProjection(
