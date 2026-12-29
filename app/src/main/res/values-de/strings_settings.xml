@@ -1101,10 +1101,10 @@
     <string name="settings_color_vision_preview_blocked_cd">Spam, blockiert</string>
     <string name="settings_color_vision_preview_clearance_ok">Freiraum OK</string>
     <string name="settings_color_vision_preview_label">Live-Vorschau</string>
-    <string name="settings_color_vision_preview_offline">Offline (Sam)</string>
-    <string name="settings_color_vision_preview_offline_cd">Sam, offline</string>
-    <string name="settings_color_vision_preview_online">Online (Alex)</string>
-    <string name="settings_color_vision_preview_online_cd">Alex, online</string>
+    <string name="settings_color_vision_preview_offline">Getrennt (Sam)</string>
+    <string name="settings_color_vision_preview_offline_cd">Sam, getrennt</string>
+    <string name="settings_color_vision_preview_online">Verbunden (Alex)</string>
+    <string name="settings_color_vision_preview_online_cd">Alex, verbunden</string>
     <string name="settings_color_vision_section_summary">Passt Statusmeldungen, Minikarten-Radarpunkte und 3D-Bau-Gizmos mit farbenblindenfreundlichen Paletten sowie Form- und Strichhinweisen an.</string>
     <string name="settings_color_vision_section_title">Farbsehmodus</string>
     <string name="settings_compact_density_summary_off">Standardabstände des Layouts — aktivieren für kompaktere Ränder und Listenabstände in allen Layouts</string>
@@ -1977,6 +1977,9 @@
     <string name="settings_keyword_alerts_input_hint">Schlüsselwörter mit Kommas oder Zeilenumbrüchen trennen</string>
     <string name="settings_keyword_alerts_input_label">Schlüsselwörter</string>
     <string name="settings_keyword_alerts_input_placeholder">Kalea, Musik, Event, Teleport</string>
+    <string name="settings_keyword_alerts_negative_hint">Unterdrückt Gruppentöne, Sprachausgabe und Push-Benachrichtigungen bei Treffern</string>
+    <string name="settings_keyword_alerts_negative_label">Stummgeschaltete Spam-Stichwörter (global)</string>
+    <string name="settings_keyword_alerts_negative_placeholder">Gewinnspiel, Verlosung, abonnieren</string>
     <string name="settings_keyword_alerts_preview_body">Hey Kalea, das Live-Musik-Event startet in fünf Minuten auf dem Platz!</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>

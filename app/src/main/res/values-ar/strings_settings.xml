@@ -2153,6 +2153,9 @@
     <string name="settings_keyword_alerts_input_hint">افصل الكلمات المفتاحية بفواصل أو أسطر جديدة</string>
     <string name="settings_keyword_alerts_input_label">الكلمات المفتاحية</string>
     <string name="settings_keyword_alerts_input_placeholder">Kalea، موسيقى، فعالية، انتقال</string>
+    <string name="settings_keyword_alerts_negative_hint">يكتم نغمات المجموعة والقراءة الصوتية والتنبيهات الفورية عند التطابق</string>
+    <string name="settings_keyword_alerts_negative_label">كلمات البريد المزعج المكتومة (عام)</string>
+    <string name="settings_keyword_alerts_negative_placeholder">سحب, مسابقة, اشتراك</string>
     <string name="settings_keyword_alerts_preview_body">مرحباً Kalea، تبدأ فعالية الموسيقى الحية في الساحة بعد خمس دقائق!</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">7:14 م</string>

@@ -1339,9 +1339,9 @@
     <string name="settings_display_accessibility_panel_title">Display &amp; Accessibility</string>
     <string name="settings_display_accessibility_subtitle_default">Standard density · Default text</string>
     <string name="settings_dyslexia_reading_mode_preview_label">Reading preview</string>
-    <string name="settings_dyslexia_reading_mode_preview_sample">Welcome to Bellisseria Harbor. Please keep build clearance above 2.5m near the pier.</string>
-    <string name="settings_dyslexia_reading_mode_summary_off">Use Atkinson Hyperlegible font with wider letter spacing and 1.55x line height on reading surfaces.</string>
-    <string name="settings_dyslexia_reading_mode_summary_on">Atkinson Hyperlegible font with wider letter spacing and 1.55x line height across chat, notecards, and group notices.</string>
+    <string name="settings_dyslexia_reading_mode_preview_sample">Welcome to Bellisseria Harbor. Please keep build clearance above 2.5 m near the pier.</string>
+    <string name="settings_dyslexia_reading_mode_summary_off">Use Atkinson Hyperlegible font with wider letter spacing and 1.55× line height on reading surfaces.</string>
+    <string name="settings_dyslexia_reading_mode_summary_on">Atkinson Hyperlegible font with wider letter spacing and 1.55× line height across chat, notecards, and group notices.</string>
     <string name="settings_dyslexia_reading_mode_title">Dyslexia Reading Mode</string>
     <string name="settings_enable_rlva_title">Enable RLVa (RestrainedLove API)</string>
     <string name="settings_estate_admin_add_btn">+ Add</string>
