@@ -1012,13 +1012,9 @@ internal class WorldRendererEnvironmentDelegate(
             val referenceLook = comparison.referenceLook
             val referenceGrade = referenceLook?.let { CinematicLook.resolveForSky(it, latestEnvSample.sky) }
             val effectiveFocusDistance = if (grade.dofEnabled && !capOptionalPostFx && !cubemapCaptureActive) {
-                val cameraTargetDistance = CinematicLook.computeAutoFocusDistanceMeters(
-                    pose = lastCameraPose,
-                    fallbackMeters = grade.dofFocusDistanceMeters,
-                )
-                CinematicLook.resolveLiveDofFocusDistanceMeters(
+                resolveLiveDofFocusDistanceForFrame(
                     grade = grade,
-                    cameraTargetDistanceMeters = cameraTargetDistance,
+                    nowNanos = System.nanoTime(),
                 )
             } else {
                 grade.dofFocusDistanceMeters

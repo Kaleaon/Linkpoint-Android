@@ -1086,12 +1086,18 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
                     haltWorldInputs()
                     diagnosticPickMode = false
                     renderer.diagnosticPickMode = false
+                    dofTapFocusPickMode = false
+                    dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+                    renderer.tapFocusPickMode = false
                 }
                 renderer.start()
             } else {
                 haltWorldInputs()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
+                dofTapFocusPickMode = false
+                dofTapFocusCaptureSlot = DofTapFocusCaptureSlot.ACTIVE
+                renderer.tapFocusPickMode = false
                 // Pause Choreographer immediately whenever the World viewport is not visible
                 // while keeping the mounted WorldRenderEngine parked in memory if keepWorldReady.
                 renderer.stop()
