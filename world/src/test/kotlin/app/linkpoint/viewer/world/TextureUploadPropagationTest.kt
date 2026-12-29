@@ -261,4 +261,115 @@ class TextureUploadPropagationTest {
         )
         assertTrue(forceSyncForPostSyncBatch)
     }
+
+    @Test
+    fun `drawn refresh matches pending extended, refractive, and specular color PBR uploads`() {
+        val appliedBase = UUID.fromString("00000000-0000-0000-0000-000000000601")
+        val specularColor = UUID.fromString("00000000-0000-0000-0000-000000000602")
+        val clearcoat = UUID.fromString("00000000-0000-0000-0000-000000000603")
+        val clearcoatNormal = UUID.fromString("00000000-0000-0000-0000-000000000604")
+        val sheen = UUID.fromString("00000000-0000-0000-0000-000000000605")
+        val anisotropy = UUID.fromString("00000000-0000-0000-0000-000000000606")
+        val transmission = UUID.fromString("00000000-0000-0000-0000-000000000607")
+        val thickness = UUID.fromString("00000000-0000-0000-0000-000000000608")
+        val unrelated = UUID.fromString("00000000-0000-0000-0000-000000000699")
+
+        val allPending = setOf(
+            specularColor,
+            clearcoat,
+            clearcoatNormal,
+            sheen,
+            anisotropy,
+            transmission,
+            thickness,
+        )
+
+        fun check(pending: Set<UUID>?, uploaded: Set<UUID>): Boolean = drawnFacesNeedTextureRefresh(
+            faceCount = 1,
+            applied = arrayOf(appliedBase),
+            appliedNormal = arrayOf(null),
+            appliedMr = arrayOf(null),
+            appliedEmissive = arrayOf(null),
+            desiredBase = arrayOf(null),
+            desiredNormal = arrayOf(null),
+            desiredMr = arrayOf(null),
+            desiredEmissive = arrayOf(null),
+            appliedHidden = booleanArrayOf(false),
+            appliedPreview = booleanArrayOf(false),
+            appliedPbrPreview = booleanArrayOf(false),
+            uploaded = uploaded,
+            pendingExtendedTextures = pending,
+        )
+
+        for (id in allPending) {
+            assertTrue(
+                "Pending extended/refractive texture $id must trigger drawn refresh on upload",
+                check(pending = setOf(id), uploaded = setOf(id)),
+            )
+            assertTrue(
+                "Pending extended/refractive texture $id inside combined set must trigger drawn refresh",
+                check(pending = allPending, uploaded = setOf(id)),
+            )
+        }
+
+        assertFalse(
+            "Unrelated upload must not trigger refresh when pending extended set does not match",
+            check(pending = allPending, uploaded = setOf(unrelated)),
+        )
+        assertFalse(
+            "Null pending extended set must not trigger refresh on unrelated upload",
+            check(pending = null, uploaded = setOf(unrelated)),
+        )
+        assertFalse(
+            "Empty pending extended set must not trigger refresh on unrelated upload",
+            check(pending = emptySet(), uploaded = setOf(unrelated)),
+        )
+    }
+
+    @Test
+    fun `drawn refresh matches applied extended, refractive, and specular color channels for mipmap upgrades`() {
+        val appliedBase = UUID.fromString("00000000-0000-0000-0000-000000000701")
+        val specularColor = UUID.fromString("00000000-0000-0000-0000-000000000702")
+        val clearcoat = UUID.fromString("00000000-0000-0000-0000-000000000703")
+        val clearcoatNormal = UUID.fromString("00000000-0000-0000-0000-000000000704")
+        val sheen = UUID.fromString("00000000-0000-0000-0000-000000000705")
+        val anisotropy = UUID.fromString("00000000-0000-0000-0000-000000000706")
+        val transmission = UUID.fromString("00000000-0000-0000-0000-000000000707")
+        val thickness = UUID.fromString("00000000-0000-0000-0000-000000000708")
+        val unrelated = UUID.fromString("00000000-0000-0000-0000-000000000799")
+
+        fun check(uploaded: Set<UUID>): Boolean = drawnFacesNeedTextureRefresh(
+            faceCount = 1,
+            applied = arrayOf(appliedBase),
+            appliedNormal = arrayOf(null),
+            appliedMr = arrayOf(null),
+            appliedEmissive = arrayOf(null),
+            desiredBase = arrayOf(null),
+            desiredNormal = arrayOf(null),
+            desiredMr = arrayOf(null),
+            desiredEmissive = arrayOf(null),
+            appliedHidden = booleanArrayOf(false),
+            appliedPreview = booleanArrayOf(false),
+            appliedPbrPreview = booleanArrayOf(false),
+            uploaded = uploaded,
+            appliedSpecularColor = arrayOf(specularColor),
+            appliedClearcoat = arrayOf(clearcoat),
+            appliedClearcoatNormal = arrayOf(clearcoatNormal),
+            appliedSheen = arrayOf(sheen),
+            appliedAnisotropy = arrayOf(anisotropy),
+            appliedTransmission = arrayOf(transmission),
+            appliedThickness = arrayOf(thickness),
+        )
+
+        for (id in listOf(specularColor, clearcoat, clearcoatNormal, sheen, anisotropy, transmission, thickness)) {
+            assertTrue(
+                "Applied extended/refractive texture $id must trigger drawn refresh on mipmap re-upload",
+                check(setOf(id)),
+            )
+        }
+        assertFalse(
+            "Unrelated upload must not trigger refresh for applied extended/refractive channels",
+            check(setOf(unrelated)),
+        )
+    }
 }

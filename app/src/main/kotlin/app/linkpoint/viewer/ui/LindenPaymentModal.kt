@@ -74,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
@@ -743,8 +742,8 @@ internal fun PaymentTargetSummaryCard(
             )
 
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Text(
-                text = if (dailyCapLinden > 0) {
+            ThemedInlineStatusBanner(
+                message = if (dailyCapLinden > 0) {
                     stringResource(
                         R.string.commerce_spend_today_with_cap,
                         todayOutflowLinden,
@@ -756,8 +755,13 @@ internal fun PaymentTargetSummaryCard(
                         todayOutflowLinden,
                     )
                 },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (exceedsDailyCap) cs.error else cs.onSurfaceVariant,
+                tone = if (exceedsDailyCap) {
+                    StatusBadgeTone.ERROR
+                } else {
+                    StatusBadgeTone.NEUTRAL
+                },
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = null,
                 modifier = Modifier.testTag("payment_daily_spend_summary"),
             )
         }
@@ -985,14 +989,16 @@ internal fun BalanceAndPaymentsDialogContent(
                             BalanceRefreshStatus.IDLE, BalanceRefreshStatus.LOADING -> null
                         }
                         if (statusText != null) {
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (refreshStatus == BalanceRefreshStatus.CONFIRMED) lp.ok else cs.error,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .linkpointPoliteStatus()
-                                    .testTag("balance_dialog_refresh_status"),
+                            ThemedInlineStatusBanner(
+                                message = statusText,
+                                tone = if (refreshStatus == BalanceRefreshStatus.CONFIRMED) {
+                                    StatusBadgeTone.POSITIVE
+                                } else {
+                                    StatusBadgeTone.ERROR
+                                },
+                                textStyle = MaterialTheme.typography.labelSmall,
+                                liveRegionMode = LiveRegionMode.Polite,
+                                modifier = Modifier.testTag("balance_dialog_refresh_status"),
                             )
                         }
                     }

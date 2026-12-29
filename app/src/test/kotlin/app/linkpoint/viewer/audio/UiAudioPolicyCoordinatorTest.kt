@@ -1337,6 +1337,9 @@ class UiAudioPolicyCoordinatorTest {
         val notifSettingsSrc = File(
             rootDir,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
+        ).readText() + File(
+            rootDir,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/KeywordAlertsSettingsPanel.kt",
         ).readText()
         assertTrue(notifSettingsSrc.contains("host.previewNotificationTone(channel)"))
         assertTrue(notifSettingsSrc.contains("host.stopNotificationTonePreview()"))

@@ -225,6 +225,8 @@ class UiSemanticTokenGuardrailTest {
         val legacyFixedHeightContainerAllowlist: Map<String, Int>,
         val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
         val inlineSpacingOverrideAllowlist: Map<String, Int>,
+        val legacyThemedSurfaceMaterialShapesAllowlist: Map<String, Int>,
+        val legacyThemedSurfaceOutlineVariantBorderAllowlist: Map<String, Int>,
     )
 
     private val sharedRatchetedAllowlists: SharedUiRatchetedTokenAllowlists by lazy {
@@ -241,6 +243,8 @@ class UiSemanticTokenGuardrailTest {
             legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
             legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
             inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
+            legacyThemedSurfaceMaterialShapesAllowlist = root.requireIntMap("legacy_themed_surface_material_shapes_allowlist"),
+            legacyThemedSurfaceOutlineVariantBorderAllowlist = root.requireIntMap("legacy_themed_surface_outline_variant_border_allowlist"),
         )
     }
 
@@ -844,19 +848,8 @@ class UiSemanticTokenGuardrailTest {
      * functions and property assignments outside direct composable arguments). Restricted strictly
      * to the 3 geometric optics files and shell / skin-native / core shape-inspection files.
      */
-    private val circleShapeExpressionAllowlist = setOf(
-        // Geometric viewport optics
-        "VirtualTouchJoystick.kt",
-        "WorldRadialPieMenu.kt",
-        "WorldViewportLabelsAndReticle.kt",
-        // Shell & skin-native circular controls / core shape-inspection utilities
-        "WorldChatBarSupport.kt",
-        "components/LiquidGlassShaders.kt",
-        "components/SkinRadioControl.kt",
-        "components/SkinSliderControl.kt",
-        "components/SkinSwitchControl.kt",
-        "components/ThemedSurfacesAndCards.kt",
-    )
+    private val circleShapeExpressionAllowlist: Set<String>
+        get() = sharedManifest.rawMap.requireStringSet("circle_shape_exempt_files")
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
     private val chamferBranchContextRegex = Regex(
@@ -1736,6 +1729,7 @@ class UiSemanticTokenGuardrailTest {
         val allowlistedViolations = findMidAlphaContainerFillViolations(
             relPath = "LslScriptEditorDialog.kt",
             lines = sampleLines,
+            allowInlineExemption = true,
         )
         assertEquals(
             "Expected allowlisted files to permit documented guardrail-allow-container-alpha exemptions while still rejecting empty or unguarded fills, got: $allowlistedViolations",
@@ -3239,11 +3233,14 @@ class UiSemanticTokenGuardrailTest {
         get() = sharedManifest.rawDisabledModifierAlphaExemptFiles
 
     /**
-     * Ratcheted allowlist for pre-existing non-disabled HUD overlay/layout fades that use
-     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming and mini-feed
-     * expanded dimming). Do not add disabled controls or increase counts here.
+     * Ratcheted allowlist for pre-existing non-disabled layout/state fades that use
+     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming, mini-feed
+     * expanded dimming, QuickPrefs hidden-section dimming, and skipped wishlist card
+     * dimming). Do not add disabled controls or increase counts here.
      */
     private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
+        "QuickPrefsEditMode.kt" to 1,
+        "ShoppingWishlistComparisonCards.kt" to 1,
         "WorldCamFlyActionCluster.kt" to 1,
     )
 
@@ -3455,7 +3452,7 @@ class UiSemanticTokenGuardrailTest {
         val violations = mutableListOf<String>()
         lines.forEachIndexed { idx, rawLine ->
             val trimmed = rawLine.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
                 return@forEachIndexed
             }
             val codeLine = inlineCommentStripRegex.replace(rawLine, "")
@@ -3470,7 +3467,10 @@ class UiSemanticTokenGuardrailTest {
             val hasHighContrastPairing = (windowStart..windowEnd).any { neighborIdx ->
                 val neighborRaw = lines[neighborIdx]
                 val neighborTrimmed = neighborRaw.trim()
-                if (neighborTrimmed.startsWith("//") || neighborTrimmed.startsWith("*")) {
+                if (neighborTrimmed.startsWith("//") ||
+                    neighborTrimmed.startsWith("*") ||
+                    neighborTrimmed.startsWith("/*")
+                ) {
                     false
                 } else {
                     val neighborCode = inlineCommentStripRegex.replace(neighborRaw, "")
@@ -3520,6 +3520,7 @@ class UiSemanticTokenGuardrailTest {
             "        ThemedControlStateTokens.DISABLED_ALPHA",
             "    }",
             "}",
+            "/** matching ThemedControlStateTokens.DISABLED_ALPHA in KDoc */",
         )
         val violations = findDirectDisabledAlphaViolations("SampleControl.kt", sampleLines)
         assertEquals(
@@ -5142,9 +5143,8 @@ class UiSemanticTokenGuardrailTest {
     )
     private val safeListItemCallRegex = Regex("""\bSafeListItem\s*\(""")
     private val themedSurfaceOrCardCallRegex = Regex("""\b(ThemedSurface|ThemedCard)\s*\(""")
-    private val modifierNamedArgRegex = Regex("""^\s*modifier\s*=\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
 
-    private fun extractModifierArgFromCall(argsText: String): String {
+    private fun extractNamedArgFromCall(argsText: String, paramName: String): String {
         var depthP = 0
         var depthB = 0
         var depthS = 0
@@ -5171,12 +5171,15 @@ class UiSemanticTokenGuardrailTest {
             }
         }
         parts += argsText.substring(start)
+        val namedArgRegex = Regex("""^\s*${Regex.escape(paramName)}\s*=\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
         for (part in parts) {
-            val match = modifierNamedArgRegex.matchEntire(part)
+            val match = namedArgRegex.matchEntire(part)
             if (match != null) return match.groupValues[1]
         }
         return ""
     }
+
+    private fun extractModifierArgFromCall(argsText: String): String = extractNamedArgFromCall(argsText, "modifier")
 
     private fun findMatchingParenIndex(text: String, openIdx: Int): Int {
         var depth = 0
@@ -5438,5 +5441,154 @@ class UiSemanticTokenGuardrailTest {
             3,
             trivialRationaleViolations.size,
         )
+    }
+
+    private val themedSurfaceOrClickableCallRegex = Regex("""(?<![A-Za-z0-9_])(ThemedSurface|ThemedClickableSurface)\s*\(""")
+    private val themedSurfaceBorderGuardedCallRegex = Regex("""(?<![A-Za-z0-9_])(ThemedSurface|ThemedClickableSurface|ThemedCard)\s*\(""")
+    private val materialThemeShapesReferenceRegex = Regex("""\bMaterialTheme\.shapes\.""")
+    private val outlineVariantTokenRegex = Regex("""\boutlineVariant\b""")
+
+    private fun countThemedSurfaceMaterialShapesOverrides(lines: List<String>): List<Pair<Int, String>> {
+        val masked = stripCommentsPreservingNewlines(lines.joinToString("\n"))
+        val hits = mutableListOf<Pair<Int, String>>()
+        for (match in themedSurfaceOrClickableCallRegex.findAll(masked)) {
+            val openIdx = match.range.last
+            val closeIdx = findMatchingParenIndex(masked, openIdx)
+            if (closeIdx == -1) continue
+            val argsText = masked.substring(openIdx + 1, closeIdx)
+            val shapeArg = extractNamedArgFromCall(argsText, "shape")
+            if (materialThemeShapesReferenceRegex.containsMatchIn(shapeArg)) {
+                val lineNo = masked.substring(0, match.range.first).count { it == '\n' } + 1
+                hits += lineNo to lines[lineNo - 1].trim()
+            }
+        }
+        return hits
+    }
+
+    private fun countThemedSurfaceOutlineVariantBorderOverrides(lines: List<String>): List<Pair<Int, String>> {
+        val masked = stripCommentsPreservingNewlines(lines.joinToString("\n"))
+        val hits = mutableListOf<Pair<Int, String>>()
+        for (match in themedSurfaceBorderGuardedCallRegex.findAll(masked)) {
+            val openIdx = match.range.last
+            val closeIdx = findMatchingParenIndex(masked, openIdx)
+            if (closeIdx == -1) continue
+            val argsText = masked.substring(openIdx + 1, closeIdx)
+            val borderArg = extractNamedArgFromCall(argsText, "border")
+            val borderColorArg = extractNamedArgFromCall(argsText, "borderColor")
+            if (outlineVariantTokenRegex.containsMatchIn(borderArg) || outlineVariantTokenRegex.containsMatchIn(borderColorArg)) {
+                val lineNo = masked.substring(0, match.range.first).count { it == '\n' } + 1
+                hits += lineNo to lines[lineNo - 1].trim()
+            }
+        }
+        return hits
+    }
+
+    @Test
+    fun themedSurfacesRespectRatchetedMaterialShapesOverrideAllowlist() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateCountRatchetGuardrail(
+            files = files,
+            allowlist = sharedRatchetedAllowlists.legacyThemedSurfaceMaterialShapesAllowlist,
+            allowlistName = "legacy_themed_surface_material_shapes_allowlist",
+            itemLabel = "ThemedSurface/ThemedClickableSurface MaterialTheme.shapes override",
+            hitCounter = { _, lines -> countThemedSurfaceMaterialShapesOverrides(lines) },
+        )
+        assertTrue(
+            "Found unlisted explicit MaterialTheme.shapes overrides on ThemedSurface/ThemedClickableSurface " +
+                "(omit shape to inherit ThemedSurfaceRole defaults or use look.*Shape):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun themedSurfaceMaterialShapesGuardrailRejectsSyntheticOverrides() {
+        val sampleLines = listOf(
+            "ThemedSurface(role = ThemedSurfaceRole.CARD, shape = MaterialTheme.shapes.medium) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.TILE, shape = MaterialTheme.shapes.small) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = MaterialTheme.shapes.extraSmall) {}",
+            "ThemedClickableSurface(onClick = {}, shape = MaterialTheme.shapes.small) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.CARD) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = look.tileShape) {}",
+            "// ThemedSurface(shape = MaterialTheme.shapes.medium) {}",
+        )
+        val hits = countThemedSurfaceMaterialShapesOverrides(sampleLines)
+        assertEquals(
+            "Expected exactly 4 MaterialTheme.shapes override hits on ThemedSurface/ThemedClickableSurface, got: $hits",
+            4,
+            hits.size,
+        )
+    }
+
+    @Test
+    fun themedSurfacesRespectRatchetedOutlineVariantBorderAllowlist() {
+        val uiDir = resolveUiDir()
+        val files = listUiKotlinFiles(uiDir).map { (relPath, file) ->
+            relPath to readSourceLines(file)
+        }
+        val violations = evaluateCountRatchetGuardrail(
+            files = files,
+            allowlist = sharedRatchetedAllowlists.legacyThemedSurfaceOutlineVariantBorderAllowlist,
+            allowlistName = "legacy_themed_surface_outline_variant_border_allowlist",
+            itemLabel = "ThemedSurface/ThemedClickableSurface/ThemedCard outlineVariant border override",
+            hitCounter = { _, lines -> countThemedSurfaceOutlineVariantBorderOverrides(lines) },
+        )
+        assertTrue(
+            "Found unlisted cs.outlineVariant border overrides on ThemedSurface/ThemedClickableSurface/ThemedCard " +
+                "(omit border/borderColor or pass null to inherit look.cardBorder):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun themedSurfaceOutlineVariantBorderGuardrailRejectsSyntheticOverrides() {
+        val sampleLines = listOf(
+            "ThemedSurface(role = ThemedSurfaceRole.CARD, borderColor = cs.outlineVariant) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.TILE, borderColor = if (selected) cs.primary else cs.outlineVariant) {}",
+            "ThemedClickableSurface(onClick = {}, border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)) {}",
+            "ThemedCard(borderColor = cs.outlineVariant) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.CARD) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.TILE, borderColor = if (selected) cs.primary else null) {}",
+            "// ThemedSurface(borderColor = cs.outlineVariant) {}",
+        )
+        val hits = countThemedSurfaceOutlineVariantBorderOverrides(sampleLines)
+        assertEquals(
+            "Expected exactly 4 outlineVariant border override hits on themed surfaces, got: $hits",
+            4,
+            hits.size,
+        )
+    }
+
+    @Test
+    fun circleShapeGuardrailRejectsSyntheticThemedButtonSurfaceAndProgressBoxClips() {
+        val sampleLines = listOf(
+            "ThemedButton(onClick = {}, shape = CircleShape) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = CircleShape) {}",
+            "ThemedClickableSurface(onClick = {}, shape = CircleShape) {}",
+            "Box(modifier = Modifier.height(6.dp).clip(CircleShape).background(cs.primary)) {}",
+            "ThemedButton(onClick = {}) {}",
+            "ThemedSurface(role = ThemedSurfaceRole.BADGE) {}",
+            "Box(modifier = Modifier.height(6.dp).clip(look.progressTrackShape).background(cs.primary)) {}",
+        )
+        val violations = findAdHocCircleShapeViolations(
+            relPath = "SyntheticScreen.kt",
+            lines = sampleLines,
+            allowFileAllowlist = false,
+            includeCircularBox = true,
+            includeCircularThemedSurface = true,
+        )
+        assertEquals(
+            "Expected exactly 4 synthetic CircleShape violations (ThemedButton, ThemedSurface, ThemedClickableSurface, progress Box), got: $violations",
+            4,
+            violations.size,
+        )
+        assertTrue(violations.any { it.contains("(ThemedButton CircleShape)") })
+        assertTrue(violations.any { it.contains("(ThemedSurface CircleShape)") })
+        assertTrue(violations.any { it.contains("(ThemedClickableSurface CircleShape)") })
+        assertTrue(violations.any { it.contains("(Box CircleShape)") })
     }
 }
