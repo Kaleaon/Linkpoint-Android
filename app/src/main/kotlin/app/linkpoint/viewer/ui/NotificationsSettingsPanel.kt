@@ -391,7 +391,7 @@ internal fun NotificationsSettingsPanel(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
+                Spacer(Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                 Text(
                     stringResource(
                         R.string.settings_notification_channel_shortcut,
