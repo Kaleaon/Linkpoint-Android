@@ -665,9 +665,21 @@ fun BuildStudioSheet(
     }
     val copyWearFeedback: AsyncActionFeedback = when (val progress = unpackProgress) {
         is UnpackProgressState.Working -> AsyncActionFeedback.Running(progress.stepLabel.asString())
-        is UnpackProgressState.Done -> AsyncActionFeedback.Success(progress.summary.asString())
+
+        is UnpackProgressState.Done -> {
+            val summaryText = progress.summary.asString()
+            val wearWarningText = progress.wearWarning?.asString()
+            if (wearWarningText != null) {
+                AsyncActionFeedback.Error(stringResource(R.string.unpack_done_with_wear_warning, summaryText, wearWarningText))
+            } else {
+                AsyncActionFeedback.Success(summaryText)
+            }
+        }
+
         is UnpackProgressState.Unconfirmed -> AsyncActionFeedback.Error(progress.reason.asString())
+
         is UnpackProgressState.Error -> AsyncActionFeedback.Error(progress.reason.asString())
+
         UnpackProgressState.Idle -> localCopyWearError?.let { AsyncActionFeedback.Error(it) } ?: AsyncActionFeedback.Idle
     }
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running

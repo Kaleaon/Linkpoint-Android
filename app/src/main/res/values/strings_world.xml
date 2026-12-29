@@ -1171,6 +1171,7 @@
         <item quantity="one">Creating folder &amp; copying %1$d item…</item>
         <item quantity="other">Creating folder &amp; copying %1$d items…</item>
     </plurals>
+    <string name="unpack_done_with_wear_warning" translatable="false">%1$s\n%2$s</string>
     <string name="unpack_failed_returned">%1$s Box returned to Inventory.</string>
     <string name="unpack_fallback_item">Unpacked Item</string>
     <string name="unpack_fallback_object">Unpacked Object</string>
