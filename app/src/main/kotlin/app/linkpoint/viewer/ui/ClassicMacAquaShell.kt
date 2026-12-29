@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -24,13 +23,11 @@ import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 
 /**
- * The Mac OS X Aqua classic shell (MacAquaShell), extracted verbatim from
- * ClassicAppShells.kt so that file stays within its shrinking
- * file-size ratchet budget. Same package; callers unchanged.
- */
-/**
  * 17. Mac OS X Aqua: Jaguar/Panther brushed horizontal pinstripe header, left-aligned
  * translucent traffic-light gel controls, and floating refractive glass Dock with active dot.
+ *
+ * Extracted from ClassicAppShells.kt so that file stays within its shrinking
+ * file-size ratchet budget. Same package; callers unchanged.
  */
 @Composable
 internal fun MacAquaShell(
@@ -199,13 +196,6 @@ internal fun MacAquaShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
-                val pinstripeTitleColor = ColorContrast.bestOnMacAquaPinstripeColor(
-                    base = cs.surfaceContainerHigh,
-                    stripeColor = cs.onSurface,
-                    preferred = cs.onSurface,
-                    alternate = cs.onBackground,
-                    minRatio = look.textFloor,
-                )
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.macAquaPinstripe(base = cs.surfaceContainerHigh, stripeColor = cs.onSurface),
@@ -218,7 +208,8 @@ internal fun MacAquaShell(
                             state = state,
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleFontWeight = FontWeight.SemiBold,
-                            titleColor = pinstripeTitleColor,
+                            titleColor = look.macAquaPinstripeForeground,
+                            subtitleColor = look.macAquaPinstripeSecondaryForeground,
                             leadingContent = {
                                 Box(Modifier.padding(end = LocalLinkpointDensity.current.listSpacing)) {
                                     MacAquaTrafficLights()
