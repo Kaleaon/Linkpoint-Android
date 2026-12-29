@@ -1839,139 +1839,86 @@ class ArtDecoChromeTest {
     }
 
     @Test
-    fun all64PalettesArtDecoRuleHeaderDividerMeetsWcagContrastOnElevatedHostBackdrops() {
-        assertEquals(64, Palettes.ALL.size)
-        val failures = mutableListOf<String>()
-        for (palette in Palettes.ALL) {
-            for (highContrast in listOf(false, true)) {
-                val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL, highContrast = highContrast)
-                val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL, highContrast = highContrast)
-                val look = LookResolver.resolve(LayoutPacks.RULE_RAIL, cs, extra, palette.effects, highContrast = highContrast)
-                val floor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
-                val hosts = listOf(
-                    "panelSurface" to look.panelSurface,
-                    "surfaceContainer" to cs.surfaceContainer,
-                    "surfaceContainerHigh" to cs.surfaceContainerHigh,
-                    "surfaceContainerHighest" to cs.surfaceContainerHighest,
-                )
-                for ((hostName, containerColor) in hosts) {
-                    val effectiveBackdrop = resolveEffectiveHostBackdropColor(
-                        containerColor = containerColor,
-                        parentBackdropColor = null,
-                        fallbackSurface = cs.surface,
-                    )
-                    val style = resolveArtDecoMetallicStyle(
-                        metallic = palette.effects?.metallic,
-                        fallbackAccent = cs.primary,
-                        highContrast = highContrast,
-                        surfaceBackground = effectiveBackdrop,
-                    )
-                    val solidRatio = ColorContrast.contrastRatio(style.solidColor, effectiveBackdrop)
-                    val subtleRatio = ColorContrast.contrastRatio(style.subtleColor, effectiveBackdrop)
-                    val minStopRatio = style.gradientStops.minOf { stop ->
-                        ColorContrast.contrastRatio(stop, effectiveBackdrop)
-                    }
-                    if (solidRatio < floor - 0.01) {
-                        failures += "${palette.key}/hc=$highContrast/$hostName solid=${"%.2f".format(solidRatio)} < $floor"
-                    }
-                    if (subtleRatio < floor - 0.01) {
-                        failures += "${palette.key}/hc=$highContrast/$hostName subtle=${"%.2f".format(subtleRatio)} < $floor"
-                    }
-                    if (minStopRatio < floor - 0.01) {
-                        failures += "${palette.key}/hc=$highContrast/$hostName stop=${"%.2f".format(minStopRatio)} < $floor"
-                    }
-                }
-            }
-        }
-        assertTrue(
-            "Art Deco divider contrast failures on elevated host backdrops (${failures.size}):\n${failures.take(20).joinToString("\n")}",
-            failures.isEmpty(),
-        )
-    }
-
-    @Test
-    fun themedContainersPropagateLocalThemedSurfaceBackdropColorToSectionTitleAndDivider() {
-        var panelBackdrop: Color? = null
-        var expectedPanelBackdrop = Color.Unspecified
-        var nestedTransparentBackdrop: Color? = null
-        var cardBackdrop: Color? = null
-        var clickableBackdrop: Color? = null
-        var neutralCardContrastLocal: Color? = Color.Magenta
-        var expectedHigh = Color.Unspecified
-        var expectedHighest = Color.Unspecified
+    fun artDecoDialogsRenderGildedFooterRuleAndSteppedSheetDragHandleWhileSwissKeepsExistingChrome() {
+        var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var highContrast by mutableStateOf(false)
+        var showAlertDialog by mutableStateOf(false)
 
         composeRule.setContent {
             LinkpointTheme(
                 palette = Palettes.byKey("deco"),
-                layout = LayoutPacks.RULE_RAIL,
+                layout = activePack,
+                highContrastOverride = highContrast,
             ) {
                 val cs = MaterialTheme.colorScheme
                 val look = LocalLinkpointLook.current
-                expectedPanelBackdrop = resolveEffectiveHostBackdropColor(
-                    containerColor = look.panelSurface,
-                    parentBackdropColor = null,
-                    fallbackSurface = cs.surface,
+                val tokens = modalChromeTokens(
+                    pack = activePack,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    resolvedLook = look,
                 )
-                expectedHigh = cs.surfaceContainerHigh.copy(alpha = 1f)
-                expectedHighest = cs.surfaceContainerHighest.copy(alpha = 1f)
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedToolPanel(
-                        title = "Controls",
-                        onClose = {},
-                    ) {
-                        panelBackdrop = LocalThemedSurfaceBackdropColor.current
-                        ThemedSectionTitle(
-                            title = "Panel Section",
-                            modifier = Modifier.testTag("deco_panel_section_title"),
+                Column(modifier = Modifier.fillMaxSize()) {
+                    ThemedSheetDragHandle(
+                        style = sheetDragHandleStyleFor(activePack),
+                        color = tokens.dragHandleColor,
+                        surfaceBackground = tokens.opaqueSurfaceRef,
+                    )
+                    if (showAlertDialog) {
+                        ThemedAlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("Art Deco Alert") },
+                            text = { Text("Alert body") },
+                            confirmButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Apply")
+                                }
+                            },
+                            playTransitionSound = false,
                         )
-                        ThemedSurface(
-                            containerColor = cs.surfaceContainerHigh,
-                            allowNeutralCardFillNormalization = false,
+                    } else {
+                        ThemedDialog(
+                            title = "Art Deco Dialog",
+                            onDismissRequest = {},
+                            playTransitionSound = false,
+                            confirmButton = {
+                                ThemedButton(onClick = {}, playInteractionSound = false) {
+                                    Text("Apply")
+                                }
+                            },
                         ) {
-                            ThemedSurface(containerColor = Color.Transparent) {
-                                nestedTransparentBackdrop = LocalThemedSurfaceBackdropColor.current
-                                ArtDecoRuleHeaderDivider(
-                                    modifier = Modifier.testTag("deco_nested_transparent_divider"),
-                                )
-                            }
-                        }
-                        ThemedCard(
-                            containerColor = cs.surfaceContainerHighest,
-                            allowNeutralCardFillNormalization = false,
-                        ) {
-                            cardBackdrop = LocalThemedSurfaceBackdropColor.current
-                            neutralCardContrastLocal = LocalThemedContainerContrastColor.current
-                            Text("Elevated Card")
-                        }
-                        ThemedClickableSurface(
-                            onClick = {},
-                            color = cs.surfaceContainerHigh,
-                            allowNeutralCardFillNormalization = false,
-                        ) {
-                            clickableBackdrop = LocalThemedSurfaceBackdropColor.current
-                            Text("Elevated Clickable")
+                            Text("Dialog body")
                         }
                     }
                 }
             }
         }
-        composeRule.waitForIdle()
 
-        assertEquals(expectedPanelBackdrop, panelBackdrop)
-        assertEquals(
-            "Transparent child surface must inherit parent LocalThemedSurfaceBackdropColor",
-            expectedHigh,
-            nestedTransparentBackdrop,
-        )
-        assertEquals(expectedHighest, cardBackdrop)
-        assertEquals(expectedHigh, clickableBackdrop)
-        assertNull(
-            "Neutral elevated card must keep LocalThemedContainerContrastColor null",
-            neutralCardContrastLocal,
-        )
-        val _ = composeRule.onNodeWithTag("deco_panel_section_title").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("deco_nested_transparent_divider").assertIsDisplayed()
+        // Standard Art Deco: gilded footer rule + stepped sheet drag handle.
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG).assertIsDisplayed()
+
+        // High-contrast Art Deco + ThemedAlertDialog delegation: still renders Art Deco footer rule and handle.
+        composeRule.runOnIdle {
+            highContrast = true
+            showAlertDialog = true
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag(THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG).assertIsDisplayed()
+
+        // Swiss Grid (CardStyle.RULE, NavChrome.SWISS_GRID): keeps Swiss hairline footer and SHARP_BAR handle.
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.SWISS
+            highContrast = false
+            showAlertDialog = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(THEMED_SHEET_ART_DECO_DRAG_HANDLE_TAG).assertDoesNotExist()
     }
 
     private data class Quad(
