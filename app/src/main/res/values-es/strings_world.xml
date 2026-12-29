@@ -1909,9 +1909,9 @@
         <item quantity="other">%1$d prims tienen sistemas de partículas que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim usa geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
-        <item quantity="many">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
-        <item quantity="other">%1$d prims usan geometría sculpt que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="one">%1$d prim usa un recurso mesh, local o sculpt sin subir que no puede sincronizarse por protocolo y se omitirá.</item>
+        <item quantity="many">%1$d prims usan recursos mesh, locales o sculpt sin subir que no pueden sincronizarse por protocolo y se omitirán.</item>
+        <item quantity="other">%1$d prims usan recursos mesh, locales o sculpt sin subir que no pueden sincronizarse por protocolo y se omitirán.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim tiene contenidos preparados (scripts o tarjetas de notas) que no se pueden subir directamente durante la sincronización y se omitirán.</item>
