@@ -28,8 +28,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,6 +53,8 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LcarsPillCap
+import app.linkpoint.viewer.ui.components.LcarsSweepBar
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
@@ -110,6 +114,17 @@ internal fun DesktopCameraHud(
         resolveDesktopCameraHudButtonShape(layout, look.desktopAdaptation.cameraHud)
     }
     val isMacAqua = layout.navChrome == NavChrome.MAC_AQUA
+    val showLcarsSweep = hudChrome.showElbowBar
+    val lcarsSweepColors = if (showLcarsSweep) {
+        resolveLcarsDesktopSweepColors(
+            colorScheme = MaterialTheme.colorScheme,
+            surfaceBackground = look.cardSurface,
+            accentBand = hudChrome.accentBand,
+            highContrast = look.highContrast,
+        )
+    } else {
+        null
+    }
     val hudTitle = stringResource(R.string.desktop_camera_hud_title)
     val modeLabel = if (camMode == CameraMode.MOUSELOOK) {
         stringResource(R.string.desktop_camera_hud_mode_look)
@@ -223,6 +238,19 @@ internal fun DesktopCameraHud(
                         sound = UiInteractionSound.DRAWER_CLOSE,
                     )
                 }
+                if (lcarsSweepColors != null) {
+                    val hudCapWidth = (hudChrome.elbowWidth * 0.5f)
+                        .coerceIn(look.lcars.sectionCapWidth, hudChrome.elbowWidth.coerceAtLeast(look.lcars.sectionCapWidth))
+                    LcarsPillCap(
+                        color = lcarsSweepColors.capColor,
+                        width = hudCapWidth,
+                        height = look.lcars.settingsCapHeight,
+                        shape = hudChrome.titleCapShape,
+                        modifier = Modifier.clearAndSetSemantics {
+                            testTag = "desktop_camera_hud_lcars_pill_cap"
+                        },
+                    )
+                }
                 val cs = MaterialTheme.colorScheme
                 val pinstripeTitleColor = if (isMacAqua) {
                     ColorContrast.bestOnMacAquaPinstripeColor(
@@ -268,7 +296,22 @@ internal fun DesktopCameraHud(
                 }
             }
 
-            if (isMacAqua) {
+            if (lcarsSweepColors != null) {
+                LcarsSweepBar(
+                    height = 4.dp,
+                    primaryColor = lcarsSweepColors.primarySweepColor,
+                    secondaryColor = lcarsSweepColors.secondarySweepColor,
+                    tertiaryColor = lcarsSweepColors.tertiarySweepColor,
+                    accentBlockWidth = 20.dp,
+                    endCapWidth = 14.dp,
+                    endCapShape = hudChrome.titleCapShape,
+                    modifier = Modifier
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
+                        .clearAndSetSemantics {
+                            testTag = "desktop_camera_hud_lcars_sweep_bar"
+                        },
+                )
+            } else if (isMacAqua) {
                 ThemedHorizontalDivider(
                     modifier = Modifier.testTag("desktop_camera_hud_header_divider"),
                 )

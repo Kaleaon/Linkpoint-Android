@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -1170,7 +1171,8 @@ private fun LslScriptEditorDialogContent(
         },
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
-            val useCompactBodyScroll = shouldUseCompactScriptEditorBodyScroll(maxHeight)
+            val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val useCompactBodyScroll = !hostUnifiedScroll && shouldUseCompactScriptEditorBodyScroll(maxHeight)
             Column(
                 modifier = if (useCompactBodyScroll) {
                     Modifier
@@ -1430,7 +1432,7 @@ private fun LslScriptEditorDialogContent(
                                     .align(Alignment.Center)
                                     .widthIn(max = 360.dp)
                                     .fillMaxWidth()
-                                    .then(if (useCompactBodyScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                                    .then(if (hostUnifiedScroll || useCompactBodyScroll) Modifier else Modifier.verticalScroll(rememberScrollState()))
                                     .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.sectionSpacing)
                                     .testTag("lsl_load_error_state"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1510,7 +1512,7 @@ private fun LslScriptEditorDialogContent(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .verticalScroll(vScroll)
+                                        .then(if (hostUnifiedScroll) Modifier else Modifier.verticalScroll(vScroll))
                                         .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                 ) {
                                     Text(

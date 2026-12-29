@@ -113,6 +113,7 @@ import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DesktopWindowGeometryPopover
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LcarsDecorativeText
+import app.linkpoint.viewer.ui.components.LcarsFloaterElbowRail
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
@@ -249,24 +250,36 @@ internal fun shouldDrawFloaterInteractiveDragBorder(
 
 /**
  * Pure keyboard handler for floating window movement (`Arrow` keys), resizing (`Shift + Arrow`
- * keys), and closing (`Escape`).
+ * keys), and dismissing (`Escape` closes when [canClose] is true, or minimises when
+ * `!canClose && canMinimise`).
  */
 internal fun handleFloaterKeyEvent(
     event: KeyEvent,
     rect: LpRect,
     viewport: LpViewport,
     canClose: Boolean,
+    canMinimise: Boolean = false,
     resizeOnly: Boolean = false,
     isCaptured: Boolean = true,
     shaded: Boolean = false,
     headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
     onRectChange: (LpRect) -> Unit,
     onClose: () -> Unit,
+    onMinimise: () -> Unit = {},
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    if (event.key == Key.Escape && canClose && !isCaptured) {
-        onClose()
-        return true
+    if (event.key == Key.Escape && !isCaptured) {
+        when {
+            canClose -> {
+                onClose()
+                return true
+            }
+
+            canMinimise -> {
+                onMinimise()
+                return true
+            }
+        }
     }
     if (!isCaptured) return false
     val step = if (event.isAltPressed) KEYBOARD_FAST_STEP_DP else KEYBOARD_STEP_DP
@@ -446,9 +459,11 @@ internal fun FloaterWindowFrame(
     val currentShaded by rememberUpdatedState(shaded)
     val currentOnFocus by rememberUpdatedState(onFocus)
     val currentOnRectChange by rememberUpdatedState(onRectChange)
+    val currentOnResetRect by rememberUpdatedState(onResetRect)
     val currentOnTransientRectChange by rememberUpdatedState(onTransientRectChange)
     val currentOnRectCommit by rememberUpdatedState(onRectCommit)
     val currentOnToggleShade by rememberUpdatedState(onToggleShade)
+    val currentOnMinimise by rememberUpdatedState(onMinimise)
     val currentOnClose by rememberUpdatedState(onClose)
     val currentOnComposeFocusChanged by rememberUpdatedState(onComposeFocusChanged)
     var hasComposeFocus by remember(panelId) { mutableStateOf(false) }
@@ -517,6 +532,21 @@ internal fun FloaterWindowFrame(
     )
     val containerSizeModifier = if (shaded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()
     val initialClampedRect = remember(panelId) { clampedRect }
+    val onResetGeometry: () -> Unit = {
+        val resetHandler = currentOnResetRect
+        if (resetHandler != null) {
+            resetHandler()
+        } else {
+            currentOnRectChange(
+                LayoutPackStateController.enforceFloaterRect(
+                    rect = initialClampedRect,
+                    viewport = currentViewport,
+                    shaded = currentShaded,
+                    headerHeightDp = currentShadedHeaderHeightDp,
+                ),
+            )
+        }
+    }
     var geometryPopoverOpen by remember(panelId) { mutableStateOf(false) }
     var shouldRestoreGeometryTriggerFocus by remember(panelId) { mutableStateOf(false) }
     val geometryTriggerFocusRequester = remember(panelId) { FocusRequester() }
@@ -665,6 +695,7 @@ internal fun FloaterWindowFrame(
                         rect = currentRect,
                         viewport = currentViewport,
                         canClose = canClose,
+                        canMinimise = canMinimise,
                         isCaptured = false,
                         shaded = currentShaded,
                         headerHeightDp = currentShadedHeaderHeightDp,
@@ -672,6 +703,10 @@ internal fun FloaterWindowFrame(
                         onClose = {
                             currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
                             currentOnClose()
+                        },
+                        onMinimise = {
+                            currentPerformUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                            currentOnMinimise()
                         },
                     )
                 }
@@ -960,11 +995,13 @@ internal fun FloaterWindowFrame(
                                         rect = currentRect,
                                         viewport = currentViewport,
                                         canClose = canClose,
+                                        canMinimise = canMinimise,
                                         isCaptured = true,
                                         shaded = currentShaded,
                                         headerHeightDp = currentShadedHeaderHeightDp,
                                         onRectChange = currentOnRectChange,
                                         onClose = currentOnClose,
+                                        onMinimise = currentOnMinimise,
                                     )
                                 },
                             )
@@ -1250,18 +1287,7 @@ internal fun FloaterWindowFrame(
                                             viewport = currentViewport,
                                             onFocus = { currentOnFocus() },
                                             onRectChange = { updated -> currentOnRectChange(updated) },
-                                            onReset = {
-                                                if (onResetRect != null) {
-                                                    onResetRect()
-                                                } else {
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(
-                                                            initialClampedRect,
-                                                            currentViewport,
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onReset = onResetGeometry,
                                             onDismiss = {
                                                 geometryPopoverOpen = false
                                                 shouldRestoreGeometryTriggerFocus = true
@@ -1312,18 +1338,7 @@ internal fun FloaterWindowFrame(
                                             viewport = currentViewport,
                                             onFocus = { currentOnFocus() },
                                             onRectChange = { updated -> currentOnRectChange(updated) },
-                                            onReset = {
-                                                if (onResetRect != null) {
-                                                    onResetRect()
-                                                } else {
-                                                    currentOnRectChange(
-                                                        LayoutPackStateController.enforceFloaterRect(
-                                                            initialClampedRect,
-                                                            currentViewport,
-                                                        ),
-                                                    )
-                                                }
-                                            },
+                                            onReset = onResetGeometry,
                                             onDismiss = {
                                                 geometryPopoverOpen = false
                                                 shouldRestoreGeometryTriggerFocus = true
@@ -1366,8 +1381,19 @@ internal fun FloaterWindowFrame(
                                 modifier = Modifier.testTag("floater_header_divider_$panelId"),
                             )
                         }
-                        val elbowBarWidth = if (chrome.showElbowBar) {
+                        val elbowSpineWidth = if (chrome.showElbowBar) {
                             (chrome.elbowWidth / 4f).coerceAtLeast(elbowBadgeHorizontalPadding)
+                        } else {
+                            0.dp
+                        }
+                        val elbowInnerRadius = if (chrome.showElbowBar) {
+                            look.lcars.panelSpineInnerRadius.coerceAtLeast(0.dp)
+                        } else {
+                            0.dp
+                        }
+                        val elbowBarWidth = if (chrome.showElbowBar) {
+                            val maxElbowBarWidth = chrome.elbowWidth.coerceAtLeast(elbowSpineWidth)
+                            (elbowSpineWidth + elbowInnerRadius).coerceAtMost(maxElbowBarWidth)
                         } else {
                             0.dp
                         }
@@ -1379,12 +1405,12 @@ internal fun FloaterWindowFrame(
                                 .fillMaxWidth(),
                         ) {
                             if (chrome.showElbowBar) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .width(elbowBarWidth)
-                                        .background(chrome.elbowBadge.background)
-                                        .testTag("floater_elbow_bar_$panelId"),
+                                LcarsFloaterElbowRail(
+                                    color = chrome.elbowBadge.background,
+                                    spineWidth = elbowSpineWidth,
+                                    innerRadius = elbowInnerRadius,
+                                    railWidth = elbowBarWidth,
+                                    modifier = Modifier.testTag("floater_elbow_bar_$panelId"),
                                 )
                             }
                             Box(
@@ -1409,6 +1435,7 @@ internal fun FloaterWindowFrame(
                 panelId = panelId,
                 chrome = chrome,
                 canClose = canClose,
+                canMinimise = canMinimise,
                 resizeCd = resizeCd,
                 resizeCustomActions = resizeCustomActions,
                 activeResizeEdge = activeResizeEdge,
@@ -1422,6 +1449,7 @@ internal fun FloaterWindowFrame(
                 onTransientRectChange = { updated -> (currentOnTransientRectChange ?: currentOnRectChange).invoke(updated) },
                 onRectCommit = { currentOnRectCommit?.invoke() },
                 onClose = { currentOnClose() },
+                onMinimise = { currentOnMinimise() },
             )
         }
     }
@@ -1859,9 +1887,11 @@ internal fun FloaterCaptionButton(
 /**
  * Returns whether an expanded desktop floater should emit a separate [ThemedHorizontalDivider]
  * below its titlebar row. Headers that already draw their own bottom rule (`RULE`, `EDITORIAL`,
- * `TERMINAL_BAR`) or omit header rules (`FLAT`) return `false` to prevent double dividers.
+ * `TERMINAL_BAR`), omit header rules (`FLAT`), or join the titlebar badge directly to the body
+ * rail (`LCARS_ELBOW`) return `false` to prevent double or severing dividers.
  */
 internal fun shouldEmitFloaterHeaderDivider(headerStyle: DesktopHeaderStyle): Boolean = headerStyle != DesktopHeaderStyle.FLAT &&
     headerStyle != DesktopHeaderStyle.RULE &&
     headerStyle != DesktopHeaderStyle.EDITORIAL &&
-    headerStyle != DesktopHeaderStyle.TERMINAL_BAR
+    headerStyle != DesktopHeaderStyle.TERMINAL_BAR &&
+    headerStyle != DesktopHeaderStyle.LCARS_ELBOW

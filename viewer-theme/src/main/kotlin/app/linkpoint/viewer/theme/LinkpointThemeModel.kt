@@ -103,6 +103,14 @@ val LocalHighContrastEnabled = staticCompositionLocalOf { false }
 val LocalFrostedBackdropHost = staticCompositionLocalOf { false }
 
 /**
+ * Whether the current composition subtree is already hosted inside an active Frutiger Aero
+ * gloss container (such as a glossed `ThemedTabRow`). Descendant controls read this to enforce
+ * single-pass Aero gloss ownership and render a non-gloss active tint/rim instead of stacking
+ * a second `themedAeroGlossControl` pass.
+ */
+val LocalAeroGlossHost = staticCompositionLocalOf { false }
+
+/**
  * Resolves the primary foreground ink color for text/icons rendered inside a frosted glass host,
  * returning [ResolvedLook.liquidGlassForeground] when [isFrosted] is `true` and [fallback]
  * otherwise.
@@ -307,30 +315,34 @@ data class SearchHighlightColors(
 )
 
 /**
- * Resolves pure-Kotlin WCAG 2.1 AA contrast-verified active and inactive inline search highlight
+ * Resolves pure-Kotlin contrast-verified active and inactive inline search highlight
  * colors across [ColorScheme.surface], [ColorScheme.surfaceContainerLow],
  * [ColorScheme.surfaceContainer], and [ColorScheme.surfaceContainerHigh].
+ *
+ * Uses [ColorContrast.textFloor] (`7.0:1` when [highContrast] is true, `4.5:1` otherwise).
  */
 fun ColorScheme.searchHighlightColors(
     targetInactiveAlpha: Float = DEFAULT_SEARCH_HIGHLIGHT_INACTIVE_ALPHA,
+    highContrast: Boolean = false,
 ): SearchHighlightColors {
+    val textFloor = ColorContrast.textFloor(highContrast)
     val activeBg = secondary.copy(alpha = 1f)
-    val activeFg = if (ColorContrast.contrastRatio(onSecondary, activeBg) >= ColorContrast.WCAG_AA_TEXT) {
+    val activeFg = if (ColorContrast.contrastRatio(onSecondary, activeBg) >= textFloor) {
         onSecondary.copy(alpha = 1f)
     } else {
-        ColorContrast.bestOnColor(activeBg, onSecondary, onSurface, ColorContrast.WCAG_AA_TEXT)
+        ColorContrast.bestOnColor(activeBg, onSecondary, onSurface, textFloor)
     }
 
     val cappedAlpha = targetInactiveAlpha.coerceIn(0f, DEFAULT_SEARCH_HIGHLIGHT_INACTIVE_ALPHA)
     val backdrops = listOf(surface, surfaceContainerLow, surfaceContainer, surfaceContainerHigh)
     val foregrounds = listOf(onSurface, onSurfaceVariant)
 
-    fun meetsAa(candidateAlpha: Float): Boolean {
+    fun meetsFloor(candidateAlpha: Float): Boolean {
         val tint = activeBg.copy(alpha = candidateAlpha)
         for (bg in backdrops) {
             val composited = ColorContrast.compositeOver(tint, bg)
             for (fg in foregrounds) {
-                if (ColorContrast.contrastRatio(fg, composited) < ColorContrast.WCAG_AA_TEXT) {
+                if (ColorContrast.contrastRatio(fg, composited) < textFloor) {
                     return false
                 }
             }
@@ -341,21 +353,21 @@ fun ColorScheme.searchHighlightColors(
     val resolvedAlpha = when {
         cappedAlpha <= 0f -> 0f
 
-        meetsAa(cappedAlpha) -> cappedAlpha
+        meetsFloor(cappedAlpha) -> cappedAlpha
 
         else -> {
             var lo = 0f
             var hi = cappedAlpha
             repeat(10) {
                 val mid = (lo + hi) * 0.5f
-                if (meetsAa(mid)) lo = mid else hi = mid
+                if (meetsFloor(mid)) lo = mid else hi = mid
             }
             lo
         }
     }
 
     val candidateTint = activeBg.copy(alpha = resolvedAlpha)
-    return if (candidateTint.alpha >= MIN_VISIBLE_SEARCH_HIGHLIGHT_ALPHA && meetsAa(candidateTint.alpha)) {
+    return if (candidateTint.alpha >= MIN_VISIBLE_SEARCH_HIGHLIGHT_ALPHA && meetsFloor(candidateTint.alpha)) {
         SearchHighlightColors(
             inactiveBackground = candidateTint,
             inactiveForeground = Color.Unspecified,
@@ -364,9 +376,14 @@ fun ColorScheme.searchHighlightColors(
         )
     } else {
         val fallback = opaqueContainerColors(ContainerTone.SECONDARY)
+        val fallbackContent = if (ColorContrast.contrastRatio(fallback.content, fallback.container) >= textFloor) {
+            fallback.content
+        } else {
+            ColorContrast.bestOnColor(fallback.container, fallback.content, onSurface, textFloor)
+        }
         SearchHighlightColors(
             inactiveBackground = fallback.container,
-            inactiveForeground = fallback.content,
+            inactiveForeground = fallbackContent,
             activeBackground = activeBg,
             activeForeground = activeFg,
         )

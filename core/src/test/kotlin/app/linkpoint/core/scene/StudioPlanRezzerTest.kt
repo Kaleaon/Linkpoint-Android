@@ -7495,6 +7495,52 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun missingGridBasePbrMaterialSkipsOverrideAndLeavesManifestPrimUnsynced() = runTest {
+        val gridMatId = UUID.fromString("aaaaaaaa-9999-4999-8999-000000000001")
+        val session = FakeStudioPlanRezSession().apply {
+            defaultGridPbrMaterial = null
+        }
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_missing_grid_pbr",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-missing-grid-pbr", projectName = "Missing Grid PBR"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "OverriddenGridMatPrim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(gridMatId),
+                    faceMaterialOverrides = mapOf(0 to MaterialOverride(roughnessFactor = 0.2f)),
+                ),
+            ),
+        )
+
+        val outcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        assertEquals(listOf(gridMatId), session.fetchedBasePbrMaterialIds)
+        assertTrue(
+            "Must not commit default-white PBR override when grid base material fetch returns null",
+            session.committedPbrOverrides.isEmpty(),
+        )
+        val manifest = requireNotNull(coordinator.loadTrustedManifest(project))
+        val primRecord = requireNotNull(manifest.prims[1L])
+        assertEquals(
+            "Prim with skipped PBR override must not be recorded as synced in the manifest",
+            "",
+            primRecord.lastSyncedPropertyHash,
+        )
+    }
+
+    @Test
     fun unreferencedPbrMaterialsAreExcludedFromPlanQuotesAndUploads() = runTest {
         val session = FakeStudioPlanRezSession()
         val coordinator = StudioPlanRezCoordinator(session = session)
@@ -7980,7 +8026,7 @@ class StudioPlanRezzerTest {
         val outcome = coordinator.rezPlan(
             plan = plan,
             uploadLocalTextures = true,
-            prequotedTextureUploads = quote.quotesByLocalId,
+            prequotedUploads = quote.quotesByLocalId,
             approvedUploadFeeLinden = quote.totalUploadPrice,
         )
         assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)

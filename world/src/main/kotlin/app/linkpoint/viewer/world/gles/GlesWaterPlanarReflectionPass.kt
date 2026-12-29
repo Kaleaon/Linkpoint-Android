@@ -2,7 +2,10 @@ package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
@@ -38,12 +41,34 @@ internal class GlesWaterPlanarReflectionPass(
     private val target = GlesPlanarOffscreenTarget(isEs3 = isEs3, gl = gl)
     private var broken = false
     private var renderedThisFrame = false
+    private var reusedThisFrame = false
+    private var cachedTargetValid = false
+    private var wasActivePreviousFrame = false
+    private var framesSinceLastRedraw = 0
+    private var lastWaterHeight: Float = Float.NaN
+    private var lastCameraPose: CameraPose? = null
+    private var lastStructuralVersion: Long = Long.MIN_VALUE
+    private var lastViewportWidth = 0
+    private var lastViewportHeight = 0
 
-    /** Color texture handle for the rendered planar reflection, or `0` when unavailable. */
-    val reflectionTextureId: Int get() = if (renderedThisFrame) target.colorTex else 0
+    /** Color texture handle for the rendered or reused planar reflection, or `0` when unavailable. */
+    val reflectionTextureId: Int get() = if ((renderedThisFrame || reusedThisFrame) && target.colorTex != 0) target.colorTex else 0
 
-    /** True when the planar reflection FBO rendered successfully for the current frame. */
-    val isReadyThisFrame: Boolean get() = renderedThisFrame && target.colorTex != 0
+    /** True when the planar reflection texture is ready for the current frame (redrawn or reused). */
+    val isReadyThisFrame: Boolean get() = (renderedThisFrame || reusedThisFrame) && target.colorTex != 0
+
+    /** True when the planar reflection FBO was actively redrawn during the current frame. */
+    val wasRenderedThisFrame: Boolean get() = renderedThisFrame
+
+    /** True when the current frame reused the cached planar reflection target without redrawing. */
+    val wasReusedThisFrame: Boolean get() = reusedThisFrame
+
+    /** True when the allocated target holds a valid cached reflection eligible for temporal reuse. */
+    val hasValidCachedTarget: Boolean
+        get() = cachedTargetValid && target.colorTex != 0 && target.fbo != 0 && target.depthRb != 0 && !broken
+
+    /** Number of consecutive reuse frames since the last full water reflection FBO redraw. */
+    val framesSinceRedraw: Int get() = framesSinceLastRedraw
 
     /** True when GPU resources are currently allocated. */
     val hasAllocatedTargets: Boolean get() = target.hasAllocatedTargets
@@ -69,9 +94,81 @@ internal class GlesWaterPlanarReflectionPass(
             mipLevels = target.targetMipLevels,
         )
 
-    /** Clear per-frame readiness before deciding whether to execute this pass. */
-    fun markSkippedThisFrame() {
+    /**
+     * Returns `true` when the currently allocated water reflection target holds a valid cached
+     * reflection matching [viewportWidth] x [viewportHeight] and [wantHdrColorTarget].
+     */
+    fun hasValidTargetFor(
+        viewportWidth: Int,
+        viewportHeight: Int,
+        wantHdrColorTarget: Boolean,
+    ): Boolean {
+        if (!hasValidCachedTarget || !isEs3) return false
+        val (w, h) = computeTargetDimensions(viewportWidth, viewportHeight)
+        if (w < MIN_TARGET_DIM || h < MIN_TARGET_DIM) return false
+        return target.targetWidth == w &&
+            target.targetHeight == h &&
+            lastViewportWidth == viewportWidth &&
+            lastViewportHeight == viewportHeight &&
+            target.allocatedHdrRequested == wantHdrColorTarget
+    }
+
+    /**
+     * Decide whether pass 0 must redraw the water reflection FBO on the current frame or can reuse
+     * the cached reflection texture via [reuseCachedTarget], delegating to
+     * [FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass].
+     */
+    fun shouldRedrawForFrame(
+        viewportWidth: Int,
+        viewportHeight: Int,
+        wantHdrColorTarget: Boolean,
+        currentWaterHeight: Float,
+        currentPose: CameraPose,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+    ): Boolean = FilamentRenderPolicy.shouldRedrawWaterPlanarReflectionPass(
+        hasValidTarget = hasValidTargetFor(
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            wantHdrColorTarget = wantHdrColorTarget,
+        ),
+        wasActivePreviousFrame = wasActivePreviousFrame,
+        framesSinceLastRedraw = framesSinceLastRedraw + 1,
+        previousWaterHeight = lastWaterHeight,
+        currentWaterHeight = currentWaterHeight,
+        previousPose = lastCameraPose,
+        currentPose = currentPose,
+        structuralVersionChanged = structuralVersion != lastStructuralVersion,
+        moderateLoad = moderateLoad,
+    )
+
+    /**
+     * Reuse the previously rendered cached water reflection texture without binding, clearing,
+     * redrawing, or regenerating mipmaps on the FBO.
+     */
+    fun reuseCachedTarget(): Boolean {
+        if (!hasValidCachedTarget || !isEs3) {
+            markSkippedThisFrame()
+            return false
+        }
         renderedThisFrame = false
+        reusedThisFrame = true
+        wasActivePreviousFrame = true
+        framesSinceLastRedraw++
+        return true
+    }
+
+    /** Clear per-frame readiness and invalidate cached temporal state when skipped. */
+    fun markSkippedThisFrame() {
+        invalidateCachedState()
+    }
+
+    /**
+     * Reset temporal reuse state without releasing allocated FBOs, forcing stationary water
+     * reflections to redraw on the very next frame (e.g. after an RLVa visual epoch change).
+     */
+    fun invalidateCachedReflection() {
+        invalidateCachedState()
     }
 
     /**
@@ -86,6 +183,8 @@ internal class GlesWaterPlanarReflectionPass(
         restoreFbo: Int = 0,
     ): Boolean {
         renderedThisFrame = false
+        reusedThisFrame = false
+        cachedTargetValid = false
         if (!isEs3 || broken) return false
         val (w, h) = computeTargetDimensions(viewportWidth, viewportHeight)
         if (w < MIN_TARGET_DIM || h < MIN_TARGET_DIM) return false
@@ -101,6 +200,8 @@ internal class GlesWaterPlanarReflectionPass(
             }
         }
 
+        lastViewportWidth = viewportWidth
+        lastViewportHeight = viewportHeight
         gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.fbo)
         gl.glViewport(0, 0, target.targetWidth, target.targetHeight)
         return true
@@ -117,6 +218,9 @@ internal class GlesWaterPlanarReflectionPass(
         restoreViewportY: Int,
         restoreWidth: Int,
         restoreHeight: Int,
+        cameraPose: CameraPose? = null,
+        waterHeight: Float = Float.NaN,
+        structuralVersion: Long = Long.MIN_VALUE,
     ) {
         if (isEs3 && target.fbo != 0) {
             gl.glInvalidateFramebuffer(
@@ -138,6 +242,16 @@ internal class GlesWaterPlanarReflectionPass(
             gl.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
             gl.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         }
+        if (renderedThisFrame && target.colorTex != 0) {
+            cachedTargetValid = true
+            wasActivePreviousFrame = true
+            framesSinceLastRedraw = 0
+            lastWaterHeight = waterHeight
+            lastCameraPose = cameraPose
+            lastStructuralVersion = structuralVersion
+        } else {
+            invalidateCachedState()
+        }
     }
 
     /**
@@ -145,7 +259,9 @@ internal class GlesWaterPlanarReflectionPass(
      * Safe to call repeatedly or when unallocated.
      */
     fun releaseTargets() {
-        renderedThisFrame = false
+        invalidateCachedState()
+        lastViewportWidth = 0
+        lastViewportHeight = 0
         target.releaseTargets()
     }
 
@@ -156,7 +272,20 @@ internal class GlesWaterPlanarReflectionPass(
     fun resetAfterContextLoss() {
         target.resetAfterContextLoss()
         broken = false
+        invalidateCachedState()
+        lastViewportWidth = 0
+        lastViewportHeight = 0
+    }
+
+    private fun invalidateCachedState() {
         renderedThisFrame = false
+        reusedThisFrame = false
+        cachedTargetValid = false
+        wasActivePreviousFrame = false
+        framesSinceLastRedraw = 0
+        lastWaterHeight = Float.NaN
+        lastCameraPose = null
+        lastStructuralVersion = Long.MIN_VALUE
     }
 
     /** Destroy all GPU resources on an active GL context. */
@@ -289,9 +418,11 @@ internal class GlesWaterPlanarReflectionPass(
             cameraZ: Float,
             waterHeight: Float,
             minClearanceMeters: Float = MIN_CAMERA_CLEARANCE_METERS,
+            allowPlanarMirrorsBudget: Boolean = true,
         ): Boolean = isEs3 &&
             !fboBroken &&
             optionalPostAllowed &&
+            allowPlanarMirrorsBudget &&
             !pictureInPictureMode &&
             !stereoPreviewEnabled &&
             !cubemapOverrideActive &&
@@ -656,4 +787,271 @@ internal class GlesPlanarReflectionCullingState {
         localProbeOnlyLocalIds.clear()
         planarMirrorOnlyLocalIds.clear()
     }
+}
+
+internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
+    vx: Int,
+    vy: Int,
+    vw: Int,
+    vh: Int,
+    pose: CameraPose,
+    fov: Float,
+    vpAspect: Float,
+    es3Pipeline: Boolean,
+    instancingEnabled: Boolean,
+    linearSceneOutput: Boolean,
+    directToneMap: Boolean,
+    shaderTimeSeconds: Float,
+    allowOptionalPostForViewport: Boolean,
+    lib: GlesShaderLibrary,
+    tex: GlesTextureCache,
+    env: GlesEnvironmentPasses,
+    buckets: GlesDrawListBuckets<GlesMeshBuffer>,
+    aurora: AuroraAtmosphereFrame,
+    post: GlesPostBloomPass?,
+    effectiveFilter: RenderDebugFilter,
+    studioOverride: Boolean,
+): Boolean {
+    val reflPass = waterReflectionPass
+    val canRunPlanarReflection =
+        GlesWaterPlanarReflectionPass.shouldRenderPlanarReflection(
+            isEs3 = es3Pipeline,
+            fboBroken = post?.isFboBroken == true || reflPass?.isBroken == true,
+            optionalPostAllowed = allowOptionalPostForViewport,
+            pictureInPictureMode = pictureInPictureMode,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            cubemapOverrideActive = cubemapPoseOverride != null,
+            showWater = effectiveFilter.showWater,
+            isolatedLocalId = effectiveFilter.isolatedLocalId,
+            cameraZ = viewCamPos[2],
+            waterHeight = lighting.waterHeight,
+            allowPlanarMirrorsBudget = currentBudget.allowPlanarMirrors,
+        )
+    if (reflPass == null) return canRunPlanarReflection
+
+    val reflRestoreFbo = post?.activeSceneFboId ?: 0
+    if (!canRunPlanarReflection) {
+        val _ = handleGlesWaterPlanarReflectionDisabled(
+            canRunWaterReflection = false,
+            hasAllocatedTargets = reflPass.hasAllocatedTargets,
+            releaseTargets = reflPass::releaseTargets,
+            markSkippedThisFrame = reflPass::markSkippedThisFrame,
+        )
+        return false
+    }
+
+    val waterVisibleInFrustum = FilamentRenderPolicy.isWaterVisibleInFrustum(
+        pose = pose,
+        aspect = vpAspect.coerceAtLeast(0.2f),
+        fovDegrees = fov,
+        drawDistanceMeters = effectiveDrawDistanceMeters(),
+        waterHeight = lighting.waterHeight,
+        near = CAMERA_NEAR,
+    )
+    if (!waterVisibleInFrustum) {
+        reflPass.markSkippedThisFrame()
+        return true
+    }
+
+    val structuralVer = reflectionCacheVersion()
+    val moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL
+    val shouldRedrawWater = reflPass.shouldRedrawForFrame(
+        viewportWidth = vw,
+        viewportHeight = vh,
+        wantHdrColorTarget = linearSceneOutput,
+        currentWaterHeight = lighting.waterHeight,
+        currentPose = pose,
+        structuralVersion = structuralVer,
+        moderateLoad = moderateLoad,
+    )
+    if (!shouldRedrawWater && reflPass.reuseCachedTarget()) {
+        // Cached water reflection FBO texture and reflViewProjMat reused without redrawing.
+        return true
+    }
+
+    if (reflPass.beginPass(vw, vh, wantHdrColorTarget = linearSceneOutput, restoreFbo = reflRestoreFbo)) {
+        runWithMirroredWindingGuard(
+            setFrontFace = GLES20::glFrontFace,
+            setOffscreenReflectionPassActive = { offscreenReflectionPassActive = it },
+            onCompleted = {
+                reflPass.endPass(
+                    restoreFbo = reflRestoreFbo,
+                    restoreViewportX = vx,
+                    restoreViewportY = vy,
+                    restoreWidth = vw,
+                    restoreHeight = vh,
+                    cameraPose = pose,
+                    waterHeight = lighting.waterHeight,
+                    structuralVersion = structuralVer,
+                )
+            },
+            onAborted = {
+                reflPass.markSkippedThisFrame()
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, reflRestoreFbo)
+                GLES20.glViewport(vx, vy, vw.coerceAtLeast(1), vh.coerceAtLeast(1))
+            },
+        ) {
+            val reflCamPos = reflectionCulling.reflCamPos
+            val reflectionClipZ = reflectionCulling.prepareReflectionPassMatrices(viewMat, projMat, skyViewMat, viewCamPos, lighting.waterHeight)
+            val suppressReflUnderwaterFog =
+                GlesUniformBuffers.shouldSuppressUnderwaterCameraFog(viewCamPos[2], reflCamPos[2], lighting.waterHeight)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+            GLES20.glDepthFunc(GLES20.GL_LESS)
+            GLES20.glDepthMask(true)
+            if (es3Pipeline && uniformBuffers.isReady) {
+                uniformBuffers.uploadFrame(
+                    viewProj = reflectionCulling.reflViewProjMat,
+                    fogColor = aurora.skyFogHorizonColor,
+                    waterHeight = lighting.waterHeight,
+                    fogDensity = aurora.skyFogDensity,
+                    fogHeightFalloff = aurora.skyFogHeightFalloff,
+                    bloomStrength = aurora.bloomStrength,
+                    toneMapEnabled = if (directToneMap) 1f else 0f,
+                    fogInscatter = aurora.fogInscatterColor,
+                    waterFogColor = lighting.fogColor,
+                    waterFogDensity = lighting.fogDensity,
+                    waterFogKS = lighting.fogKS,
+                    camPos = reflCamPos,
+                    lightCount = activeLights.size,
+                    lightDir = lighting.lightDir,
+                    lightColor = lighting.lightColor,
+                    ambientColor = lighting.ambient,
+                    lightPosRange = lightPosRangeBuf,
+                    lightColorInt = lightColorIntBuf,
+                    waterClipZ = reflectionClipZ,
+                    suppressUnderwaterCamFog = suppressReflUnderwaterFog,
+                )
+            }
+            if (effectiveFilter.showSky && !studioOverride) {
+                env.drawSky(
+                    lib[GlesShaderProgramId.SKY],
+                    reflectionCulling.reflSkyViewProjMat,
+                    shaderTimeSeconds,
+                    aurora,
+                    directToneMap = directToneMap,
+                    allowAurora = false,
+                    counters = frameCounters,
+                )
+            }
+            if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
+                env.drawTerrain(
+                    lib[GlesShaderProgramId.TERRAIN],
+                    reflectionCulling.reflViewProjMat,
+                    lighting,
+                    reflCamPos,
+                    aurora,
+                    linearOutput = linearSceneOutput,
+                    frustumCuller = reflectionCulling.reflectionFrustumCuller,
+                    maxDrawDistance = effectiveDrawDistanceMeters(),
+                    uboReady = es3Pipeline && uniformBuffers.isReady,
+                    lightCount = activeLights.size,
+                    lightPosRange = lightPosRangeBuf,
+                    lightColorInt = lightColorIntBuf,
+                    projectors = activeProjectors,
+                    projectorBuffers = projectorUniformBuffers,
+                    counters = frameCounters,
+                    skyIbl = skyIblManager,
+                    iblAmbiance = localProbeAmbiance.currentAmbiance,
+                    waterClipZ = reflectionClipZ,
+                    suppressUnderwaterCamFog = suppressReflUnderwaterFog,
+                )
+            }
+            GLES20.glDisable(GLES20.GL_BLEND)
+            GLES20.glDepthMask(true)
+            GLES20.glEnable(GLES20.GL_CULL_FACE)
+            GLES20.glCullFace(GLES20.GL_BACK)
+            val reflOpaque = reflectionCulling.filterReflectionOpaque(buckets.opaque)
+            val reflOpaqueBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+                sourceOpaque = buckets.opaque,
+                sourceBatches = buckets.opaqueBatches,
+                filteredOpaque = reflOpaque,
+                scratch = filteredOpaqueBatchScratch,
+                instancingEnabled = instancingEnabled,
+            )
+            val reflTransparent =
+                if (GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
+                        deviceTier = deviceTier,
+                        gpuOverloaded = framePacing.isGpuOverloaded,
+                        thermalThrottling = isThermalThrottling,
+                        budgetTier = currentBudget.tier,
+                    )
+                ) {
+                    reflectionCulling.filterReflectionTransparent(buckets.transparent)
+                } else {
+                    emptyList()
+                }
+            offscreenReflectionPassActive = true
+            drawBucket(
+                reflOpaque,
+                lib,
+                tex,
+                env,
+                aurora,
+                directToneMap,
+                isTransparentPass = false,
+                cameraPos = reflCamPos,
+                viewProj = reflectionCulling.reflViewProjMat,
+                batches = reflOpaqueBatches,
+                counters = frameCounters,
+                suppressUnderwaterCamFog = suppressReflUnderwaterFog,
+            )
+            if (reflTransparent.isNotEmpty()) {
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDepthMask(false)
+                GLES20.glEnable(GLES20.GL_CULL_FACE)
+                GLES20.glCullFace(GLES20.GL_BACK)
+                try {
+                    drawBucket(
+                        reflTransparent,
+                        lib,
+                        tex,
+                        env,
+                        aurora,
+                        directToneMap,
+                        isTransparentPass = true,
+                        cameraPos = reflCamPos,
+                        viewProj = reflectionCulling.reflViewProjMat,
+                        counters = frameCounters,
+                        suppressUnderwaterCamFog = suppressReflUnderwaterFog,
+                    )
+                } finally {
+                    GLES20.glDepthMask(true)
+                    GLES20.glDisable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glEnable(GLES20.GL_CULL_FACE)
+                    GLES20.glCullFace(GLES20.GL_BACK)
+                }
+            }
+        }
+        if (es3Pipeline && uniformBuffers.isReady) {
+            uniformBuffers.uploadFrame(
+                viewProj = viewProjMat,
+                fogColor = aurora.skyFogHorizonColor,
+                waterHeight = lighting.waterHeight,
+                fogDensity = aurora.skyFogDensity,
+                fogHeightFalloff = aurora.skyFogHeightFalloff,
+                bloomStrength = aurora.bloomStrength,
+                toneMapEnabled = if (directToneMap) 1f else 0f,
+                fogInscatter = aurora.fogInscatterColor,
+                waterFogColor = lighting.fogColor,
+                waterFogDensity = lighting.fogDensity,
+                waterFogKS = lighting.fogKS,
+                camPos = viewCamPos,
+                lightCount = activeLights.size,
+                lightDir = lighting.lightDir,
+                lightColor = lighting.lightColor,
+                ambientColor = lighting.ambient,
+                lightPosRange = lightPosRangeBuf,
+                lightColorInt = lightColorIntBuf,
+                waterClipZ = GlesUniformBuffers.NO_WATER_CLIP_Z,
+                suppressUnderwaterCamFog = false,
+            )
+        }
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+        GLES20.glDepthFunc(GLES20.GL_LESS)
+        GLES20.glDepthMask(true)
+    }
+    return true
 }

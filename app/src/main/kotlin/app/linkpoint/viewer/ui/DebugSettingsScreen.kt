@@ -128,7 +128,6 @@ private data class DebugSettingUndoBannerState(
  * Changed-only toggle, type-aware modal bottom sheet editor, Copy, per-key Reset to default,
  * and single-key Undo rollback.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DebugSettingsScreen(
     host: ViewerHost,

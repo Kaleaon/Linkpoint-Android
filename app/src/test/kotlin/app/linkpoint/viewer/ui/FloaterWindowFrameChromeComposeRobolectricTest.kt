@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
@@ -177,7 +179,19 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .fetchSemanticsNode()
         assertEquals("LCARS", activeExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
         assertTrue(activeExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
-        val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_header_divider_chat").assertDoesNotExist()
+        val activeExpandedBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+            .getUnclippedBoundsInRoot()
+        val activeExpandedBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val activeExpandedBodyBounds = composeRule.onNodeWithTag("floater_body_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(activeExpandedBadgeBounds.bottom.value, activeExpandedBarBounds.top.value, 0.5f)
+        assertEquals(activeExpandedBadgeBounds.left.value, activeExpandedBarBounds.left.value, 0.5f)
+        assertTrue(activeExpandedBarBounds.width <= activeExpandedBadgeBounds.width)
+        assertTrue(activeExpandedBarBounds.right <= activeExpandedBodyBounds.left + 0.5.dp)
         for (tag in listOf("floater_shade_chat", "floater_minimise_chat", "floater_close_chat")) {
             val _ = composeRule.onNodeWithTag(tag)
                 .assertIsDisplayed()
@@ -194,7 +208,19 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .fetchSemanticsNode()
         assertEquals("SYS", inactiveExpandedBadge.config.getOrNull(LcarsDecorativeLabelKey))
         assertTrue(inactiveExpandedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
-        val _ = composeRule.onNodeWithTag("floater_body_chat").assertIsDisplayed()
+        composeRule.onNodeWithTag("floater_header_divider_chat").assertDoesNotExist()
+        val inactiveExpandedBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_chat")
+            .getUnclippedBoundsInRoot()
+        val inactiveExpandedBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inactiveExpandedBodyBounds = composeRule.onNodeWithTag("floater_body_chat")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(inactiveExpandedBadgeBounds.bottom.value, inactiveExpandedBarBounds.top.value, 0.5f)
+        assertEquals(inactiveExpandedBadgeBounds.left.value, inactiveExpandedBarBounds.left.value, 0.5f)
+        assertTrue(inactiveExpandedBarBounds.width <= inactiveExpandedBadgeBounds.width)
+        assertTrue(inactiveExpandedBarBounds.right <= inactiveExpandedBodyBounds.left + 0.5.dp)
 
         // State 3: Active + Shaded
         composeRule.runOnIdle {
@@ -210,6 +236,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .fetchSemanticsNode()
         assertEquals("LCARS", activeShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
         assertTrue(activeShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        composeRule.onNodeWithTag("floater_header_divider_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_chat").assertDoesNotExist()
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_floater_chat")
             .assertHeightIsEqualTo(maxOf(activeShaded.titleBarHeight, 48.dp))
@@ -230,6 +258,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .fetchSemanticsNode()
         assertEquals("SYS", inactiveShadedBadge.config.getOrNull(LcarsDecorativeLabelKey))
         assertTrue(inactiveShadedBadge.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty())
+        composeRule.onNodeWithTag("floater_header_divider_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("floater_elbow_bar_chat").assertDoesNotExist()
         composeRule.onNodeWithTag("floater_body_chat").assertDoesNotExist()
 
         // Interactive callbacks remain wired in shaded state
@@ -240,6 +270,96 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         assertEquals(1, shadeClicks)
         assertEquals(1, minimiseClicks)
         assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun lcarsFloaterElbowRailOmitsDividerAndAlignsFlushInRtlAndShortHeights() {
+        var isFocused by mutableStateOf(true)
+        var floaterRect by mutableStateOf(LpRect(40, 40, 380, 300))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "lcars_rtl",
+                            title = "Chat",
+                            rect = floaterRect,
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = isFocused,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Body", modifier = Modifier.testTag("lcars_rtl_body_text"))
+                        }
+                    }
+                }
+            }
+        }
+
+        // RTL Active + Expanded
+        composeRule.onNodeWithTag("floater_header_divider_lcars_rtl").assertDoesNotExist()
+        val activeBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val activeBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val activeBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(activeBadgeBounds.bottom.value, activeBarBounds.top.value, 0.5f)
+        assertEquals(activeBadgeBounds.right.value, activeBarBounds.right.value, 0.5f)
+        assertTrue(activeBarBounds.width <= activeBadgeBounds.width)
+        assertTrue(activeBodyBounds.right <= activeBarBounds.left + 0.5.dp)
+
+        // RTL Inactive + Expanded
+        composeRule.runOnIdle { isFocused = false }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_header_divider_lcars_rtl").assertDoesNotExist()
+        val inactiveBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inactiveBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val inactiveBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(inactiveBadgeBounds.bottom.value, inactiveBarBounds.top.value, 0.5f)
+        assertEquals(inactiveBadgeBounds.right.value, inactiveBarBounds.right.value, 0.5f)
+        assertTrue(inactiveBarBounds.width <= inactiveBadgeBounds.width)
+        assertTrue(inactiveBodyBounds.right <= inactiveBarBounds.left + 0.5.dp)
+
+        // RTL Short floater: concave inner radius clamps safely without clipping body
+        composeRule.runOnIdle {
+            isFocused = true
+            floaterRect = LpRect(40, 40, 260, 56)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("floater_header_divider_lcars_rtl").assertDoesNotExist()
+        val shortBadgeBounds = composeRule.onNodeWithTag("floater_elbow_badge_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val shortBarBounds = composeRule.onNodeWithTag("floater_elbow_bar_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val shortBodyBounds = composeRule.onNodeWithTag("floater_body_lcars_rtl")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(shortBadgeBounds.bottom.value, shortBarBounds.top.value, 0.5f)
+        assertEquals(shortBadgeBounds.right.value, shortBarBounds.right.value, 0.5f)
+        assertTrue(shortBodyBounds.right <= shortBarBounds.left + 0.5.dp)
     }
 
     @Test
@@ -1513,7 +1633,9 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
     @Test
     fun floaterEscapeCloseAndTitlebarDoubleTapEmitExpectedAudioCues() {
         var canClose by mutableStateOf(true)
+        var canMinimise by mutableStateOf(true)
         var shadeCalls = 0
+        var minimiseCalls = 0
         var closeCalls = 0
         val sounds = mutableListOf<UiInteractionSound>()
 
@@ -1532,12 +1654,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                             stackIndex = 1,
                             isFocused = true,
                             shaded = false,
-                            canMinimise = true,
+                            canMinimise = canMinimise,
                             canClose = canClose,
                             onFocus = {},
                             onRectChange = {},
                             onToggleShade = { shadeCalls++ },
-                            onMinimise = {},
+                            onMinimise = { minimiseCalls++ },
                             onClose = { closeCalls++ },
                         ) {
                             Text(text = "Body", modifier = Modifier.testTag("audio_body_text"))
@@ -1555,15 +1677,27 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
         assertEquals(1, closeCalls)
+        assertEquals(0, minimiseCalls)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
 
-        // Escape stays silent when canClose is false.
+        // Escape falls back to minimise and emits DRAWER_CLOSE when !canClose && canMinimise.
         sounds.clear()
         composeRule.runOnIdle { canClose = false }
         composeRule.waitForIdle()
         val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
         composeRule.waitForIdle()
         assertEquals(1, closeCalls)
+        assertEquals(1, minimiseCalls)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), sounds)
+
+        // Escape stays silent and performs no action when both canClose and canMinimise are false.
+        sounds.clear()
+        composeRule.runOnIdle { canMinimise = false }
+        composeRule.waitForIdle()
+        val _ = floaterNode.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, closeCalls)
+        assertEquals(1, minimiseCalls)
         assertTrue(sounds.isEmpty())
 
         // Titlebar double-tap emits SELECTION_TICK and toggles shade.
@@ -4311,6 +4445,96 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val skeuoShadedChrome = requireNotNull(capturedChrome)
         val _ = composeRule.onNodeWithTag("desktop_floater_collapse_and_skeuo")
             .assertHeightIsEqualTo(maxOf(skeuoShadedChrome.titleBarHeight, 48.dp))
+    }
+
+    @Test
+    fun standaloneShadedResetPreservesBottomParkedYInStandardAndCompactModes() {
+        val viewport = LpViewport(1280, 800)
+        var standardRect by mutableStateOf(LpRect(120, 748, 420, 360))
+        var compactRect by mutableStateOf(LpRect(600, 748, 220, 360))
+        var capturedShadedHeaderHeightDp = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.POLISHED,
+                ) {
+                    capturedShadedHeaderHeightDp = resolveShadedFloaterOuterHeightDp(
+                        look = LocalLinkpointLook.current,
+                        layout = LocalLinkpointLayout.current,
+                    ).value.roundToInt().coerceAtLeast(1)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "shaded_reset_standard",
+                            title = "Inventory",
+                            rect = standardRect,
+                            viewport = viewport,
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = true,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = { standardRect = it },
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Standard body")
+                        }
+                        FloaterWindowFrame(
+                            panelId = "shaded_reset_compact",
+                            title = "Chat",
+                            rect = compactRect,
+                            viewport = viewport,
+                            stackIndex = 2,
+                            isFocused = true,
+                            shaded = true,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = { compactRect = it },
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Compact body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedY = (viewport.height - capturedShadedHeaderHeightDp).coerceAtMost(748)
+        assertTrue(
+            "Expected bottom-parked shaded yDp ($expectedY) to exceed full-height max yDp (${viewport.height - 360})",
+            expectedY > viewport.height - 360,
+        )
+
+        // Move both shaded floaters away from their initial bottom-parked position.
+        composeRule.runOnIdle {
+            standardRect = standardRect.copy(xDp = 40, yDp = 80)
+            compactRect = compactRect.copy(xDp = 500, yDp = 120)
+        }
+        composeRule.waitForIdle()
+
+        // Standard titlebar geometry popover Reset Window preserves bottom-parked shaded yDp.
+        val _ = composeRule.onNodeWithTag("floater_geometry_shaded_reset_standard").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_reset_shaded_reset_standard").performClick()
+        composeRule.waitForIdle()
+        assertEquals(LpRect(120, expectedY, 420, 360), standardRect)
+
+        // Compact overflow titlebar geometry popover Reset Window preserves bottom-parked shaded yDp.
+        val _ = composeRule.onNodeWithTag("floater_overflow_shaded_reset_compact").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_overflow_geometry_shaded_reset_compact").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_reset_shaded_reset_compact").performClick()
+        composeRule.waitForIdle()
+        assertEquals(LpRect(600, expectedY, 220, 360), compactRect)
     }
 
     private fun pixelLuminance(argb: Int): Double {

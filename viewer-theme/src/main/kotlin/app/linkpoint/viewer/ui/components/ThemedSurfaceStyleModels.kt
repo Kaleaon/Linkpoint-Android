@@ -221,7 +221,7 @@ fun resolveThemedSurfaceStyle(
                 colorScheme.onSurface
             },
             alternate = colorScheme.onBackground,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = look.textFloor,
         )
     } else if (usesDefaultCardSurface) {
         look.cardContentColor
@@ -229,7 +229,7 @@ fun resolveThemedSurfaceStyle(
         ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
             contrastBg,
-            ColorContrast.WCAG_AA_TEXT,
+            look.textFloor,
         )
     }
     val defaultBorder = when (role) {

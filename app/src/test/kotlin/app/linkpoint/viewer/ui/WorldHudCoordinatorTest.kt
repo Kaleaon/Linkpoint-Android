@@ -23,6 +23,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.hudSurfaceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -7614,5 +7615,349 @@ class WorldHudCoordinatorTest {
         )
         assertTrue(collapsedBudget.collapsedToPill)
         assertFalse(collapsedBudget.showHintLine)
+    }
+
+    @Test
+    fun reverseTransitionsClearBoth2dAnd3dHudEditModes() {
+        val editingStates = listOf(
+            "2D HUD edit mode" to WorldHudOverlayState().enterHud2dEditLayoutMode(),
+            "3D HUD edit mode" to WorldHudOverlayState().enterHudEditLayoutMode(),
+        )
+
+        for ((label, state) in editingStates) {
+            // 1. openTool clears both edit modes for every non-NONE tool
+            for (tool in ActiveWorldTool.entries.filter { it != ActiveWorldTool.NONE }) {
+                val afterTool = state.openTool(tool)
+                assertEquals("$label -> openTool($tool) must activate tool", tool, afterTool.activeTool)
+                assertFalse("$label -> openTool($tool) must clear hud2dEditLayoutMode", afterTool.hud2dEditLayoutMode)
+                assertFalse("$label -> openTool($tool) must clear hudEditLayoutMode", afterTool.hudEditLayoutMode)
+            }
+
+            // toggleTool opening a tool also clears both edit modes
+            val afterToggle = state.toggleTool(ActiveWorldTool.QUICK_PREFS)
+            assertEquals(ActiveWorldTool.QUICK_PREFS, afterToggle.activeTool)
+            assertFalse("$label -> toggleTool must clear hud2dEditLayoutMode", afterToggle.hud2dEditLayoutMode)
+            assertFalse("$label -> toggleTool must clear hudEditLayoutMode", afterToggle.hudEditLayoutMode)
+
+            // 2. openPick clears both edit modes
+            val afterPick = state.openPick()
+            assertTrue("$label -> openPick must set hasSelectedPick", afterPick.hasSelectedPick)
+            assertFalse("$label -> openPick must clear hud2dEditLayoutMode", afterPick.hud2dEditLayoutMode)
+            assertFalse("$label -> openPick must clear hudEditLayoutMode", afterPick.hudEditLayoutMode)
+
+            // 3. setCameraControlsExpanded(true) clears both edit modes
+            val afterCam = state.setCameraControlsExpanded(true)
+            assertTrue("$label -> setCameraControlsExpanded(true) must expand camera controls", afterCam.camControlsExpanded)
+            assertFalse("$label -> setCameraControlsExpanded(true) must clear hud2dEditLayoutMode", afterCam.hud2dEditLayoutMode)
+            assertFalse("$label -> setCameraControlsExpanded(true) must clear hudEditLayoutMode", afterCam.hudEditLayoutMode)
+
+            // 4. setChatMiniFeedExpanded(true) clears both edit modes
+            val afterChat = state.setChatMiniFeedExpanded(true)
+            assertTrue("$label -> setChatMiniFeedExpanded(true) must expand chat mini-feed", afterChat.chatMiniFeedExpanded)
+            assertFalse("$label -> setChatMiniFeedExpanded(true) must clear hud2dEditLayoutMode", afterChat.hud2dEditLayoutMode)
+            assertFalse("$label -> setChatMiniFeedExpanded(true) must clear hudEditLayoutMode", afterChat.hudEditLayoutMode)
+        }
+    }
+
+    @Test
+    fun enterAndExitHudEditLayoutModeClears2dEditModeAndConflictingOverlays() {
+        val initial = WorldHudOverlayState(
+            activeTool = ActiveWorldTool.QUICK_PREFS,
+            hasSelectedPick = true,
+            camControlsExpanded = true,
+            showHoverPopover = true,
+            hudMenuOpen = true,
+            hud2dEditLayoutMode = true,
+            diagnosticPickMode = true,
+            chatMiniFeedExpanded = true,
+        )
+
+        val editing3d = initial.enterHudEditLayoutMode()
+        assertTrue(editing3d.hudEditLayoutMode)
+        assertFalse("Entering 3D HUD adjust must clear hud2dEditLayoutMode", editing3d.hud2dEditLayoutMode)
+        assertEquals(ActiveWorldTool.NONE, editing3d.activeTool)
+        assertFalse(editing3d.hasSelectedPick)
+        assertFalse(editing3d.camControlsExpanded)
+        assertFalse(editing3d.showHoverPopover)
+        assertFalse(editing3d.hudMenuOpen)
+        assertFalse(editing3d.diagnosticPickMode)
+        assertFalse(editing3d.chatMiniFeedExpanded)
+        assertTrue(editing3d.anyTransientOverlayOpen)
+
+        val exited = editing3d.exitHudEditLayoutMode()
+        assertFalse(exited.hudEditLayoutMode)
+        assertFalse(exited.anyTransientOverlayOpen)
+    }
+
+    @Test
+    fun shouldShowHud2dSnapGridOverlaySuppressesGridWhenConflictingOverlaysAreActive() {
+        assertTrue(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+            ),
+        )
+        assertFalse(shouldShowHud2dSnapGridOverlay(zenMode = true, hud2dEditLayoutMode = true))
+        assertFalse(shouldShowHud2dSnapGridOverlay(zenMode = false, hud2dEditLayoutMode = false))
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                hudEditLayoutMode = true,
+            ),
+        )
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                activeTool = ActiveWorldTool.QUICK_PREFS,
+            ),
+        )
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                hasSelectedPick = true,
+            ),
+        )
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                camControlsExpanded = true,
+            ),
+        )
+        assertFalse(
+            shouldShowHud2dSnapGridOverlay(
+                zenMode = false,
+                hud2dEditLayoutMode = true,
+                chatMiniFeedExpanded = true,
+            ),
+        )
+    }
+
+    @Test
+    fun oneHandedUnifiedSolverWithReleaseKeysAndMcpKillSwitchPreventsBannerAndSoundRadarOverlap() {
+        val viewportWidth = 390f
+        val viewportHeight = 844f
+        val systemTopInsetDp = computeHudTopClearance(0.dp).value
+        val bannerHeightDp = HUD_MIN_TOP_BANNER_HEIGHT.value
+
+        for (mode in listOf(OneHandedHudMode.RIGHT_THUMB, OneHandedHudMode.LEFT_THUMB)) {
+            val layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(oneHandedMode = mode)
+            for (showTopEssentialsBar in listOf(true, false)) {
+                val withoutReleaseKeys = requireNotNull(
+                    WorldHudSlotLayout.solveOneHandedSlots(
+                        viewportWidthDp = viewportWidth,
+                        viewportHeightDp = viewportHeight,
+                        layoutSettings = layoutSettings,
+                        chatBarVisible = true,
+                        bannerActive = true,
+                        bannerHeightDp = bannerHeightDp,
+                        mcpKillSwitchVisible = true,
+                        zenMode = false,
+                        showTopEssentialsBar = showTopEssentialsBar,
+                        releaseKeysVisible = false,
+                        systemTopInsetDp = systemTopInsetDp,
+                        systemBottomInsetDp = 0f,
+                    ),
+                )
+                val solved = requireNotNull(
+                    WorldHudSlotLayout.solveOneHandedSlots(
+                        viewportWidthDp = viewportWidth,
+                        viewportHeightDp = viewportHeight,
+                        layoutSettings = layoutSettings,
+                        chatBarVisible = true,
+                        bannerActive = true,
+                        bannerHeightDp = bannerHeightDp,
+                        mcpKillSwitchVisible = true,
+                        zenMode = false,
+                        showTopEssentialsBar = showTopEssentialsBar,
+                        releaseKeysVisible = true,
+                        systemTopInsetDp = systemTopInsetDp,
+                        systemBottomInsetDp = 0f,
+                    ),
+                )
+                val label = "390x844 $mode topEssentials=$showTopEssentialsBar"
+
+                if (showTopEssentialsBar) {
+                    // Adding Release Keys chip grows the utility rail by 48dp chip + 6dp spacing = 54dp.
+                    assertEquals(
+                        "Release Keys chip must increase utility rail height by 54dp ($label)",
+                        54f,
+                        solved.utilityRailBounds.height - withoutReleaseKeys.utilityRailBounds.height,
+                        0.01f,
+                    )
+                    assertTrue(
+                        "Release Keys chip must raise thumbDockTopY above the without-Release-Keys rail ($label)",
+                        solved.thumbDockTopY < withoutReleaseKeys.thumbDockTopY,
+                    )
+                } else {
+                    // When Top Essentials is hidden, Release Keys is suppressed and restore controls replace core essentials.
+                    assertEquals(
+                        "Hidden Top Essentials rail height must match resolveOneHandedUtilityRailSpec ($label)",
+                        withoutReleaseKeys.utilityRailBounds.height,
+                        solved.utilityRailBounds.height,
+                        0.01f,
+                    )
+                }
+
+                val banner = requireNotNull(solved.bannerBounds)
+                val chatBar = requireNotNull(solved.chatBarBounds)
+                assertFalse(
+                    "Top banner must not overlap live utility rail ($label): banner=$banner rail=${solved.utilityRailBounds}",
+                    banner.overlaps(solved.utilityRailBounds),
+                )
+                assertFalse(
+                    "Top banner must not overlap action cluster ($label)",
+                    banner.overlaps(solved.actionClusterBounds),
+                )
+                assertFalse(
+                    "Top banner must not overlap movement pad ($label)",
+                    banner.overlaps(solved.movementPadBounds),
+                )
+                assertTrue(
+                    "Top banner must clear live utility rail by >= 8dp ($label), gap=${banner.verticalGapTo(solved.utilityRailBounds)}",
+                    banner.verticalGapTo(solved.utilityRailBounds) >= HUD_SLOT_VERTICAL_GUTTER.value - 0.01f,
+                )
+
+                val obstacles = collectSoundRadarHudObstacles(
+                    viewportWidthDp = viewportWidth,
+                    viewportHeightDp = viewportHeight,
+                    thumbstickPlacement = ThumbstickPlacement.LEFT,
+                    effectiveOneHandedMode = mode,
+                    movementPadVisible = true,
+                    actionClusterVisible = true,
+                    oneHandedGeometry = solved,
+                )
+                assertTrue(
+                    "Sound Radar obstacles must include solved utilityRailBounds ($label)",
+                    solved.utilityRailBounds in obstacles,
+                )
+                assertTrue(
+                    "Sound Radar obstacles must include solved bannerBounds ($label)",
+                    banner in obstacles,
+                )
+
+                val overlayOriginY = systemTopInsetDp
+                val overlayHeight = viewportHeight - overlayOriginY - (viewportHeight - chatBar.top)
+                val radarLayout = computeSoundRadarObstacleAwareLayout(
+                    overlayWidthDp = viewportWidth,
+                    overlayHeightDp = overlayHeight,
+                    overlayOriginXdp = 0f,
+                    overlayOriginYdp = overlayOriginY,
+                    showRadarRing = true,
+                    obstacleRects = obstacles,
+                )
+
+                val pillHeight = 40f
+                val leftWidth = radarLayout.leftEdgeMaxPillWidthDp.coerceAtMost(156f)
+                val rightWidth = radarLayout.rightEdgeMaxPillWidthDp.coerceAtMost(156f)
+                val probeCenterYs = listOf(
+                    (solved.utilityRailBounds.top - overlayOriginY).coerceIn(20f, overlayHeight - 20f),
+                    (banner.top + banner.height * 0.5f - overlayOriginY).coerceIn(20f, overlayHeight - 20f),
+                    overlayHeight * 0.25f,
+                )
+                val leftRequests = probeCenterYs.mapIndexed { idx, y ->
+                    SoundRadarPillLayoutRequest(index = idx, widthDp = leftWidth, heightDp = pillHeight, desiredCenterYDp = y)
+                }
+                val rightRequests = probeCenterYs.mapIndexed { idx, y ->
+                    SoundRadarPillLayoutRequest(index = idx, widthDp = rightWidth, heightDp = pillHeight, desiredCenterYDp = y)
+                }
+                val placedLeft = placeSoundRadarEdgePills(
+                    requests = leftRequests,
+                    safeIntervals = radarLayout.leftEdgeSafeIntervals,
+                    isLeft = true,
+                    overlayWidthDp = viewportWidth,
+                )
+                val placedRight = placeSoundRadarEdgePills(
+                    requests = rightRequests,
+                    safeIntervals = radarLayout.rightEdgeSafeIntervals,
+                    isLeft = false,
+                    overlayWidthDp = viewportWidth,
+                )
+                val allPlacedViewportRects = (placedLeft + placedRight).map { placed ->
+                    HudRect(
+                        left = placed.boundsLocal.left,
+                        top = placed.boundsLocal.top + overlayOriginY,
+                        right = placed.boundsLocal.right,
+                        bottom = placed.boundsLocal.bottom + overlayOriginY,
+                    )
+                }
+                assertTrue("Expected at least one Sound Radar pill to fit in safe intervals ($label)", allPlacedViewportRects.isNotEmpty())
+                for (pill in allPlacedViewportRects) {
+                    assertFalse(
+                        "Sound Radar pill must not overlap live utility rail ($label): pill=$pill rail=${solved.utilityRailBounds}",
+                        pill.overlaps(solved.utilityRailBounds),
+                    )
+                    assertFalse(
+                        "Sound Radar pill must not overlap top banner ($label): pill=$pill banner=$banner",
+                        pill.overlaps(banner),
+                    )
+                    assertFalse(
+                        "Sound Radar pill must not overlap action cluster ($label): pill=$pill action=${solved.actionClusterBounds}",
+                        pill.overlaps(solved.actionClusterBounds),
+                    )
+                    assertFalse(
+                        "Sound Radar pill must not overlap movement pad ($label): pill=$pill pad=${solved.movementPadBounds}",
+                        pill.overlaps(solved.movementPadBounds),
+                    )
+                    assertFalse(
+                        "Sound Radar pill must not overlap chat bar ($label): pill=$pill chat=$chatBar",
+                        pill.overlaps(chatBar),
+                    )
+                }
+            }
+        }
+
+        // Edge case 1: OneHandedHudMode.OFF and foldable postures disable one-handed geometry (return null).
+        assertNull(
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = viewportWidth,
+                viewportHeightDp = viewportHeight,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(oneHandedMode = OneHandedHudMode.OFF),
+                releaseKeysVisible = true,
+            ),
+        )
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 500, top = 0, right = 520, bottom = 1200),
+            isSeparating = true,
+        )
+        assertNull(
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = viewportWidth,
+                viewportHeightDp = viewportHeight,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(oneHandedMode = OneHandedHudMode.RIGHT_THUMB),
+                posture = bookPosture,
+                releaseKeysVisible = true,
+            ),
+        )
+
+        // Edge case 2: Short viewport still clamps utilityRailBounds height to maxUtilityRailHeightDp
+        // when both mcpKillSwitchVisible and releaseKeysVisible are active.
+        val shortSolved = requireNotNull(
+            WorldHudSlotLayout.solveOneHandedSlots(
+                viewportWidthDp = 360f,
+                viewportHeightDp = 500f,
+                layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(oneHandedMode = OneHandedHudMode.RIGHT_THUMB),
+                chatBarVisible = true,
+                bannerActive = true,
+                bannerHeightDp = bannerHeightDp,
+                mcpKillSwitchVisible = true,
+                showTopEssentialsBar = true,
+                releaseKeysVisible = true,
+                systemTopInsetDp = systemTopInsetDp,
+            ),
+        )
+        assertTrue(
+            "Utility rail height (${shortSolved.utilityRailBounds.height}) must clamp to maxUtilityRailHeightDp (${shortSolved.maxUtilityRailHeightDp})",
+            shortSolved.utilityRailBounds.height <= shortSolved.maxUtilityRailHeightDp + 0.01f,
+        )
+        val shortBanner = requireNotNull(shortSolved.bannerBounds)
+        assertFalse(
+            "Banner must not overlap clamped utility rail on short 360x500dp viewport",
+            shortBanner.overlaps(shortSolved.utilityRailBounds),
+        )
     }
 }

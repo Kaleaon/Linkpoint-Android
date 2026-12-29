@@ -98,7 +98,6 @@ import app.linkpoint.viewer.ui.AddCustomGridDialog
 import app.linkpoint.viewer.ui.DesktopChromeState
 import app.linkpoint.viewer.ui.DesktopMenuButtonsRow
 import app.linkpoint.viewer.ui.LiveDesignPreviewCard
-import app.linkpoint.viewer.ui.LiveDesignPreviewCardForTest
 import app.linkpoint.viewer.ui.LoginCardShell
 import app.linkpoint.viewer.ui.MoreHubTile
 import app.linkpoint.viewer.ui.MoreHubTileModel
@@ -845,7 +844,7 @@ class Win95ControlBevelComposeRobolectricTest {
                 palette = Palettes.byKey("win95_classic"),
                 layout = LayoutPacks.WIN95,
             ) {
-                LiveDesignPreviewCardForTest(
+                LiveDesignPreviewCard(
                     activeLayout = LayoutPacks.byKey(previewPackKey),
                     activePalette = Palettes.byKey("winamp_classic"),
                     crtEffectsEnabled = false,

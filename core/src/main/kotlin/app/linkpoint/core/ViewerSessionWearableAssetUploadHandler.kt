@@ -17,13 +17,6 @@ import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-internal fun ViewerSession.clearLocalHoverHeightOverride() {
-    synchronized(hoverOverrideLock) {
-        localHoverHeightOverride = null
-        localHoverHeightOverrideSetAtMs = 0L
-    }
-}
-
 internal fun ViewerSession.activeAvatarHoverZ(
     appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId),
 ): Float = run {
