@@ -673,9 +673,11 @@ fun TeleportModalSheetContent(
                     val maturityErrorReason = accountMaturity.lastErrorReason
                     if (isMaturityRestricted && maturityErrorReason != null) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = maturityErrorReason.formatLocalized(),
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                        ThemedInlineStatusBanner(
+                            message = maturityErrorReason.formatLocalized(),
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
                             modifier = Modifier.testTag("teleport_maturity_update_error"),
                         )
                     }
