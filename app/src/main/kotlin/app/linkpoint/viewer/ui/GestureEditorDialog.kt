@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1065,7 +1063,7 @@ internal fun GestureEditorDialogContent(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("gesture_editor_add_wait"),
                         ) {
-                            Icon(Icons.Filled.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Status.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_gesture_editor_step_wait))
                         }
@@ -1231,7 +1229,7 @@ private fun GestureStepRow(
         is GestureStep.Animation -> LinkpointIcons.Avatar.Animation
         is GestureStep.Sound -> LinkpointIcons.Media.VolumeOn
         is GestureStep.Chat -> LinkpointIcons.Comms.ChatThread
-        is GestureStep.Wait -> Icons.Filled.HourglassBottom
+        is GestureStep.Wait -> LinkpointIcons.Status.HourglassBottom
     }
     val stepTypeLabel = stringResource(GestureEditorLogic.stepTypeLabelRes(step))
     val stepSummaryText = GestureEditorLogic.stepSummary(

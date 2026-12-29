@@ -885,7 +885,7 @@ object ColorContrast {
         // Only adopt a mid-tone when it actually meets minRatio against every background; if no
         // single color can satisfy all backgrounds simultaneously, fall back to White or Black so
         // callers with a primary backdrop do not lose contrast against it.
-        val steps = 64
+        val steps = 256
         var bestHueMeeting: Color? = null
         var bestHueT = Float.MAX_VALUE
         for (step in 1 until steps) {

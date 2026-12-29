@@ -17,10 +17,13 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
+import app.linkpoint.core.scene.AssetBlacklistEntry
+import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildSyncManifest
@@ -50,11 +53,15 @@ import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
 import app.linkpoint.viewer.data.clearCachedFavoriteLandmarks
 import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.loadAssetBlacklist
 import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.loadContacts
 import app.linkpoint.viewer.data.loadCustomGrids
+import app.linkpoint.viewer.data.removeCustomGrid
 import app.linkpoint.viewer.data.removeSavedAccount
 import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.data.saveAssetBlacklist
 import app.linkpoint.viewer.data.saveAvatarOverrides
 import app.linkpoint.viewer.data.saveCachedFavoriteLandmarks
 import app.linkpoint.viewer.data.saveChatTranslationAutoThreadIds
@@ -2500,6 +2507,95 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.shoppingWishlistStore.clearAllGrids()
             server.stop(0)
             host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun prefsBlobContributorsSurfaceBlobOnlyInactiveGridAndSplitReclaimableFromPreserved() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/login") { ex ->
+            ex.sendResponseHeaders(200, 0)
+            ex.responseBody.close()
+        }
+        server.start()
+        val customGrid = Grid(
+            key = "prefs_blobs_inactive_${System.nanoTime()}",
+            label = "Prefs Blobs Inactive Grid",
+            loginUrl = "http://127.0.0.1:${server.address.port}/login",
+        )
+        val customScope = GridCacheKey.fromGrid(customGrid)
+        val agentId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        try {
+            val _ = host.prefs.addCustomGrid(customGrid)
+            host.customGrids.value = host.prefs.loadCustomGrids()
+            val customAccount = host.prefs.canonicalAccountScope(customGrid.key, "Blob Resident")
+
+            val muteRaw = "1 $peerId InactiveSpammer|0\n"
+            host.prefs.saveCachedMuteList(agentId, muteRaw, MuteListCodec.crc32(muteRaw), customScope)
+            host.prefs.saveContacts(
+                listOf(
+                    Contact(
+                        id = peerId.toString(),
+                        name = "Blob Friend",
+                        note = "Preserved",
+                        savedAt = 1L,
+                        updatedAt = 2L,
+                    ),
+                ),
+                customScope,
+            )
+            host.prefs.saveAssetBlacklist(
+                customAccount,
+                listOf(
+                    AssetBlacklistEntry(
+                        id = peerId,
+                        name = "Blocked Prim",
+                        type = AssetBlacklistType.OBJECT,
+                        regionName = "Sandbox",
+                        timestampMs = 10_000L,
+                    ),
+                ),
+            )
+
+            val expectedMuteBytes = host.prefs.blobStore.perGridMuteListBytesOnDisk()[customScope] ?: 0L
+            val expectedUserBytes = host.prefs.blobStore.perGridUserBlobBytesOnDisk()[customScope] ?: 0L
+            assertTrue(expectedMuteBytes > 0L)
+            assertTrue(expectedUserBytes > 0L)
+
+            val overview = host.caches.overview()
+            assertTrue(
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_MUTE_LIST_CACHE] ?: 0L) >= expectedMuteBytes,
+            )
+            assertTrue(
+                (overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS] ?: 0L) >= expectedUserBytes,
+            )
+            val customSummary = requireNotNull(overview.gridEntries.firstOrNull { it.gridKey == customScope })
+            assertEquals(expectedMuteBytes, customSummary.reclaimableBytes)
+            assertEquals(expectedUserBytes, customSummary.preservedBytes)
+
+            // Clearing the inactive grid removes MUTE_LIST while keeping user-authored blobs intact.
+            host.clearGridCache(customScope)
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(null, host.prefs.blobStore.perGridMuteListBytesOnDisk()[customScope])
+            assertEquals(expectedUserBytes, host.prefs.blobStore.perGridUserBlobBytesOnDisk()[customScope])
+            assertEquals(1, host.prefs.loadContacts(customScope).size)
+            assertEquals(1, host.prefs.loadAssetBlacklist(customAccount).size)
+
+            // Deleting the custom grid removes its user-authored blobs too.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertEquals(null, host.prefs.blobStore.perGridUserBlobBytesOnDisk()[customScope])
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            val _ = host.prefs.removeCustomGrid(customGrid.key)
+            host.customGrids.value = host.prefs.loadCustomGrids()
         }
     }
 }

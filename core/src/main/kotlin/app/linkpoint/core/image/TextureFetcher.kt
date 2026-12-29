@@ -435,7 +435,6 @@ class TextureFetcher(
     internal val requestedTargetsEntryCount: Int get() = synchronized(requestedTargetsLock) { requestedTargets.size }
     internal val localPreparedEntryCount: Int get() = synchronized(localPreparedLock) { localPreparedCache.size }
     internal val localPreparedCacheBytes: Long get() = synchronized(localPreparedLock) { localPreparedBytes }
-    internal val localPrepInFlightCount: Int get() = localPrepInFlight.size
 
     internal fun getRequestedTarget(key: UsageCacheKey): Int? = synchronized(requestedTargetsLock) {
         requestedTargets[key]

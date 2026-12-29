@@ -7921,7 +7921,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (
                 "pr-branch-cleanup.yml",
                 "post-merge-push-guard",
-                "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'\n",
+                "    if: >-\n"
+                "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||\n"
+                "      (github.event_name == 'push' && !github.event.deleted)\n",
                 "    if: github.event_name == 'workflow_dispatch'\n",
             ),
             (

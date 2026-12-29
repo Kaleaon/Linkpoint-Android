@@ -10,11 +10,15 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.avatarDrawDistanceMeters
+import app.linkpoint.viewer.data.avatarLodFactor
+import app.linkpoint.viewer.data.avatarPbrMaterialsMode
 import app.linkpoint.viewer.data.avatarPhysicsDetail
 import app.linkpoint.viewer.data.drawDistanceMeters
 import app.linkpoint.viewer.data.environmentAcousticsEnabled
 import app.linkpoint.viewer.data.frameRateCapKey
 import app.linkpoint.viewer.data.lodFactor
+import app.linkpoint.viewer.data.maxAttachmentsPerAvatar
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.maxDrawnObjects
 import app.linkpoint.viewer.data.maxNonImpostorAvatars
@@ -26,13 +30,20 @@ import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -194,6 +205,18 @@ internal fun ViewerHost.applyRuntimeDeviceTierReclassificationImpl(
     if (!prefs.hasPersistedKey("max_non_impostor_avatars")) {
         maxNonImpostorAvatars.value = prefs.maxNonImpostorAvatars
     }
+    if (!prefs.hasPersistedKey("avatar_lod_factor")) {
+        avatarLodFactor.value = prefs.avatarLodFactor
+    }
+    if (!prefs.hasPersistedKey("avatar_pbr_materials_mode")) {
+        avatarPbrMaterialsMode.value = prefs.avatarPbrMaterialsMode
+    }
+    if (!prefs.hasPersistedKey("avatar_draw_distance_meters")) {
+        avatarDrawDistanceMeters.value = prefs.avatarDrawDistanceMeters
+    }
+    if (!prefs.hasPersistedKey("max_attachments_per_avatar")) {
+        maxAttachmentsPerAvatar.value = prefs.maxAttachmentsPerAvatar
+    }
     if (!prefs.hasPersistedKey("avatar_physics_detail")) {
         avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
     }
@@ -343,6 +366,10 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     maxTextureDimension = maxTextureDimension.value,
     maxAvatarComplexity = maxAvatarComplexity.value,
     maxNonImpostorAvatars = maxNonImpostorAvatars.value,
+    avatarLodFactor = avatarLodFactor.value,
+    avatarPbrMaterialsMode = avatarPbrMaterialsMode.value,
+    avatarDrawDistanceMeters = avatarDrawDistanceMeters.value,
+    maxAttachmentsPerAvatar = maxAttachmentsPerAvatar.value,
     avatarPhysicsDetail = avatarPhysicsDetail.value,
     antiAliasingMode = antiAliasingMode.value,
     ssaoQuality = ssaoQuality.value,
@@ -354,32 +381,81 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     pbrMaterialsEnabled = pbrMaterialsEnabled.value,
 )
 
-internal fun ViewerHost.applyGraphicsSnapshotImpl(snapshot: GraphicsQualitySnapshot) {
+internal fun ViewerHost.createGraphicsQualitySnapshotFlow(): StateFlow<GraphicsQualitySnapshot> = combine(
+    listOf(
+        drawDistanceMeters,
+        maxDrawnObjects,
+        lodFactor,
+        dynamicResolutionEnabled,
+        shadowDetail,
+        shadowResolutionScale,
+        glowOn,
+        bounceLightLevel,
+        adaptiveExposure,
+        dynamicSkyIbl,
+        gpuSkinningEnabled,
+        vramBudgetMb,
+        maxTextureDimension,
+        maxAvatarComplexity,
+        maxNonImpostorAvatars,
+        avatarLodFactor,
+        avatarPbrMaterialsMode,
+        avatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar,
+        avatarPhysicsDetail,
+        antiAliasingMode,
+        ssaoQuality,
+        ssrEnabled,
+        keepWorldSceneInBackground,
+        predictiveTexturePreloading,
+        auroraSettings,
+        pbrMaterialsEnabled,
+    ),
+) {
+    currentGraphicsSnapshotImpl()
+}.distinctUntilChanged().stateIn(
+    scope = CoroutineScope(scope.coroutineContext + Dispatchers.Unconfined),
+    started = SharingStarted.Eagerly,
+    initialValue = currentGraphicsSnapshotImpl(),
+)
+
+internal fun ViewerHost.applyGraphicsSnapshotImpl(
+    snapshot: GraphicsQualitySnapshot,
+    scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+) {
     val s = snapshot.clamped()
-    setDrawDistanceMeters(s.drawDistanceMeters)
-    setMaxDrawnObjects(s.maxDrawnObjects)
-    setLodFactor(s.lodFactor)
-    setDynamicResolutionEnabled(s.dynamicResolutionEnabled)
-    setShadowDetail(s.shadowDetail)
-    setShadowResolutionScale(s.shadowResolutionScale)
-    setGlowOn(s.glowOn)
-    setBounceLightLevel(s.bounceLightLevel)
-    setAdaptiveExposure(s.adaptiveExposure)
-    setDynamicSkyIbl(s.dynamicSkyIbl)
-    setGpuSkinningEnabled(s.gpuSkinningEnabled)
-    setVramBudgetMb(s.vramBudgetMb)
-    setMaxTextureDimension(s.maxTextureDimension)
-    setMaxAvatarComplexity(s.maxAvatarComplexity)
-    setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
-    setAvatarPhysicsDetail(s.avatarPhysicsDetail)
-    setAntiAliasingMode(s.antiAliasingMode)
-    setSsaoQuality(s.ssaoQuality)
-    setSsrEnabled(s.ssrEnabled)
-    setKeepWorldSceneInBackground(s.keepWorldSceneInBackground)
-    setPredictiveTexturePreloading(s.predictiveTexturePreloading)
-    setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
-    auroraWeather.setAuroraSkyEnabled(s.auroraSkyEnabled)
-    setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
+    if (scope != GraphicsPresetApplyScope.AVATAR_ONLY) {
+        setDrawDistanceMeters(s.drawDistanceMeters)
+        setMaxDrawnObjects(s.maxDrawnObjects)
+        setLodFactor(s.lodFactor)
+        setDynamicResolutionEnabled(s.dynamicResolutionEnabled)
+        setShadowDetail(s.shadowDetail)
+        setShadowResolutionScale(s.shadowResolutionScale)
+        setGlowOn(s.glowOn)
+        setBounceLightLevel(s.bounceLightLevel)
+        setAdaptiveExposure(s.adaptiveExposure)
+        setDynamicSkyIbl(s.dynamicSkyIbl)
+        setVramBudgetMb(s.vramBudgetMb)
+        setMaxTextureDimension(s.maxTextureDimension)
+        setAntiAliasingMode(s.antiAliasingMode)
+        setSsaoQuality(s.ssaoQuality)
+        setSsrEnabled(s.ssrEnabled)
+        setKeepWorldSceneInBackground(s.keepWorldSceneInBackground)
+        setPredictiveTexturePreloading(s.predictiveTexturePreloading)
+        setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
+        auroraWeather.setAuroraSkyEnabled(s.auroraSkyEnabled)
+        setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
+    }
+    if (scope != GraphicsPresetApplyScope.WORLD_ONLY) {
+        setGpuSkinningEnabled(s.gpuSkinningEnabled)
+        setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
+        setAvatarLodFactor(s.avatarLodFactor)
+        setAvatarPbrMaterialsMode(s.avatarPbrMaterialsMode)
+        setAvatarDrawDistanceMeters(s.avatarDrawDistanceMeters)
+        setMaxAttachmentsPerAvatar(s.maxAttachmentsPerAvatar)
+        setAvatarPhysicsDetail(s.avatarPhysicsDetail)
+    }
 }
 
 internal fun ViewerHost.saveGraphicsPresetImpl(rawName: String): Boolean {

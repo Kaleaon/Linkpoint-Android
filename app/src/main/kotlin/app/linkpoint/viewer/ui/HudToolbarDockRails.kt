@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -107,42 +108,44 @@ internal fun WorldHudSideToolbarDockRail(
     onOpenToolbarButtons: () -> Unit,
     onSelectDisplayMode: (HudToolbarDisplayMode) -> Unit,
     modifier: Modifier = Modifier,
+    sideToolbarScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val specs = remember(buttonIds) {
         buttonIds.mapNotNull { HudToolbarActionCatalog.findById(it) }
     }
     if (specs.isEmpty()) return
 
-    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val baseSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val scaledMetrics = computeWorldSideToolbarScaledMetrics(
+        displayMode = displayMode,
+        sideToolbarScale = sideToolbarScale,
+        maxRailWidthDp = maxRailWidthDp,
+        baseSpacingDp = baseSpacing,
+    )
     val horizontalAlignment = if (edge == HudToolbarDockEdge.LEFT) {
         Alignment.Start
     } else {
         Alignment.End
     }
-    val effectiveMaxWidth = if (displayMode == HudToolbarDisplayMode.ICONS_ONLY) {
-        minOf(maxRailWidthDp, 64.dp)
-    } else {
-        minOf(maxRailWidthDp, 152.dp)
-    }.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
 
     Column(
         modifier = modifier
             .heightIn(max = maxRailHeightDp.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
-            .widthIn(max = effectiveMaxWidth)
+            .widthIn(max = scaledMetrics.effectiveMaxWidthDp)
             .verticalScroll(rememberScrollState())
             .testTag("world_toolbar_rail_${edge.key}"),
         horizontalAlignment = horizontalAlignment,
-        verticalArrangement = Arrangement.spacedBy(spacing),
+        verticalArrangement = Arrangement.spacedBy(scaledMetrics.itemSpacingDp),
     ) {
         for (spec in specs) {
             HudToolbarCatalogChip(
                 spec = spec,
                 edge = edge,
-                displayMode = displayMode,
+                displayMode = scaledMetrics.effectiveDisplayMode,
                 active = HudToolbarActionCatalog.isActionActive(spec.id, activeIndicators),
                 enabled = enabled,
                 recessed = recessed,
-                minHeight = HUD_MIN_TOUCH_TARGET,
+                minHeight = scaledMetrics.chipMinHeightDp,
                 onClick = { onDispatchAction(spec.id) },
                 onRemoveButton = { onRemoveButton(spec.id) },
                 onOpenToolbarButtons = onOpenToolbarButtons,

@@ -22,6 +22,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -615,5 +616,46 @@ class ThemedToolPanelCompactHeightRobolectricTest {
         val bounds = bodyNode.getUnclippedBoundsInRoot()
         assertTrue("Expected body width > 0dp, got ${bounds.width}", bounds.width > 0.dp)
         assertTrue("Expected body height >= 64dp, got ${bounds.height}", bounds.height >= 64.dp)
+    }
+
+    @Test
+    fun themedToolPanelEmbeddedInSheetPreservesHeaderAndCloseEvenWhenEmbeddedInFloater() {
+        var closeCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 400.dp, height = 320.dp)) {
+                    ThemedToolPanel(
+                        title = "Sheet Over Floater Title",
+                        subtitle = "Sheet voice status",
+                        onClose = { closeCount += 1 },
+                        closeTestTag = "sheet_over_floater_close",
+                        embeddedInSheet = true,
+                        embeddedInFloater = true,
+                        fillHeight = true,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("sheet_over_floater_panel"),
+                    ) {
+                        Text(
+                            text = "Sheet body content",
+                            modifier = Modifier.testTag("sheet_over_floater_body"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("tool_panel_chrome_header").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Sheet Over Floater Title").assertIsDisplayed()
+        composeRule.onNodeWithTag("tool_panel_embedded_status_row").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("sheet_over_floater_body").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("sheet_over_floater_close")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, closeCount)
     }
 }

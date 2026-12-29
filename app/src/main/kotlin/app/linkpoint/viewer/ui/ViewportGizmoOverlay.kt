@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -561,7 +558,7 @@ internal fun ViewportGizmoOverlay(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.world_build_studio_rotation),
-                        icon = Icons.AutoMirrored.Filled.RotateRight,
+                        icon = LinkpointIcons.Action.RotateRight,
                         selected = state.mode == GizmoMode.ROTATE,
                         role = Role.RadioButton,
                         allowHairlineTab = false,
@@ -570,7 +567,7 @@ internal fun ViewportGizmoOverlay(
                     )
                     ThemedHudChip(
                         label = stringResource(R.string.world_build_studio_size_section),
-                        icon = Icons.Filled.Straighten,
+                        icon = LinkpointIcons.Action.Straighten,
                         selected = state.mode == GizmoMode.SCALE,
                         role = Role.RadioButton,
                         allowHairlineTab = false,

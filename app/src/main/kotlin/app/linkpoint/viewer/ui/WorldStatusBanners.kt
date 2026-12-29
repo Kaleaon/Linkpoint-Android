@@ -107,6 +107,7 @@ internal fun ShowFriendsOnlyHudBanner(
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_friends_only_banner"),
     ) {
+        val innerCs = MaterialTheme.colorScheme
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -120,7 +121,6 @@ internal fun ShowFriendsOnlyHudBanner(
             Text(
                 text = stringResource(R.string.world_friends_only_banner_title),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -130,9 +130,9 @@ internal fun ShowFriendsOnlyHudBanner(
                 shape = look.buttonShape,
                 color = actionColors.container,
                 contentColor = actionColors.content,
-                borderColor = cs.hudOverlayBorderColor(
+                borderColor = innerCs.hudOverlayBorderColor(
                     look = look,
-                    baseColor = cs.primary,
+                    baseColor = innerCs.primary,
                     surfaceBackground = actionColors.container,
                 ),
                 modifier = Modifier
@@ -146,7 +146,6 @@ internal fun ShowFriendsOnlyHudBanner(
                     Text(
                         text = stringResource(R.string.world_friends_only_banner_show_all),
                         style = MaterialTheme.typography.labelMedium,
-                        color = actionColors.content,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,
@@ -179,6 +178,7 @@ internal fun WorldFrozenBanner(
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("world_frozen_banner"),
     ) {
+        val innerCs = MaterialTheme.colorScheme
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -192,13 +192,12 @@ internal fun WorldFrozenBanner(
             Icon(
                 imageVector = LinkpointIcons.Action.ScrollFreeze,
                 contentDescription = null,
-                tint = cs.secondary,
+                tint = innerCs.secondary,
                 modifier = Modifier.size(18.dp),
             )
             Text(
                 text = stringResource(R.string.world_frozen_banner_label),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -209,9 +208,9 @@ internal fun WorldFrozenBanner(
                 shape = look.buttonShape,
                 color = resumeColors.container,
                 contentColor = resumeColors.content,
-                borderColor = cs.hudOverlayBorderColor(
+                borderColor = innerCs.hudOverlayBorderColor(
                     look = look,
-                    baseColor = cs.secondary,
+                    baseColor = innerCs.secondary,
                     surfaceBackground = resumeColors.container,
                 ),
                 modifier = Modifier
@@ -226,7 +225,6 @@ internal fun WorldFrozenBanner(
                     Text(
                         text = stringResource(R.string.world_frozen_banner_resume),
                         style = MaterialTheme.typography.labelMedium,
-                        color = resumeColors.content,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -279,7 +277,6 @@ internal fun WorldCaptureStatusBanner(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.capture_status_dismiss_cd),
-                        tint = bannerColors.content,
                     )
                 }
             }

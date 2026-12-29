@@ -206,9 +206,9 @@ class BoxUnpackCoordinatorTest {
         }
 
         override fun sceneContext(): BoxUnpackSceneContext? {
-            val activeSelfId = selfUuid
-            return if (connected && activeSelfId != null) {
-                BoxUnpackSceneContext(activeSelfId, sessionUuid, regionHandle)
+            val uuid = selfUuid
+            return if (connected && uuid != null) {
+                BoxUnpackSceneContext(uuid, sessionUuid, regionHandle)
             } else {
                 null
             }

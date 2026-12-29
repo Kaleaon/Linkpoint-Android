@@ -4198,6 +4198,184 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun toggleDesktopFloaterMinimisesAndRestoresNonClosableChatFloater() {
+        val initialRect = LpRect(xDp = 120, yDp = 90, widthDp = 440, heightDp = 320)
+        host.floatLayoutPanel("chat", initialRect)
+        var currentDestination = NavDestination.WORLD
+
+        // Open, non-minimised chat (canClose = false, canMinimise = true) minimises on toggle.
+        toggleDesktopFloaterInWorkspace(
+            floaterId = "chat",
+            host = host,
+            isDesktopFloatersMode = true,
+            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            onSelectDestination = { currentDestination = it },
+        )
+        val minimisedChat = checkNotNull(host.layoutState.value.panels["chat"])
+        assertTrue("Chat must stay open (permanent chrome) when minimised", minimisedChat.open)
+        assertTrue("Toggling open chat in Desktop Floaters mode must minimise it", minimisedChat.minimised)
+        assertEquals(initialRect, minimisedChat.floatRectDp)
+        val minimisedEntry = buildDesktopFloatersFromLayout(host.layoutState.value).first { it.id == "chat" }
+        assertFalse("Minimised chat must clear its View menu checkmark", minimisedEntry.isVisibleInViewMenu)
+
+        // Toggling minimised chat restores and focuses it at its previous floating rectangle.
+        toggleDesktopFloaterInWorkspace(
+            floaterId = "chat",
+            host = host,
+            isDesktopFloatersMode = true,
+            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            onSelectDestination = { currentDestination = it },
+        )
+        val restoredChat = checkNotNull(host.layoutState.value.panels["chat"])
+        assertTrue(restoredChat.open)
+        assertFalse("Second toggle must restore minimised chat", restoredChat.minimised)
+        assertEquals(initialRect, restoredChat.floatRectDp)
+        assertEquals("chat", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        assertEquals(NavDestination.WORLD, currentDestination)
+        val restoredEntry = buildDesktopFloatersFromLayout(host.layoutState.value).first { it.id == "chat" }
+        assertTrue("Restored chat must check its View menu item", restoredEntry.isVisibleInViewMenu)
+
+        // Outside Desktop Floaters mode, toggling open chat also falls back to minimise and restores on next toggle.
+        toggleDesktopFloaterInWorkspace(
+            floaterId = "chat",
+            host = host,
+            isDesktopFloatersMode = false,
+            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            onSelectDestination = { currentDestination = it },
+        )
+        val dockedMinimisedChat = checkNotNull(host.layoutState.value.panels["chat"])
+        assertTrue(dockedMinimisedChat.open)
+        assertTrue(dockedMinimisedChat.minimised)
+
+        toggleDesktopFloaterInWorkspace(
+            floaterId = "chat",
+            host = host,
+            isDesktopFloatersMode = false,
+            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            onSelectDestination = { currentDestination = it },
+        )
+        val dockedRestoredChat = checkNotNull(host.layoutState.value.panels["chat"])
+        assertTrue(dockedRestoredChat.open)
+        assertFalse(dockedRestoredChat.minimised)
+        assertEquals(NavDestination.CHAT, currentDestination)
+    }
+
+    @Test
+    fun handleFloaterKeyEventEscapeMinimisesNonClosableMinimisableAndIgnoresUndismissibleOrCaptured() {
+        val viewport = LpViewport(widthDp = 1280, heightDp = 800)
+        val rect = LpRect(xDp = 40, yDp = 40, widthDp = 420, heightDp = 300)
+        val escapeDown = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE),
+        )
+
+        var closeCount = 0
+        var minimiseCount = 0
+        assertTrue(
+            handleFloaterKeyEvent(
+                event = escapeDown,
+                rect = rect,
+                viewport = viewport,
+                canClose = false,
+                canMinimise = true,
+                isCaptured = false,
+                onRectChange = {},
+                onClose = { closeCount++ },
+                onMinimise = { minimiseCount++ },
+            ),
+        )
+        assertEquals(0, closeCount)
+        assertEquals(1, minimiseCount)
+
+        // Undismissible panel (canClose = false, canMinimise = false) leaves Escape unhandled.
+        assertFalse(
+            handleFloaterKeyEvent(
+                event = escapeDown,
+                rect = rect,
+                viewport = viewport,
+                canClose = false,
+                canMinimise = false,
+                isCaptured = false,
+                onRectChange = {},
+                onClose = { closeCount++ },
+                onMinimise = { minimiseCount++ },
+            ),
+        )
+        assertEquals(0, closeCount)
+        assertEquals(1, minimiseCount)
+
+        // Captured keyboard move/resize mode leaves Escape unhandled so capture mode exits cleanly.
+        assertFalse(
+            handleFloaterKeyEvent(
+                event = escapeDown,
+                rect = rect,
+                viewport = viewport,
+                canClose = false,
+                canMinimise = true,
+                isCaptured = true,
+                onRectChange = {},
+                onClose = { closeCount++ },
+                onMinimise = { minimiseCount++ },
+            ),
+        )
+        assertEquals(0, closeCount)
+        assertEquals(1, minimiseCount)
+
+        // Closable panel still prefers onClose over onMinimise.
+        assertTrue(
+            handleFloaterKeyEvent(
+                event = escapeDown,
+                rect = rect,
+                viewport = viewport,
+                canClose = true,
+                canMinimise = true,
+                isCaptured = false,
+                onRectChange = {},
+                onClose = { closeCount++ },
+                onMinimise = { minimiseCount++ },
+            ),
+        )
+        assertEquals(1, closeCount)
+        assertEquals(1, minimiseCount)
+    }
+
+    @Test
+    fun geometryPopoverResetWindowUnshadesAndExpandsControllerBackedFloater() {
+        host.floatLayoutPanel("inventory", LpRect(120, 760, 420, 360))
+        host.toggleLayoutPanelShaded("inventory")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(host.layoutState.value.panels["inventory"]?.shaded == true)
+        composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("floater_geometry_inventory").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_geometry_reset_inventory").performClick()
+        composeRule.waitForIdle()
+
+        assertFalse(host.layoutState.value.panels["inventory"]?.shaded == true)
+        assertFalse("inventory" in host.shadedLayoutPanels.value)
+        assertNull(host.layoutState.value.panels["inventory"]?.floatRectDp)
+        val _ = composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
+    }
+
+    @Test
     fun shouldHoistDesktopDockedToolAndBridgeLifecycleRespectModeZenAndClear() {
         assertTrue(
             shouldHoistDesktopDockedTool(

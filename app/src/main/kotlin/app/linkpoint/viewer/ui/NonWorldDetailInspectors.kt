@@ -253,7 +253,7 @@ internal fun ChatDetailInspector(
     val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
-    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val groups by host.session.groups.collectAsStateWithLifecycle()
@@ -470,7 +470,7 @@ internal fun ChatDetailInspector(
                 GroupRosterStateCollector(
                     lines = groupLines,
                     friendsFlow = host.session.friends,
-                    nearbyFlow = host.session.nearby,
+                    nearbyFlow = host.visibleNearby,
                     contactsFlow = host.contacts,
                     mutedIds = mutedIds,
                     selfId = selfId,
@@ -1696,10 +1696,10 @@ internal fun ObjectsDetailInspector(
         val isSelfAvatar = selected.isAvatar && targetFullId == host.session.selfId
         val isOwnerSelf = !selected.isAvatar && !isAttachment &&
             host.session.selfId != null && ownerId == host.session.selfId
-        val currentLiveProps = liveProps
-        val isForSale = !selected.isAvatar && (currentLiveProps?.isForSale ?: selected.isForSale)
-        val salePrice = if (currentLiveProps?.isForSale == true) currentLiveProps.salePrice else selected.salePrice
-        val saleType = if (currentLiveProps?.isForSale == true) currentLiveProps.saleType else selected.saleType
+        val props = liveProps
+        val isForSale = !selected.isAvatar && (props?.isForSale ?: selected.isForSale)
+        val salePrice = if (props?.isForSale == true) props.salePrice else selected.salePrice
+        val saleType = if (props?.isForSale == true) props.saleType else selected.saleType
         val taskInventoryState = targetFullId?.let { taskInventoryStates[it] }
         val loadedTaskItems = (taskInventoryState as? TaskInventoryLoadState.Loaded)?.items
         val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript }.orEmpty() }
