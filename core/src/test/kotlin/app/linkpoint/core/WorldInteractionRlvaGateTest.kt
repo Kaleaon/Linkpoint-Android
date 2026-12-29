@@ -544,4 +544,112 @@ class WorldInteractionRlvaGateTest {
         val _ = h.rlva.processCommand(controllerB, "DenierB", "@editobj:$unloadedId=n")
         assertFalse(h.gate.canEditObject(objectId = unloadedId).isAllowed)
     }
+
+    @Test
+    fun `land purchase gate enforces buy, pay, and interact with typed notices and disabled fast path`() {
+        val h = Harness()
+
+        assertTrue(h.gate.canBuyLandOrPass().isAllowed)
+        assertTrue(h.gate.requireRlvaLandPurchaseAllowed().isAllowed)
+        assertTrue(h.emitted.isEmpty())
+
+        // @buy=n blocks with RlvaBuyRestricted.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@buy=n")
+        val buyDecision = h.gate.requireRlvaLandPurchaseAllowed()
+        assertTrue(buyDecision is WorldInteractionRlvaGate.Decision.Blocked)
+        assertEquals(SessionNoticeReason.RlvaBuyRestricted, (buyDecision as WorldInteractionRlvaGate.Decision.Blocked).typedReason)
+        assertEquals(SessionNoticeReason.RlvaBuyRestricted, h.emitted.last().typedReason)
+
+        // @pay=n blocks with RlvaPayRestricted when @buy is unrestricted.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@buy=y,pay=n")
+        val payDecision = h.gate.requireRlvaLandPurchaseAllowed()
+        assertTrue(payDecision is WorldInteractionRlvaGate.Decision.Blocked)
+        assertEquals(SessionNoticeReason.RlvaPayRestricted, (payDecision as WorldInteractionRlvaGate.Decision.Blocked).typedReason)
+        assertEquals(SessionNoticeReason.RlvaPayRestricted, h.emitted.last().typedReason)
+
+        // @interact=n blocks with RlvaInteractRestricted when @buy and @pay are unrestricted.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@pay=y,interact=n")
+        val interactDecision = h.gate.requireRlvaLandPurchaseAllowed()
+        assertTrue(interactDecision is WorldInteractionRlvaGate.Decision.Blocked)
+        assertEquals(SessionNoticeReason.RlvaInteractRestricted, (interactDecision as WorldInteractionRlvaGate.Decision.Blocked).typedReason)
+        assertEquals(SessionNoticeReason.RlvaInteractRestricted, h.emitted.last().typedReason)
+
+        // Disabled RLVa fast path allows immediately even with active restrictions stored.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@buy=n,pay=n,interact=n")
+        assertTrue(h.gate.canBuyLandOrPass(rlvaEnabled = false).isAllowed)
+        h.rlva.enabled = false
+        assertTrue(h.gate.canBuyLandOrPass().isAllowed)
+        assertTrue(h.gate.requireRlvaLandPurchaseAllowed().isAllowed)
+    }
+
+    @Test
+    fun `land edit gate enforces interact, edit, edit_sec, editworld, editobj, uuid exceptions, and disabled fast path`() {
+        val h = Harness()
+        populateScene(h)
+        val unloadedTaskId = UUID.fromString("99999999-9999-4999-8999-999999999999")
+        val otherControllerId = UUID.fromString("88888888-8888-4888-8888-888888888888")
+
+        assertTrue(h.gate.canModifyLandOrReturnObjects().isAllowed)
+        assertTrue(h.gate.requireRlvaLandEditAllowed().isAllowed)
+        assertTrue(h.emitted.isEmpty())
+
+        // @interact=n emits RlvaInteractRestricted.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@interact=n")
+        val interactBlocked = h.gate.requireRlvaLandEditAllowed()
+        assertTrue(interactBlocked is WorldInteractionRlvaGate.Decision.Blocked)
+        assertEquals(SessionNoticeReason.RlvaInteractRestricted, (interactBlocked as WorldInteractionRlvaGate.Decision.Blocked).typedReason)
+        assertEquals(SessionNoticeReason.RlvaInteractRestricted, h.emitted.last().typedReason)
+
+        // @edit=n blocks terrain/parcel-wide ops and targeted estate returns with RlvaEditRestricted.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@clear")
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@edit=n")
+        val editBlocked = h.gate.requireRlvaLandEditAllowed()
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, (editBlocked as WorldInteractionRlvaGate.Decision.Blocked).typedReason)
+        assertEquals(SessionNoticeReason.RlvaEditRestricted, h.emitted.last().typedReason)
+        assertFalse(h.gate.canModifyLandOrReturnObjects(localId = 200L).isAllowed)
+        assertFalse(h.gate.canModifyLandOrReturnObjects(objectId = unloadedTaskId).isAllowed)
+
+        // @edit:<uuid>=add exempts matching target UUID and linkset child via root resolution.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@edit:$worldRootId=add,edit:$unloadedTaskId=add")
+        assertFalse(h.gate.canModifyLandOrReturnObjects().isAllowed)
+        assertTrue(h.gate.canModifyLandOrReturnObjects(localId = 200L).isAllowed)
+        assertTrue(h.gate.canModifyLandOrReturnObjects(localId = 201L).isAllowed)
+        assertTrue(h.gate.canModifyLandOrReturnObjects(objectId = unloadedTaskId).isAllowed)
+
+        // @edit_sec=n blocks unless the same controller grants the exception.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@clear")
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@edit_sec=n")
+        val _ = h.rlva.processCommand(otherControllerId, "RelayB", "@edit:$unloadedTaskId=add")
+        assertFalse(h.gate.canModifyLandOrReturnObjects(objectId = unloadedTaskId).isAllowed)
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@edit:$unloadedTaskId=add")
+        assertTrue(h.gate.canModifyLandOrReturnObjects(objectId = unloadedTaskId).isAllowed)
+
+        // @editworld=n blocks land edits and estate returns unless exempted via @editworld:<uuid>=add.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@clear")
+        val _ = h.rlva.processCommand(otherControllerId, "RelayB", "@clear")
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@editworld=n")
+        assertFalse(h.gate.canModifyLandOrReturnObjects().isAllowed)
+        assertFalse(h.gate.canModifyLandOrReturnObjects(localId = 200L).isAllowed)
+        assertFalse(h.gate.canModifyLandOrReturnObjects(objectId = unloadedTaskId).isAllowed)
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@editworld:$worldRootId=add")
+        assertTrue(h.gate.canModifyLandOrReturnObjects(localId = 200L).isAllowed)
+        assertTrue(h.gate.canModifyLandOrReturnObjects(localId = 201L).isAllowed)
+        assertFalse(h.gate.canModifyLandOrReturnObjects(objectId = unloadedTaskId).isAllowed)
+
+        // @editobj:<uuid>=n overrides even when global @edit/@editworld are unrestricted.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@clear")
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@editobj:$worldRootId=n,editobj:$unloadedTaskId=n")
+        assertTrue(h.gate.canModifyLandOrReturnObjects().isAllowed)
+        assertFalse(h.gate.canModifyLandOrReturnObjects(localId = 200L).isAllowed)
+        assertFalse(h.gate.canModifyLandOrReturnObjects(localId = 201L).isAllowed)
+        assertFalse(h.gate.canModifyLandOrReturnObjects(objectId = unloadedTaskId).isAllowed)
+
+        // Disabled RLVa fast path allows immediately with zero scene lookups.
+        val _ = h.rlva.processCommand(controllerId, "Collar", "@edit=n,interact=n")
+        assertTrue(h.gate.canModifyLandOrReturnObjects(localId = 200L, rlvaEnabled = false).isAllowed)
+        h.rlva.enabled = false
+        assertTrue(h.gate.canModifyLandOrReturnObjects().isAllowed)
+        assertTrue(h.gate.canModifyLandOrReturnObjects(objectId = unloadedTaskId).isAllowed)
+        assertTrue(h.gate.requireRlvaLandEditAllowed(localId = 200L).isAllowed)
+    }
 }
