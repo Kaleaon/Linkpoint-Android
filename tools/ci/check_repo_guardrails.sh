@@ -129,7 +129,9 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
+    "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
+    "tools/ci/check_trace_catalog_parity.py"
     "tools/ci/promote_device_baselines.py"
     "tools/ci/prune_merged_branches.py"
     "tools/ci/prune_merged_branches.sh"
@@ -743,9 +745,19 @@ if str(tools_ci_dir) not in sys.path:
     sys.path.insert(0, str(tools_ci_dir))
 
 _MODULE_CACHE = {}
+_FAILED_TOOLS: list[tuple[str, int]] = []
 
 
-def run_tool(script_name: str, argv: list[str]) -> None:
+def _format_tool_label(script_name: str, argv: list[str]) -> str:
+    for flag in ("--validate-baseline", "--validate-latency-baseline"):
+        if flag in argv:
+            idx = argv.index(flag)
+            if idx + 1 < len(argv):
+                return f"{script_name} ({Path(argv[idx + 1]).name})"
+    return script_name
+
+
+def run_tool(script_name: str, argv: list[str]) -> int:
     script_path = tools_ci_dir / script_name
     mod = _MODULE_CACHE.get(script_name)
     if mod is None:
@@ -768,10 +780,11 @@ def run_tool(script_name: str, argv: list[str]) -> None:
     finally:
         sys.argv = old_argv
 
+    sys.stdout.flush()
+    sys.stderr.flush()
     if rc:
-        sys.stdout.flush()
-        sys.stderr.flush()
-        sys.exit(rc)
+        _FAILED_TOOLS.append((_format_tool_label(script_name, argv), rc))
+    return rc
 
 
 def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
@@ -887,18 +900,15 @@ def run_scanners_parallel(scanners: tuple[tuple[str, list[str]], ...]) -> None:
             )
         results = [futures_by_index[idx].result() for idx in range(len(scanners))]
 
-    first_failure_rc = 0
-    for rc, out_text, err_text in results:
+    for (script_name, args), (rc, out_text, err_text) in zip(scanners, results):
         if out_text:
             sys.stdout.write(out_text)
         if err_text:
             sys.stderr.write(err_text)
-        if rc != 0 and first_failure_rc == 0:
-            first_failure_rc = rc
+        if rc != 0:
+            _FAILED_TOOLS.append((_format_tool_label(script_name, args), rc))
     sys.stdout.flush()
     sys.stderr.flush()
-    if first_failure_rc != 0:
-        sys.exit(first_failure_rc)
 
 
 run_scanners_parallel(
@@ -912,8 +922,10 @@ run_scanners_parallel(
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
+        ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
         ("sort_string_catalogs.py", ["--check"]),
         ("check_xml_localization_guardrails.py", xml_localization_args),
     )
@@ -951,7 +963,8 @@ if benchmark_record_path.is_file():
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
-        sys.exit(1)
+        sys.stderr.flush()
+        _FAILED_TOOLS.append(("benchmark-record.yml", 1))
 
 opensim_workload_args = [
     "--validate-baseline", "tools/ci/opensim_workload_baseline.json",
@@ -1037,6 +1050,16 @@ opensim_latency_args = [
     "--require-run-provenance",
 ]
 run_tool("report_junit.py", opensim_latency_args)
+
+if _FAILED_TOOLS:
+    summary_items = ", ".join(f"{name} (exit {rc})" for name, rc in _FAILED_TOOLS)
+    print(
+        f"check_repo_guardrails error: {len(_FAILED_TOOLS)} Python guardrail check(s) failed: {summary_items}",
+        file=sys.stderr,
+    )
+    sys.stdout.flush()
+    sys.stderr.flush()
+    sys.exit(_FAILED_TOOLS[0][1] if len(_FAILED_TOOLS) == 1 else 1)
 PY
 
 # Verify app/src/main/baseline-prof.txt and app/src/main/startup-prof.txt anti-placeholder guardrails:
@@ -2399,14 +2422,6 @@ else
     end
   end
 
-  heavy_android_jobs = %w[
-    app-lint-release
-    app-build
-    app-instrumentation
-    app-macrobenchmark
-    import-build-compile
-    benchmarks
-  ]
   reusable_jobs.each do |job_id, job|
     next if job_id == "detect-changes" || job_id == "repo-guardrails"
     next unless job.is_a?(Hash)
@@ -2420,12 +2435,11 @@ else
     unless needs_list.include?("detect-changes")
       errors << "reusable-verify.yml (job #{job_id}): must declare needs: [detect-changes] (got #{raw_needs.inspect})"
     end
-    if heavy_android_jobs.include?(job_id)
-      unless needs_list.include?("repo-guardrails")
-        errors << "reusable-verify.yml (job #{job_id}): must gate on repo-guardrails in needs so guardrail failures do not allocate heavy Android runners (got #{raw_needs.inspect})"
-      end
-    elsif job_id != "verify-gate" && needs_list.include?("repo-guardrails")
-      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so lightweight jobs still report feedback on guardrail failures (got #{raw_needs.inspect})"
+    if job_id != "verify-gate" && needs_list.include?("repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not depend on repo-guardrails so downstream verification jobs still report feedback on guardrail failures (got #{raw_needs.inspect})"
+    end
+    if job_id != "verify-gate" && job["if"].to_s.include?("needs.repo-guardrails")
+      errors << "reusable-verify.yml (job #{job_id}): must not reference needs.repo-guardrails in \"if\" so downstream verification jobs still report feedback on guardrail failures (got #{job["if"].inspect})"
     end
   end
 
@@ -2573,8 +2587,8 @@ else
     unless app_unit_strategy.is_a?(Hash) && app_unit_strategy["fail-fast"] == false
       errors << "reusable-verify.yml (job app-unit-tests): strategy.fail-fast must be false so all unit test shards report failures"
     end
-    if app_unit_shards != [0, 1, 2]
-      errors << "reusable-verify.yml (job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2] (got #{app_unit_shards.inspect})"
+    if app_unit_shards != [0, 1, 2, 3]
+      errors << "reusable-verify.yml (job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3] (got #{app_unit_shards.inspect})"
     end
     app_unit_steps = app_unit_tests_job["steps"].is_a?(Array) ? app_unit_tests_job["steps"] : []
     app_unit_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-unit-tests" }
@@ -2588,8 +2602,8 @@ else
       if app_unit_run.match?(/(?:^|\s):app:verifyRoborazziDebug(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must not run :app:verifyRoborazziDebug (isolated in app-roborazzi)"
       end
-      unless app_unit_run.include?("-Plinkpoint.testShardIndex=") && app_unit_run.include?("-Plinkpoint.testShardCount=3")
-        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.testShardIndex and -Plinkpoint.testShardCount=3"
+      unless app_unit_run.include?("-Plinkpoint.testShardIndex=") && app_unit_run.include?("-Plinkpoint.testShardCount=4")
+        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.testShardIndex and -Plinkpoint.testShardCount=4"
       end
       unless app_unit_run.include?("-Plinkpoint.excludeRoborazzi=true")
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass -Plinkpoint.excludeRoborazzi=true"

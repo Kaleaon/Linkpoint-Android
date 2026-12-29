@@ -25,11 +25,17 @@ var Prefs.maxTextureDimension: Int
         )
     }
 
-/** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
+/** Max avatar render complexity (ARC) before JellyDoll fallback (`0` = Unlimited, `15k..350k`, default 120k). */
 var Prefs.maxAvatarComplexity: Int
-    get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
-        .coerceIn(20_000, 350_000)
-    set(v) = editPrefs { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
+    get() = app.linkpoint.viewer.world.RenderSettingBounds.clampMaxAvatarComplexity(
+        sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity),
+    )
+    set(v) = editPrefs {
+        putInt(
+            "max_avatar_complexity",
+            app.linkpoint.viewer.world.RenderSettingBounds.clampMaxAvatarComplexity(v),
+        )
+    }
 
 /** Max nearby full-detail non-impostor avatars (`-1` = Auto, `0` = Unlimited, `1..65` = numeric cap). */
 var Prefs.maxNonImpostorAvatars: Int

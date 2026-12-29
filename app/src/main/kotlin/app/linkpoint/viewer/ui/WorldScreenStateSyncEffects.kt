@@ -783,6 +783,10 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
     }
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, rlvaEnabled, rlvaVisionSphere) {
+        renderer.rlvaEnabled = rlvaEnabled
+        renderer.rlvaVisionSphere = rlvaVisionSphere
+    }
 
     this.privacyShield = privacyShield
     this.griefPanicShield = griefPanicShield

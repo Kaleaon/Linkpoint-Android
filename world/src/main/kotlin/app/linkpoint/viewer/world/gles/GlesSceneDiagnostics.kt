@@ -1,8 +1,8 @@
 package app.linkpoint.viewer.world.gles
 
-import androidx.tracing.Trace
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.diagnostics.CoreTrace
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
@@ -646,18 +646,11 @@ internal fun runGlesRegionChangeCacheEviction(
 }
 
 /**
- * Wraps [block] in an Android Perfetto `Trace.beginSection` / `Trace.endSection` pair guaranteed
- * to close in `finally`, keeping OpenGL ES render-phase trace sections in parity with Filament.
+ * Wraps [block] in a [CoreTrace.section] span, keeping OpenGL ES render-phase trace sections in
+ * parity with Filament and `WorldFrameTrace` with `Trace.isEnabled()` gating and test-bridge
+ * observability.
  */
-internal inline fun <T> glesTraceSection(name: String, block: () -> T): T {
-    if (!Trace.isEnabled()) return block()
-    Trace.beginSection(name)
-    return try {
-        block()
-    } finally {
-        Trace.endSection()
-    }
-}
+internal inline fun <T> glesTraceSection(name: String, block: () -> T): T = CoreTrace.section(name, block)
 
 /**
  * Pure-Kotlin 1 Hz [WorldStats] builder for [GlesWorldRenderer.publishFrameTelemetryStats].

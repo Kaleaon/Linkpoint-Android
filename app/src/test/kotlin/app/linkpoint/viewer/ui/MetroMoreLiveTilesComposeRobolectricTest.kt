@@ -9,8 +9,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -51,8 +53,12 @@ import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +70,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
 
@@ -849,5 +856,226 @@ class MetroMoreLiveTilesComposeRobolectricTest {
         } finally {
             host.pendingMoreNavigation.value = null
         }
+    }
+
+    private fun collectTileTextLayoutResults(tileTag: String): List<Pair<String, TextLayoutResult>> {
+        val rootNode = composeRule.onNodeWithTag(tileTag, useUnmergedTree = true).fetchSemanticsNode()
+        val collected = mutableListOf<Pair<String, TextLayoutResult>>()
+
+        fun walk(node: SemanticsNode) {
+            val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+            if (action != null) {
+                val results = mutableListOf<TextLayoutResult>()
+                if (action.action?.invoke(results) == true && results.isNotEmpty()) {
+                    val label = node.config.getOrNull(SemanticsProperties.Text)
+                        ?.joinToString(separator = " ") { it.text }
+                        .orEmpty()
+                    results.forEach { collected += label to it }
+                }
+            }
+            node.children.forEach(::walk)
+        }
+        walk(rootNode)
+        return collected
+    }
+
+    private fun assertTileUnclippedAndMeetsTouchFloor(tileTag: String) {
+        val _ = composeRule.onNodeWithTag(tileTag)
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(96.dp)
+        val layouts = collectTileTextLayoutResults(tileTag)
+        assertTrue("Expected text layout results on $tileTag", layouts.isNotEmpty())
+        layouts.forEach { (text, layout) ->
+            val lastLineEllipsized = layout.lineCount > 0 && layout.isLineEllipsized(layout.lineCount - 1)
+            val lineOverflowsBoxWidth = (0 until layout.lineCount).any { line ->
+                layout.getLineRight(line) > layout.size.width + 1f
+            }
+            assertTrue(
+                "Expected unclipped text on $tileTag ('$text', input='${layout.layoutInput.text}', " +
+                    "lines=${layout.lineCount}, didOverflowHeight=${layout.didOverflowHeight}, " +
+                    "ellipsized=$lastLineEllipsized, lineOverflowsBoxWidth=$lineOverflowsBoxWidth, " +
+                    "size=${layout.size})",
+                !layout.didOverflowHeight && !lastLineEllipsized && !lineOverflowsBoxWidth,
+            )
+        }
+    }
+
+    private fun assertRowTilesEqualHeight(rowTags: List<String>) {
+        val bounds = rowTags.map { tag ->
+            tag to composeRule.onNodeWithTag(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+        }
+        val firstTop = bounds.first().second.top.value
+        val firstHeight = bounds.first().second.height.value
+        bounds.forEach { (tag, rect) ->
+            assertTrue(
+                "Expected $tag in same row as ${bounds.first().first} " +
+                    "(top=${rect.top.value}, expected ~$firstTop)",
+                abs(rect.top.value - firstTop) <= 2f,
+            )
+            assertTrue(
+                "Expected equalized row height for $tag (${rect.height.value}dp vs ${firstHeight}dp)",
+                abs(rect.height.value - firstHeight) <= 1f,
+            )
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h800dp")
+    fun metroMoreLiveTilesWrapSubtitlesWithoutEllipsisAndEqualizeRowHeightsOnCompactPhone360dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val worldRows = listOf(
+            listOf("more_item_outfits", "more_item_places"),
+            listOf("more_item_area_search", "more_item_parcel"),
+            listOf("more_item_my_land", "more_item_gestures"),
+            listOf("more_item_asset_upload", "more_item_controls"),
+            listOf("more_item_sound", "more_item_performance_deck"),
+            listOf("more_item_asset_blacklist", "more_item_avatar_render_settings"),
+        )
+        worldRows.forEach { rowTags ->
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(rowTags.first()))
+            rowTags.forEach(::assertTileUnclippedAndMeetsTouchFloor)
+            assertRowTilesEqualHeight(rowTags)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun metroMoreLiveTilesWrapSubtitlesWithoutEllipsisAndEqualizeRowsOnTablet1024dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tabletRows = listOf(
+            listOf("more_item_outfits", "more_item_places", "more_item_area_search", "more_item_parcel"),
+            listOf("more_item_my_land", "more_item_gestures", "more_item_asset_upload", "more_item_controls"),
+            listOf("more_item_sound", "more_item_performance_deck", "more_item_asset_blacklist", "more_item_avatar_render_settings"),
+        )
+        tabletRows.forEach { rowTags ->
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(rowTags.first()))
+            rowTags.forEach(::assertTileUnclippedAndMeetsTouchFloor)
+            assertRowTilesEqualHeight(rowTags)
+        }
+
+        val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag("more_item_notices"))
+        val socialFirstRow = listOf(
+            "more_item_profile",
+            "more_item_groups",
+            "more_item_notices",
+            "more_item_transactions",
+        )
+        socialFirstRow.forEach(::assertTileUnclippedAndMeetsTouchFloor)
+        assertRowTilesEqualHeight(socialFirstRow)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun metroMoreLiveTilesWrapSubtitlesWithoutEllipsisInTabletTwoPaneSplit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                NonWorldSplitHost(
+                    host = host,
+                    destination = NavDestination.MORE,
+                    splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                    posture = WindowPostureState.FLAT,
+                    containerOriginInWindow = Offset.Zero,
+                    containerWidthPx = 1024f,
+                    containerHeightPx = 768f,
+                    paneMode = PersistentSidePaneMode.BOTH,
+                    onCyclePaneMode = {},
+                    onSelectPaneMode = {},
+                    sidePaneVisible = true,
+                ) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val splitRows = listOf(
+            listOf("more_item_outfits", "more_item_places"),
+            listOf("more_item_area_search", "more_item_parcel"),
+            listOf("more_item_my_land", "more_item_gestures"),
+            listOf("more_item_asset_upload", "more_item_controls"),
+        )
+        splitRows.forEach { rowTags ->
+            val _ = composeRule.onNodeWithTag("more_menu_list").performScrollToNode(hasTestTag(rowTags.first()))
+            rowTags.forEach(::assertTileUnclippedAndMeetsTouchFloor)
+            assertRowTilesEqualHeight(rowTags)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun metroMoreHubStepsDownToSingleColumnUnderComfortableDensityAt360dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+        val comfortableTokens = LookResolver.densityTokensFor(DensityProfile.COMFORTABLE)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                val updatedLook = LocalLinkpointLook.current.copy(densityTokens = comfortableTokens)
+                CompositionLocalProvider(
+                    LocalLinkpointLook provides updatedLook,
+                    LocalLinkpointDensity provides comfortableTokens,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val outfitsBounds = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(96.dp)
+            .getUnclippedBoundsInRoot()
+        val placesBounds = composeRule.onNodeWithTag("more_item_places")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(96.dp)
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected 1-column step-down under COMFORTABLE density at 360dp: " +
+                "places top (${placesBounds.top.value}) >= outfits bottom (${outfitsBounds.bottom.value})",
+            placesBounds.top.value >= outfitsBounds.bottom.value - 1f,
+        )
+        assertTrue(
+            "Expected aligned left edges under COMFORTABLE density step-down " +
+                "(${outfitsBounds.left.value} vs ${placesBounds.left.value})",
+            abs(outfitsBounds.left.value - placesBounds.left.value) <= 2f,
+        )
     }
 }

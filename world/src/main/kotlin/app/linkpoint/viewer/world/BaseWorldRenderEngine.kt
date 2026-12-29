@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
 import app.linkpoint.viewer.world.shared.GizmoHandleId
@@ -90,6 +91,20 @@ abstract class BaseWorldRenderEngine internal constructor(
 
     @Volatile
     internal var lastCameraPose: CameraPose = initialCameraPose
+
+    @Volatile
+    internal var lastAvatarHeadWorld: Vec3 = Vec3(128f, 128f, 30f)
+
+    @Volatile
+    override var rlvaEnabled: Boolean = false
+
+    @Volatile
+    override var rlvaVisionSphere: RlvaVisionSphereState = RlvaVisionSphereState.INACTIVE
+
+    internal val _visionSphere3dDepthActive = MutableStateFlow(false)
+    override val visionSphere3dDepthActive: StateFlow<Boolean> = _visionSphere3dDepthActive.asStateFlow()
+
+    internal fun isVisionSphereRenderActive(): Boolean = rlvaEnabled && rlvaVisionSphere.active
 
     @Volatile
     internal var mouselookSelfVisibilitySnapshot: MouselookSelfVisibilitySnapshot =
