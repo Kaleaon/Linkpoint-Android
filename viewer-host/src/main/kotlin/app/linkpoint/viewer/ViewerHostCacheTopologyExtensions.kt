@@ -62,6 +62,7 @@ internal fun ViewerHost.clearAccountScopedState() {
     pendingCrossGridTeleportTarget.value = null
     shoppingWishlistControllerIfCreated()?.reset()
     roleplayController.resetSessionState()
+    clearSessionTransientSkyState()
 }
 
 internal suspend fun ViewerHost.switchActiveGridCacheLocked(
@@ -112,6 +113,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     }
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
+    clearSessionTransientSkyState()
     voiceLiveCaptions.resetForDisconnect()
     mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
     mcpApprovalNotifications.cancelForSessionReset()
