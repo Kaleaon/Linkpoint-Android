@@ -1097,6 +1097,7 @@ class LocalizedContextAndStringsTest {
             "ui/PeopleRadarListSections.kt",
             "ui/RadarPresenceComponents.kt",
             "ui/PresenceAndLogsUi.kt",
+            "ui/AltAccountSwitcherDialog.kt",
             "ui/SavedAccountRow.kt",
             "ui/PresenceStatusChip.kt",
             "ui/PresenceQuickStatusMenu.kt",
