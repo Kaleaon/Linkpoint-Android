@@ -57,6 +57,7 @@ import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.net.Messages
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -133,6 +134,51 @@ internal fun formatResidentHandle(displayName: String): String {
         .replace(Regex("[^a-z0-9._-]"), "")
         .trim('.')
     return if (normalized.isEmpty()) "—" else "@$normalized"
+}
+
+internal data class ProfileDisplayIdentity(
+    val displayName: String,
+    val handle: String,
+)
+
+internal fun resolveProfileDisplayIdentity(
+    rawDisplayName: String,
+    rawHandleSource: String,
+    isOwnProfile: Boolean,
+    hideNames: Boolean,
+    anonymousLabel: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME,
+): ProfileDisplayIdentity {
+    if (!isOwnProfile && hideNames) {
+        return ProfileDisplayIdentity(
+            displayName = anonymousLabel,
+            handle = "",
+        )
+    }
+    return ProfileDisplayIdentity(
+        displayName = rawDisplayName,
+        handle = formatResidentHandle(rawHandleSource),
+    )
+}
+
+internal fun resolveProfileRegionName(
+    activeRegionName: String?,
+    isOwnProfile: Boolean,
+    isTargetNearby: Boolean,
+    hideLocation: Boolean,
+    hiddenLocationLabel: String = PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION,
+): String? {
+    val cleanRegion = activeRegionName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when {
+        isOwnProfile -> PrivacyShieldPolicy.redactRegionOrParcelLabel(
+            rawLabel = cleanRegion,
+            hideLocation = hideLocation,
+            hiddenFallback = hiddenLocationLabel,
+        )
+
+        isTargetNearby -> if (hideLocation) null else cleanRegion
+
+        else -> null
+    }
 }
 
 internal fun buildProfileStatusLine(
@@ -231,9 +277,12 @@ internal fun ProfileScreen(
     val isBlocked = remember(mutedIds, activeTargetId) {
         activeTargetId != null && activeTargetId in mutedIds
     }
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+    val hiddenLocationLabel = stringResource(R.string.shell_root_location_hidden)
     val avatarNameEntry = activeTargetId?.let { avatarNames[it] }
     val residentFallback = stringResource(R.string.social_profile_resident_profile)
-    val displayName = if (isOwnProfile || activeTargetId == null) {
+    val rawDisplayName = if (isOwnProfile || activeTargetId == null) {
         targetName?.takeIf { it.isNotBlank() } ?: host.activeAccountLabel()
     } else {
         avatarNameEntry?.displayName?.takeIf { it.isNotBlank() }
@@ -242,11 +291,19 @@ internal fun ProfileScreen(
             ?: host.session.knownName(activeTargetId)?.takeIf { it.isNotBlank() }
             ?: residentFallback
     }
-    val handleSource = if (!isOwnProfile && !avatarNameEntry?.canonicalUsername.isNullOrBlank()) {
+    val rawHandleSource = if (!isOwnProfile && !avatarNameEntry?.canonicalUsername.isNullOrBlank()) {
         avatarNameEntry.canonicalUsername
     } else {
-        displayName
+        rawDisplayName
     }
+    val resolvedIdentity = resolveProfileDisplayIdentity(
+        rawDisplayName = rawDisplayName,
+        rawHandleSource = rawHandleSource,
+        isOwnProfile = isOwnProfile || activeTargetId == null,
+        hideNames = privacyPolicy.hideNames,
+        anonymousLabel = anonymousResidentLabel,
+    )
+    val displayName = resolvedIdentity.displayName
 
     val loadingProfileLabel = stringResource(R.string.loading_profile)
     val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
@@ -385,15 +442,15 @@ internal fun ProfileScreen(
     val onlineLabel = stringResource(
         if (isOnline) R.string.presence_status_online else R.string.presence_status_offline,
     )
-    val resolvedRegionName = if (isOwnProfile) {
-        activeRegion?.name
-    } else if (activeTargetId != null && nearby.any { it.id == activeTargetId }) {
-        activeRegion?.name
-    } else {
-        null
-    }
+    val resolvedRegionName = resolveProfileRegionName(
+        activeRegionName = activeRegion?.name,
+        isOwnProfile = isOwnProfile,
+        isTargetNearby = activeTargetId != null && nearby.any { it.id == activeTargetId },
+        hideLocation = privacyPolicy.hideLocation,
+        hiddenLocationLabel = hiddenLocationLabel,
+    )
     val statusLine = buildProfileStatusLine(
-        handle = formatResidentHandle(handleSource),
+        handle = resolvedIdentity.handle,
         onlineLabel = onlineLabel,
         regionName = resolvedRegionName,
     )
@@ -716,7 +773,12 @@ internal fun ProfileScreen(
                         item(key = "profile_card_rezzed") {
                             val validPartnerId = p.partnerId?.takeUnless { it == Messages.NULL_UUID }
                             val partnerName = validPartnerId?.let { pid ->
-                                knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
+                                val rawPartnerName = knownNames[pid] ?: host.session.knownName(pid) ?: pid.toString()
+                                if (privacyPolicy.hideNames && pid != resolvedSelfId) {
+                                    anonymousResidentLabel
+                                } else {
+                                    rawPartnerName
+                                }
                             }
                             ProfileRezzedCard(
                                 profile = p,

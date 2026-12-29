@@ -268,12 +268,10 @@ fun WorldChatBar(
     }
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
     val localTypingPeers by host.session.localTypingPeers.collectAsStateWithLifecycle()
-    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowNames()
-    }
+    val hideNearbyNames = privacyPolicy.hideNames
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
 
     fun openMiniFeed() {
         setShowFeed(true)
@@ -311,12 +309,21 @@ fun WorldChatBar(
         }
     }
 
-    LaunchedEffect(allChat, mutedIds, suppressChatSpeech) {
+    LaunchedEffect(allChat, mutedIds, suppressChatSpeech, hideNearbyNames, anonymousResidentLabel) {
         if (
             coalescer.ingest(
                 entries = allChat,
                 mutedIds = mutedIds,
                 suppress = suppressChatSpeech,
+                senderDisplay = { entry ->
+                    NearbyChatNamePolicy.displayChatEntrySender(
+                        entry = entry,
+                        selfId = host.session.selfId,
+                        canShowNames = !hideNearbyNames,
+                        localizedFallback = anonymousResidentLabel,
+                        systemNoticeLabel = chatAnnounceLabels.systemNotice,
+                    )
+                },
                 entryFilter = { isWorldChatLocalKind(it.kind) },
             )
         ) {
@@ -604,6 +611,8 @@ fun WorldChatBar(
                     openMiniFeed()
                 },
                 chatFontSize = chatFontSize,
+                hideNames = hideNearbyNames,
+                selfId = host.session.selfId,
             )
         }
 
@@ -634,6 +643,8 @@ fun WorldChatBar(
                 chatFontSize = chatFontSize,
                 chatTextColors = chatTextColors,
                 friendIds = friendIds,
+                hideNames = hideNearbyNames,
+                selfId = host.session.selfId,
             )
         }
 
@@ -669,7 +680,7 @@ fun WorldChatBar(
 
             val localTypingText = rememberLocalTypingText(
                 typingPeers = localTypingPeers,
-                redactNames = hideNearbyNames || privacyShield.isActive,
+                redactNames = hideNearbyNames,
             )
             if (localTypingText != null) {
                 LocalTypingIndicatorRow(

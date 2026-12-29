@@ -125,7 +125,13 @@ internal fun GroupNoticeCard(
                 )
             }
 
-            val senderDisplay = notice.senderName.ifBlank { "—" }
+            val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
+            val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+            val senderDisplay = resolveGroupNoticeDisplaySender(
+                rawSender = notice.senderName,
+                hideNames = hideNames,
+                anonymousResidentLabel = anonymousResidentLabel,
+            )
             val metaLine = if (showGroupName) {
                 stringResource(
                     R.string.social_group_notice_meta_group_and_from,
@@ -145,7 +151,7 @@ internal fun GroupNoticeCard(
             )
 
             if (notice.body.isNotBlank()) {
-                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { fallbackNoticeTitle }
+                val sourceLabel = notice.groupName.ifBlank { senderDisplay }.ifBlank { fallbackNoticeTitle }
                 val dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
                 val bodyStyle = if (dyslexiaReadingModeEnabled) {
                     app.linkpoint.viewer.theme.LayoutPacks.applyDyslexiaReadingStyle(MaterialTheme.typography.bodyMedium)
@@ -157,8 +163,12 @@ internal fun GroupNoticeCard(
                     rawText = notice.body,
                     onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
                     style = bodyStyle,
-                    resolveAgentName = { host.session.knownName(it) },
+                    resolveAgentName = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = !hideNames) {
+                        host.session.knownName(it)
+                    },
                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                    avatarNames = if (hideNames) emptyMap() else null,
+                    onRequestAgentNames = if (hideNames) ({}) else null,
                 )
             }
 

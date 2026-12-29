@@ -39,6 +39,22 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import java.util.UUID
+
+internal fun resolveVoiceParticipantDisplayName(
+    agentId: UUID,
+    rawName: String?,
+    selfId: UUID?,
+    hideNames: Boolean,
+    anonymousResidentLabel: String,
+): String {
+    val fallback = rawName?.trim()?.takeIf { it.isNotEmpty() } ?: agentId.toString().take(8)
+    return if (hideNames && agentId != selfId) {
+        anonymousResidentLabel
+    } else {
+        fallback
+    }
+}
 
 @Composable
 internal fun ParticipantMixerRow(
@@ -51,24 +67,28 @@ internal fun ParticipantMixerRow(
     canModerate: Boolean = false,
     moderationBusy: Boolean = false,
     onModeratorToggleMute: ((Boolean) -> Unit)? = null,
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
+    isSelf: Boolean = false,
 ) {
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+    val effectiveDisplayName = if (hideNames && !isSelf) anonymousResidentLabel else displayName
     var muted by remember(participant.agentId, participant.muted) { mutableStateOf(participant.muted) }
     val cs = MaterialTheme.colorScheme
-    val initials = remember(displayName) {
-        val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val initials = remember(effectiveDisplayName) {
+        val parts = effectiveDisplayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         when {
             parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
             parts.size == 1 -> parts[0].take(2).uppercase()
             else -> "?"
         }
     }
-    val levelDesc = stringResource(R.string.social_voice_speaker_audio_level_cd, displayName)
+    val levelDesc = stringResource(R.string.social_voice_speaker_audio_level_cd, effectiveDisplayName)
     val muteDesc = if (muted) {
-        stringResource(R.string.social_voice_speaker_unmute_cd, displayName)
+        stringResource(R.string.social_voice_speaker_unmute_cd, effectiveDisplayName)
     } else {
-        stringResource(R.string.social_voice_speaker_mute_cd, displayName)
+        stringResource(R.string.social_voice_speaker_mute_cd, effectiveDisplayName)
     }
-    val volumeLabel = stringResource(R.string.social_voice_speaker_volume_label, displayName)
+    val volumeLabel = stringResource(R.string.social_voice_speaker_volume_label, effectiveDisplayName)
 
     val participantState = when {
         muted -> stringResource(R.string.social_voice_badge_muted)
@@ -103,7 +123,7 @@ internal fun ParticipantMixerRow(
                     ThemedEntityIconButton(
                         icon = if (muted) LinkpointIcons.Media.VolumeMuted else LinkpointIcons.Media.VolumeOn,
                         actionLabel = muteDesc,
-                        entityName = displayName,
+                        entityName = effectiveDisplayName,
                         onClick = {
                             muted = !muted
                             onToggleMute(muted)
@@ -112,14 +132,14 @@ internal fun ParticipantMixerRow(
                     )
                     if (hasModerationAction) {
                         val modCd = if (participant.muted) {
-                            stringResource(R.string.social_voice_moderation_unmute_speaker_cd, displayName)
+                            stringResource(R.string.social_voice_moderation_unmute_speaker_cd, effectiveDisplayName)
                         } else {
-                            stringResource(R.string.social_voice_moderation_mute_speaker_cd, displayName)
+                            stringResource(R.string.social_voice_moderation_mute_speaker_cd, effectiveDisplayName)
                         }
                         ThemedEntityIconButton(
                             icon = LinkpointIcons.System.Moderation,
                             actionLabel = modCd,
-                            entityName = displayName,
+                            entityName = effectiveDisplayName,
                             onClick = { onModeratorToggleMute(!participant.muted) },
                             enabled = !moderationBusy,
                             modifier = Modifier.testTagForPersonId("voice_moderate_speaker", participant.agentId),
@@ -168,7 +188,7 @@ internal fun ParticipantMixerRow(
                                 .semantics(
                                     mergeDescendants = true,
                                     properties = AccessibleControlsDefaults.buildStatusSemantics(
-                                        label = displayName,
+                                        label = effectiveDisplayName,
                                         state = participantState,
                                     ),
                                 ),
@@ -179,7 +199,7 @@ internal fun ParticipantMixerRow(
                                 itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = displayName,
+                                    text = effectiveDisplayName,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (participant.speaking) FontWeight.Medium else FontWeight.Normal,
                                     color = when {
