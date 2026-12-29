@@ -1962,9 +1962,19 @@
     <string name="world_build_array_align_tangent">Выровнять по касательной</string>
     <string name="world_build_array_auto_link_title">Автоматически связывать примы</string>
     <string name="world_build_array_blocker_invalid_count">Массив должен содержать хотя бы 1 прим.</string>
-    <string name="world_build_array_blocker_parcel_capacity">Запрошено %1$d примов, но на участке осталось только %2$d.</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="one">Запрошен %1$d прим, но на участке осталось только %2$d.</item>
+        <item quantity="few">Запрошено %1$d прима, но на участке осталось только %2$d.</item>
+        <item quantity="many">Запрошено %1$d примов, но на участке осталось только %2$d.</item>
+        <item quantity="other">Запрошено %1$d примов, но на участке осталось только %2$d.</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">На этом участке запрещено создание объектов.</string>
-    <string name="world_build_array_blocker_too_many_prims">Запрошено %1$d примов, что превышает лимит %2$d.</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="one">Запрошен %1$d прим, что превышает лимит %2$d.</item>
+        <item quantity="few">Запрошено %1$d прима, что превышает лимит %2$d.</item>
+        <item quantity="many">Запрошено %1$d примов, что превышает лимит %2$d.</item>
+        <item quantity="other">Запрошено %1$d примов, что превышает лимит %2$d.</item>
+    </plurals>
     <string name="world_build_array_cancel_action">Отмена</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="one">Удалить %1$d частичный прим</item>
@@ -2002,7 +2012,12 @@
     <string name="world_build_array_param_steps">Ступени</string>
     <string name="world_build_array_param_total_sweep">Общий угол</string>
     <string name="world_build_array_param_voussoirs">Сегменты</string>
-    <string name="world_build_array_parcel_capacity">Свободно на участке: %1$d примов</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="one">Свободно на участке: %1$d прим</item>
+        <item quantity="few">Свободно на участке: %1$d прима</item>
+        <item quantity="many">Свободно на участке: %1$d примов</item>
+        <item quantity="other">Свободно на участке: %1$d примов</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="one">Создание остановлено после %1$d прима.</item>
         <item quantity="few">Создание остановлено после %1$d примов.</item>
@@ -2011,7 +2026,12 @@
     </plurals>
     <string name="world_build_array_preflight_blocked">Заблокировано</string>
     <string name="world_build_array_preflight_ready">Готово</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d примов · размах %3$s м · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="one">%1$d / %2$d прим · размах %3$s м · %4$s</item>
+        <item quantity="few">%1$d / %2$d прима · размах %3$s м · %4$s</item>
+        <item quantity="many">%1$d / %2$d примов · размах %3$s м · %4$s</item>
+        <item quantity="other">%1$d / %2$d примов · размах %3$s м · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">Без связи</string>
     <string name="world_build_array_progress_creating">Создание %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">Связывание созданных примов…</string>

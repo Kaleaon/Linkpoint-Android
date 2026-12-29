@@ -1758,9 +1758,13 @@
     <string name="world_build_array_align_tangent">접선에 정렬</string>
     <string name="world_build_array_auto_link_title">생성된 프림 자동 링크</string>
     <string name="world_build_array_blocker_invalid_count">배열에는 최소 1개의 프림이 필요합니다.</string>
-    <string name="world_build_array_blocker_parcel_capacity">요청한 %1$d개 프림이 남은 구획 용량(%2$d개)을 초과합니다.</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="other">요청한 %1$d개 프림이 남은 구획 용량(%2$d개)을 초과합니다.</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">이 구획에서는 오브젝트 생성이 허용되지 않습니다.</string>
-    <string name="world_build_array_blocker_too_many_prims">요청한 %1$d개 프림이 제한(%2$d개)을 초과합니다.</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="other">요청한 %1$d개 프림이 제한(%2$d개)을 초과합니다.</item>
+    </plurals>
     <string name="world_build_array_cancel_action">취소</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="other">일부 생성된 프림 %1$d개 삭제</item>
@@ -1792,13 +1796,17 @@
     <string name="world_build_array_param_steps">계단 수</string>
     <string name="world_build_array_param_total_sweep">총 회전각</string>
     <string name="world_build_array_param_voussoirs">분할 수</string>
-    <string name="world_build_array_parcel_capacity">남은 구획 용량: %1$d 프림</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="other">남은 구획 용량: %1$d 프림</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="other">프림 %1$d개 생성 후 중단되었습니다.</item>
     </plurals>
     <string name="world_build_array_preflight_blocked">차단됨</string>
     <string name="world_build_array_preflight_ready">준비됨</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d 프림 · 최대 폭 %3$s m · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="other">%1$d / %2$d 프림 · 최대 폭 %3$s m · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">링크 안 함</string>
     <string name="world_build_array_progress_creating">생성 중 %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">생성된 프림 링크 중…</string>

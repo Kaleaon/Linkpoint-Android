@@ -460,8 +460,9 @@ internal fun BuildStudioArrayTab(
             preflight.exceedsLinkDistance -> stringResource(R.string.world_build_array_preflight_unlinked)
             else -> stringResource(R.string.world_build_array_preflight_ready)
         }
-        val preflightSummary = stringResource(
-            R.string.world_build_array_preflight_summary,
+        val preflightSummary = pluralStringResource(
+            R.plurals.world_build_array_preflight_summary,
+            solution.primCount,
             solution.primCount,
             LinksetRules.MAX_LINKSET_PRIMS,
             spanFormatted,
@@ -488,10 +489,12 @@ internal fun BuildStudioArrayTab(
                     modifier = Modifier.testTag("build_array_auto_link_switch"),
                 )
                 if (preflight.remainingParcelPrims != null) {
+                    val remaining = preflight.remainingParcelPrims ?: 0
                     Text(
-                        text = stringResource(
-                            R.string.world_build_array_parcel_capacity,
-                            preflight.remainingParcelPrims ?: 0,
+                        text = pluralStringResource(
+                            R.plurals.world_build_array_parcel_capacity,
+                            remaining,
+                            remaining,
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
@@ -815,10 +818,10 @@ private fun ProceduralArrayPreflightBlocker.toLocalizedMessage(): String = when 
         stringResource(R.string.world_build_array_blocker_invalid_count)
 
     is ProceduralArrayPreflightBlocker.LinksetPrimLimitExceeded ->
-        stringResource(R.string.world_build_array_blocker_too_many_prims, primCount, maxPrims)
+        pluralStringResource(R.plurals.world_build_array_blocker_too_many_prims, primCount, primCount, maxPrims)
 
     is ProceduralArrayPreflightBlocker.InsufficientParcelCapacity ->
-        stringResource(R.string.world_build_array_blocker_parcel_capacity, required, available)
+        pluralStringResource(R.plurals.world_build_array_blocker_parcel_capacity, required, required, available)
 
     ProceduralArrayPreflightBlocker.ParcelCreateDenied ->
         stringResource(R.string.world_build_array_blocker_parcel_forbids)

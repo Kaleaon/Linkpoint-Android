@@ -1894,9 +1894,17 @@
     <string name="world_build_array_align_tangent">Alinear a la tangente</string>
     <string name="world_build_array_auto_link_title">Enlazar prims automáticamente</string>
     <string name="world_build_array_blocker_invalid_count">La matriz debe tener al menos 1 prim.</string>
-    <string name="world_build_array_blocker_parcel_capacity">Los %1$d prims solicitados superan los %2$d prims libres en la parcela.</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="one">El %1$d prim solicitado supera los %2$d prims libres en la parcela.</item>
+        <item quantity="many">Los %1$d prims solicitados superan los %2$d prims libres en la parcela.</item>
+        <item quantity="other">Los %1$d prims solicitados superan los %2$d prims libres en la parcela.</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">Esta parcela no permite crear objetos.</string>
-    <string name="world_build_array_blocker_too_many_prims">Los %1$d prims solicitados superan el límite de %2$d prims.</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="one">El %1$d prim solicitado supera el límite de %2$d prims.</item>
+        <item quantity="many">Los %1$d prims solicitados superan el límite de %2$d prims.</item>
+        <item quantity="other">Los %1$d prims solicitados superan el límite de %2$d prims.</item>
+    </plurals>
     <string name="world_build_array_cancel_action">Cancelar</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="one">Eliminar %1$d prim parcial</item>
@@ -1932,7 +1940,11 @@
     <string name="world_build_array_param_steps">Peldaños</string>
     <string name="world_build_array_param_total_sweep">Barrido total</string>
     <string name="world_build_array_param_voussoirs">Segmentos</string>
-    <string name="world_build_array_parcel_capacity">Capacidad restante en la parcela: %1$d prims</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="one">Capacidad restante en la parcela: %1$d prim</item>
+        <item quantity="many">Capacidad restante en la parcela: %1$d prims</item>
+        <item quantity="other">Capacidad restante en la parcela: %1$d prims</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="one">La generación se detuvo tras crear %1$d prim.</item>
         <item quantity="many">La generación se detuvo tras crear %1$d prims.</item>
@@ -1940,7 +1952,11 @@
     </plurals>
     <string name="world_build_array_preflight_blocked">Bloqueado</string>
     <string name="world_build_array_preflight_ready">Listo</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d prims · %3$s m máx. · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="one">%1$d / %2$d prim · %3$s m máx. · %4$s</item>
+        <item quantity="many">%1$d / %2$d prims · %3$s m máx. · %4$s</item>
+        <item quantity="other">%1$d / %2$d prims · %3$s m máx. · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">Sin enlazar</string>
     <string name="world_build_array_progress_creating">Generando %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">Enlazando prims generados…</string>

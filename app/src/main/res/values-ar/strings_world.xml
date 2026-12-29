@@ -2098,9 +2098,23 @@
     <string name="world_build_array_align_tangent">محاذاة مع المماس</string>
     <string name="world_build_array_auto_link_title">ربط المجسمات تلقائياً</string>
     <string name="world_build_array_blocker_invalid_count">يجب أن تحتوي المصفوفة على مجسم واحد على الأقل.</string>
-    <string name="world_build_array_blocker_parcel_capacity">العدد المطلوب (%1$d) يتجاوز المجسمات المتبقية في القطعة (%2$d).</string>
+    <plurals name="world_build_array_blocker_parcel_capacity">
+        <item quantity="zero">العدد المطلوب (%1$d) يتجاوز المجسمات المتبقية في القطعة (%2$d).</item>
+        <item quantity="one">المجسم المطلوب (%1$d) يتجاوز المجسمات المتبقية في القطعة (%2$d).</item>
+        <item quantity="two">المجسمان المطلوبان (%1$d) يتجاوزان المجسمات المتبقية في القطعة (%2$d).</item>
+        <item quantity="few">المجسمات المطلوبة (%1$d) تتجاوز المجسمات المتبقية في القطعة (%2$d).</item>
+        <item quantity="many">المجسمات المطلوبة (%1$d) تتجاوز المجسمات المتبقية في القطعة (%2$d).</item>
+        <item quantity="other">العدد المطلوب (%1$d) يتجاوز المجسمات المتبقية في القطعة (%2$d).</item>
+    </plurals>
     <string name="world_build_array_blocker_parcel_forbids">لا تسمح هذه القطعة بإنشاء كائنات.</string>
-    <string name="world_build_array_blocker_too_many_prims">العدد المطلوب (%1$d) يتجاوز الحد الأقصى (%2$d مجسم).</string>
+    <plurals name="world_build_array_blocker_too_many_prims">
+        <item quantity="zero">العدد المطلوب (%1$d) يتجاوز الحد الأقصى (%2$d مجسم).</item>
+        <item quantity="one">المجسم المطلوب (%1$d) يتجاوز الحد الأقصى (%2$d مجسم).</item>
+        <item quantity="two">المجسمان المطلوبان (%1$d) يتجاوزان الحد الأقصى (%2$d مجسم).</item>
+        <item quantity="few">المجسمات المطلوبة (%1$d) تتجاوز الحد الأقصى (%2$d مجسم).</item>
+        <item quantity="many">المجسمات المطلوبة (%1$d) تتجاوز الحد الأقصى (%2$d مجسم).</item>
+        <item quantity="other">العدد المطلوب (%1$d) يتجاوز الحد الأقصى (%2$d مجسم).</item>
+    </plurals>
     <string name="world_build_array_cancel_action">إلغاء</string>
     <plurals name="world_build_array_cleanup_partial_action">
         <item quantity="zero">حذف %1$d مجسم جزئي</item>
@@ -2142,7 +2156,14 @@
     <string name="world_build_array_param_steps">الدرجات</string>
     <string name="world_build_array_param_total_sweep">الدوران الإجمالي</string>
     <string name="world_build_array_param_voussoirs">الأجزاء</string>
-    <string name="world_build_array_parcel_capacity">السعة المتبقية في القطعة: %1$d مجسم</string>
+    <plurals name="world_build_array_parcel_capacity">
+        <item quantity="zero">السعة المتبقية في القطعة: %1$d مجسم</item>
+        <item quantity="one">السعة المتبقية في القطعة: مجسم واحد (%1$d)</item>
+        <item quantity="two">السعة المتبقية في القطعة: مجسمان (%1$d)</item>
+        <item quantity="few">السعة المتبقية في القطعة: %1$d مجسمات</item>
+        <item quantity="many">السعة المتبقية في القطعة: %1$d مجسماً</item>
+        <item quantity="other">السعة المتبقية في القطعة: %1$d مجسم</item>
+    </plurals>
     <plurals name="world_build_array_partial_cleanup_message">
         <item quantity="zero">توقف الإنشاء بعد إنشاء %1$d مجسم.</item>
         <item quantity="one">توقف الإنشاء بعد إنشاء مجسم واحد (%1$d).</item>
@@ -2153,7 +2174,14 @@
     </plurals>
     <string name="world_build_array_preflight_blocked">محظور</string>
     <string name="world_build_array_preflight_ready">جاهز</string>
-    <string name="world_build_array_preflight_summary">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</string>
+    <plurals name="world_build_array_preflight_summary">
+        <item quantity="zero">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="one">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="two">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="few">%1$d / %2$d مجسمات · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="many">%1$d / %2$d مجسماً · أقصى امتداد %3$s م · %4$s</item>
+        <item quantity="other">%1$d / %2$d مجسم · أقصى امتداد %3$s م · %4$s</item>
+    </plurals>
     <string name="world_build_array_preflight_unlinked">غير مرتبط</string>
     <string name="world_build_array_progress_creating">جارٍ الإنشاء %1$d / %2$d…</string>
     <string name="world_build_array_progress_linking">جارٍ ربط المجسمات…</string>
