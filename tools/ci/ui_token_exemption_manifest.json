@@ -164,7 +164,6 @@
     "components/ThemedInlineStatusBanner.kt"
   ],
   "verified_container_alpha_exemption_files": [
-    "LslScriptEditorDialog.kt",
     "WorldMovementPadOverlay.kt"
   ],
   "window_container_size_breakpoint_exempt_files": [
