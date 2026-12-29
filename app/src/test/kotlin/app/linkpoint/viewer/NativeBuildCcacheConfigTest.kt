@@ -219,4 +219,36 @@ class NativeBuildCcacheConfigTest {
             ).find(appBuild) != null,
         )
     }
+
+    @Test
+    fun skipFilamentMaterialsPropertyDefaultsFalseGatesStagingAndBlocksPackagingTasks() {
+        val root = repoRoot()
+        val appBuild = stripGradleComments(Files.readString(File(root, "app/build.gradle.kts").toPath()))
+
+        assertTrue(
+            "app/build.gradle.kts must read linkpoint.skipFilamentMaterials via providers.gradleProperty defaulting to false",
+            Regex(
+                """val\s+skipFilamentMaterials\s*=\s*providers\s*\.\s*gradleProperty\("linkpoint\.skipFilamentMaterials"\)\s*\.\s*map\s*\{\s*it\.equals\("true",\s*ignoreCase\s*=\s*true\)\s*\}\s*\.\s*orElse\(false\)\s*\.\s*get\(\)""",
+            ).find(appBuild) != null,
+        )
+
+        val skipGuardBlock = extractBalancedBlock(appBuild, Regex("""\bif\s*\(\s*skipFilamentMaterials\s*\)\s*\{"""))
+        assertTrue(
+            "app/build.gradle.kts must fail fast when skipFilamentMaterials is enabled for packaging/bundle/APK/device-test tasks",
+            skipGuardBlock != null &&
+                skipGuardBlock.contains("tasks.configureEach") &&
+                skipGuardBlock.contains("blockedSkipFilamentMaterialsTaskPattern") &&
+                skipGuardBlock.contains("GradleException") &&
+                skipGuardBlock.contains("assemble") &&
+                skipGuardBlock.contains("bundle") &&
+                skipGuardBlock.contains("package") &&
+                skipGuardBlock.contains("connected") &&
+                skipGuardBlock.contains("Atd.*AndroidTest"),
+        )
+
+        assertTrue(
+            "app/build.gradle.kts must gate stage<Variant>FilamentMaterialsAssets behind compileFilamentMaterials != null && !skipFilamentMaterials",
+            Regex("""if\s*\(\s*compileFilamentMaterials\s*!=\s*null\s*&&\s*!skipFilamentMaterials\s*\)\s*\{""").find(appBuild) != null,
+        )
+    }
 }
