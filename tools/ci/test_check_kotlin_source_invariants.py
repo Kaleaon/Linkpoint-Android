@@ -78,7 +78,9 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
             prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
             prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
-            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile SkeletonCardList( SkeletonDetail(",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile",
+            prefix + "ProfileExtrasCoreTabs.kt": "SkeletonDetail(",
+            prefix + "ProfileExtrasPicksAndClassifiedsTabs.kt": "SkeletonCardList(",
             prefix + "ErrorRecoveryComponents.kt": (
                 "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
                 "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
@@ -3146,6 +3148,57 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     f"Expected non-UI LCARS violation for {rel_path}, got: {violations}",
                 )
 
+            exempt_contract = "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/NavChrome.kt"
+            stale_contract = "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/CleanContract.kt"
+            (root / exempt_contract).parent.mkdir(parents=True, exist_ok=True)
+            (root / exempt_contract).write_text("package app.linkpoint.viewer.theme\n\nenum class NavChrome { LCARS_SPLIT_FRAME }\n", encoding="utf-8")
+            (root / stale_contract).write_text("package app.linkpoint.viewer.theme\n\nval ok = true\n", encoding="utf-8")
+            contract_manifest = UiTokenExemptionManifest(
+                schema_version=manifest.schema_version,
+                inline_exemption_markers=manifest.inline_exemption_markers,
+                raw_black_white_exempt_files=frozenset(),
+                raw_dialog_exempt_files=frozenset(),
+                raw_dropdown_menu_exempt_files=frozenset(),
+                raw_material3_control_exempt_files=frozenset(),
+                raw_snackbar_host_exempt_files=frozenset(),
+                core_chrome_wrapper_files=frozenset(),
+                core_divider_wrapper_files=frozenset(),
+                raw_font_scale_allowed_files=frozenset(),
+                docked_sheet_and_canonical_shell_files=(),
+                canonical_theme_registry_files=frozenset(),
+                shell_chrome_allowed_core_imports=frozenset(),
+                motion_tokens_allowed_world_imports=frozenset(),
+                desktop_chrome_adaptive_height_files=(),
+                viewport_overlay_guarded_files=(),
+                viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+                pip_boy_audited_shared_files=frozenset(),
+                raw_disabled_modifier_alpha_exempt_files=frozenset(),
+                self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+                verified_container_alpha_exemption_files=frozenset(),
+                decorative_or_glass_gated_surface_fill_counts={},
+                tracked_live_regression_budgets={},
+                non_ui_module_lcars_contract_files=frozenset({exempt_contract, stale_contract}),
+            )
+            contract_violations = check_ui_semantic_token_invariants(
+                root, {}, contract_manifest, strict_manifest_checks=True
+            )
+            self.assertFalse(
+                any(v.startswith(f"{exempt_contract}:") for v in contract_violations),
+                f"Expected listed LCARS contract descriptor {exempt_contract} to be exempt, got: {contract_violations}",
+            )
+            self.assertTrue(
+                any(
+                    v.startswith(f"{stale_contract}:1: stale non_ui_module_lcars_contract_files entry")
+                    for v in contract_violations
+                ),
+                f"Expected stale non_ui_module_lcars_contract_files violation for {stale_contract}, got: {contract_violations}",
+            )
+            for rel_path in non_ui_module_files:
+                self.assertTrue(
+                    any(v.startswith(f"{rel_path}:3: LCARS reference in non-UI module ") for v in contract_violations),
+                    f"Expected unlisted non-UI file {rel_path} to still fail, got: {contract_violations}",
+                )
+
     def test_adaptive_layout_font_scale_nav_chrome_borders_pipboy_and_modal_rules(self) -> None:
         from ui_semantic_token_invariants import (
             find_fixed_chunked_two_grid_violations,
@@ -3497,10 +3550,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
             self.assertTrue((repo_root / rel_root).is_dir(), f"Missing UI root: {rel_root}")
+        for rel_path in manifest.non_ui_module_lcars_contract_files:
+            self.assertTrue((repo_root / rel_path).is_file(), f"Missing LCARS contract file: {rel_path}")
         for rel_path in manifest.tracked_live_regression_budgets:
             self.assertTrue((repo_root / rel_path).is_file(), f"Missing tracked budget file: {rel_path}")
         for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:

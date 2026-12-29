@@ -8,7 +8,8 @@ import kotlin.math.sqrt
 
 private data class HullTri(val a: Int, val b: Int, val c: Int, val nx: Float, val ny: Float, val nz: Float)
 
-internal fun buildPhysicsHullPrimMesh(sourceMesh: PrimMesh, primName: String): PrimMesh {
+internal fun buildPhysicsHullPrimMesh(sourceMesh: PrimMesh, primName: String): PrimMesh? {
+    if (!hasFiniteVertex(sourceMesh)) return null
     val submeshes = sourceMesh.faces.mapIndexed { idx, face ->
         MeshUploadEncoder.SubmeshInput(
             name = "${primName}_$idx",
@@ -22,6 +23,22 @@ internal fun buildPhysicsHullPrimMesh(sourceMesh: PrimMesh, primName: String): P
     val pts = deduplicatePoints(hull.vertices)
     val triFace = triangulateConvexHull(pts) ?: buildBoxHullFace(hull.min, hull.max)
     return PrimMesh(listOf(triFace))
+}
+
+private fun hasFiniteVertex(mesh: PrimMesh): Boolean {
+    for (face in mesh.faces) {
+        val count = face.positions.size / 3
+        for (i in 0 until count) {
+            val base = i * 3
+            if (face.positions[base].isFinite() &&
+                face.positions[base + 1].isFinite() &&
+                face.positions[base + 2].isFinite()
+            ) {
+                return true
+            }
+        }
+    }
+    return false
 }
 
 private fun deduplicatePoints(raw: List<FloatArray>, eps: Float = 1e-4f): List<FloatArray> {
@@ -199,6 +216,18 @@ private fun triangulateConvexHull(pts: List<FloatArray>): MeshFace? {
 }
 
 private fun buildBoxHullFace(min: FloatArray, max: FloatArray): MeshFace {
+    require(
+        min.size >= 3 &&
+            max.size >= 3 &&
+            min[0].isFinite() &&
+            min[1].isFinite() &&
+            min[2].isFinite() &&
+            max[0].isFinite() &&
+            max[1].isFinite() &&
+            max[2].isFinite(),
+    ) {
+        "Physics box hull requires finite 3D min/max bounds"
+    }
     val x0 = min[0]
     val y0 = min[1]
     val z0 = min[2]

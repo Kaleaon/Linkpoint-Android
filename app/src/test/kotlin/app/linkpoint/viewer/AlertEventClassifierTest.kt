@@ -86,7 +86,7 @@ class AlertEventClassifierTest {
         val groupChat = AlertEventClassifier.classifyGroupChat(
             GroupChatEntry(1L, groupId, senderId, "Carol", "Group hi", timestampMs = 1_000L),
         )
-        assertEquals(UiSoundEffect.IM_RECEIVED, groupChat?.soundEffect)
+        assertEquals(UiSoundEffect.GROUP_CHAT_MESSAGE, groupChat?.soundEffect)
         assertEquals(UiSoundCategory.IM_AND_GROUPS, groupChat?.soundCategory)
         assertEquals(AlertBackgroundChannel.GROUP_CHAT, groupChat?.backgroundChannel)
         assertEquals(senderId, groupChat?.senderId)
@@ -99,7 +99,7 @@ class AlertEventClassifierTest {
         val conf = AlertEventClassifier.classifyConferenceChat(
             ConferenceChatEntry(1L, sessionId, senderId, "Dave", "Conf hi", timestampMs = 1_000L),
         )
-        assertEquals(UiSoundEffect.IM_RECEIVED, conf?.soundEffect)
+        assertEquals(UiSoundEffect.CONFERENCE_CHAT_MESSAGE, conf?.soundEffect)
         assertEquals(UiSoundCategory.IM_AND_GROUPS, conf?.soundCategory)
         assertEquals(AlertBackgroundChannel.PRIVATE_IM, conf?.backgroundChannel)
         assertEquals(senderId, conf?.senderId)
@@ -572,7 +572,7 @@ class AlertEventClassifierTest {
             ChatEntry(1L, ChatKind.IM, vipId, "Partner VIP", "Hey!", timestampMs = 1_000L),
             isVipFriend = { it == vipId },
         )!!
-        assertEquals(UiSoundEffect.IM_RECEIVED, vipIm.soundEffect)
+        assertEquals(UiSoundEffect.VIP_FRIEND_IM, vipIm.soundEffect)
         assertEquals(UiSoundCategory.IM_AND_GROUPS, vipIm.soundCategory)
         assertEquals(AlertBackgroundChannel.VIP_FRIEND_IM, vipIm.backgroundChannel)
         assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM, vipIm.backgroundChannel.toNotificationChannel())
@@ -600,6 +600,7 @@ class AlertEventClassifierTest {
             ChatEntry(3L, ChatKind.IM, regularId, "Regular Friend", "Hi", timestampMs = 3_000L),
             isVipFriend = { it == vipId },
         )!!
+        assertEquals(UiSoundEffect.IM_RECEIVED, regularIm.soundEffect)
         assertEquals(AlertBackgroundChannel.PRIVATE_IM, regularIm.backgroundChannel)
         assertTrue(regularIm.respectDoNotDisturb)
         assertFalse(regularIm.bypassSystemDnd)
@@ -610,6 +611,7 @@ class AlertEventClassifierTest {
             ChatEntry(4L, ChatKind.OBJECT_IM, vipId, "Vendor Box", "Delivered", timestampMs = 4_000L),
             isVipFriend = { it == vipId },
         )!!
+        assertEquals(UiSoundEffect.IM_RECEIVED, objectIm.soundEffect)
         assertEquals(AlertBackgroundChannel.PRIVATE_IM, objectIm.backgroundChannel)
         assertTrue(objectIm.respectDoNotDisturb)
         assertFalse(objectIm.bypassSystemDnd)
@@ -619,6 +621,7 @@ class AlertEventClassifierTest {
         val conferenceIm = AlertEventClassifier.classifyConferenceChat(
             ConferenceChatEntry(5L, sessionId, vipId, "Partner VIP", "In conference", timestampMs = 5_000L),
         )!!
+        assertEquals(UiSoundEffect.CONFERENCE_CHAT_MESSAGE, conferenceIm.soundEffect)
         assertEquals(AlertBackgroundChannel.PRIVATE_IM, conferenceIm.backgroundChannel)
         assertTrue(conferenceIm.respectDoNotDisturb)
         assertFalse(conferenceIm.bypassSystemDnd)

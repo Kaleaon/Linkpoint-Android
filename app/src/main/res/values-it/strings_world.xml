@@ -1909,9 +1909,9 @@
         <item quantity="other">%1$d prim hanno sistemi particellari non sincronizzabili via protocollo e verranno omessi.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim usa geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
-        <item quantity="many">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
-        <item quantity="other">%1$d prim usano geometria sculpt non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="one">%1$d prim usa una risorsa mesh, locale o sculpt non caricata non sincronizzabile via protocollo e verrà omessa.</item>
+        <item quantity="many">%1$d prim usano risorse mesh, locali o sculpt non caricate non sincronizzabili via protocollo e verranno omesse.</item>
+        <item quantity="other">%1$d prim usano risorse mesh, locali o sculpt non caricate non sincronizzabili via protocollo e verranno omesse.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim ha contenuti preparati (script o notecard) che non possono essere caricati direttamente durante la sincronizzazione e verranno omessi.</item>
@@ -2075,6 +2075,17 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Carica texture locali referenziate</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promuovi le texture locali ad asset di griglia prima del rez; altrimenti gli UUID locali sintetici vengono rimossi.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Aggiornamento dei materiali non riuscito su %1$d prim.</item>
+        <item quantity="many">Aggiornamento dei materiali non riuscito su %1$d prim.</item>
+        <item quantity="other">Aggiornamento dei materiali non riuscito su %1$d prim.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Aggiornamento dei contenuti multimediali non riuscito su %1$d prim.</item>
+        <item quantity="many">Aggiornamento dei contenuti multimediali non riuscito su %1$d prim.</item>
+        <item quantity="other">Aggiornamento dei contenuti multimediali non riuscito su %1$d prim.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Esegui di nuovo la riconciliazione per riprovare gli aggiornamenti incompleti.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d linkset è stato saltato perché un prim è ancora collegato a un\'altra radice.</item>
         <item quantity="many">%1$d linkset sono stati saltati perché un prim è ancora collegato a un\'altra radice.</item>

@@ -30,7 +30,7 @@ class FrostedCalibrationGuardrailTest {
     fun noOuterColorSchemeForegroundCapturesInGuardedFrostedSurfaces() {
         val appMainRoot = FrostedCalibrationScanner.resolveAppMainRoot()
         val guardedTargets = listOf(
-            "app/linkpoint/viewer/ui/NotificationCenterUi.kt" to "AlertToastHost",
+            "app/linkpoint/viewer/ui/NotificationBellAndToastHost.kt" to "AlertToastHost",
             "app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt" to "RegionRestartCountdownBanner",
             "app/linkpoint/viewer/ui/PrivacyShieldBanner.kt" to "PrivacyShieldScreenshotBanner",
             "app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt" to "LiveDesignPreviewCard",

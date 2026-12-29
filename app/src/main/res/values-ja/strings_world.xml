@@ -1763,7 +1763,7 @@
         <item quantity="other">%1$d 個のプリムにパーティクルがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="other">%1$d 個のプリムにスカルプト形状がありますが、プロトコル経由では同期できないため省略されます。</item>
+        <item quantity="other">%1$d 個のプリムにメッシュ、ローカル、または未アップロードのスカルプトアセットがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="other">%1$d 個のプリムにステージ済みコンテンツ（スクリプトまたはノートカード）が含まれていますが、グリッド同期では直接アップロードできないため省略されます。</item>
@@ -1885,6 +1885,13 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">参照されているローカルテクスチャをアップロード</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Rez前にローカルテクスチャをグリッドアセットへ昇格します。オフの場合は合成ローカルUUIDが除外されます。</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="other">%1$d 個のプリムでマテリアルの更新に失敗しました。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="other">%1$d 個のプリムでメディアの更新に失敗しました。</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">未完了の更新を再試行するには、もう一度同期を実行してください。</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="other">別のルートにリンクされたままのプリムがあるため、%1$d 個のリンクセットをスキップしました。</item>
     </plurals>

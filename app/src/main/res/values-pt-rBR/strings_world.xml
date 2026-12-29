@@ -1909,9 +1909,9 @@
         <item quantity="other">%1$d prims têm sistemas de partículas que não podem ser sincronizados via protocolo e serão omitidos.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d prim usa geometria sculpt que não pode ser sincronizada via protocolo e será omitida.</item>
-        <item quantity="many">%1$d prims usam geometria sculpt que não pode ser sincronizada via protocolo e será omitida.</item>
-        <item quantity="other">%1$d prims usam geometria sculpt que não pode ser sincronizada via protocolo e será omitida.</item>
+        <item quantity="one">%1$d prim usa um recurso mesh, local ou sculpt não enviado que não pode ser sincronizado via protocolo e será omitido.</item>
+        <item quantity="many">%1$d prims usam recursos mesh, locais ou sculpt não enviados que não podem ser sincronizados via protocolo e serão omitidos.</item>
+        <item quantity="other">%1$d prims usam recursos mesh, locais ou sculpt não enviados que não podem ser sincronizados via protocolo e serão omitidos.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d prim possui conteúdos preparados (scripts ou notecards) que não podem ser enviados diretamente na sincronização e serão omitidos.</item>
@@ -2075,6 +2075,17 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Enviar texturas locais referenciadas</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promove texturas locais a ativos da grade antes de materializar; caso contrário, UUIDs locais sintéticos são removidos.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">As atualizações de material falharam em %1$d prim.</item>
+        <item quantity="many">As atualizações de material falharam em %1$d prims.</item>
+        <item quantity="other">As atualizações de material falharam em %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">As atualizações de mídia falharam em %1$d prim.</item>
+        <item quantity="many">As atualizações de mídia falharam em %1$d prims.</item>
+        <item quantity="other">As atualizações de mídia falharam em %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Execute a reconciliação novamente para tentar de novo as atualizações incompletas.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d conjunto vinculado foi ignorado porque um prim ainda está vinculado a outra raiz.</item>
         <item quantity="many">%1$d conjuntos vinculados foram ignorados porque um prim ainda está vinculado a outra raiz.</item>
