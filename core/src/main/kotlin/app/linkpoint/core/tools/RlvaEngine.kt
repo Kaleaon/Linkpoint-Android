@@ -252,6 +252,85 @@ class RlvaEngine(
                     }
                 }
 
+                "getsitid" -> {
+                    val ch = param.toIntOrNull()?.takeIf { it > 0 }
+                    if (ch == null) {
+                        appendAuditEntry(
+                            RlvaAuditEntry(
+                                timestampMs = timestampMs,
+                                objectId = objectId,
+                                objectName = resolvedName,
+                                ownerId = resolvedOwner,
+                                rawCommand = "@$token",
+                                category = category,
+                                outcome = RlvaAuditOutcome.UNSUPPORTED,
+                            ),
+                        )
+                        continue
+                    }
+                    effects += RlvaEffect.QuerySitId(channel = ch)
+                }
+
+                "getgroup" -> {
+                    val ch = param.toIntOrNull()?.takeIf { it > 0 }
+                    if (ch == null) {
+                        appendAuditEntry(
+                            RlvaAuditEntry(
+                                timestampMs = timestampMs,
+                                objectId = objectId,
+                                objectName = resolvedName,
+                                ownerId = resolvedOwner,
+                                rawCommand = "@$token",
+                                category = category,
+                                outcome = RlvaAuditOutcome.UNSUPPORTED,
+                            ),
+                        )
+                        continue
+                    }
+                    effects += RlvaEffect.QueryActiveGroup(channel = ch)
+                }
+
+                "setgroup" -> {
+                    if (param.equals("force", ignoreCase = true)) {
+                        val parsed = parseSetGroupOption(option)
+                        if (parsed == null) {
+                            appendAuditEntry(
+                                RlvaAuditEntry(
+                                    timestampMs = timestampMs,
+                                    objectId = objectId,
+                                    objectName = resolvedName,
+                                    ownerId = resolvedOwner,
+                                    rawCommand = "@$token",
+                                    category = category,
+                                    outcome = RlvaAuditOutcome.UNSUPPORTED,
+                                ),
+                            )
+                            continue
+                        }
+                        val (groupSpec, roleTitle) = parsed
+                        effects += RlvaEffect.ForceSetGroup(
+                            groupSpecifier = groupSpec,
+                            roleTitle = roleTitle,
+                            sourceObjectId = objectId,
+                        )
+                    } else if (param.lowercase().let { it == "n" || it == "y" || it == "add" || it == "rem" }) {
+                        applyRestriction(objectId, behaviour, option, param)
+                    } else {
+                        appendAuditEntry(
+                            RlvaAuditEntry(
+                                timestampMs = timestampMs,
+                                objectId = objectId,
+                                objectName = resolvedName,
+                                ownerId = resolvedOwner,
+                                rawCommand = "@$token",
+                                category = category,
+                                outcome = RlvaAuditOutcome.UNSUPPORTED,
+                            ),
+                        )
+                        continue
+                    }
+                }
+
                 "tpto" -> {
                     val tpEffect = parseForceTeleportEffect(objectId, option, param)
                     if (tpEffect != null) {
@@ -876,6 +955,16 @@ class RlvaEngine(
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canShowNearby(): Boolean = !isRestricted("shownearby")
     fun canSetGroup(): Boolean = !isRestricted("setgroup")
+
+    /**
+     * True if a `@setgroup:...=force` command issued by [issuerObjectId] is allowed under active
+     * `@setgroup=n` locks (returns true when RLVa is disabled or when no object other than
+     * [issuerObjectId] holds `"setgroup"`).
+     */
+    fun canForceSetGroupBy(issuerObjectId: UUID?): Boolean {
+        if (!enabled) return true
+        return store.objectIdsHoldingRestrictionKey("setgroup").none { it != issuerObjectId }
+    }
 
     /**
      * True if in-world object `llSetText` hovertext may be displayed.

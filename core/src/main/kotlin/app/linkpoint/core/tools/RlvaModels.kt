@@ -305,4 +305,11 @@ sealed class RlvaEffect {
     data class GetDebugSetting(val channel: Int, val settingName: String) : RlvaEffect()
     data class ClearDebugSettings(val sourceObjectId: UUID, val filter: String = "") : RlvaEffect()
     data class AdjustHoverHeight(val hoverHeightMeters: Float, val sourceObjectId: UUID? = null) : RlvaEffect()
+    data class QuerySitId(val channel: Int) : RlvaEffect()
+    data class QueryActiveGroup(val channel: Int) : RlvaEffect()
+    data class ForceSetGroup(
+        val groupSpecifier: String,
+        val roleTitle: String? = null,
+        val sourceObjectId: UUID? = null,
+    ) : RlvaEffect()
 }

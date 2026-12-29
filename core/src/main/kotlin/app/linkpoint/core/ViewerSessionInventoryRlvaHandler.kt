@@ -89,6 +89,16 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
                 setLocalHoverHeightImpl(eff.hoverHeightMeters, syncToGrid = true)
             }
 
+            is RlvaEffect.QuerySitId -> {
+                val sitRootId = resolveSeatedRootObjectId()
+                c?.send(Messages.chatFromViewer(agentId, sessionId, sitRootId.toString(), 1, eff.channel))
+            }
+
+            is RlvaEffect.QueryActiveGroup -> {
+                val activeGroupName = resolveActiveGroupName()
+                c?.send(Messages.chatFromViewer(agentId, sessionId, activeGroupName, 1, eff.channel))
+            }
+
             is RlvaEffect.ForceTeleportByName -> {
                 scope.launch {
                     val _ = forceTeleportByName(
@@ -115,8 +125,9 @@ internal fun ViewerSession.dispatchRlvaEffects(effects: List<RlvaEffect>) {
             is RlvaEffect.ForceDetachSelf,
             is RlvaEffect.QueryAttachments,
             is RlvaEffect.QueryOutfit,
+            is RlvaEffect.ForceSetGroup,
             -> {
-                rlvaSharedEffectsChannel?.trySend(eff)
+                val _ = rlvaSharedEffectsChannel?.trySend(eff)
             }
         }
     }
@@ -173,6 +184,8 @@ internal suspend fun ViewerSession.processRlvaSharedEffectsLoop(channel: Channel
                 is RlvaEffect.QueryAttachments -> dispatchRlvaQueryAttachments(c, eff)
 
                 is RlvaEffect.QueryOutfit -> dispatchRlvaQueryOutfit(c, eff)
+
+                is RlvaEffect.ForceSetGroup -> dispatchRlvaForceSetGroup(c, eff)
 
                 else -> Unit
             }
@@ -1368,4 +1381,59 @@ private fun ViewerSession.wornAttachmentPointsSnapshot(): Set<Int> {
         }
     }
     return points
+}
+
+private fun ViewerSession.resolveSeatedRootObjectId(): UUID {
+    val selfObj = scene.findByFullId(agentId) ?: return RlvaEngine.NULL_UUID
+    val parentLocalId = selfObj.parentId
+    if (parentLocalId == 0L) return RlvaEngine.NULL_UUID
+    val parentObj = scene.get(parentLocalId) ?: return RlvaEngine.NULL_UUID
+    if (parentObj.isAvatar) return RlvaEngine.NULL_UUID
+    val rootObj = scene.linksetRoot(parentObj) ?: parentObj
+    return rootObj.fullId ?: RlvaEngine.NULL_UUID
+}
+
+private fun ViewerSession.resolveActiveGroupName(): String {
+    val activeId = _activeGroupId.value ?: return "none"
+    if (activeId == Messages.NULL_UUID) return "none"
+    return _groups.value.firstOrNull { it.id == activeId }?.name?.takeIf { it.isNotBlank() } ?: "none"
+}
+
+private suspend fun ViewerSession.dispatchRlvaForceSetGroup(
+    c: Circuit,
+    eff: RlvaEffect.ForceSetGroup,
+) {
+    if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
+    if (!rlva.canForceSetGroupBy(eff.sourceObjectId)) return
+
+    val spec = eff.groupSpecifier.trim()
+    if (spec.isEmpty()) return
+
+    val parsedUuid = runCatching { UUID.fromString(spec) }.getOrNull()
+    if (spec.equals("none", ignoreCase = true) || parsedUuid == RlvaEngine.NULL_UUID) {
+        c.send(Messages.activateGroup(agentId, sessionId, Messages.NULL_UUID))
+        _activeGroupId.value = null
+        return
+    }
+
+    val groups = _groups.value
+    val targetGroup = when {
+        parsedUuid != null -> groups.firstOrNull { it.id == parsedUuid }
+            ?: groups.firstOrNull { it.name.equals(spec, ignoreCase = true) }
+
+        else -> groups.firstOrNull { it.name.equals(spec, ignoreCase = true) }
+    } ?: return
+
+    c.send(Messages.activateGroup(agentId, sessionId, targetGroup.id))
+    _activeGroupId.value = targetGroup.id
+
+    val requestedRole = eff.roleTitle?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    val titles = _groupTitles.value[targetGroup.id]?.takeIf { it.isNotEmpty() }
+        ?: requestGroupTitlesAsyncImpl(targetGroup.id)
+        ?: return
+    if (_state.value != ConnectionState.CONNECTED || circuit !== c) return
+    if (!rlva.canForceSetGroupBy(eff.sourceObjectId)) return
+
+    val matchingTitle = titles.firstOrNull { it.title.equals(requestedRole, ignoreCase = true) } ?: return
+    sendGroupTitleUpdateAndSyncCache(targetGroup.id, matchingTitle.roleId)
 }
