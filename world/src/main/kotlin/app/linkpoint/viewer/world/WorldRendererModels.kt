@@ -117,6 +117,9 @@ internal class Drawn(
     val desiredEmissive = arrayOfNulls<UUID>(faces.size)
     val desiredSpecular = arrayOfNulls<UUID>(faces.size)
 
+    /** Lazily allocated set of pending extended, refractive, and specular-color PBR texture UUIDs awaiting GPU upload. */
+    var pendingExtendedTextures: MutableSet<UUID>? = null
+
     /** True when face `i` currently binds a predictive low-res preview mipmap awaiting full-res promotion. */
     val appliedPreview = BooleanArray(faces.size)
 
