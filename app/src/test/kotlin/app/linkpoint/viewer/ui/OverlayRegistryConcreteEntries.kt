@@ -2965,11 +2965,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 122. PresenceAndLogsUi.kt#AltAccountSwitcherDialog
+        // 122. AltAccountSwitcherDialog.kt#AltAccountSwitcherDialog
         ConcreteOverlayEntry(
             surfaceId = "alt_account_switcher_dialog",
             displayName = "Alt Account Switcher Dialog",
-            relativeFilePath = "PresenceAndLogsUi.kt",
+            relativeFilePath = "AltAccountSwitcherDialog.kt",
             composableSymbol = "AltAccountSwitcherDialog",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rendersAsDialog = true,

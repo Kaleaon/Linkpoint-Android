@@ -46,7 +46,6 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -140,10 +139,10 @@ internal fun OfferSheetContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "offer_reconnecting_banner")
         } else if (!reconnectingNotice.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = reconnectingNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = reconnectingNotice,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("offer_reconnecting_notice"),
             )
@@ -404,10 +403,10 @@ internal fun ScriptPermissionSheetContent(
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "script_permission_reconnecting_banner")
         } else if (!reconnectingNotice.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = reconnectingNotice,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+            ThemedInlineStatusBanner(
+                message = reconnectingNotice,
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("script_permission_reconnecting_notice"),
             )

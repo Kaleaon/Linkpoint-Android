@@ -33,6 +33,7 @@ fun LocalChatRange.toPersonaChatRange(): PersonaChatRange = when (this) {
 
 /** Account/grid/session identity of the loaded Persona Studio state. */
 data class RoleplayPersonaSessionScope(val avatarId: UUID, val gridScope: String, val revision: Long)
+
 /** Typed failure reasons emitted during a [RoleplayPersona] switch for localized formatting. */
 sealed interface PersonaSwitchFailure {
     data class AoSetNotFound(val label: String) : PersonaSwitchFailure
