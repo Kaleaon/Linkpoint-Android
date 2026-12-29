@@ -1079,19 +1079,23 @@ private fun DesktopFloaterSystemAndToolsContent(
             embeddedInFloater = true,
         )
 
-        else -> Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding)),
-        ) {
-            MoreScreen(
-                host = host,
-                returnDestination = null,
-                onReturnToDestination = {},
-                onSelectNavDestination = { destination ->
-                    openDesktopMoreFallbackDestination(destination = destination, host = host)
-                },
-            )
+        else -> {
+            val navLayout = rememberRootNavigationLayoutProjection(host)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(PaddingValues(LocalLinkpointDensity.current.cardPadding)),
+            ) {
+                MoreScreen(
+                    host = host,
+                    returnDestination = null,
+                    onReturnToDestination = {},
+                    visibleNavDestinations = resolveCurrentVisibleNavDestinations(navLayout),
+                    onSelectNavDestination = { destination ->
+                        openDesktopMoreFallbackDestination(destination = destination, host = host)
+                    },
+                )
+            }
         }
     }
 }

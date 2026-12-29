@@ -18,6 +18,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -29,8 +31,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 
 /** Keep the visual header label compact; report unread counts independently to accessibility. */
 @Composable
@@ -46,21 +46,20 @@ internal fun CompanionAltMonitorBadge(
     val openLabel = stringResource(R.string.alt_monitor_topbar_badge_cd)
     val unreadLabel = pluralStringResource(R.plurals.alt_monitor_unread_count, unreadCount, unreadCount)
     ThemedSurface(
+        onClick = onOpen,
         role = ThemedSurfaceRole.BADGE,
         shape = MaterialTheme.shapes.extraLarge,
         containerColor = if (unreadCount > 0) cs.primaryContainer else lp.hudScrim,
         borderColor = if (unreadCount > 0) cs.primary else cs.outlineVariant,
+        playInteractionSound = playInteractionSound,
         modifier = Modifier
             .padding(end = 2.dp)
             .defaultMinSize(minHeight = 48.dp)
             .minimumInteractiveComponentSize()
             .clip(MaterialTheme.shapes.extraLarge)
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = openLabel,
-                sound = if (playInteractionSound) UiInteractionSound.BUTTON_TAP else null,
-                onClick = onOpen,
-            ).semantics(mergeDescendants = true) {
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                onClick(label = openLabel, action = null)
                 contentDescription = badgeLabel
                 stateDescription = unreadLabel
             }.testTag("topbar_alt_monitor_badge"),

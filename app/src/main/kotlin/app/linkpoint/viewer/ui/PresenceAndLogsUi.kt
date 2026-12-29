@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -133,7 +134,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -204,6 +204,7 @@ fun PresenceStatusChip(
         stringResource(R.string.social_presence_status_chip_action, statusLabel)
     }
     ThemedSurface(
+        onClick = onClick,
         shape = shape,
         containerColor = container,
         border = LocalLinkpointLook.current.borderStroke(color = border),
@@ -213,15 +214,13 @@ fun PresenceStatusChip(
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
             .semantics {
+                role = Role.Button
+                onClick(label = clickLabel, action = null)
                 if (onlineAutoResponseActive) {
                     stateDescription = autoResponseActiveState
                 }
             }
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = clickLabel,
-                onClick = onClick,
-            ).testTag("presence_status_chip"),
+            .testTag("presence_status_chip"),
     ) {
         Row(
             modifier = Modifier.padding(
@@ -536,7 +535,13 @@ fun PresenceSettingsDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
+            val awayBusyToggleLabel = if (awayBusyMessagesExpanded) {
+                stringResource(R.string.social_presence_collapse_away_busy_messages)
+            } else {
+                stringResource(R.string.social_presence_expand_away_busy_messages)
+            }
             ThemedSurface(
+                onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
                 useDefaultBorder = false,
@@ -544,15 +549,10 @@ fun PresenceSettingsDialog(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(MaterialTheme.shapes.small)
-                    .audioClickable(
-                        role = Role.Button,
-                        onClickLabel = if (awayBusyMessagesExpanded) {
-                            stringResource(R.string.social_presence_collapse_away_busy_messages)
-                        } else {
-                            stringResource(R.string.social_presence_expand_away_busy_messages)
-                        },
-                        onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
-                    )
+                    .semantics {
+                        role = Role.Button
+                        onClick(label = awayBusyToggleLabel, action = null)
+                    }
                     .linkpointExpandableState(
                         expanded = awayBusyMessagesExpanded,
                         expandedStateLabel = stringResource(R.string.a11y_state_expanded),
@@ -1299,23 +1299,31 @@ fun ChatLogHistorySheet(
                                     }
                                 val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
                                 ThemedCard(
+                                    onClick = if (canNavigate) {
+                                        {
+                                            when (val target = navTarget) {
+                                                is ChatLogNavigationTarget.Local -> onOpenLocal?.invoke()
+                                                is ChatLogNavigationTarget.Im -> onOpenIm?.invoke(target.peerId, target.peerName)
+                                                is ChatLogNavigationTarget.Group -> onOpenGroup?.invoke(target.groupId, target.groupName)
+                                                null -> Unit
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
                                         .themedEnabledState(canNavigate)
                                         .clip(look.cardShape)
-                                        .audioClickable(
-                                            enabled = canNavigate,
-                                            role = Role.Button,
-                                            onClickLabel = openLabel,
-                                            onClick = {
-                                                when (val target = navTarget) {
-                                                    is ChatLogNavigationTarget.Local -> onOpenLocal?.invoke()
-                                                    is ChatLogNavigationTarget.Im -> onOpenIm?.invoke(target.peerId, target.peerName)
-                                                    is ChatLogNavigationTarget.Group -> onOpenGroup?.invoke(target.groupId, target.groupName)
-                                                    null -> Unit
+                                        .then(
+                                            if (canNavigate) {
+                                                Modifier.semantics {
+                                                    onClick(label = openLabel, action = null)
                                                 }
+                                            } else {
+                                                Modifier
                                             },
                                         )
                                         .testTag("chat_log_card_${entry.channelKey}"),

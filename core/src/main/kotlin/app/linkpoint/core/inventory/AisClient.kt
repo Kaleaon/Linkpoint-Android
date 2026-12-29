@@ -23,6 +23,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -344,6 +345,7 @@ class AisClient(
         body: String? = null,
         headers: Map<String, String> = emptyMap(),
         treatRetry404AsSuccess: Boolean = false,
+        retryOnTransientFault: Boolean = false,
     ): AisHttpResponse {
         val startMs = clockMs()
         val budgetDeadlineMs = startMs + maxTotalRetryDurationMs
@@ -363,11 +365,39 @@ class AisClient(
                 )
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: IOException) {
+                if (!retryOnTransientFault) {
+                    throw e
+                }
+                val now = clockMs()
+                val rawDelayMs = computeBackoffMs(
+                    headers = emptyMap(),
+                    attempt = attempt + 1,
+                    nowMs = now,
+                    retryAfterMsHint = null,
+                )
+                if (attempt >= maxRetryAttempts) {
+                    throw e
+                }
+                val elapsed = (now - startMs).coerceAtLeast(0L)
+                val remainingBudget = maxTotalRetryDurationMs - elapsed
+                if (remainingBudget <= 0L) {
+                    throw e
+                }
+                val sleepMs = minOf(rawDelayMs, remainingBudget)
+                currentCoroutineContext().ensureActive()
+                if (sleepMs > 0L) {
+                    delayFn(sleepMs)
+                }
+                attempt++
             } catch (e: AisHttpException) {
                 if (treatRetry404AsSuccess && sawTimeout && e.statusCode == 404) {
                     return AisHttpResponse(statusCode = 204, body = "")
                 }
-                val isRetryable = e.statusCode == 429 || e.statusCode == 408
+                val isRetryable =
+                    e.statusCode == 429 ||
+                        e.statusCode == 408 ||
+                        (retryOnTransientFault && e.statusCode in TRANSIENT_SERVER_ERROR_CODES)
                 if (!isRetryable) {
                     throw e
                 }
@@ -502,6 +532,7 @@ class AisClient(
             url = "$baseUrl/category/$parentId?tid=$tid",
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+            retryOnTransientFault = true,
         )
         notifyFolderVersions(response.body, parentId)
         val createdId = extractIdFromResponse(response.body, "")
@@ -743,6 +774,7 @@ class AisClient(
             url = "$baseUrl/category/$folderId?tid=$tid",
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+            retryOnTransientFault = true,
         )
         notifyFolderVersions(response.body, folderId)
         return extractIdFromResponse(response.body, folderId)
@@ -832,6 +864,7 @@ class AisClient(
             url = "$baseUrl/category/$folderId?tid=$tid",
             body = bodyPayload,
             headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
+            retryOnTransientFault = true,
         )
         val ids = extractLinkIdsFromResponse(response.body, folderId, chunk)
         val versions = extractCategoryVersions(response.body, defaultFolderId = folderId)
@@ -1308,6 +1341,7 @@ class AisClient(
         const val DEFAULT_BASE_BACKOFF_MS = 250L
         const val DEFAULT_MAX_RETRY_DELAY_MS = 10_000L
         const val DEFAULT_MAX_TOTAL_RETRY_DURATION_MS = 20_000L
+        private val TRANSIENT_SERVER_ERROR_CODES = setOf(500, 502, 503, 504)
         private val EMBEDDED_GROUP_KEYS = listOf("categories", "links", "items")
         private val ROOT_ID_KEYS = listOf("category_id", "item_id", "folder_id", "id")
 

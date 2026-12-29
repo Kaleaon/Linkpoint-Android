@@ -17,6 +17,9 @@ import app.linkpoint.viewer.data.mediaOn
 import app.linkpoint.viewer.data.mediaVolume
 import app.linkpoint.viewer.data.musicOn
 import app.linkpoint.viewer.data.musicVolume
+import app.linkpoint.viewer.data.sleepTimerDefaultMinutes
+import app.linkpoint.viewer.data.sleepTimerFadeSeconds
+import app.linkpoint.viewer.data.sleepTimerPostFadeAction
 import app.linkpoint.viewer.data.soundOn
 import app.linkpoint.viewer.data.soundRadarMode
 import app.linkpoint.viewer.data.soundVolume
@@ -53,6 +56,7 @@ fun ViewerHost.notifySystemAudioPolicyChanged() {
     notificationTonePreview.onSystemAudioPolicyChanged()
     inventorySoundPreview.onSystemAudioPolicyChanged()
     spokenReadout.onSystemAudioPolicyChanged()
+    documentAudioReader.onSystemAudioPolicyChanged()
 }
 
 internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {
@@ -95,4 +99,7 @@ internal fun persistAudioSettingsToPrefs(prefs: Prefs, n: AudioSettings) {
     prefs.spokenReadoutGroupChat = n.spokenReadoutGroupChat
     prefs.spokenReadoutRadarAlerts = n.spokenReadoutRadarAlerts
     prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
+    prefs.sleepTimerDefaultMinutes = n.effectiveSleepTimerDefaultMinutes
+    prefs.sleepTimerFadeSeconds = n.effectiveSleepTimerFadeSeconds
+    prefs.sleepTimerPostFadeAction = n.sleepTimerPostFadeAction
 }

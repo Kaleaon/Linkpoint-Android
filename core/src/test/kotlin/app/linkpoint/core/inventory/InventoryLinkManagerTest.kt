@@ -1945,4 +1945,244 @@ class InventoryLinkManagerTest {
         )
         assertEquals(3, fakeAis.deletedIds.size)
     }
+
+    @Test
+    fun linkMatchAndBrokenLinkEntryReflectUserProtectedFoldersAndProtectedSubtrees() {
+        val protectedOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000601")
+        val nestedProtectedChildId = UUID.fromString("00000000-0000-4000-8000-000000000602")
+        val missingTargetId = UUID.fromString("99999999-0000-4000-8000-000000000699")
+
+        val mutableLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000601"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Mutable Outfit Link",
+        )
+        val directProtectedLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000602"),
+            parentId = protectedOutfitId,
+            targetId = sourceBody.id,
+            name = "Direct Protected Link",
+        )
+        val nestedProtectedLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000603"),
+            parentId = nestedProtectedChildId,
+            targetId = sourceBody.id,
+            name = "Nested Protected Link",
+        )
+
+        val mutableBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000604"),
+            parentId = outfitSummerId,
+            targetId = missingTargetId,
+            name = "Mutable Broken Link",
+        )
+        val directProtectedBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000605"),
+            parentId = protectedOutfitId,
+            targetId = missingTargetId,
+            name = "Direct Protected Broken Link",
+        )
+        val nestedProtectedBroken = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000606"),
+            parentId = nestedProtectedChildId,
+            targetId = missingTargetId,
+            name = "Nested Protected Broken Link",
+        )
+
+        val folders = baseFolders() + mapOf(
+            protectedOutfitId to InventoryFolder(protectedOutfitId, myOutfitsId, "Protected Archive", -1, 1),
+            nestedProtectedChildId to InventoryFolder(nestedProtectedChildId, protectedOutfitId, "Nested Subfolder", -1, 1),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody),
+                outfitSummerId to listOf(mutableLink, mutableBroken),
+                protectedOutfitId to listOf(directProtectedLink, directProtectedBroken),
+                nestedProtectedChildId to listOf(nestedProtectedLink, nestedProtectedBroken),
+            ),
+            loaded = folders.keys,
+            userProtectedFolderIds = setOf(protectedOutfitId),
+        )
+
+        val matches = InventoryLinkScanner.findAllLinks(state, sourceBody.id)
+        assertEquals(3, matches.size)
+        // Mutable match sorts before user-protected matches.
+        assertEquals(mutableLink.id, matches[0].linkItem.id)
+        assertFalse(matches[0].isInUserProtectedFolder)
+        assertTrue(matches[0].isMutableInBulk)
+
+        val directMatch = matches.first { it.linkItem.id == directProtectedLink.id }
+        assertTrue(directMatch.isInUserProtectedFolder)
+        assertFalse(directMatch.isMutableInBulk)
+
+        val nestedMatch = matches.first { it.linkItem.id == nestedProtectedLink.id }
+        assertTrue(nestedMatch.isInUserProtectedFolder)
+        assertFalse(nestedMatch.isMutableInBulk)
+
+        val broken = InventoryLinkScanner.findBrokenLinks(state, BrokenLinkScope.MY_OUTFITS, isCrawlComplete = true)
+        assertEquals(3, broken.size)
+        assertEquals(mutableBroken.id, broken[0].linkItem.id)
+        assertFalse(broken[0].isInUserProtectedFolder)
+        assertTrue(broken[0].isDeletableInBulk)
+
+        val directBrokenEntry = broken.first { it.linkItem.id == directProtectedBroken.id }
+        assertTrue(directBrokenEntry.isInUserProtectedFolder)
+        assertFalse(directBrokenEntry.isDeletableInBulk)
+
+        val nestedBrokenEntry = broken.first { it.linkItem.id == nestedProtectedBroken.id }
+        assertTrue(nestedBrokenEntry.isInUserProtectedFolder)
+        assertFalse(nestedBrokenEntry.isDeletableInBulk)
+    }
+
+    @Test
+    fun deleteLinksSkipsNonLinkItemsAndUserProtectedFolderSubtrees() = runTest {
+        val protectedFolderId = UUID.fromString("00000000-0000-4000-8000-000000000611")
+        val nestedProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000612")
+
+        val mutableLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000611"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Mutable Link",
+        )
+        val directProtectedLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000612"),
+            parentId = protectedFolderId,
+            targetId = sourceBody.id,
+            name = "Direct Protected Link",
+        )
+        val nestedProtectedLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000613"),
+            parentId = nestedProtectedId,
+            targetId = sourceBody.id,
+            name = "Nested Protected Link",
+        )
+
+        val folders = baseFolders() + mapOf(
+            protectedFolderId to InventoryFolder(protectedFolderId, myOutfitsId, "Protected Vault", -1, 1),
+            nestedProtectedId to InventoryFolder(nestedProtectedId, protectedFolderId, "Vault Child", -1, 1),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody),
+                outfitSummerId to listOf(mutableLink),
+                protectedFolderId to listOf(directProtectedLink),
+                nestedProtectedId to listOf(nestedProtectedLink),
+            ),
+            loaded = folders.keys,
+            userProtectedFolderIds = setOf(protectedFolderId),
+        )
+
+        val fakeAis = FakeAis()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.deleteLinks(
+            state = state,
+            links = listOf(sourceBody, directProtectedLink, nestedProtectedLink, mutableLink),
+        )
+
+        assertEquals(1, result.succeededCount)
+        assertEquals(3, result.skippedCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(setOf(outfitSummerId), result.affectedFolderIds)
+        assertEquals(listOf(mutableLink.id.toString()), fakeAis.deletedIds)
+    }
+
+    @Test
+    fun replaceLinksResolvesLiveLinksAndReplacementTargetAndSkipsProtectedSubtrees() = runTest {
+        val protectedFolderId = UUID.fromString("00000000-0000-4000-8000-000000000621")
+        val nestedProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000622")
+
+        // Stale link 1 claims to be in outfitSummerId, but live state moved it under a protected ancestor.
+        val movedToProtectedId = UUID.fromString("30000000-0000-4000-8000-000000000621")
+        val staleMovedToProtected = makeLink(
+            id = movedToProtectedId,
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Stale Summer Link",
+        )
+        val liveMovedToProtected = staleMovedToProtected.copy(parentId = nestedProtectedId)
+
+        // Stale link 2 claims outfitSummerId + empty description, but live state is in outfitClubId with @402.
+        val movedMutableId = UUID.fromString("30000000-0000-4000-8000-000000000622")
+        val staleMutableLink = makeLink(
+            id = movedMutableId,
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Stale Mutable Link",
+            description = "",
+        )
+        val liveMutableLink = staleMutableLink.copy(parentId = outfitClubId, description = "@402")
+
+        // Stale link 3 is a plain mutable link without layer order so replacementTarget description is used.
+        val plainLink = makeLink(
+            id = UUID.fromString("30000000-0000-4000-8000-000000000623"),
+            parentId = outfitSummerId,
+            targetId = sourceBody.id,
+            name = "Plain Link",
+        )
+
+        val staleReplacementTarget = replacementBody.copy(
+            name = "Stale Target Name",
+            description = "Stale Target Description",
+        )
+
+        val folders = baseFolders() + mapOf(
+            protectedFolderId to InventoryFolder(protectedFolderId, myOutfitsId, "Protected Vault", -1, 1),
+            nestedProtectedId to InventoryFolder(nestedProtectedId, protectedFolderId, "Nested Vault", -1, 1),
+        )
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libRootId,
+            libraryOwnerId = libOwnerId,
+            folders = folders,
+            items = mapOf(
+                clothingId to listOf(sourceBody, replacementBody),
+                outfitSummerId to listOf(plainLink),
+                outfitClubId to listOf(liveMutableLink),
+                nestedProtectedId to listOf(liveMovedToProtected),
+            ),
+            loaded = folders.keys,
+            userProtectedFolderIds = setOf(protectedFolderId),
+        )
+
+        val fakeAis = FakeAis()
+        val coordinator = InventoryLinkManagerCoordinator(
+            repository = InventoryRepository(fakeAis, UdpInventoryDataSource()),
+        )
+
+        val result = coordinator.replaceLinks(
+            state = state,
+            links = listOf(staleMovedToProtected, staleMutableLink, plainLink),
+            replacementTarget = staleReplacementTarget,
+        )
+
+        assertEquals(2, result.succeededCount)
+        assertEquals(1, result.skippedCount)
+        assertEquals(0, result.failedCount)
+        assertEquals(setOf(outfitClubId, outfitSummerId), result.affectedFolderIds)
+
+        val clubRequest = fakeAis.createdRequests.single { it.first == outfitClubId.toString() }.second
+        assertEquals(replacementBody.id.toString(), clubRequest.targetId)
+        assertEquals(replacementBody.name, clubRequest.name)
+        assertEquals("@402", clubRequest.description)
+
+        val summerRequest = fakeAis.createdRequests.single { it.first == outfitSummerId.toString() }.second
+        assertEquals(replacementBody.id.toString(), summerRequest.targetId)
+        assertEquals(replacementBody.name, summerRequest.name)
+        assertEquals(replacementBody.description, summerRequest.description)
+
+        assertEquals(setOf(movedMutableId.toString(), plainLink.id.toString()), fakeAis.deletedIds.toSet())
+    }
 }

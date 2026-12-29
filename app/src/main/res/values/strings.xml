@@ -99,6 +99,30 @@
     <string name="automation_step_hud_tap">HUD Tap</string>
     <string name="autopilot_following_status">Following %1$s · %2$s</string>
     <string name="autopilot_walking_status">Walking to %1$s · %2$s</string>
+    <string name="bedtime_wind_down_action_away">Pause + Set Away</string>
+    <string name="bedtime_wind_down_action_disconnect">Pause + Disconnect</string>
+    <string name="bedtime_wind_down_action_pause">Pause stream</string>
+    <string name="bedtime_wind_down_cancel_timer">Cancel timer</string>
+    <string name="bedtime_wind_down_chip_active_cd">Bedtime sleep timer, %1$s remaining</string>
+    <string name="bedtime_wind_down_chip_inactive_cd">Open bedtime wind-down sleep timer</string>
+    <string name="bedtime_wind_down_custom_apply">Start</string>
+    <string name="bedtime_wind_down_custom_label">Custom</string>
+    <string name="bedtime_wind_down_custom_minutes_hint">Minutes (1–480)</string>
+    <string name="bedtime_wind_down_extend_15m">+15m</string>
+    <string name="bedtime_wind_down_fade_duration_label">Fade-out duration</string>
+    <string name="bedtime_wind_down_fade_seconds_value">%1$ds</string>
+    <string name="bedtime_wind_down_fading_in_minutes">remaining · Fading in %1$dm</string>
+    <string name="bedtime_wind_down_fading_now">remaining · Fading out…</string>
+    <string name="bedtime_wind_down_fading_soon">remaining · Fading soon</string>
+    <string name="bedtime_wind_down_inactive_subtitle">Choose a preset to fade out and stop playback</string>
+    <string name="bedtime_wind_down_notification_preview_active">Sleep timer · %1$s</string>
+    <string name="bedtime_wind_down_notification_preview_inactive">Lock-screen controls ready</string>
+    <string name="bedtime_wind_down_panel_configure">Sleep timer</string>
+    <string name="bedtime_wind_down_panel_inactive_summary">Off · %1$ds fade</string>
+    <string name="bedtime_wind_down_panel_title">Bedtime Wind-Down</string>
+    <string name="bedtime_wind_down_preset_minutes">%1$dm</string>
+    <string name="bedtime_wind_down_title">Bedtime Wind-Down</string>
+    <string name="bedtime_wind_down_when_ends_label">When timer ends</string>
     <string name="camera_mode_follow">Follow</string>
     <string name="camera_mode_free_orbit">Free Orbit</string>
     <string name="camera_mode_mouselook">Mouselook</string>
@@ -169,7 +193,10 @@
     </plurals>
     <string name="conflict_resolver_slot_title">Slot Conflict: %1$s</string>
     <string name="contact_sheet_action_confirm_upload_sl">Confirm Upload (L$%1$d)</string>
-    <string name="contact_sheet_action_save_all_frames">Save All %1$d Frames</string>
+    <plurals name="contact_sheet_action_save_all_frames">
+        <item quantity="one">Save %1$d Frame</item>
+        <item quantity="other">Save All %1$d Frames</item>
+    </plurals>
     <string name="contact_sheet_action_save_sheet">Save Sheet</string>
     <string name="contact_sheet_action_saving_frames">Saving Frames…</string>
     <string name="contact_sheet_action_saving_sheet">Saving…</string>
@@ -182,7 +209,10 @@
     <string name="contact_sheet_retake_angle">Retake Angle</string>
     <string name="contact_sheet_retaking_angle">Retaking…</string>
     <string name="contact_sheet_status_save_failed">Could not save contact sheet.</string>
-    <string name="contact_sheet_status_saved_frames">Saved %1$d frames to Pictures/Linkpoint</string>
+    <plurals name="contact_sheet_status_saved_frames">
+        <item quantity="one">Saved %1$d frame to Pictures/Linkpoint</item>
+        <item quantity="other">Saved %1$d frames to Pictures/Linkpoint</item>
+    </plurals>
     <string name="contact_sheet_status_saved_sheet">Saved contact sheet: %1$s</string>
     <string name="contact_sheet_status_upload_unavailable">Connect to a grid with upload capability to upload to SL Photo Album.</string>
     <string name="contact_sheet_status_uploaded_sl">Uploaded contact sheet to SL Photo Album.</string>
@@ -619,6 +649,24 @@
     <string name="diagnostics_time_dilation_target">Target: %1$s</string>
     <string name="diagnostics_udp_inbound_label">UDP inbound</string>
     <string name="diagnostics_udp_outbound_label">UDP outbound</string>
+    <string name="document_audio_close_cd">Close audio reader</string>
+    <string name="document_audio_listen_action">Listen</string>
+    <string name="document_audio_listen_ready">Listen to document</string>
+    <string name="document_audio_mini_player_cd">Document audio reader mini-player</string>
+    <string name="document_audio_next_paragraph_cd">Next paragraph</string>
+    <string name="document_audio_paragraph_progress">Paragraph %1$d of %2$d</string>
+    <string name="document_audio_pause_action">Pause</string>
+    <string name="document_audio_pause_cd">Pause audio reader</string>
+    <string name="document_audio_paused_status">Paused · Paragraph %1$d of %2$d</string>
+    <string name="document_audio_play_cd">Play audio reader</string>
+    <string name="document_audio_playing_status">Playing · Paragraph %1$d of %2$d</string>
+    <string name="document_audio_previous_paragraph_cd">Previous paragraph</string>
+    <string name="document_audio_resume_action">Resume</string>
+    <string name="document_audio_speed_cd">Playback speed %1$s. Tap to change.</string>
+    <string name="document_audio_stop_action">Stop</string>
+    <string name="document_audio_stop_cd">Stop audio reader</string>
+    <string name="document_audio_tts_language_missing_notice">Voice data for \"%1$s\" is not installed on this device. Using default voice if available.</string>
+    <string name="document_audio_tts_unavailable_notice">No on-device Text-to-Speech engine is available. Enable Speech Services in Android Settings to listen to documents.</string>
     <string name="enum_attachment_point_alt_left_ear">Alt Left Ear</string>
     <string name="enum_attachment_point_alt_left_eye">Alt Left Eye</string>
     <string name="enum_attachment_point_alt_right_ear">Alt Right Ear</string>
@@ -1474,7 +1522,10 @@
         <item quantity="one">%1$d link · Copy</item>
         <item quantity="other">%1$d links · Copy</item>
     </plurals>
-    <string name="inventory_hygiene_crawl_incomplete_progress">Scanned %1$d of %2$d personal folders. Scan remaining folders for complete results.</string>
+    <plurals name="inventory_hygiene_crawl_incomplete_progress">
+        <item quantity="one">Scanned %1$d of %2$d personal folder. Scan remaining folders for complete results.</item>
+        <item quantity="other">Scanned %1$d of %2$d personal folders. Scan remaining folders for complete results.</item>
+    </plurals>
     <plurals name="inventory_hygiene_delete_broken_links">
         <item quantity="one">Delete %1$d broken link</item>
         <item quantity="other">Delete %1$d broken links</item>
@@ -1984,9 +2035,12 @@
     <string name="lsl_bridge_status_unavailable_timeout">Unavailable — Handshake timed out</string>
     <string name="media_action_pause">Pause</string>
     <string name="media_action_play">Play</string>
+    <string name="media_action_sleep_timer_extend_15m">+15m</string>
     <string name="media_action_stop">Stop</string>
     <string name="media_default_title">Parcel audio</string>
     <string name="media_notification_channel">Parcel Audio</string>
+    <string name="media_sleep_timer_subtext">Sleep timer · %1$s</string>
+    <string name="media_sleep_timer_subtext_with_detail">%1$s · Sleep timer %2$s</string>
     <string name="more_cache_label">Cache &amp; Storage</string>
     <string name="more_cache_subtitle">Manage texture, mesh, sound, and download caches</string>
     <string name="more_notices_label">Notices</string>
@@ -2514,7 +2568,10 @@
     <string name="phototools_turnaround_status_cancelled">Turnaround capture cancelled; camera and backdrop restored.</string>
     <string name="phototools_turnaround_status_composing">Composing contact sheet…</string>
     <string name="phototools_turnaround_status_failed">Turnaround capture failed; camera and backdrop restored.</string>
-    <string name="phototools_turnaround_status_ready">Contact sheet ready (%1$d angles)</string>
+    <plurals name="phototools_turnaround_status_ready">
+        <item quantity="one">Contact sheet ready (%1$d angle)</item>
+        <item quantity="other">Contact sheet ready (%1$d angles)</item>
+    </plurals>
     <string name="phototools_turnaround_status_step">Capturing %1$s (%2$d/%3$d)…</string>
     <string name="phototools_turnaround_status_timeout">Turnaround capture timed out; camera and backdrop restored.</string>
     <string name="phototools_turnaround_thermal_fallback">Battery saver or thermal protection active — using 4-Angle Lookbook at reduced tile resolution.</string>

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MaterialOverride
@@ -49,6 +50,7 @@ internal fun OfflineColladaExportDialog(
     sculptBytesProvider: (UUID) -> ByteArray?,
     decodedMeshProvider: (UUID, String?) -> LlMesh.Decoded?,
     decodedSculptProvider: (UUID) -> J2kImage?,
+    editableMeshProvider: (Long) -> EditableStudioMesh? = { null },
     baseMaterialProvider: (UUID) -> GltfMaterial?,
     materialOverridesProvider: (Long) -> Map<Int, MaterialOverride>?,
     localTextureExists: (UUID) -> Boolean,
@@ -88,27 +90,29 @@ internal fun OfflineColladaExportDialog(
             scope = exportScope,
         )
     }
-    var isInspectingFaces by remember(targetPrims, exportFormat) { mutableStateOf(targetPrims.isNotEmpty()) }
-    var faceLimitWarnings by remember(targetPrims, exportFormat) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(targetPrims, exportFormat, maxMeshInflatedBytes, maxSculptSourcePixels) {
+    var isInspectingFaces by remember(targetPrims) { mutableStateOf(targetPrims.isNotEmpty()) }
+    var preflightInspection by remember(targetPrims) {
+        mutableStateOf(OfflineColladaPreflightInspection(emptyList(), null))
+    }
+    LaunchedEffect(targetPrims, maxMeshInflatedBytes, maxSculptSourcePixels) {
         if (targetPrims.isEmpty()) {
-            faceLimitWarnings = emptyList()
+            preflightInspection = OfflineColladaPreflightInspection(emptyList(), null)
             isInspectingFaces = false
             return@LaunchedEffect
         }
         isInspectingFaces = true
-        faceLimitWarnings = emptyList()
-        val warnings = try {
+        preflightInspection = OfflineColladaPreflightInspection(emptyList(), null)
+        val inspection = try {
             withContext(Dispatchers.IO) {
-                OfflineColladaExportHelper.inspectFaceLimitWarnings(
+                OfflineColladaExportHelper.inspectPreflightWarnings(
                     prims = targetPrims,
                     meshBytesProvider = meshBytesProvider,
                     sculptBytesProvider = sculptBytesProvider,
                     decodedMeshProvider = decodedMeshProvider,
                     decodedSculptProvider = decodedSculptProvider,
+                    editableMeshProvider = editableMeshProvider,
                     baseMaterialProvider = baseMaterialProvider,
                     materialOverridesProvider = materialOverridesProvider,
-                    format = exportFormat,
                     localTextureExists = localTextureExists,
                     maxMeshInflatedBytes = maxMeshInflatedBytes,
                     maxSculptSourcePixels = maxSculptSourcePixels,
@@ -117,7 +121,10 @@ internal fun OfflineColladaExportDialog(
         } finally {
             isInspectingFaces = false
         }
-        faceLimitWarnings = warnings
+        preflightInspection = inspection
+    }
+    val faceLimitWarnings = remember(preflightInspection, exportFormat) {
+        preflightInspection.warningsFor(exportFormat)
     }
 
     ThemedDialog(

@@ -292,8 +292,11 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.MCP_BRIDGE_STATUS_UNAVAILABLE -> R.string.mcp_bridge_status_unavailable
         ViewerHostStringKey.MEDIA_ACTION_PAUSE -> R.string.media_action_pause
         ViewerHostStringKey.MEDIA_ACTION_PLAY -> R.string.media_action_play
+        ViewerHostStringKey.MEDIA_ACTION_SLEEP_TIMER_EXTEND_15M -> R.string.media_action_sleep_timer_extend_15m
         ViewerHostStringKey.MEDIA_ACTION_STOP -> R.string.media_action_stop
         ViewerHostStringKey.MEDIA_NOTIFICATION_CHANNEL -> R.string.media_notification_channel
+        ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT -> R.string.media_sleep_timer_subtext
+        ViewerHostStringKey.MEDIA_SLEEP_TIMER_SUBTEXT_WITH_DETAIL -> R.string.media_sleep_timer_subtext_with_detail
         ViewerHostStringKey.MORE_GROUPS_LABEL -> R.string.more_groups_label
         ViewerHostStringKey.MORE_NOTICES_LABEL -> R.string.more_notices_label
         ViewerHostStringKey.MORE_TELEPORT_LABEL -> R.string.more_teleport_label
@@ -998,6 +1001,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS -> R.string.offline_build_edit_kind_prim_params
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_ROTATION -> R.string.offline_build_edit_kind_rotation
         ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SCALE -> R.string.offline_build_edit_kind_scale
+        ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SUB_OBJECT_MESH -> R.string.offline_build_edit_kind_sub_object_mesh
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX -> R.string.offline_build_shape_box
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER -> R.string.offline_build_shape_cylinder
         ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM -> R.string.offline_build_shape_prism

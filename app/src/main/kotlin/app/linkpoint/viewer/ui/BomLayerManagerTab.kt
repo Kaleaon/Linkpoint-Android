@@ -35,7 +35,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.attachmentOccupancySnapshot
 import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -43,6 +45,7 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.previewAttachConflict
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
@@ -142,6 +145,8 @@ fun BomLayerManagerTab(
     val materialRevision by host.materials.completionRevision.collectAsStateWithLifecycle()
     val meshDecodeRevision by host.meshes.decodeCompletionRevision.collectAsStateWithLifecycle()
     val activeBomBindings by host.session.localTextures.activeBomBindings.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
@@ -158,6 +163,9 @@ fun BomLayerManagerTab(
     var pickerTargetSlot by remember { mutableStateOf<WearableType?>(null) }
     var pickerCategory by remember { mutableStateOf(LayerManagerCategory.ALL) }
     var pendingClearSlot by remember { mutableStateOf<WearableSlotStack?>(null) }
+    var attachPickerItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var attachPickerInitialFilter by remember { mutableStateOf(AttachmentPointFilter.ALL) }
+    var pendingAttachConflict by remember { mutableStateOf<AttachConflictPreview?>(null) }
 
     LaunchedEffect(host.session) {
         host.session.notices.collect { notice ->
@@ -199,6 +207,15 @@ fun BomLayerManagerTab(
     }
     val allSelfAttachments = remember(selfAttachments, wornHuds) {
         selfAttachments + wornHuds
+    }
+    val occupancySnapshot = remember(
+        cofItems,
+        inv,
+        wornAttachmentIds,
+        selfAttachmentRevision,
+        meObj,
+    ) {
+        host.session.attachmentOccupancySnapshot()
     }
     val appearanceState = remember(selfId, appearanceRevision) {
         selfId?.let { host.session.scene.avatarAppearance(it) }
@@ -794,6 +811,20 @@ fun BomLayerManagerTab(
             wearEnabled = canMutateOutfit,
             onWearItem = { item, replaceSlot ->
                 if (!canMutateOutfit) return@WardrobeLayerPickerSheet
+                val resolvedItem = inv.resolveItem(item)
+                val isAttachable = InventoryState.isAttachableAssetType(resolvedItem.assetType)
+                if (isAttachable) {
+                    val preview = host.session.previewAttachConflict(
+                        item = item,
+                        attachmentPt = 0,
+                        add = !replaceSlot,
+                    )
+                    if (preview.requiresResolution) {
+                        pickerOpen = false
+                        pendingAttachConflict = preview
+                        return@WardrobeLayerPickerSheet
+                    }
+                }
                 val result = runCatching {
                     host.session.wearItemResult(item, replace = replaceSlot)
                 }.getOrElse {
@@ -804,6 +835,18 @@ fun BomLayerManagerTab(
                             fallbackMessage = context.getString(R.string.bom_layer_error_equip, item.name),
                         ),
                     )
+                }
+                if (isAttachable && result is OutfitActionResult.AttachmentLimitReached) {
+                    pickerOpen = false
+                    val refreshedPreview = host.session.previewAttachConflict(
+                        item = item,
+                        attachmentPt = 0,
+                        add = !replaceSlot,
+                    )
+                    if (refreshedPreview.requiresResolution) {
+                        pendingAttachConflict = refreshedPreview
+                        return@WardrobeLayerPickerSheet
+                    }
                 }
                 statusIsError = !result.isSuccess
                 status = InventoryActionLogic.formatOutfitActionResult(context, result) {
@@ -818,6 +861,32 @@ fun BomLayerManagerTab(
             onDismiss = { pickerOpen = false },
         )
     }
+
+    OutfitsWornAttachPickerAndConflictHost(
+        host = host,
+        ctx = context,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        rlvaEnabled = rlvaEnabled,
+        rlvaRestrictions = rlvaRestrictions,
+        wornAttachmentIds = wornAttachmentIds,
+        selfAttachmentRevision = selfAttachmentRevision,
+        activeLocaleTags = activeLocaleTags,
+        occupancySnapshot = occupancySnapshot,
+        attachPickerItem = attachPickerItem,
+        attachPickerInitialFilter = attachPickerInitialFilter,
+        pendingAttachConflict = pendingAttachConflict,
+        onDismissAttachPicker = { attachPickerItem = null },
+        onShowAttachPickerForFreeSlot = { invItem ->
+            attachPickerInitialFilter = AttachmentPointFilter.FREE_ONLY
+            attachPickerItem = invItem
+        },
+        onSetPendingAttachConflict = { pendingAttachConflict = it },
+        onStatus = { msg ->
+            statusIsError = msg.isError
+            status = msg.text
+        },
+    )
 
     if (alphaBodyMapOpen) {
         AlphaBodyMapSheet(

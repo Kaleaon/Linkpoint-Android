@@ -179,6 +179,15 @@ internal fun ArSpatialInspectorSheet(
         mutableStateOf(ArSpatialInspectorReducer.initial(subject, deviceTier = deviceTier))
     }
 
+    val onCameraPermissionGranted: (String) -> Unit = {
+        state = ArSpatialInspectorReducer.onArModeReady(state)
+    }
+    val onCameraPermissionDenied: (String) -> Unit = {
+        state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
+            state = state,
+            reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
+        )
+    }
     var localCameraPermissionRequested by remember { mutableStateOf(false) }
     val defaultCameraPermissionRequester = rememberCameraPermissionRequester(
         reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
@@ -190,23 +199,19 @@ internal fun ArSpatialInspectorSheet(
             effectiveMarkCameraPermissionRequested?.invoke()
         },
         checkPermissionOverride = initialPermissionGranted?.let { granted -> { granted } },
+        onGranted = onCameraPermissionGranted,
+        onDenied = onCameraPermissionDenied,
+    )
+    cameraPermissionRequester?.updateHandlers(
+        onGranted = onCameraPermissionGranted,
+        onDenied = onCameraPermissionDenied,
     )
     val activeCameraPermissionRequester = cameraPermissionRequester ?: defaultCameraPermissionRequester
     var autoCameraRequestAttempted by remember(subject) { mutableStateOf(false) }
     var arCoreAvailability by remember(subject) { mutableStateOf<ArCoreAvailabilityStatus?>(null) }
 
     val requestCameraPermission: () -> Unit = {
-        activeCameraPermissionRequester.request(
-            onGranted = {
-                state = ArSpatialInspectorReducer.onArModeReady(state)
-            },
-            onDenied = {
-                state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
-                    state = state,
-                    reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
-                )
-            },
-        )
+        activeCameraPermissionRequester.request()
     }
 
     // Non-blocking ARCore capability probe; never stalls dialog opening.

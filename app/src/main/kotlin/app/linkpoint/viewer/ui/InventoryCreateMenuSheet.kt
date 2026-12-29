@@ -1,8 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -18,23 +15,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
@@ -72,9 +65,28 @@ internal fun InventoryCreateMenuBottomSheet(
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = sheetTitle,
         paneTitleText = sheetTitle,
         sheetState = sheetState,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
+        leadingHeaderContent = if (currentPage != InventoryCreateMenuPage.ROOT && initialPage == InventoryCreateMenuPage.ROOT) {
+            {
+                ThemedIconButton(
+                    onClick = { currentPage = InventoryCreateMenuPage.ROOT },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_create_menu_back"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.Back,
+                        contentDescription = stringResource(R.string.chat_action_back_cd),
+                    )
+                }
+            }
+        } else {
+            null
+        },
         modifier = Modifier.testTag("inventory_create_menu_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -83,39 +95,6 @@ internal fun InventoryCreateMenuBottomSheet(
                 .fillMaxWidth()
                 .padding(bottom = LocalLinkpointDensity.current.controlHorizontalPadding),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                if (currentPage != InventoryCreateMenuPage.ROOT && initialPage == InventoryCreateMenuPage.ROOT) {
-                    ThemedIconButton(
-                        onClick = { currentPage = InventoryCreateMenuPage.ROOT },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("inventory_create_menu_back"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.Back,
-                            contentDescription = stringResource(R.string.chat_action_back_cd),
-                        )
-                    }
-                }
-                Text(
-                    text = sheetTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            ThemedHorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-
             InventoryMutationGateNotice(
                 gateState = mutationGate,
                 modifier = Modifier.padding(

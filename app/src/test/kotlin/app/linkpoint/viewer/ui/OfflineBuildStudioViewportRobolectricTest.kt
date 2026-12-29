@@ -2,7 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,12 +57,12 @@ class OfflineBuildStudioViewportRobolectricTest {
         override val gizmoState: StateFlow<ProjectedGizmoState> = MutableStateFlow(ProjectedGizmoState())
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
-        val attachedSurfaces = ArrayList<SurfaceView>()
+        val attachedSurfaces = ArrayList<TextureView>()
         var destroyCount: Int = 0
             private set
 
-        override fun attach(surfaceView: SurfaceView) {
-            val _ = attachedSurfaces.add(surfaceView)
+        override fun attach(textureView: TextureView) {
+            val _ = attachedSurfaces.add(textureView)
         }
 
         override fun setPaused(paused: Boolean) = Unit
@@ -346,7 +346,7 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(FilamentBackendApi.VULKAN, createdRenderers[0].first)
         assertFalse(createdRenderers[0].second.destroyCount > 0)
         assertTrue(
-            "Initial Build Studio renderer must attach to a SurfaceView",
+            "Initial Build Studio renderer must attach to a TextureView",
             createdRenderers[0].second.attachedSurfaces.isNotEmpty(),
         )
         val firstSurface = createdRenderers[0].second.attachedSurfaces.last()
@@ -360,12 +360,12 @@ class OfflineBuildStudioViewportRobolectricTest {
         assertEquals(1, createdRenderers[0].second.destroyCount)
         assertEquals(FilamentBackendApi.OPENGL_ES, createdRenderers[1].first)
         assertTrue(
-            "Recreated Build Studio renderer must attach to a SurfaceView",
+            "Recreated Build Studio renderer must attach to a TextureView",
             createdRenderers[1].second.attachedSurfaces.isNotEmpty(),
         )
         val secondSurface = createdRenderers[1].second.attachedSurfaces.last()
         assertNotSame(
-            "Toggling filamentApiPreference must attach recreated renderer to a distinct SurfaceView",
+            "Toggling filamentApiPreference must attach recreated renderer to a distinct TextureView",
             firstSurface,
             secondSurface,
         )
@@ -668,5 +668,123 @@ class OfflineBuildStudioViewportRobolectricTest {
         } finally {
             host.unregisterActiveRenderEngine(parkedRenderer)
         }
+    }
+
+    @Test
+    fun onFallbackActivatedFiresOnAggressiveTrimAndNotNormalTrim() {
+        val trimFlow = MutableStateFlow(ViewerHost.MemoryTrimEvent(sequence = 0L, tier = MemoryTrimTier.NORMAL))
+        val session = OfflineBuildStudioSession()
+        val budget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        val createdRenderers = ArrayList<FakeBuildStudioRenderer>()
+        var fallbackActivations = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineBuildStudioViewport(
+                    session = session,
+                    deviceTier = DeviceTier.STANDARD,
+                    memoryBudgetProfile = budget,
+                    cameraState = BuildStudioCameraState.reset(),
+                    onCameraChange = {},
+                    gizmoConfig = ViewportGizmoConfig(),
+                    gizmoCallbacks = ViewportGizmoCallbacks(),
+                    onGizmoModeChange = {},
+                    onGizmoCoordFrameToggle = {},
+                    onGizmoSnapToggle = {},
+                    onPickHit = {},
+                    viewportContentDescription = "Build Studio 3D viewport",
+                    onFallbackActivated = { fallbackActivations++ },
+                    trimEventFlow = trimFlow,
+                    preFlightEvaluator = { _, backend, _ ->
+                        BuildStudioPreFlightDecision(
+                            activeBackend = backend,
+                            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                            fallbackReason = null,
+                        )
+                    },
+                    rendererFactory = { _, _ ->
+                        FakeBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                    },
+                    fallbackContent = { Text("2D fallback", modifier = Modifier.testTag("fallback_marker")) },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(1, createdRenderers.size)
+        assertEquals(0, fallbackActivations)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.NORMAL)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Normal trim must not activate 2D fallback", 0, fallbackActivations)
+        assertEquals(listOf(MemoryTrimTier.NORMAL), createdRenderers.first().trimmedTiers)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            trimFlow.value = ViewerHost.MemoryTrimEvent(sequence = 2L, tier = MemoryTrimTier.AGGRESSIVE)
+        }
+        composeRule.waitForIdle()
+        assertEquals("Aggressive trim must invoke onFallbackActivated", 1, fallbackActivations)
+        assertTrue(createdRenderers.first().destroyCount >= 1)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fallback_marker").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
+    }
+
+    @Test
+    fun onFallbackActivatedFiresOnRendererCreationException() {
+        val session = OfflineBuildStudioSession()
+        val budget = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = 512L * 1024L * 1024L,
+            totalDeviceRamBytes = 6L * 1024L * 1024L * 1024L,
+            isLowRamDevice = false,
+            deviceTier = DeviceTier.STANDARD,
+        )
+        var fallbackActivations = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OfflineBuildStudioViewport(
+                    session = session,
+                    deviceTier = DeviceTier.STANDARD,
+                    memoryBudgetProfile = budget,
+                    cameraState = BuildStudioCameraState.reset(),
+                    onCameraChange = {},
+                    gizmoConfig = ViewportGizmoConfig(),
+                    gizmoCallbacks = ViewportGizmoCallbacks(),
+                    onGizmoModeChange = {},
+                    onGizmoCoordFrameToggle = {},
+                    onGizmoSnapToggle = {},
+                    onPickHit = {},
+                    viewportContentDescription = "Build Studio 3D viewport",
+                    onFallbackActivated = { fallbackActivations++ },
+                    preFlightEvaluator = { _, backend, _ ->
+                        BuildStudioPreFlightDecision(
+                            activeBackend = backend,
+                            activeFilamentApi = FilamentBackendApi.OPENGL_ES,
+                            fallbackReason = null,
+                        )
+                    },
+                    rendererFactory = { _, _ ->
+                        throw IllegalStateException("Simulated renderer creation failure")
+                    },
+                    fallbackContent = { Text("2D fallback", modifier = Modifier.testTag("fallback_marker")) },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Renderer creation exception must invoke onFallbackActivated once", 1, fallbackActivations)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("fallback_marker").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
     }
 }

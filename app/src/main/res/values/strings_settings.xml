@@ -2304,6 +2304,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">Compact Bar Slots</string>
     <string name="settings_nav_layout_description">Reorder, swap, or hide navigation destinations. 3D World and More (Settings) stay reachable for recovery.</string>
+    <string name="settings_nav_layout_desktop_notice_body">Desktop Floaters mode uses the desktop menu bar and taskbar. Changes here are saved for mobile and rail layouts.</string>
+    <string name="settings_nav_layout_desktop_notice_title">Desktop Workspace active</string>
     <string name="settings_nav_layout_destinations_title">Destinations</string>
     <string name="settings_nav_layout_hide_cd">Hide %1$s</string>
     <string name="settings_nav_layout_move_down_cd">Move %1$s down</string>
@@ -2324,6 +2326,7 @@
     <string name="settings_nav_layout_reset_action">Reset to Default</string>
     <string name="settings_nav_layout_reset_undo">Navigation layout reset to defaults</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">Saved Non-Desktop Layout Preview</string>
     <string name="settings_nav_layout_show_cd">Show %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">Compact bar &amp; rail</string>
     <string name="settings_nav_layout_status_hidden">Hidden</string>
@@ -2332,6 +2335,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">More &amp; wide rail</string>
     <string name="settings_nav_layout_status_protected">Required · always reachable</string>
     <string name="settings_nav_layout_status_rail_only">Wide rail &amp; overflow</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">Saved · compact &amp; rail</string>
+    <string name="settings_nav_layout_status_saved_more_hub">Saved · More hub</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">Saved · wide rail</string>
     <string name="settings_nav_layout_status_swap_source">Selected to swap · choose another destination</string>
     <string name="settings_nav_layout_status_wide_rail">Wide rail</string>
     <string name="settings_nav_layout_swap_cancel_cd">Cancel swap for %1$s</string>
@@ -3228,6 +3234,11 @@
     <string name="settings_voice_shortcuts_sync_dynamic_summary">Share favorite landmarks and Quick Routines with Assistant</string>
     <string name="settings_voice_shortcuts_sync_dynamic_title">Sync dynamic shortcuts</string>
     <string name="settings_voice_shortcuts_sync_now_button">Sync Shortcuts Now</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Wayfinding Intensity</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Scales the strength of bearing-lock detents, proximity pulses, and arrival cues</string>
+    <string name="settings_wayfinding_haptics_summary_off">Off — beacons, tracked friends, and tour stops will not trigger compass haptics</string>
+    <string name="settings_wayfinding_haptics_summary_on">Bearing-lock detent, proximity pulses, and arrival cue for beacons, friends, and tour stops</string>
+    <string name="settings_wayfinding_haptics_title">Haptic Spatial Compass</string>
     <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
     <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>
@@ -3346,11 +3357,13 @@
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_reset_button">Reset</string>
     <string name="sound_ui_source_android_tone">Android tone</string>
+    <string name="sound_ui_source_android_tone_silent">Android tone · Silent</string>
     <string name="sound_ui_source_custom">Custom SL Sound</string>
     <string name="sound_ui_source_custom_named">Custom SL Sound · %1$s</string>
     <string name="sound_ui_source_default_chime">Default chime</string>
     <string name="sound_ui_source_muted">Muted</string>
     <string name="sound_ui_source_parent_muted">Muted by category</string>
+    <string name="sound_ui_source_silent_notification_tone">Silent notification tone</string>
     <string name="sound_ui_uuid_error_malformed">Enter a valid 36-character UUID</string>
     <string name="sound_ui_uuid_error_sentinel">Null or placeholder UUIDs cannot be used as UI sounds</string>
     <string name="sound_ui_uuid_field_label">Sound asset UUID</string>

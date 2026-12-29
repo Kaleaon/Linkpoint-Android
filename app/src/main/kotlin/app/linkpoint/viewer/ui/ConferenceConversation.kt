@@ -38,8 +38,11 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -289,9 +292,14 @@ internal fun ConferenceConversationView(
                     Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
                 }
                 Column(Modifier.weight(1f)) {
+                    val confTitleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
+                        LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    }
                     Text(
                         text = conference.title,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = confTitleStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

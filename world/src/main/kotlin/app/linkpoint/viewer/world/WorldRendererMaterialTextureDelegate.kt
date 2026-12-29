@@ -374,15 +374,14 @@ internal class WorldRendererMaterialTextureDelegate(
                     transmissionFactor = pbr?.transmissionFactor ?: 0f,
                     appliedShaderPath = d.appliedShaderPath[i],
                     allowLitRefraction = isLitRefractionAllowed(),
+                    thicknessFactor = pbr?.thicknessFactor ?: 0f,
                 )
                 val bomSkinSssEligible = isNonPbrBomSkinFace(
                     isBom = isBom,
                     bomSlot = resolvedBase.bomSlot,
                     pbr = pbr,
-                    legacyMaterial = legacyMat,
                     hud = hud,
                     fullbright = app?.fullbright == true,
-                    shininess = app?.shininess ?: 0,
                 )
                 val bomSkinSssTierChanged = shouldRebindForBomSkinSssTierChange(
                     bomSkinSssEligible = bomSkinSssEligible,

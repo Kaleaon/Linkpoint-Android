@@ -32,6 +32,7 @@ from check_kotlin_source_invariants import (
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
+    find_bounded_max_lines_text_without_ellipsis_violations,
     find_branded_loading_state_violations,
     find_collect_as_state_violations,
     find_compose_stability_config_violations,
@@ -78,7 +79,9 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
             prefix + "InventoryHeaderAndBreadcrumbs.kt": "R.plurals.inventory_folder_item_count",
             prefix + "ProfileScreen.kt": "R.string.loading_profile AsyncLoadState.Loading(loadingProfileLabel)",
-            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile SkeletonCardList( SkeletonDetail(",
+            prefix + "ProfileExtrasDialog.kt": "R.string.loading_profile",
+            prefix + "ProfileExtrasCoreTabs.kt": "SkeletonDetail(",
+            prefix + "ProfileExtrasPicksAndClassifiedsTabs.kt": "SkeletonCardList(",
             prefix + "ErrorRecoveryComponents.kt": (
                 "LinkpointLoadingState( LinkpointLoadingLayout.Inline "
                 "R.string.error_recovery_reconnecting R.string.error_recovery_retrying"
@@ -3146,6 +3149,57 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     f"Expected non-UI LCARS violation for {rel_path}, got: {violations}",
                 )
 
+            exempt_contract = "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/NavChrome.kt"
+            stale_contract = "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/theme/CleanContract.kt"
+            (root / exempt_contract).parent.mkdir(parents=True, exist_ok=True)
+            (root / exempt_contract).write_text("package app.linkpoint.viewer.theme\n\nenum class NavChrome { LCARS_SPLIT_FRAME }\n", encoding="utf-8")
+            (root / stale_contract).write_text("package app.linkpoint.viewer.theme\n\nval ok = true\n", encoding="utf-8")
+            contract_manifest = UiTokenExemptionManifest(
+                schema_version=manifest.schema_version,
+                inline_exemption_markers=manifest.inline_exemption_markers,
+                raw_black_white_exempt_files=frozenset(),
+                raw_dialog_exempt_files=frozenset(),
+                raw_dropdown_menu_exempt_files=frozenset(),
+                raw_material3_control_exempt_files=frozenset(),
+                raw_snackbar_host_exempt_files=frozenset(),
+                core_chrome_wrapper_files=frozenset(),
+                core_divider_wrapper_files=frozenset(),
+                raw_font_scale_allowed_files=frozenset(),
+                docked_sheet_and_canonical_shell_files=(),
+                canonical_theme_registry_files=frozenset(),
+                shell_chrome_allowed_core_imports=frozenset(),
+                motion_tokens_allowed_world_imports=frozenset(),
+                desktop_chrome_adaptive_height_files=(),
+                viewport_overlay_guarded_files=(),
+                viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+                pip_boy_audited_shared_files=frozenset(),
+                raw_disabled_modifier_alpha_exempt_files=frozenset(),
+                self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+                verified_container_alpha_exemption_files=frozenset(),
+                decorative_or_glass_gated_surface_fill_counts={},
+                tracked_live_regression_budgets={},
+                non_ui_module_lcars_contract_files=frozenset({exempt_contract, stale_contract}),
+            )
+            contract_violations = check_ui_semantic_token_invariants(
+                root, {}, contract_manifest, strict_manifest_checks=True
+            )
+            self.assertFalse(
+                any(v.startswith(f"{exempt_contract}:") for v in contract_violations),
+                f"Expected listed LCARS contract descriptor {exempt_contract} to be exempt, got: {contract_violations}",
+            )
+            self.assertTrue(
+                any(
+                    v.startswith(f"{stale_contract}:1: stale non_ui_module_lcars_contract_files entry")
+                    for v in contract_violations
+                ),
+                f"Expected stale non_ui_module_lcars_contract_files violation for {stale_contract}, got: {contract_violations}",
+            )
+            for rel_path in non_ui_module_files:
+                self.assertTrue(
+                    any(v.startswith(f"{rel_path}:3: LCARS reference in non-UI module ") for v in contract_violations),
+                    f"Expected unlisted non-UI file {rel_path} to still fail, got: {contract_violations}",
+                )
+
     def test_adaptive_layout_font_scale_nav_chrome_borders_pipboy_and_modal_rules(self) -> None:
         from ui_semantic_token_invariants import (
             find_fixed_chunked_two_grid_violations,
@@ -3497,10 +3551,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
             self.assertTrue((repo_root / rel_root).is_dir(), f"Missing UI root: {rel_root}")
+        for rel_path in manifest.non_ui_module_lcars_contract_files:
+            self.assertTrue((repo_root / rel_path).is_file(), f"Missing LCARS contract file: {rel_path}")
         for rel_path in manifest.tracked_live_regression_budgets:
             self.assertTrue((repo_root / rel_path).is_file(), f"Missing tracked budget file: {rel_path}")
         for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:
@@ -3745,7 +3802,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             [],
         )
 
-        # Listed files exempt regardless of count; slack/stale informational (no ceiling).
+        # Spacing allowlists enforce exact-count zero-slack ratcheting (exact match passes,
+        # growth fails, slack/stale fail when strict), while non-spacing allowlists remain uncapped.
         minimal_manifest = UiTokenExemptionManifest(
             schema_version=1,
             inline_exemption_markers={},
@@ -3773,6 +3831,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         one_pad = "fun A() { Box(Modifier.padding(8.dp)) {} }\n"
         two_pad = "fun A() { Box(Modifier.padding(8.dp)) {}; Box(Modifier.padding(12.dp)) {} }\n"
+        clean_src = "fun A() { Box(Modifier.padding(LocalLinkpointDensity.current.cardPadding)) {} }\n"
         budget_one = UiRatchetedTokenAllowlists(
             schema_version=1,
             legacy_literal_padding_allowlist={"ScreenA.kt": 1},
@@ -3814,7 +3873,10 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=False,
                 ratcheted_allowlists=budget_one,
             )
-            self.assertEqual(growth, [])
+            self.assertTrue(
+                any("exceeded legacy_literal_padding_allowlist budget (1 -> 2" in v for v in growth),
+                f"Expected growth violation, got: {growth}",
+            )
             slack = check_ui_semantic_token_invariants(
                 root,
                 {"ScreenA.kt": one_pad},
@@ -3822,7 +3884,139 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=True,
                 ratcheted_allowlists=budget_two,
             )
-            self.assertFalse(any("over-sized legacy_literal_padding_allowlist budget" in v for v in slack))
+            self.assertTrue(
+                any("over-sized legacy_literal_padding_allowlist budget (actual 1 < budget 2" in v for v in slack),
+                f"Expected slack violation, got: {slack}",
+            )
+            stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=budget_one,
+            )
+            self.assertTrue(
+                any("stale legacy_literal_padding_allowlist entry" in v for v in stale),
+                f"Expected stale violation, got: {stale}",
+            )
+
+            # Verify contentPadding, spacer, and inline override allowlists also enforce ceilings & stale pruning.
+            two_content_pad = (
+                "fun A() {\n"
+                "    LazyColumn(contentPadding = PaddingValues(12.dp)) {}\n"
+                "    LazyColumn(contentPadding = PaddingValues(16.dp)) {}\n"
+                "}\n"
+            )
+            cp_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={"ScreenA.kt": 1},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            cp_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_content_pad},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=cp_budget,
+            )
+            self.assertTrue(
+                any("exceeded legacy_literal_content_padding_allowlist budget (1 -> 2" in v for v in cp_growth),
+                f"Expected contentPadding growth violation, got: {cp_growth}",
+            )
+
+            two_spacers = "fun A() { Spacer(Modifier.height(6.dp)); Spacer(Modifier.width(8.dp)) }\n"
+            spacer_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={"ScreenA.kt": 1},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            spacer_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_spacers},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=spacer_budget,
+            )
+            self.assertTrue(
+                any("exceeded legacy_literal_spacer_allowlist budget (1 -> 2" in v for v in spacer_growth),
+                f"Expected spacer growth violation, got: {spacer_growth}",
+            )
+
+            two_overrides = (
+                "fun A() {\n"
+                "    val a = 1 // guardrail-allow-literal-spacing: reason 1\n"
+                "    val b = 2 // guardrail-allow-literal-spacing: reason 2\n"
+                "}\n"
+            )
+            override_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={"ScreenA.kt": 1},
+            )
+            override_growth = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_overrides},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=override_budget,
+            )
+            self.assertTrue(
+                any("exceeded inline_spacing_override_allowlist budget (1 -> 2" in v for v in override_growth),
+                f"Expected inline override growth violation, got: {override_growth}",
+            )
+
+            # Non-spacing allowlists retain commit a8f7389877 policy (no count ceiling, no stale failure).
+            two_round_rects = (
+                "fun A() {\n"
+                "    drawRoundRect(color = c)\n"
+                "    drawRoundRect(color = c)\n"
+                "}\n"
+            )
+            non_spacing_budget = UiRatchetedTokenAllowlists(
+                schema_version=1,
+                legacy_literal_padding_allowlist={},
+                legacy_literal_content_padding_allowlist={},
+                legacy_literal_spacer_allowlist={},
+                draw_round_rect_non_chamfer_allowlist={"ScreenA.kt": 1, "StaleScreen.kt": 1},
+                legacy_ad_hoc_max_width_breakpoint_allowlist={},
+                legacy_fixed_height_container_allowlist={},
+                legacy_ungated_multi_button_row_allowlist={},
+                inline_spacing_override_allowlist={},
+            )
+            non_spacing_violations = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": two_round_rects},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=non_spacing_budget,
+            )
+            self.assertFalse(
+                any(
+                    "draw_round_rect_non_chamfer_allowlist" in v
+                    or "ScreenA.kt" in v
+                    or "StaleScreen.kt" in v
+                    for v in non_spacing_violations
+                ),
+                f"Expected non-spacing allowlist to stay uncapped, got: {non_spacing_violations}",
+            )
 
     def test_promoted_ungated_multi_button_row_high_risk_and_ratchet(self) -> None:
         from ui_semantic_token_invariants import find_ungated_multi_button_row_violations
@@ -3916,7 +4110,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
             allowlists.legacy_fixed_height_container_allowlist,
             allowlists.legacy_ungated_multi_button_row_allowlist,
-            allowlists.legacy_raw_clickable_surface_allowlist,
         ):
             for key in mapping:
                 self.assertTrue(
@@ -4384,6 +4577,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(len(missing_shared), 1)
 
+        self.assertFalse(hasattr(UiRatchetedTokenAllowlists, "legacy_raw_clickable_surface_allowlist"))
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
             allowlists = UiRatchetedTokenAllowlists(
@@ -4396,7 +4591,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_fixed_height_container_allowlist={},
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
-                legacy_raw_clickable_surface_allowlist={"LegacyScreen.kt": 1},
             )
             violations = check_ui_semantic_token_invariants(
                 tmp_root,
@@ -4409,12 +4603,16 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ratcheted_allowlists=allowlists,
             )
             legacy_hits = [v for v in violations if "LegacyScreen.kt" in v]
-            self.assertEqual(legacy_hits, [], f"Listed file should be exempt regardless of count: {legacy_hits}")
+            self.assertEqual(
+                len(legacy_hits),
+                2,
+                f"Expected raw clickable surfaces to fail unconditionally without allowlist exemptions: {violations}",
+            )
             unlisted_hits = [v for v in violations if "UnlistedScreen.kt" in v]
             self.assertEqual(
                 len(unlisted_hits),
                 2,
-                f"Expected unlisted raw clickable surface violations, got: {violations}",
+                f"Expected raw clickable surface violations, got: {violations}",
             )
 
     def test_viewer_ui_state_lcars_token_violations_fail_check_repo(self) -> None:
@@ -4821,6 +5019,103 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 any("BadTest.kt:3:" in v and "ExperimentalMaterial3Api::class" in v for v in violations),
                 msg=f"Expected BadTest.kt violation in check_repo, got: {violations}",
             )
+
+    def test_bounded_max_lines_text_without_ellipsis_flags_text_and_basic_text(self) -> None:
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            '    Text("Single", maxLines = 1)\n'
+            '    Text("Double", maxLines = 2)\n'
+            '    Text("Clipped", maxLines = 1, overflow = TextOverflow.Clip)\n'
+            '    BasicText("BasicOne", maxLines = 1)\n'
+            '    BasicText("BasicTwo", maxLines = 2)\n'
+            '    androidx.compose.material3.Text("QualifiedM3", maxLines = 2)\n'
+            '    androidx.compose.material.Text("QualifiedM2", maxLines = 1)\n'
+            "    androidx.compose.foundation.text\n"
+            '        .BasicText("QualifiedBasic", maxLines = 2)\n'
+            "}\n"
+        )
+        violations = find_bounded_max_lines_text_without_ellipsis_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/Sample.kt"
+        )
+        self.assertEqual(len(violations), 8, msg=f"Unexpected violations: {violations}")
+        self.assertIn("Sample.kt:3:", violations[0])
+        self.assertIn("maxLines = 1", violations[0])
+        self.assertIn("Sample.kt:4:", violations[1])
+        self.assertIn("maxLines = 2", violations[1])
+        self.assertIn("Sample.kt:5:", violations[2])
+        self.assertIn("Sample.kt:6:", violations[3])
+        self.assertIn("BasicText", violations[3])
+        self.assertIn("Sample.kt:7:", violations[4])
+        self.assertIn("Sample.kt:8:", violations[5])
+        self.assertIn("Sample.kt:9:", violations[6])
+        self.assertIn("Sample.kt:11:", violations[7])
+
+    def test_bounded_max_lines_text_allows_ellipsis_variants_wrappers_textfields_and_comments(self) -> None:
+        safe = (
+            "package app.linkpoint.viewer.ui\n"
+            "// Text(\"Commented\", maxLines = 1)\n"
+            "/* BasicText(\"BlockComment\", maxLines = 2) */\n"
+            'val literal = "Text(\\"Quoted\\", maxLines = 1)"\n'
+            "fun Safe(overflow: TextOverflow = TextOverflow.Ellipsis) {\n"
+            '    Text("Unbounded")\n'
+            '    Text("MaxInt", maxLines = Int.MAX_VALUE)\n'
+            '    Text("Ellipsis", maxLines = 1, overflow = TextOverflow.Ellipsis)\n'
+            '    Text("Start", maxLines = 2, overflow = TextOverflow.StartEllipsis)\n'
+            '    BasicText("Middle", maxLines = 3, overflow = TextOverflow.MiddleEllipsis)\n'
+            '    Text(\n'
+            '        text = ">",\n'
+            '        maxLines = 1,\n'
+            '        overflow = if (overflow == TextOverflow.Clip) TextOverflow.Ellipsis else overflow,\n'
+            '    )\n'
+            '    TextField(value = "", onValueChange = {}, maxLines = 1)\n'
+            '    OutlinedTextField(value = "", onValueChange = {}, maxLines = 2)\n'
+            '    BasicTextField(value = "", onValueChange = {}, maxLines = 2)\n'
+            '    builder.Text("Receiver", maxLines = 1)\n'
+            '    custom.androidx.compose.material3.Text("CustomReceiver", maxLines = 1)\n'
+            '    custom.androidx.compose.foundation.text.BasicText("CustomBasic", maxLines = 2)\n'
+            "}\n"
+        )
+        self.assertEqual(
+            find_bounded_max_lines_text_without_ellipsis_violations(
+                safe, "app/src/main/kotlin/app/linkpoint/viewer/ui/Safe.kt"
+            ),
+            [],
+        )
+
+    def test_bounded_max_lines_text_invariant_covers_all_five_ui_source_roots(self) -> None:
+        roots = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for idx, ui_root in enumerate(roots):
+                target_dir = root / ui_root
+                target_dir.mkdir(parents=True, exist_ok=True)
+                call = (
+                    'BasicText("Hover", maxLines = 2)'
+                    if idx % 2 == 1
+                    else 'Text("Label", maxLines = 1)'
+                )
+                (target_dir / f"SampleRoot{idx}.kt").write_text(
+                    f"package app.linkpoint.viewer.ui\n"
+                    f"fun Sample{idx}() {{\n"
+                    f"    {call}\n"
+                    f"}}\n",
+                    encoding="utf-8",
+                )
+
+            violations, _, _ = check_repo(root)
+            for idx, ui_root in enumerate(roots):
+                expected = f"{ui_root}/SampleRoot{idx}.kt:3:"
+                self.assertTrue(
+                    any(expected in v and "omits explicit ellipsis overflow" in v for v in violations),
+                    msg=f"Expected {expected} violation in check_repo, got: {violations}",
+                )
 
 
 if __name__ == "__main__":
