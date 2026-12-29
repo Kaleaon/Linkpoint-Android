@@ -21,6 +21,8 @@ class NotificationsAndConnectionSettingsTest {
     fun notificationsAndConnectionPanelsPreserveAllTagsAndUseThemedComponents() {
         val src = readAppSource(
             "src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
+        ) + readAppSource(
+            "src/main/kotlin/app/linkpoint/viewer/ui/KeywordAlertsSettingsPanel.kt",
         )
         val requiredTags = listOf(
             "settings_keyword_alerts_panel",
