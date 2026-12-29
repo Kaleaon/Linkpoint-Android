@@ -411,13 +411,16 @@ internal class AttachmentStateReconciler(
         optimisticCofAddItemIds: Collection<UUID> = emptyList(),
     ) {
         if (itemIds.isEmpty() && optimisticCofAddItemIds.isEmpty()) return
+        val pausedDetachClearIds = LinkedHashSet<UUID>()
         for (id in itemIds) {
             if (id == Messages.NULL_UUID) continue
             recentOptimisticCofRemovals.remove(id)
             recentOptimisticDetaches.remove(id)
             pendingDeferredCofRemovalItemIds.remove(id)
             attachedItemIds.add(id)
+            pausedDetachClearIds += id
             val targetId = resolveTargetId(id).takeUnless { it == Messages.NULL_UUID } ?: id
+            pausedDetachClearIds += targetId
             val hasKnownPoint = hasKnownAttachmentPoint(id, scene, selfId) ||
                 (targetId != id && hasKnownAttachmentPoint(targetId, scene, selfId))
             if (hasKnownPoint) {
@@ -442,8 +445,10 @@ internal class AttachmentStateReconciler(
         for (id in optimisticCofAddItemIds) {
             if (id != Messages.NULL_UUID) {
                 pendingOptimisticCofAdds.add(id)
+                pausedDetachClearIds += id
             }
         }
+        removePausedDetachesMatching(pausedDetachClearIds)
         syncWornAttachmentIds()
     }
 
@@ -685,7 +690,7 @@ internal class AttachmentStateReconciler(
     /**
      * Start a new region-transition reconciliation epoch before [SceneStore.clear].
      * Snapshots prior worn item IDs and scene object UUIDs (so lost attachments can release
-     * RLVa restrictions after reconciliation) and clears stale optimistic COF entries.
+     * RLVa restrictions after reconciliation) and clears stale optimistic COF and paused detach entries.
      */
     fun beginRegionTransition(
         scene: SceneStore,
@@ -696,6 +701,9 @@ internal class AttachmentStateReconciler(
         recentOptimisticCofRemovals.clear()
         recentOptimisticDetaches.clear()
         pendingWorldAttaches.clear()
+        synchronized(pausedDetachLock) {
+            pausedSimulatorDetachedEvents.clear()
+        }
 
         val priorWorn = LinkedHashSet<UUID>(attachedItemIds)
         val priorHuds = LinkedHashSet<UUID>()
