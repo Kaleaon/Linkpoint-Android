@@ -230,7 +230,7 @@ val recognizedInjectedAbis =
 val debugAbis =
     explicitDebugAbis
         ?: if (injectedBuildAbi == null) {
-            listOf("arm64-v8a", "x86_64")
+            listOf("arm64-v8a")
         } else {
             emptyList()
         }
@@ -445,9 +445,10 @@ android {
             if (debugAbis.isNotEmpty()) {
                 ndk {
                     // Restrict debug/import native CMake (OpenJPEG, texcomp, voice APM) builds
-                    // to modern 64-bit device & emulator ABIs by default instead of compiling
-                    // all 4 NDK ABIs. Override with -Plinkpoint.debugAbis=<abi1,abi2>; Android
-                    // Studio single-ABI deploys (android.injected.build.abi) pass through untouched.
+                    // to arm64-v8a by default instead of compiling multiple NDK ABIs.
+                    // Override with -Plinkpoint.debugAbis=<abi1,abi2> (for example
+                    // -Plinkpoint.debugAbis=x86_64 for emulator runs); Android Studio
+                    // single-ABI deploys (android.injected.build.abi) pass through untouched.
                     //noinspection ChromeOsAbiSupport
                     abiFilters += debugAbis
                 }
