@@ -98,6 +98,7 @@ internal fun OfflineTravelJournalTab(
     onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
     launchShareIntent: ((Intent) -> Unit)? = null,
     initialSection: OfflineTravelJournalSection = OfflineTravelJournalSection.SNAPSHOTS,
+    hubHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -154,321 +155,446 @@ internal fun OfflineTravelJournalTab(
         OfflineCompanionHubLogic.groupSpatialPinsByRegion(filteredPins)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("offline_hub_journal_tab"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        ThemedFlowActionRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_journal_section_filter"),
+    val scrollChromeWithList = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    val tabControlsContent: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            ThemedChip(
-                label = { Text(stringResource(R.string.offline_hub_journal_filter_snapshots)) },
-                selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
-                onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
-                modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
-            )
-            ThemedChip(
-                label = { Text(stringResource(R.string.offline_hub_journal_filter_field_notes)) },
-                selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
-                onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
-                modifier = Modifier.testTag("offline_hub_journal_filter_field_notes"),
-            )
-        }
-
-        ThemedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
-            placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
-            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { searchQuery = "" },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("offline_hub_journal_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.ClearInput,
-                            contentDescription = stringResource(R.string.offline_hub_journal_clear_search_cd),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_journal_search_input"),
-        )
-
-        statusMessage?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (statusIsError) cs.error else cs.primary,
+            ThemedFlowActionRow(
                 modifier = Modifier
-                    .linkpointPoliteStatus(msg)
-                    .testTag("offline_hub_journal_status"),
+                    .fillMaxWidth()
+                    .testTag("offline_hub_journal_section_filter"),
+            ) {
+                ThemedChip(
+                    label = { Text(stringResource(R.string.offline_hub_journal_filter_snapshots)) },
+                    selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
+                    onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
+                    modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
+                )
+                ThemedChip(
+                    label = { Text(stringResource(R.string.offline_hub_journal_filter_field_notes)) },
+                    selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
+                    onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
+                    modifier = Modifier.testTag("offline_hub_journal_filter_field_notes"),
+                )
+            }
+
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
+                placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("offline_hub_journal_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.ClearInput,
+                                contentDescription = stringResource(R.string.offline_hub_journal_clear_search_cd),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_hub_journal_search_input"),
             )
+
+            statusMessage?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (statusIsError) cs.error else cs.primary,
+                    modifier = Modifier
+                        .linkpointPoliteStatus(msg)
+                        .testTag("offline_hub_journal_status"),
+                )
+            }
         }
+    }
 
-        if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
-            when {
-                spatialPins == null -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.TopStart,
-                    ) {
-                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-
-                groupedPinRegions.isEmpty() -> {
-                    val emptyTextRes = if (allPins.isEmpty()) {
-                        R.string.offline_hub_field_notes_empty
-                    } else {
-                        R.string.offline_hub_field_notes_empty_search
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_hub_field_notes_empty"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(emptyTextRes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
+    val fieldNotesListItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        for (group in groupedPinRegions) {
+            item(key = "pin_header_${group.regionName}") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            top = LocalLinkpointDensity.current.microSpacing,
+                            bottom = headerExtraBottomSpace,
                         )
-                    }
-                }
-
-                else -> {
-                    val look = LocalLinkpointLook.current
-                    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_hub_field_notes_list"),
-                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-                    ) {
-                        for (group in groupedPinRegions) {
-                            item(key = "pin_header_${group.regionName}") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(
-                                            top = LocalLinkpointDensity.current.microSpacing,
-                                            bottom = headerExtraBottomSpace,
-                                        )
-                                        .testTag("offline_hub_field_notes_group_${group.regionName}"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = group.regionName,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.offline_hub_field_notes_pin_count_format,
-                                            group.pins.size,
-                                            group.pins.size,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurfaceVariant,
-                                    )
-                                    if (group.pins.size > 1) {
-                                        ThemedIconButton(
-                                            onClick = {
-                                                val packSlurl = SlurlParser.buildSpatialPinPackSlurl(
-                                                    regionName = group.regionName,
-                                                    pins = group.pins,
-                                                    packTitle = group.regionName,
-                                                )
-                                                if (packSlurl != null) {
-                                                    scope.launch {
-                                                        clipboard.setClipEntry(
-                                                            ClipData.newPlainText(slurlClipLabel, packSlurl).toClipEntry(),
-                                                        )
-                                                        statusMessage = packSlurlCopiedMsg
-                                                        statusIsError = false
-                                                    }
-                                                    shareSpatialPinSlurl(context, packSlurl, shareChooserTitle, launchShareIntent)
-                                                }
-                                            },
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("offline_hub_field_notes_export_${group.regionName}"),
-                                        ) {
-                                            Icon(
-                                                imageVector = LinkpointIcons.Action.Share,
-                                                contentDescription = stringResource(R.string.spatial_pin_export_pack),
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            items(group.pins, key = { it.id }) { pin ->
-                                val landmarkItem = remember(pin) {
-                                    OfflineCompanionHubLogic.spatialPinToOfflineLandmarkItem(pin)
-                                }
-                                OfflineSpatialPinCard(
-                                    pin = pin,
-                                    landmarkItem = landmarkItem,
-                                    onSharePin = { slurl ->
-                                        scope.launch {
-                                            clipboard.setClipEntry(
-                                                ClipData.newPlainText(slurlClipLabel, slurl).toClipEntry(),
-                                            )
-                                            statusMessage = pinSlurlCopiedMsg
-                                            statusIsError = false
-                                        }
-                                        shareSpatialPinSlurl(context, slurl, shareChooserTitle, launchShareIntent)
-                                    },
-                                    onConnectAndTeleport = { item -> onConnectAndTeleport(item) },
-                                    onEditPin = { editingPin = pin },
-                                    onDeletePin = { pendingDeletePin = pin },
+                        .testTag("offline_hub_field_notes_group_${group.regionName}"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = group.regionName,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.offline_hub_field_notes_pin_count_format,
+                            group.pins.size,
+                            group.pins.size,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    if (group.pins.size > 1) {
+                        ThemedIconButton(
+                            onClick = {
+                                val packSlurl = SlurlParser.buildSpatialPinPackSlurl(
+                                    regionName = group.regionName,
+                                    pins = group.pins,
+                                    packTitle = group.regionName,
                                 )
-                            }
+                                if (packSlurl != null) {
+                                    scope.launch {
+                                        clipboard.setClipEntry(
+                                            ClipData.newPlainText(slurlClipLabel, packSlurl).toClipEntry(),
+                                        )
+                                        statusMessage = packSlurlCopiedMsg
+                                        statusIsError = false
+                                    }
+                                    shareSpatialPinSlurl(context, packSlurl, shareChooserTitle, launchShareIntent)
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("offline_hub_field_notes_export_${group.regionName}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Share,
+                                contentDescription = stringResource(R.string.spatial_pin_export_pack),
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }
             }
+            items(group.pins, key = { it.id }) { pin ->
+                val landmarkItem = remember(pin) {
+                    OfflineCompanionHubLogic.spatialPinToOfflineLandmarkItem(pin)
+                }
+                OfflineSpatialPinCard(
+                    pin = pin,
+                    landmarkItem = landmarkItem,
+                    onSharePin = { slurl ->
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText(slurlClipLabel, slurl).toClipEntry(),
+                            )
+                            statusMessage = pinSlurlCopiedMsg
+                            statusIsError = false
+                        }
+                        shareSpatialPinSlurl(context, slurl, shareChooserTitle, launchShareIntent)
+                    },
+                    onConnectAndTeleport = { item -> onConnectAndTeleport(item) },
+                    onEditPin = { editingPin = pin },
+                    onDeletePin = { pendingDeletePin = pin },
+                )
+            }
+        }
+    }
+
+    val snapshotListItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        for (group in groupedRegions) {
+            val headerKey = group.regionName.orEmpty()
+            item(key = "header_$headerKey") {
+                val headerLabel = group.regionName
+                    ?: stringResource(R.string.offline_hub_journal_location_hidden_group)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = headerExtraBottomSpace)
+                        .testTag("offline_hub_journal_group_$headerKey"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = headerLabel,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.offline_hub_journal_photo_count,
+                            group.entries.size,
+                            group.entries.size,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            items(group.entries, key = { it.id }) { entry ->
+                val landmarkItem = remember(entry) {
+                    OfflineCompanionHubLogic.journalEntryToOfflineLandmarkItem(entry)
+                }
+                OfflineJournalEntryCard(
+                    host = host,
+                    accountScope = account.canonicalScope,
+                    entry = entry,
+                    landmarkItem = landmarkItem,
+                    onCopySlurl = { slurl ->
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText(slurlClipLabel, slurl).toClipEntry(),
+                            )
+                            statusMessage = slurlCopiedMsg
+                            statusIsError = false
+                        }
+                    },
+                    onShareSlurl = { slurl ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, slurl)
+                        }
+                        val chooser = Intent.createChooser(shareIntent, shareChooserTitle)
+                        val _ = runCatching {
+                            if (launchShareIntent != null) {
+                                launchShareIntent(chooser)
+                            } else {
+                                context.startActivity(chooser)
+                            }
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                            statusMessage = context.getString(R.string.offline_hub_journal_share_failed)
+                            statusIsError = true
+                        }
+                    },
+                    onConnectAndTeleport = { item -> onConnectAndTeleport(item) },
+                    onRemoveEntry = { pendingRemoveEntry = entry },
+                )
+            }
+        }
+    }
+
+    if (scrollChromeWithList) {
+        val listTag = if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
+            "offline_hub_field_notes_list"
         } else {
-            when {
-                entries == null -> {
+            "offline_hub_journal_list"
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_journal_tab"),
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag(listTag),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+            ) {
+                if (hubHeaderContent != null) {
+                    item(key = "offline_hub_header") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
+                        ) {
+                            hubHeaderContent()
+                        }
+                    }
+                }
+                item(key = "offline_hub_journal_controls") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.TopStart,
+                            .padding(bottom = headerExtraBottomSpace),
                     ) {
-                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                        tabControlsContent()
                     }
                 }
+                if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
+                    when {
+                        spatialPins == null -> {
+                            item(key = "offline_hub_field_notes_loading") {
+                                SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
 
-                groupedRegions.isEmpty() -> {
-                    val emptyTextRes = if (allEntries.isEmpty()) {
-                        R.string.offline_hub_journal_empty
-                    } else {
-                        R.string.offline_hub_journal_empty_search
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_hub_journal_empty"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(emptyTextRes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                else -> {
-                    val look = LocalLinkpointLook.current
-                    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_hub_journal_list"),
-                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-                    ) {
-                        for (group in groupedRegions) {
-                            val headerKey = group.regionName.orEmpty()
-                            item(key = "header_$headerKey") {
-                                val headerLabel = group.regionName
-                                    ?: stringResource(R.string.offline_hub_journal_location_hidden_group)
-                                Row(
+                        groupedPinRegions.isEmpty() -> {
+                            item(key = "offline_hub_field_notes_empty") {
+                                val emptyTextRes = if (allPins.isEmpty()) {
+                                    R.string.offline_hub_field_notes_empty
+                                } else {
+                                    R.string.offline_hub_field_notes_empty_search
+                                }
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = headerExtraBottomSpace)
-                                        .testTag("offline_hub_journal_group_$headerKey"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                        .testTag("offline_hub_field_notes_empty"),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = headerLabel,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.offline_hub_journal_photo_count,
-                                            group.entries.size,
-                                            group.entries.size,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        text = stringResource(emptyTextRes),
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = cs.onSurfaceVariant,
                                     )
                                 }
                             }
-                            items(group.entries, key = { it.id }) { entry ->
-                                val landmarkItem = remember(entry) {
-                                    OfflineCompanionHubLogic.journalEntryToOfflineLandmarkItem(entry)
-                                }
-                                OfflineJournalEntryCard(
-                                    host = host,
-                                    accountScope = account.canonicalScope,
-                                    entry = entry,
-                                    landmarkItem = landmarkItem,
-                                    onCopySlurl = { slurl ->
-                                        scope.launch {
-                                            clipboard.setClipEntry(
-                                                ClipData.newPlainText(slurlClipLabel, slurl).toClipEntry(),
-                                            )
-                                            statusMessage = slurlCopiedMsg
-                                            statusIsError = false
-                                        }
-                                    },
-                                    onShareSlurl = { slurl ->
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, slurl)
-                                        }
-                                        val chooser = Intent.createChooser(shareIntent, shareChooserTitle)
-                                        val _ = runCatching {
-                                            if (launchShareIntent != null) {
-                                                launchShareIntent(chooser)
-                                            } else {
-                                                context.startActivity(chooser)
-                                            }
-                                        }.onFailure { error ->
-                                            if (error is CancellationException) throw error
-                                            statusMessage = context.getString(R.string.offline_hub_journal_share_failed)
-                                            statusIsError = true
-                                        }
-                                    },
-                                    onConnectAndTeleport = { item -> onConnectAndTeleport(item) },
-                                    onRemoveEntry = { pendingRemoveEntry = entry },
-                                )
+                        }
+
+                        else -> fieldNotesListItems()
+                    }
+                } else {
+                    when {
+                        entries == null -> {
+                            item(key = "offline_hub_journal_loading") {
+                                SkeletonCardList(modifier = Modifier.fillMaxWidth())
                             }
+                        }
+
+                        groupedRegions.isEmpty() -> {
+                            item(key = "offline_hub_journal_empty") {
+                                val emptyTextRes = if (allEntries.isEmpty()) {
+                                    R.string.offline_hub_journal_empty
+                                } else {
+                                    R.string.offline_hub_journal_empty_search
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                        .testTag("offline_hub_journal_empty"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(emptyTextRes),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> snapshotListItems()
+                    }
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_journal_tab"),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            tabControlsContent()
+
+            if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
+                when {
+                    spatialPins == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.TopStart,
+                        ) {
+                            SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    groupedPinRegions.isEmpty() -> {
+                        val emptyTextRes = if (allPins.isEmpty()) {
+                            R.string.offline_hub_field_notes_empty
+                        } else {
+                            R.string.offline_hub_field_notes_empty_search
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_hub_field_notes_empty"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(emptyTextRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_hub_field_notes_list"),
+                            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                        ) {
+                            fieldNotesListItems()
+                        }
+                    }
+                }
+            } else {
+                when {
+                    entries == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.TopStart,
+                        ) {
+                            SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    groupedRegions.isEmpty() -> {
+                        val emptyTextRes = if (allEntries.isEmpty()) {
+                            R.string.offline_hub_journal_empty
+                        } else {
+                            R.string.offline_hub_journal_empty_search
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_hub_journal_empty"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(emptyTextRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_hub_journal_list"),
+                            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                        ) {
+                            snapshotListItems()
                         }
                     }
                 }

@@ -110,6 +110,7 @@ internal fun OfflineInventoryTab(
     host: ViewerHost,
     account: OfflineHubAccountOption,
     onConnectAndTeleport: (OfflineLandmarkItem) -> Unit,
+    hubHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -238,253 +239,445 @@ internal fun OfflineInventoryTab(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("offline_hub_inventory_tab"),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        val savedAtMs = loadedIndex?.savedAtMs
-        if (savedAtMs != null) {
-            val formattedTime = remember(savedAtMs, Locale.getDefault()) {
-                LocaleFormatters.formatLocalizedDateTime(savedAtMs, locale = Locale.getDefault())
-            }
-            Text(
-                text = stringResource(R.string.offline_hub_inventory_snapshot_saved_at, formattedTime),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("offline_hub_inventory_freshness"),
-            )
-        }
-
-        ThemedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            label = { Text(stringResource(R.string.offline_hub_inventory_search_label)) },
-            placeholder = { Text(stringResource(R.string.offline_hub_inventory_search_placeholder)) },
-            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-            trailingIcon = if (searchQuery.isNotEmpty()) {
-                {
-                    ThemedIconButton(
-                        onClick = { searchQuery = "" },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("offline_hub_inventory_search_clear"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.offline_hub_inventory_clear_search_cd),
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("offline_hub_inventory_search_input"),
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup()
-                .testTag("offline_hub_inventory_filters"),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+    val scrollChromeWithList = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (density.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    val tabControlsContent: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            for (filter in OfflineInventoryAssetFilter.entries) {
-                ThemedChip(
-                    label = stringResource(filterLabelRes(filter)),
-                    selected = selectedFilter == filter,
-                    role = Role.Tab,
-                    onClick = { selectedFilter = filter },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .linkpointBringIntoViewOnFocus()
-                        .testTag("offline_hub_inventory_filter_${filter.name.lowercase()}"),
-                )
-            }
-        }
-
-        statusMessage?.let { current ->
-            when {
-                current.isError -> ThemedInlineStatusBanner(
-                    message = current.message,
-                    tone = StatusBadgeTone.ERROR,
-                    icon = LinkpointIcons.Status.BadgeAlert,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("offline_hub_inventory_status"),
-                )
-
-                current.isInfo -> ThemedInlineStatusBanner(
-                    message = current.message,
-                    tone = StatusBadgeTone.PRIMARY,
-                    icon = LinkpointIcons.Status.Info,
-                    liveRegionMode = LiveRegionMode.Polite,
-                    modifier = Modifier.testTag("offline_hub_inventory_status"),
-                )
-
-                else -> Text(
-                    text = current.message,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus(current.message)
-                        .testTag("offline_hub_inventory_status"),
-                )
-            }
-        }
-
-        when {
-            loadedIndex == null -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    SkeletonCardList(modifier = Modifier.fillMaxWidth())
+            val savedAtMs = loadedIndex?.savedAtMs
+            if (savedAtMs != null) {
+                val formattedTime = remember(savedAtMs, Locale.getDefault()) {
+                    LocaleFormatters.formatLocalizedDateTime(savedAtMs, locale = Locale.getDefault())
                 }
+                Text(
+                    text = stringResource(R.string.offline_hub_inventory_snapshot_saved_at, formattedTime),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("offline_hub_inventory_freshness"),
+                )
             }
 
-            loadedIndex?.isEmpty == true -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag("offline_hub_inventory_empty"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.offline_hub_inventory_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-            }
-
-            isFlatSearchMode -> {
-                if (filteredEntries.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_hub_inventory_empty_search"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.offline_hub_inventory_empty_search),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.offline_hub_inventory_result_count,
-                            filteredEntries.size,
-                            filteredEntries.size,
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.testTag("offline_hub_inventory_result_count"),
-                    )
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-                    ) {
-                        itemsIndexed(
-                            filteredEntries,
-                            key = { idx, entry ->
-                                "${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
-                            },
-                        ) { _, entry ->
-                            OfflineInventoryItemRow(
-                                entry = entry,
-                                onClick = { onEntryClick(entry) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            else -> {
-                val activeFolder = folderView ?: return@Column
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("offline_hub_inventory_breadcrumbs"),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
-                        if (idx > 0) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.ChevronRight,
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                        ThemedChip(
-                            label = crumb.label,
-                            selected = idx == activeFolder.breadcrumbs.lastIndex,
-                            onClick = { currentFolderId = crumb.folderId },
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(R.string.offline_hub_inventory_search_label)) },
+                placeholder = { Text(stringResource(R.string.offline_hub_inventory_search_placeholder)) },
+                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        ThemedIconButton(
+                            onClick = { searchQuery = "" },
                             modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .linkpointBringIntoViewOnFocus()
-                                .testTag("offline_hub_inventory_crumb_$idx"),
-                        )
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("offline_hub_inventory_search_clear"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.offline_hub_inventory_clear_search_cd),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("offline_hub_inventory_search_input"),
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup()
+                    .testTag("offline_hub_inventory_filters"),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (filter in OfflineInventoryAssetFilter.entries) {
+                    ThemedChip(
+                        label = stringResource(filterLabelRes(filter)),
+                        selected = selectedFilter == filter,
+                        role = Role.Tab,
+                        onClick = { selectedFilter = filter },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointBringIntoViewOnFocus()
+                            .testTag("offline_hub_inventory_filter_${filter.name.lowercase()}"),
+                    )
+                }
+            }
+
+            statusMessage?.let { current ->
+                when {
+                    current.isError -> ThemedInlineStatusBanner(
+                        message = current.message,
+                        tone = StatusBadgeTone.ERROR,
+                        icon = LinkpointIcons.Status.BadgeAlert,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                        modifier = Modifier.testTag("offline_hub_inventory_status"),
+                    )
+
+                    current.isInfo -> ThemedInlineStatusBanner(
+                        message = current.message,
+                        tone = StatusBadgeTone.PRIMARY,
+                        icon = LinkpointIcons.Status.Info,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("offline_hub_inventory_status"),
+                    )
+
+                    else -> Text(
+                        text = current.message,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.primary,
+                        modifier = Modifier
+                            .linkpointPoliteStatus(current.message)
+                            .testTag("offline_hub_inventory_status"),
+                    )
+                }
+            }
+        }
+    }
+
+    if (scrollChromeWithList) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_inventory_tab"),
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("offline_hub_inventory_list"),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+            ) {
+                if (hubHeaderContent != null) {
+                    item(key = "offline_hub_header") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
+                        ) {
+                            hubHeaderContent()
+                        }
+                    }
+                }
+                item(key = "offline_hub_inventory_controls") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = headerExtraBottomSpace),
+                    ) {
+                        tabControlsContent()
+                    }
+                }
+                when {
+                    loadedIndex == null -> {
+                        item(key = "offline_hub_inventory_loading") {
+                            SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    loadedIndex?.isEmpty == true -> {
+                        item(key = "offline_hub_inventory_empty") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                    .testTag("offline_hub_inventory_empty"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.offline_hub_inventory_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    isFlatSearchMode -> {
+                        if (filteredEntries.isEmpty()) {
+                            item(key = "offline_hub_inventory_empty_search") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                        .testTag("offline_hub_inventory_empty_search"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.offline_hub_inventory_empty_search),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        } else {
+                            item(key = "offline_hub_inventory_result_count") {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.offline_hub_inventory_result_count,
+                                        filteredEntries.size,
+                                        filteredEntries.size,
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(bottom = headerExtraBottomSpace)
+                                        .testTag("offline_hub_inventory_result_count"),
+                                )
+                            }
+                            itemsIndexed(
+                                filteredEntries,
+                                key = { idx, entry ->
+                                    "${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
+                                },
+                            ) { _, entry ->
+                                OfflineInventoryItemRow(
+                                    entry = entry,
+                                    onClick = { onEntryClick(entry) },
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        val activeFolder = folderView
+                        if (activeFolder != null) {
+                            item(key = "offline_hub_inventory_breadcrumbs") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = headerExtraBottomSpace)
+                                        .horizontalScroll(rememberScrollState())
+                                        .testTag("offline_hub_inventory_breadcrumbs"),
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
+                                        if (idx > 0) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Nav.ChevronRight,
+                                                contentDescription = null,
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                        ThemedChip(
+                                            label = crumb.label,
+                                            selected = idx == activeFolder.breadcrumbs.lastIndex,
+                                            onClick = { currentFolderId = crumb.folderId },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .linkpointBringIntoViewOnFocus()
+                                                .testTag("offline_hub_inventory_crumb_$idx"),
+                                        )
+                                    }
+                                }
+                            }
+                            if (activeFolder.subfolders.isEmpty() && activeFolder.items.isEmpty()) {
+                                item(key = "offline_hub_inventory_folder_empty") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                            .testTag("offline_hub_inventory_folder_empty"),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.offline_hub_inventory_folder_empty),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else {
+                                items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->
+                                    OfflineInventoryFolderRow(
+                                        folder = folder,
+                                        onClick = { currentFolderId = folder.id },
+                                    )
+                                }
+                                itemsIndexed(
+                                    activeFolder.items,
+                                    key = { idx, entry ->
+                                        "item_${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
+                                    },
+                                ) { _, entry ->
+                                    OfflineInventoryItemRow(
+                                        entry = entry,
+                                        onClick = { onEntryClick(entry) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("offline_hub_inventory_tab"),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            tabControlsContent()
+
+            when {
+                loadedIndex == null -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.TopStart,
+                    ) {
+                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
                     }
                 }
 
-                if (activeFolder.subfolders.isEmpty() && activeFolder.items.isEmpty()) {
+                loadedIndex?.isEmpty == true -> {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .testTag("offline_hub_inventory_folder_empty"),
+                            .testTag("offline_hub_inventory_empty"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.offline_hub_inventory_folder_empty),
+                            text = stringResource(R.string.offline_hub_inventory_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = cs.onSurfaceVariant,
                         )
                     }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_hub_inventory_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-                    ) {
-                        items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->
-                            OfflineInventoryFolderRow(
-                                folder = folder,
-                                onClick = { currentFolderId = folder.id },
+                }
+
+                isFlatSearchMode -> {
+                    if (filteredEntries.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_hub_inventory_empty_search"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.offline_hub_inventory_empty_search),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
                             )
                         }
-                        itemsIndexed(
-                            activeFolder.items,
-                            key = { idx, entry ->
-                                "item_${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
-                            },
-                        ) { _, entry ->
-                            OfflineInventoryItemRow(
-                                entry = entry,
-                                onClick = { onEntryClick(entry) },
+                    } else {
+                        Text(
+                            text = pluralStringResource(
+                                R.plurals.offline_hub_inventory_result_count,
+                                filteredEntries.size,
+                                filteredEntries.size,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag("offline_hub_inventory_result_count"),
+                        )
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_hub_inventory_list"),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                        ) {
+                            itemsIndexed(
+                                filteredEntries,
+                                key = { idx, entry ->
+                                    "${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
+                                },
+                            ) { _, entry ->
+                                OfflineInventoryItemRow(
+                                    entry = entry,
+                                    onClick = { onEntryClick(entry) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    val activeFolder = folderView ?: return@Column
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("offline_hub_inventory_breadcrumbs"),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
+                            if (idx > 0) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Nav.ChevronRight,
+                                    contentDescription = null,
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            ThemedChip(
+                                label = crumb.label,
+                                selected = idx == activeFolder.breadcrumbs.lastIndex,
+                                onClick = { currentFolderId = crumb.folderId },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .linkpointBringIntoViewOnFocus()
+                                    .testTag("offline_hub_inventory_crumb_$idx"),
                             )
+                        }
+                    }
+
+                    if (activeFolder.subfolders.isEmpty() && activeFolder.items.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_hub_inventory_folder_empty"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.offline_hub_inventory_folder_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_hub_inventory_list"),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                        ) {
+                            items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->
+                                OfflineInventoryFolderRow(
+                                    folder = folder,
+                                    onClick = { currentFolderId = folder.id },
+                                )
+                            }
+                            itemsIndexed(
+                                activeFolder.items,
+                                key = { idx, entry ->
+                                    "item_${entry.item.parentId}_${entry.item.id}_${entry.item.assetId.orEmpty()}_$idx"
+                                },
+                            ) { _, entry ->
+                                OfflineInventoryItemRow(
+                                    entry = entry,
+                                    onClick = { onEntryClick(entry) },
+                                )
+                            }
                         }
                     }
                 }

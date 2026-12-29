@@ -306,9 +306,12 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
         )
         val cs = MaterialTheme.colorScheme
         val recentListState = rememberLazyListState()
+        val imeVisible = rememberImeVisible()
+        val scrollHeaderWithList =
+            windowLayoutClass.isCompactHeight || maxHeight < 360.dp || imeVisible
 
-        val listContent: @Composable (Modifier) -> Unit = { listMod ->
-            Column(listMod) {
+        val controlsHeader: @Composable () -> Unit = {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 RecentPeopleControlsHeader(
                     host = host,
                     searchQuery = searchQuery,
@@ -326,73 +329,127 @@ internal fun RecentPeopleScreen(host: ViewerHost) {
                     onRequestClear = { confirmClearRecent = true },
                 )
                 ThemedHorizontalDivider()
-                if (visibleRecent.isEmpty()) {
-                    val isFilteredEmpty = recentPeople.isNotEmpty()
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        LinkpointStateBlock(
-                            message = stringResource(
-                                if (isFilteredEmpty) {
-                                    R.string.social_recent_filtered_empty
-                                } else {
-                                    R.string.social_recent_empty
-                                },
-                            ),
-                            actionLabel = if (isFilteredEmpty) {
-                                stringResource(R.string.social_recent_reset_filters)
-                            } else {
-                                null
-                            },
-                            onAction = if (isFilteredEmpty) {
-                                {
-                                    searchQuery = ""
-                                    filter = RecentPeopleFilter.ALL
-                                }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("recent_people_empty_state"),
-                        )
+            }
+        }
+
+        val recentPersonRows: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+            items(visibleRecent, key = { it.id }) { person ->
+                val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
+                val isFriend = person.id in friendIds
+                val isBlocked = person.id in mutedIds
+                val resolvedSet = ContactSets.resolve(
+                    state = contactSetState,
+                    residentId = person.id,
+                    isBlocked = isBlocked,
+                )
+                val displayName = resolvedSet.displayName(rawName)
+                val sourceText = stringResource(RecentPeopleFilterSortLogic.sourceLabelRes(person.source))
+                val relativeText = formatRecentRelativeTime(person.lastSeenAtMs, nowMs)
+                val encounterSubtitle = formatEncounterContextSubtitle(person)
+                RecentPersonRow(
+                    person = person,
+                    displayName = displayName,
+                    subtitle = "$sourceText · $relativeText",
+                    encounterSubtitle = encounterSubtitle,
+                    resolvedSet = resolvedSet,
+                    contactSetState = contactSetState,
+                    knownNames = knownNames,
+                    isFriend = isFriend,
+                    isBlocked = isBlocked,
+                    isSelected = selectedPersonId == person.id,
+                    onSelect = { selectedPersonId = person.id },
+                    onMessage = { host.imTarget.value = person.id to (rawName ?: "") },
+                    onOpenProfile = { host.openProfile(person.id, rawName ?: "") },
+                )
+                ThemedHorizontalDivider()
+            }
+        }
+
+        val listContent: @Composable (Modifier) -> Unit = { listMod ->
+            if (scrollHeaderWithList) {
+                LazyColumn(
+                    state = recentListState,
+                    modifier = listMod.testTag("recent_people_list"),
+                    contentPadding = PaddingValues().withShellOverlayBottom(),
+                ) {
+                    item(key = "recent_people_controls_header") {
+                        controlsHeader()
                     }
-                } else {
-                    LazyColumn(
-                        state = recentListState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("recent_people_list"),
-                        contentPadding = PaddingValues().withShellOverlayBottom(),
-                    ) {
-                        items(visibleRecent, key = { it.id }) { person ->
-                            val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
-                            val isFriend = person.id in friendIds
-                            val isBlocked = person.id in mutedIds
-                            val resolvedSet = ContactSets.resolve(
-                                state = contactSetState,
-                                residentId = person.id,
-                                isBlocked = isBlocked,
+                    if (visibleRecent.isEmpty()) {
+                        val isFilteredEmpty = recentPeople.isNotEmpty()
+                        item(key = "recent_people_empty_state") {
+                            LinkpointStateBlock(
+                                message = stringResource(
+                                    if (isFilteredEmpty) {
+                                        R.string.social_recent_filtered_empty
+                                    } else {
+                                        R.string.social_recent_empty
+                                    },
+                                ),
+                                actionLabel = if (isFilteredEmpty) {
+                                    stringResource(R.string.social_recent_reset_filters)
+                                } else {
+                                    null
+                                },
+                                onAction = if (isFilteredEmpty) {
+                                    {
+                                        searchQuery = ""
+                                        filter = RecentPeopleFilter.ALL
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("recent_people_empty_state"),
                             )
-                            val displayName = resolvedSet.displayName(rawName)
-                            val sourceText = stringResource(RecentPeopleFilterSortLogic.sourceLabelRes(person.source))
-                            val relativeText = formatRecentRelativeTime(person.lastSeenAtMs, nowMs)
-                            val encounterSubtitle = formatEncounterContextSubtitle(person)
-                            RecentPersonRow(
-                                person = person,
-                                displayName = displayName,
-                                subtitle = "$sourceText · $relativeText",
-                                encounterSubtitle = encounterSubtitle,
-                                resolvedSet = resolvedSet,
-                                contactSetState = contactSetState,
-                                knownNames = knownNames,
-                                isFriend = isFriend,
-                                isBlocked = isBlocked,
-                                isSelected = selectedPersonId == person.id,
-                                onSelect = { selectedPersonId = person.id },
-                                onMessage = { host.imTarget.value = person.id to (rawName ?: "") },
-                                onOpenProfile = { host.openProfile(person.id, rawName ?: "") },
+                        }
+                    } else {
+                        recentPersonRows()
+                    }
+                }
+            } else {
+                Column(listMod) {
+                    controlsHeader()
+                    if (visibleRecent.isEmpty()) {
+                        val isFilteredEmpty = recentPeople.isNotEmpty()
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            LinkpointStateBlock(
+                                message = stringResource(
+                                    if (isFilteredEmpty) {
+                                        R.string.social_recent_filtered_empty
+                                    } else {
+                                        R.string.social_recent_empty
+                                    },
+                                ),
+                                actionLabel = if (isFilteredEmpty) {
+                                    stringResource(R.string.social_recent_reset_filters)
+                                } else {
+                                    null
+                                },
+                                onAction = if (isFilteredEmpty) {
+                                    {
+                                        searchQuery = ""
+                                        filter = RecentPeopleFilter.ALL
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("recent_people_empty_state"),
                             )
-                            ThemedHorizontalDivider()
+                        }
+                    } else {
+                        LazyColumn(
+                            state = recentListState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag("recent_people_list"),
+                            contentPadding = PaddingValues().withShellOverlayBottom(),
+                        ) {
+                            recentPersonRows()
                         }
                     }
                 }

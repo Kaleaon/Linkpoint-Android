@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -236,6 +237,43 @@ internal fun Modifier.viewportBoundedAspectRatio(
         this
             .fillMaxWidth(widthFraction)
             .aspectRatio(ratio)
+    }
+}
+
+/**
+ * Shared viewport-bounded preview container built on [viewportBoundedAspectRatio].
+ *
+ * Keeps full-width (or [widthFraction]) aspect-ratio sizing on portrait phones and tablets while
+ * capping height to `minOf(aspectHeight, windowHeightDp * compactHeightFraction)` (floored by
+ * [minHeight]) on compact-height landscape viewports and centering the proportionally scaled
+ * preview horizontally without cropping.
+ */
+@Composable
+internal fun ViewportBoundedPreviewContainer(
+    aspectRatio: Float,
+    compactHeightFraction: Float,
+    modifier: Modifier = Modifier,
+    minHeight: Dp = 140.dp,
+    widthFraction: Float = 1f,
+    contentAlignment: Alignment = Alignment.Center,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .viewportBoundedAspectRatio(
+                    ratio = aspectRatio,
+                    compactHeightFraction = compactHeightFraction,
+                    minHeight = minHeight,
+                    widthFraction = widthFraction,
+                )
+                .then(modifier),
+            contentAlignment = contentAlignment,
+            content = content,
+        )
     }
 }
 

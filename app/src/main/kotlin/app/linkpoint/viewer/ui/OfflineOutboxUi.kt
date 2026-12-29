@@ -204,6 +204,7 @@ internal fun formatOfflineOutboxSyncFailure(
 internal fun OfflineOutboxTab(
     host: ViewerHost,
     account: OfflineHubAccountOption,
+    hubHeaderContent: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -237,12 +238,13 @@ internal fun OfflineOutboxTab(
     val items = (loadResult as? OfflineOutboxLoadResult.Ok)?.items.orEmpty()
     val encryptionUnavailable = loadResult is OfflineOutboxLoadResult.EncryptionUnavailable
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val scrollChromeWithList = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    val look = LocalLinkpointLook.current
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    val tabControlsContent: @Composable () -> Unit = {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("offline_hub_outbox_tab"),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -301,112 +303,191 @@ internal fun OfflineOutboxTab(
                     modifier = Modifier.testTag("offline_outbox_status_error"),
                 )
             }
+        }
+    }
 
-            when {
-                loadResult == null -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        contentAlignment = Alignment.TopStart,
-                    ) {
-                        SkeletonCardList(modifier = Modifier.fillMaxWidth())
-                    }
-                }
-
-                items.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_outbox_empty"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.offline_outbox_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .testTag("offline_outbox_list"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-                        contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-                    ) {
-                        items(items, key = { it.id }) { item ->
-                            OfflineOutboxItemCard(
-                                item = item,
-                                selectable = false,
-                                selected = false,
-                                enabled = !encryptionUnavailable,
-                                onToggleSelected = null,
-                                onEdit = { editingItem = item },
-                                onDiscard = {
-                                    val removedItem = item
-                                    val undoMessage = context.getString(R.string.offline_outbox_discarded_snackbar)
-                                    val undoLabel = context.getString(R.string.offline_outbox_action_undo)
-                                    undoJob?.cancel()
-                                    undoJob = scope.launch {
-                                        val removed = withContext(Dispatchers.IO) {
-                                            host.offlineOutboxStore.removeItem(
-                                                account.canonicalScope,
-                                                removedItem.id,
-                                                deleteStagedFiles = false,
-                                            )
-                                        }
-                                        if (removed) {
-                                            var undone = false
-                                            try {
-                                                undone = showUndoSnackbar(
-                                                    hostState = snack,
-                                                    message = undoMessage,
-                                                    undoLabel = undoLabel,
-                                                    onUndo = {
-                                                        undone = true
-                                                        scope.launch {
-                                                            val restored = withContext(Dispatchers.IO) {
-                                                                host.offlineOutboxStore.restoreItem(
-                                                                    account.canonicalScope,
-                                                                    removedItem,
-                                                                )
-                                                            }
-                                                            if (restored is OfflineOutboxResult.Error) {
-                                                                statusError = formatOfflineOutboxError(
-                                                                    context,
-                                                                    restored.code,
-                                                                    restored.detail,
-                                                                )
-                                                            }
-                                                        }
-                                                    },
+    val outboxListItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+        items(items, key = { it.id }) { item ->
+            OfflineOutboxItemCard(
+                item = item,
+                selectable = false,
+                selected = false,
+                enabled = !encryptionUnavailable,
+                onToggleSelected = null,
+                onEdit = { editingItem = item },
+                onDiscard = {
+                    val removedItem = item
+                    val undoMessage = context.getString(R.string.offline_outbox_discarded_snackbar)
+                    val undoLabel = context.getString(R.string.offline_outbox_action_undo)
+                    undoJob?.cancel()
+                    undoJob = scope.launch {
+                        val removed = withContext(Dispatchers.IO) {
+                            host.offlineOutboxStore.removeItem(
+                                account.canonicalScope,
+                                removedItem.id,
+                                deleteStagedFiles = false,
+                            )
+                        }
+                        if (removed) {
+                            var undone = false
+                            try {
+                                undone = showUndoSnackbar(
+                                    hostState = snack,
+                                    message = undoMessage,
+                                    undoLabel = undoLabel,
+                                    onUndo = {
+                                        undone = true
+                                        scope.launch {
+                                            val restored = withContext(Dispatchers.IO) {
+                                                host.offlineOutboxStore.restoreItem(
+                                                    account.canonicalScope,
+                                                    removedItem,
                                                 )
-                                            } finally {
-                                                if (!undone) {
-                                                    val stagedPath = (
-                                                        removedItem.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
-                                                        )?.pfsFilePath
-                                                    if (stagedPath != null) {
-                                                        withContext(NonCancellable + Dispatchers.IO) {
-                                                            val _ = host.offlineOutboxStore
-                                                                .deleteStagedBuildFileIfUnreferenced(
-                                                                    account.canonicalScope,
-                                                                    stagedPath,
-                                                                )
-                                                        }
-                                                    }
-                                                }
+                                            }
+                                            if (restored is OfflineOutboxResult.Error) {
+                                                statusError = formatOfflineOutboxError(
+                                                    context,
+                                                    restored.code,
+                                                    restored.detail,
+                                                )
                                             }
                                         }
+                                    },
+                                )
+                            } finally {
+                                if (!undone) {
+                                    val stagedPath = (
+                                        removedItem.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
+                                        )?.pfsFilePath
+                                    if (stagedPath != null) {
+                                        withContext(NonCancellable + Dispatchers.IO) {
+                                            val _ = host.offlineOutboxStore
+                                                .deleteStagedBuildFileIfUnreferenced(
+                                                    account.canonicalScope,
+                                                    stagedPath,
+                                                )
+                                        }
                                     }
-                                },
-                                onRetry = null,
+                                }
+                            }
+                        }
+                    }
+                },
+                onRetry = null,
+            )
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (scrollChromeWithList) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("offline_hub_outbox_tab"),
+            ) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("offline_outbox_list"),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                ) {
+                    if (hubHeaderContent != null) {
+                        item(key = "offline_hub_header") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = headerExtraBottomSpace),
+                            ) {
+                                hubHeaderContent()
+                            }
+                        }
+                    }
+                    item(key = "offline_outbox_controls") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
+                        ) {
+                            tabControlsContent()
+                        }
+                    }
+                    when {
+                        loadResult == null -> {
+                            item(key = "offline_outbox_loading") {
+                                SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+
+                        items.isEmpty() -> {
+                            item(key = "offline_outbox_empty") {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                        .testTag("offline_outbox_empty"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.offline_outbox_empty),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> outboxListItems()
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("offline_hub_outbox_tab"),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
+                tabControlsContent()
+
+                when {
+                    loadResult == null -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.TopStart,
+                        ) {
+                            SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+
+                    items.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_outbox_empty"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.offline_outbox_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
                             )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .testTag("offline_outbox_list"),
+                            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                            contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                        ) {
+                            outboxListItems()
                         }
                     }
                 }
