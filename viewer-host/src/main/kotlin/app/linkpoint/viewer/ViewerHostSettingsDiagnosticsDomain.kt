@@ -764,6 +764,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
      */
     override fun close() {
         with(host) {
+            val _ = runCatching { studioLocalAssetStore.flushAccessMetadata() }
             val _ = runCatching { layoutPackController.commitLayoutState() }
             val _ = runCatching { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() }
             releaseResources()
