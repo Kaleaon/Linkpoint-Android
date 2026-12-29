@@ -79,7 +79,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -273,10 +272,8 @@ fun RoutinesAndRulesDialog(
         showCloseButton = true,
         closeTestTag = "routines_rules_close_button",
         scrollableBody = false,
-        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("routines_rules_dialog"),
+        archetype = AdaptiveDialogArchetype.STANDARD,
+        modifier = Modifier.testTag("routines_rules_dialog"),
     ) {
         RoutinesAndRulesContent(
             allRoutines = allRoutines,
@@ -1057,12 +1054,11 @@ private fun AutomationRuleEditorSheet(
         ),
         scrollableBody = true,
         modifier = Modifier.testTag("rule_editor_sheet"),
-        archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        val adaptiveSpec = LocalAdaptiveSheetSpec.current
         Column(
             modifier = Modifier
-                .routinesStudioFormWidth(adaptiveSpec.maxWidth, adaptiveSpec.twoColumn)
+                .fillMaxWidth()
                 .padding(bottom = LocalLinkpointDensity.current.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {

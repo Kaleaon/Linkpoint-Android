@@ -1089,6 +1089,7 @@ fun ThemedToolPanel(
                     onToggleExpanded = onToggleExpanded,
                     collapseToggleTestTag = collapseToggleTestTag,
                     headerActions = effectiveHeaderActions,
+                    maxMeasure = maxMeasure,
                 )
             }
         }
@@ -1416,6 +1417,7 @@ internal fun PanelChromeHeader(
     topStripHeightOverride: Dp? = null,
     topStripTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
+    maxMeasure: Dp? = null,
 ) {
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
@@ -1477,6 +1479,8 @@ internal fun PanelChromeHeader(
         style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
             (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
         )
+    val clampedMaxMeasure = maxMeasure?.takeIf { it != Dp.Unspecified && it > 0.dp }
+    val measureModifier = clampedMaxMeasure?.let { Modifier.widthIn(max = it) } ?: Modifier
     val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
     BoxWithConstraints(
         modifier = modifier
@@ -1489,10 +1493,12 @@ internal fun PanelChromeHeader(
                     Modifier
                 },
             ),
+        contentAlignment = Alignment.TopCenter,
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
+        val effectiveHeaderWidth = clampedMaxMeasure?.let { maxWidth.coerceAtMost(it) } ?: maxWidth
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
-            maxWidth = maxWidth,
+            maxWidth = effectiveHeaderWidth,
             hasHeaderActions = headerActions != null,
             fontScale = effectiveFontScale,
         )
@@ -1587,9 +1593,7 @@ internal fun PanelChromeHeader(
         }
         if (useCompactTwoRowHeader && headerActions != null) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(style.headerPadding),
+                modifier = measureModifier.fillMaxWidth().testTag("tool_panel_chrome_header_content").padding(style.headerPadding),
                 verticalArrangement = if (style.headerSpacing > 0.dp) {
                     Arrangement.spacedBy(style.headerSpacing)
                 } else {
@@ -1624,8 +1628,9 @@ internal fun PanelChromeHeader(
             }
         } else {
             Row(
-                modifier = Modifier
+                modifier = measureModifier
                     .fillMaxWidth()
+                    .testTag("tool_panel_chrome_header_content")
                     .then(interactiveHeaderModifier)
                     .padding(style.headerPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1639,15 +1644,18 @@ internal fun PanelChromeHeader(
         PanelDividerRule(style)
         if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
             val formattedSubtitle = style.formatSubtitle(subtitle)
-            Text(
-                text = formattedSubtitle,
-                style = style.subtitleStyle,
-                color = style.subtitleColor,
-                modifier = Modifier
-                    .padding(style.subtitleBelowPadding)
-                    .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
-                    .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
-            )
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Text(
+                    text = formattedSubtitle,
+                    style = style.subtitleStyle,
+                    color = style.subtitleColor,
+                    modifier = measureModifier
+                        .fillMaxWidth()
+                        .padding(style.subtitleBelowPadding)
+                        .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
+                        .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
+                )
+            }
         }
     }
 }
