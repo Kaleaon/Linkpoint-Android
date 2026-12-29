@@ -7568,6 +7568,7 @@
     <string name="settings_cache_shared_gesture_soundboard_label">手势快捷面板</string>
     <string name="settings_cache_shared_group_notice_digest_label">群组通知摘要</string>
     <string name="settings_cache_shared_hop_itineraries_label">跳转行程</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid 护照</string>
     <string name="settings_cache_shared_inbound_shares_label">接收的共享图片</string>
     <string name="settings_cache_shared_inventory_item_tags_label">物品栏项目标签</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">物品栏智能合集</string>
@@ -12146,6 +12147,7 @@
     <string name="social_radar_summary_nearest_here_roles">区域雷达：%1$s，当前位置最近 %2$s，%3$s</string>
     <string name="social_radar_summary_nearest_roles">区域雷达：%1$s，最近 %2$s，%3$s</string>
     <string name="social_radar_summary_with_roles">区域雷达：%1$s，%2$s</string>
+    <string name="social_rally_action_close_details">关闭集结详情</string>
     <string name="social_rally_action_conference">群聊</string>
     <string name="social_rally_action_details">详情</string>
     <string name="social_rally_action_dismiss">关闭</string>

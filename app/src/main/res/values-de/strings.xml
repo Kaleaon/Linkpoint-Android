@@ -7819,6 +7819,7 @@
     <string name="settings_cache_shared_gesture_soundboard_label">Gestenfeld</string>
     <string name="settings_cache_shared_group_notice_digest_label">Gruppenmitteilungs-Übersicht</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop-Routen</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid-Reisepass</string>
     <string name="settings_cache_shared_inbound_shares_label">Eingehende geteilte Bilder</string>
     <string name="settings_cache_shared_inventory_item_tags_label">Inventar-Objekt-Tags</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">Intelligente Inventarsammlungen</string>
@@ -12537,6 +12538,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_radar_summary_nearest_here_roles">Regionsradar: %1$s, nächstes %2$s an aktueller Position, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Regionsradar: %1$s, nächstes %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Regionsradar: %1$s, %2$s</string>
+    <string name="social_rally_action_close_details">Sammlungsdetails schließen</string>
     <string name="social_rally_action_conference">Konferenz</string>
     <string name="social_rally_action_details">Einzelheiten</string>
     <string name="social_rally_action_dismiss">Schließen</string>

@@ -7568,6 +7568,7 @@
     <string name="settings_cache_shared_gesture_soundboard_label">ジェスチャーサウンドボード</string>
     <string name="settings_cache_shared_group_notice_digest_label">グループ通知ダイジェスト</string>
     <string name="settings_cache_shared_hop_itineraries_label">ホップ旅程</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid パスポート</string>
     <string name="settings_cache_shared_inbound_shares_label">受信した共有画像</string>
     <string name="settings_cache_shared_inventory_item_tags_label">インベントリアイテムタグ</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">インベントリのスマートコレクション</string>
@@ -12146,6 +12147,7 @@
     <string name="social_radar_summary_nearest_here_roles">リージョンレーダー：%1$s、現在地で最寄り%2$s、%3$s</string>
     <string name="social_radar_summary_nearest_roles">リージョンレーダー：%1$s、最寄り%2$s、%3$s</string>
     <string name="social_radar_summary_with_roles">リージョンレーダー：%1$s、%2$s</string>
+    <string name="social_rally_action_close_details">集合の詳細を閉じる</string>
     <string name="social_rally_action_conference">カンファレンス</string>
     <string name="social_rally_action_details">詳細</string>
     <string name="social_rally_action_dismiss">閉じる</string>

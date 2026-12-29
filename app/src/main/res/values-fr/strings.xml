@@ -8070,6 +8070,7 @@
     <string name="settings_cache_shared_gesture_soundboard_label">Palette de gestes</string>
     <string name="settings_cache_shared_group_notice_digest_label">Résumé des avis de groupe</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinéraires de saut</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Passeport Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">Images partagées reçues</string>
     <string name="settings_cache_shared_inventory_item_tags_label">Étiquettes d\'objets d\'inventaire</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">Collections intelligentes d\'inventaire</string>
@@ -12928,6 +12929,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="social_radar_summary_nearest_here_roles">Radar de région : %1$s, le plus proche à %2$s à la position actuelle, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Radar de région : %1$s, le plus proche à %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Radar de région : %1$s, %2$s</string>
+    <string name="social_rally_action_close_details">Fermer les détails du rassemblement</string>
     <string name="social_rally_action_conference">Conférence</string>
     <string name="social_rally_action_details">Détails</string>
     <string name="social_rally_action_dismiss">Fermer</string>

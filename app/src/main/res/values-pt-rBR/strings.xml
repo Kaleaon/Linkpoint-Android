@@ -8070,6 +8070,7 @@
     <string name="settings_cache_shared_gesture_soundboard_label">Painel de gestos</string>
     <string name="settings_cache_shared_group_notice_digest_label">Resumo de avisos de grupo</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Passaporte Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">Imagens compartilhadas recebidas</string>
     <string name="settings_cache_shared_inventory_item_tags_label">Etiquetas de itens do inventário</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">Coleções inteligentes do inventário</string>
@@ -12928,6 +12929,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_radar_summary_nearest_here_roles">Radar da região: %1$s, mais próximo a %2$s na posição atual, %3$s</string>
     <string name="social_radar_summary_nearest_roles">Radar da região: %1$s, mais próximo a %2$s, %3$s</string>
     <string name="social_radar_summary_with_roles">Radar da região: %1$s, %2$s</string>
+    <string name="social_rally_action_close_details">Fechar detalhes da reunião</string>
     <string name="social_rally_action_conference">Conferência</string>
     <string name="social_rally_action_details">Detalhes</string>
     <string name="social_rally_action_dismiss">Dispensar</string>

@@ -8823,6 +8823,7 @@
     <string name="settings_cache_shared_gesture_soundboard_label">لوحة الإيماءات</string>
     <string name="settings_cache_shared_group_notice_digest_label">ملخص إشعارات المجموعات</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">جواز Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">الصور المشتركة الواردة</string>
     <string name="settings_cache_shared_inventory_item_tags_label">وسوم عناصر المخزون</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">مجموعات المخزون الذكية</string>
@@ -14101,6 +14102,7 @@
     <string name="social_radar_summary_nearest_here_roles">رادار المنطقة: %1$s، الأقرب %2$s في الموقع الحالي، %3$s</string>
     <string name="social_radar_summary_nearest_roles">رادار المنطقة: %1$s، الأقرب %2$s، %3$s</string>
     <string name="social_radar_summary_with_roles">رادار المنطقة: %1$s، %2$s</string>
+    <string name="social_rally_action_close_details">إغلاق تفاصيل التجمع</string>
     <string name="social_rally_action_conference">مؤتمر</string>
     <string name="social_rally_action_details">التفاصيل</string>
     <string name="social_rally_action_dismiss">إغلاق</string>
