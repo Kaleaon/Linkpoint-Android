@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +71,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedEnabledState
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -473,8 +476,8 @@ private fun HudAnchorsGridCard(
                                     isOccupied -> stringResource(R.string.outfits_hud_anchor_count, count)
                                     else -> stringResource(R.string.outfits_hud_anchor_free)
                                 }
+                                val cellInteractionSource = remember { MutableInteractionSource() }
                                 ThemedSurface(
-                                    onClick = { onSelectHudPoint(pointId) },
                                     enabled = isOccupied,
                                     role = ThemedSurfaceRole.TILE,
                                     containerColor = cellStyle.containerColor,
@@ -482,8 +485,14 @@ private fun HudAnchorsGridCard(
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 56.dp)
+                                        .themedInteractiveState(
+                                            interactionSource = cellInteractionSource,
+                                            shape = look.tileShape,
+                                        )
                                         .audioSelectable(
                                             selected = isSelected,
+                                            interactionSource = cellInteractionSource,
+                                            indication = LocalIndication.current,
                                             enabled = isOccupied,
                                             role = Role.Button,
                                             onClickLabel = shortLabel,
