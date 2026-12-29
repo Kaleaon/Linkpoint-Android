@@ -246,8 +246,8 @@ class HelpAndGridStatusTest {
             helpSrc.contains("SlurlWebView"),
         )
         assertTrue(
-            "HelpAndGridStatusScreen must announce copy confirmation with linkpointPoliteStatus",
-            helpSrc.contains("help_system_info_copied_notice") && helpSrc.contains("linkpointPoliteStatus()"),
+            "HelpAndGridStatusScreen must announce copy confirmation via ThemedInlineStatusBanner (PRIMARY defaults to Polite)",
+            helpSrc.contains("help_system_info_copied_notice") && helpSrc.contains("ThemedInlineStatusBanner("),
         )
         assertTrue(
             "HelpAndGridStatusScreen must expose Copy System Info and Open Diagnostics buttons",
