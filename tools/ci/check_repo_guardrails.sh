@@ -4138,7 +4138,7 @@ end
 
 # 8b-gmd. Enforce --no-configuration-cache on all Gradle Managed Device (GMD) invocations
 #         and reject unused .gradle/configuration-cache restore/snapshot/save steps in GMD jobs.
-gmd_task_re = /:[A-Za-z0-9_-]+:pixel6Api34Atd[A-Za-z0-9_]*AndroidTest\b/
+gmd_task_re = /:[A-Za-z0-9_-]+:pixel6Api34Atd[A-Za-z0-9_]*(?:AndroidTest|Setup)\b/
 workflow_paths.each do |file_path|
   rel_path = file_path.delete_prefix("#{repo_root}/")
   doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
