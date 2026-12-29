@@ -116,7 +116,10 @@ internal fun PhototoolsVideoCaptureBarRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (activeVideoState.isRecording) cs.error else cs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        )
                         .linkpointPoliteStatus()
                         .testTag("phototools_video_timer"),
                 )
