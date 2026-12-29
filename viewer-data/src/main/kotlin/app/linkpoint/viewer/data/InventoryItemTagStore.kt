@@ -301,9 +301,31 @@ open class InventoryItemTagStore(
         }
     }
 
+    /** Per-grid bytes across canonical `<storageDir>/<gridCacheKey>/<accountHash>/item_tags.json` files. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        perGridBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by non-canonical fallback directories and stray files under `<storageDir>`. */
+    fun sharedLegacyBytesOnDisk(): Long = synchronized(lock) {
+        sharedLegacyBytesOnDiskLocked()
+    }
+
+    /** Total bytes occupied by all persisted item tag files across canonical and fallback locations. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
+    }
+
     internal fun fileForAccount(accountScope: String): File? = AccountGridStorageHelper.resolveAccountKey(storageDir, accountScope)?.let {
         File(it.dir, TAGS_FILENAME)
     }
+
+    private fun perGridBytesOnDiskLocked(): Map<String, Long> = AccountGridStorageHelper.perCanonicalGridBytesOnDisk(
+        rootDir = storageDir,
+        targetFileName = TAGS_FILENAME,
+    )
+
+    private fun sharedLegacyBytesOnDiskLocked(): Long = AccountGridStorageHelper.sharedLegacyBytesOnDisk(storageDir)
 
     companion object {
         const val DIRECTORY_NAME = "inventory_item_tags"
@@ -323,6 +345,19 @@ open class InventoryItemTagStore(
                 .digest(cleanAccount.toByteArray(Charsets.UTF_8))
                 .toHexString()
             return "${safeGrid}_$hash"
+        }
+
+        /** Returns true if [accountScope] belongs to [gridCacheKey]. */
+        fun matchesGrid(accountScope: String, gridCacheKey: String): Boolean {
+            if (accountScope.isBlank() || gridCacheKey.isBlank()) return false
+            val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+            val canonical = ChatLogStore.parseCanonicalAccountScope(accountScope)
+            if (canonical != null) {
+                return canonical.first == safeGrid
+            }
+            val trimmed = accountScope.trim()
+            return trimmed.startsWith("${safeGrid}_", ignoreCase = true) ||
+                trimmed.startsWith("$safeGrid:", ignoreCase = true)
         }
 
         fun sanitizeSnapshot(snapshot: InventoryItemTagSnapshot): InventoryItemTagSnapshot {

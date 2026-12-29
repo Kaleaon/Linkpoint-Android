@@ -250,30 +250,57 @@ fun resolveThemedAccordionHeaderColors(
 }
 
 /**
- * Resolves the count badge container and text colors for [ThemedAccordionSection].
+ * Resolves the count badge container and WCAG-calibrated text colors for [ThemedAccordionSection].
  * Under [CardStyle.TONAL], non-danger badges use [ColorScheme.secondaryContainer] /
  * [ColorScheme.onSecondaryContainer] so they remain visually distinct against the
  * `surfaceContainerHighest` header fill across every palette; non-tonal packs keep
  * [ColorScheme.surfaceContainerHighest] and danger badges preserve `errorContainer`.
+ * Foreground ink is calibrated against the opaque badge container fill using [ResolvedLook.textFloor].
  */
 fun resolveThemedAccordionCountBadgeColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     isDanger: Boolean,
-): ThemedAccordionBadgeColors = when {
-    isDanger -> ThemedAccordionBadgeColors(
-        containerColor = colorScheme.errorContainer,
-        contentColor = colorScheme.onErrorContainer,
+): ThemedAccordionBadgeColors {
+    val (containerColor, rawContentColor) = when {
+        isDanger -> colorScheme.errorContainer to colorScheme.onErrorContainer
+        look.look.card == CardStyle.TONAL -> colorScheme.secondaryContainer to colorScheme.onSecondaryContainer
+        else -> colorScheme.surfaceContainerHighest to colorScheme.onSurfaceVariant
+    }
+    return ThemedAccordionBadgeColors(
+        containerColor = containerColor,
+        contentColor = ColorContrast.ensureMinContrast(
+            fg = rawContentColor,
+            bg = containerColor.copy(alpha = 1f),
+            minRatio = look.textFloor,
+        ),
     )
+}
 
-    look.look.card == CardStyle.TONAL -> ThemedAccordionBadgeColors(
-        containerColor = colorScheme.secondaryContainer,
-        contentColor = colorScheme.onSecondaryContainer,
-    )
-
-    else -> ThemedAccordionBadgeColors(
-        containerColor = colorScheme.surfaceContainerHighest,
-        contentColor = colorScheme.onSurfaceVariant,
+/**
+ * Resolves the active-override badge container and WCAG-calibrated text colors for
+ * [ThemedAccordionSection]. Danger sections preserve [ColorScheme.errorContainer] /
+ * [ColorScheme.onErrorContainer]; normal sections use [ColorScheme.primaryContainer] /
+ * [ColorScheme.onPrimaryContainer]. Foreground ink is calibrated against the opaque
+ * badge container fill using [ResolvedLook.textFloor].
+ */
+fun resolveThemedAccordionActiveBadgeColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+): ThemedAccordionBadgeColors {
+    val (containerColor, rawContentColor) = if (isDanger) {
+        colorScheme.errorContainer to colorScheme.onErrorContainer
+    } else {
+        colorScheme.primaryContainer to colorScheme.onPrimaryContainer
+    }
+    return ThemedAccordionBadgeColors(
+        containerColor = containerColor,
+        contentColor = ColorContrast.ensureMinContrast(
+            fg = rawContentColor,
+            bg = containerColor.copy(alpha = 1f),
+            minRatio = look.textFloor,
+        ),
     )
 }
 
@@ -325,6 +352,11 @@ fun ThemedAccordionSection(
         colorScheme = cs,
         isDanger = isDanger,
         highContrast = highContrast,
+    )
+    val activeBadgeColors = resolveThemedAccordionActiveBadgeColors(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
     )
     val countBadgeColors = resolveThemedAccordionCountBadgeColors(
         look = look,
@@ -419,15 +451,16 @@ fun ThemedAccordionSection(
             }
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
-                containerColor = if (isDanger) cs.errorContainer else cs.primaryContainer,
+                containerColor = activeBadgeColors.containerColor,
+                contentColor = activeBadgeColors.contentColor,
                 shape = look.badgeShape,
+                applySurfaceTreatment = false,
                 modifier = badgeModifier,
             ) {
                 Text(
                     text = resolvedActiveBadgeText,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (isDanger) cs.onErrorContainer else cs.onPrimaryContainer,
                     modifier = Modifier.padding(
                         horizontal = density.compactSpacing,
                         vertical = density.microSpacing,
@@ -448,13 +481,14 @@ fun ThemedAccordionSection(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = countBadgeColors.containerColor,
+                contentColor = countBadgeColors.contentColor,
                 shape = look.badgeShape,
+                applySurfaceTreatment = false,
                 modifier = badgeModifier,
             ) {
                 Text(
                     text = count.toString(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = countBadgeColors.contentColor,
                     modifier = Modifier.padding(
                         horizontal = density.compactSpacing,
                         vertical = density.microSpacing,
