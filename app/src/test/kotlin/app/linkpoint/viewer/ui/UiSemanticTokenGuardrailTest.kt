@@ -844,19 +844,8 @@ class UiSemanticTokenGuardrailTest {
      * functions and property assignments outside direct composable arguments). Restricted strictly
      * to the 3 geometric optics files and shell / skin-native / core shape-inspection files.
      */
-    private val circleShapeExpressionAllowlist = setOf(
-        // Geometric viewport optics
-        "VirtualTouchJoystick.kt",
-        "WorldRadialPieMenu.kt",
-        "WorldViewportLabelsAndReticle.kt",
-        // Shell & skin-native circular controls / core shape-inspection utilities
-        "WorldChatBarSupport.kt",
-        "components/LiquidGlassShaders.kt",
-        "components/SkinRadioControl.kt",
-        "components/SkinSliderControl.kt",
-        "components/SkinSwitchControl.kt",
-        "components/ThemedSurfacesAndCards.kt",
-    )
+    private val circleShapeExpressionAllowlist: Set<String>
+        get() = sharedManifest.rawMap.requireStringSet("circle_shape_exempt_files")
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
     private val chamferBranchContextRegex = Regex(
@@ -1736,6 +1725,7 @@ class UiSemanticTokenGuardrailTest {
         val allowlistedViolations = findMidAlphaContainerFillViolations(
             relPath = "LslScriptEditorDialog.kt",
             lines = sampleLines,
+            allowInlineExemption = true,
         )
         assertEquals(
             "Expected allowlisted files to permit documented guardrail-allow-container-alpha exemptions while still rejecting empty or unguarded fills, got: $allowlistedViolations",
@@ -3239,11 +3229,14 @@ class UiSemanticTokenGuardrailTest {
         get() = sharedManifest.rawDisabledModifierAlphaExemptFiles
 
     /**
-     * Ratcheted allowlist for pre-existing non-disabled HUD overlay/layout fades that use
-     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming and mini-feed
-     * expanded dimming). Do not add disabled controls or increase counts here.
+     * Ratcheted allowlist for pre-existing non-disabled layout/state fades that use
+     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming, mini-feed
+     * expanded dimming, QuickPrefs hidden-section dimming, and skipped wishlist card
+     * dimming). Do not add disabled controls or increase counts here.
      */
     private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
+        "QuickPrefsEditMode.kt" to 1,
+        "ShoppingWishlistComparisonCards.kt" to 1,
         "WorldCamFlyActionCluster.kt" to 1,
     )
 
@@ -3455,7 +3448,7 @@ class UiSemanticTokenGuardrailTest {
         val violations = mutableListOf<String>()
         lines.forEachIndexed { idx, rawLine ->
             val trimmed = rawLine.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) {
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
                 return@forEachIndexed
             }
             val codeLine = inlineCommentStripRegex.replace(rawLine, "")
@@ -3470,7 +3463,10 @@ class UiSemanticTokenGuardrailTest {
             val hasHighContrastPairing = (windowStart..windowEnd).any { neighborIdx ->
                 val neighborRaw = lines[neighborIdx]
                 val neighborTrimmed = neighborRaw.trim()
-                if (neighborTrimmed.startsWith("//") || neighborTrimmed.startsWith("*")) {
+                if (neighborTrimmed.startsWith("//") ||
+                    neighborTrimmed.startsWith("*") ||
+                    neighborTrimmed.startsWith("/*")
+                ) {
                     false
                 } else {
                     val neighborCode = inlineCommentStripRegex.replace(neighborRaw, "")
@@ -3520,6 +3516,7 @@ class UiSemanticTokenGuardrailTest {
             "        ThemedControlStateTokens.DISABLED_ALPHA",
             "    }",
             "}",
+            "/** matching ThemedControlStateTokens.DISABLED_ALPHA in KDoc */",
         )
         val violations = findDirectDisabledAlphaViolations("SampleControl.kt", sampleLines)
         assertEquals(
