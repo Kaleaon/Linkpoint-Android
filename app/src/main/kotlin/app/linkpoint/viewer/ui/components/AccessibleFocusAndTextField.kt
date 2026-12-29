@@ -53,6 +53,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -342,21 +344,18 @@ fun LinkpointInlineTextField(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .autoWorldTextInputFocus()
+                    .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
                     .defaultMinSize(minHeight = 48.dp)
                     .linkpointFieldLabel(fieldLabel)
                     .then(
                         if (onSubmit != null) {
                             // ui-audio-primitive: inline text field delegates Enter submission to caller onSubmit callback
                             Modifier.onPreviewKeyEvent { keyEvent ->
-                                if (keyEvent.type == KeyEventType.KeyDown &&
-                                    (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                                ) {
-                                    onSubmit()
-                                    true
-                                } else {
-                                    false
-                                }
+                                handleInlineTextFieldEnterKeyEvent(
+                                    keyEvent = keyEvent,
+                                    singleLine = singleLine,
+                                    onSubmit = onSubmit,
+                                )
                             }
                         } else {
                             Modifier
@@ -369,6 +368,80 @@ fun LinkpointInlineTextField(
             }
         }
     }
+}
+
+/**
+ * Disposition for hardware Enter / NumPadEnter preview key events in inline text fields.
+ */
+internal enum class InlineTextFieldEnterAction {
+    IGNORE,
+    CONSUME,
+    SUBMIT,
+}
+
+/**
+ * Pure key-event predicate for single-line unmodified hardware `Key.Enter` and `Key.NumPadEnter`
+ * handling in inline text fields:
+ * - Multiline fields (`singleLine = false`) and modified combinations (`Shift`, `Ctrl`, `Alt`)
+ *   return [InlineTextFieldEnterAction.IGNORE] so default editing or global shortcuts run.
+ * - Initial `KeyEventType.KeyDown` (`repeatCount == 0`) returns [InlineTextFieldEnterAction.SUBMIT].
+ * - Held repeats (`repeatCount > 0`) and matching `KeyEventType.KeyUp` events return
+ *   [InlineTextFieldEnterAction.CONSUME] so they neither re-submit nor leak to parent containers.
+ */
+internal fun resolveInlineTextFieldEnterAction(
+    singleLine: Boolean,
+    key: Key,
+    type: KeyEventType,
+    repeatCount: Int,
+    isShiftPressed: Boolean,
+    isCtrlPressed: Boolean,
+    isAltPressed: Boolean,
+): InlineTextFieldEnterAction {
+    if (!singleLine) return InlineTextFieldEnterAction.IGNORE
+    if (key != Key.Enter && key != Key.NumPadEnter) return InlineTextFieldEnterAction.IGNORE
+    if (isShiftPressed || isCtrlPressed || isAltPressed) return InlineTextFieldEnterAction.IGNORE
+    return when (type) {
+        KeyEventType.KeyDown -> {
+            if (repeatCount == 0) {
+                InlineTextFieldEnterAction.SUBMIT
+            } else {
+                InlineTextFieldEnterAction.CONSUME
+            }
+        }
+
+        KeyEventType.KeyUp -> InlineTextFieldEnterAction.CONSUME
+
+        else -> InlineTextFieldEnterAction.IGNORE
+    }
+}
+
+/**
+ * Applies [resolveInlineTextFieldEnterAction] to a Compose [KeyEvent], invoking [onSubmit] only
+ * on the initial unmodified single-line `KeyDown` and returning whether the event was consumed.
+ */
+internal fun handleInlineTextFieldEnterKeyEvent(
+    keyEvent: KeyEvent,
+    singleLine: Boolean,
+    onSubmit: () -> Unit,
+): Boolean = when (
+    resolveInlineTextFieldEnterAction(
+        singleLine = singleLine,
+        key = keyEvent.key,
+        type = keyEvent.type,
+        repeatCount = keyEvent.nativeKeyEvent.repeatCount,
+        isShiftPressed = keyEvent.isShiftPressed,
+        isCtrlPressed = keyEvent.isCtrlPressed,
+        isAltPressed = keyEvent.isAltPressed,
+    )
+) {
+    InlineTextFieldEnterAction.SUBMIT -> {
+        onSubmit()
+        true
+    }
+
+    InlineTextFieldEnterAction.CONSUME -> true
+
+    InlineTextFieldEnterAction.IGNORE -> false
 }
 
 /**
