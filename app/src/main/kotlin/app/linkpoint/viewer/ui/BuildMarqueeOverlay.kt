@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
@@ -30,6 +32,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.world.shared.MarqueeSelectionRect
 
@@ -179,29 +182,45 @@ internal fun BuildMarqueeOverlay(
             else -> null
         }
         if (pillText != null) {
-            ThemedViewportOverlay(
-                contentColor = cs.onSurface,
-                shape = look.badgeShape,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = density.sectionSpacing)
-                    .testTag("build_selection_mode_pill"),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.microSpacing),
+            HingeSafeOverlayFrame(
+                verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                paneContentAlignment = Alignment.TopCenter,
+                paneTestTag = "build_selection_mode_pill_hinge_pane",
+                modifier = Modifier.fillMaxSize(),
+            ) { overlayMetrics ->
+                val constrainedWidthModifier = if (overlayMetrics.isConstrained) {
+                    Modifier.widthIn(max = (overlayMetrics.paneWidthDp - 24.dp).coerceAtLeast(0.dp))
+                } else {
+                    Modifier
+                }
+                ThemedViewportOverlay(
+                    contentColor = cs.onSurface,
+                    shape = look.badgeShape,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
+                        .padding(top = density.sectionSpacing)
+                        .then(constrainedWidthModifier)
+                        .testTag("build_selection_mode_pill"),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(color = cs.primary, shape = look.hudStatusIndicatorShape),
-                    )
-                    Text(
-                        text = pillText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.microSpacing),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(color = cs.primary, shape = look.hudStatusIndicatorShape),
+                        )
+                        Text(
+                            text = pillText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

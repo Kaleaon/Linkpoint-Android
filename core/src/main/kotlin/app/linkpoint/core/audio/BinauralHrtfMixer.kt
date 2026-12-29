@@ -470,7 +470,17 @@ class BinauralHrtfMixer(
                     elevation = 0f
                     dist = 1f
                 }
-                renderSlot(renderSlot, pcm, snap.loop, snap.targetGain, azimuth, elevation, dist, frameCount)
+                renderSlot(
+                    slot = renderSlot,
+                    pcm = pcm,
+                    loop = snap.loop,
+                    targetGain = snap.targetGain,
+                    azimuthRad = azimuth,
+                    elevationRad = elevation,
+                    distanceMeters = dist,
+                    targetPitchRatio = snap.targetPitchRatio,
+                    frameCount = frameCount,
+                )
             }
 
             snap.pcm = null
@@ -625,6 +635,7 @@ class BinauralHrtfMixer(
         azimuthRad: Float,
         elevationRad: Float,
         distanceMeters: Float,
+        targetPitchRatio: Float,
         frameCount: Int,
     ): Boolean {
         val fs = sampleRateHz.toFloat()
@@ -680,7 +691,7 @@ class BinauralHrtfMixer(
         // Rear subtle overall presence damping (-1.5 dB directly behind).
         val rearGain = 1f - 0.16f * rearFactor
 
-        // Per-block linear ramp for gain and delay to avoid zipper noise / clicks.
+        // Per-block linear ramp for gain, delay, and Doppler pitch ratio to avoid zipper noise / clicks.
         val invFrames = 1f / frameCount.toFloat()
         var curGain = slot.currentGain
         val gainStep = (targetGain - curGain) * invFrames
@@ -688,11 +699,19 @@ class BinauralHrtfMixer(
         val delayStepL = (targetDelayL - curDelayL) * invFrames
         var curDelayR = slot.delayR
         val delayStepR = (targetDelayR - curDelayR) * invFrames
+        val safeTargetPitch = if (targetPitchRatio.isFinite()) {
+            targetPitchRatio.coerceIn(SpatialAudio.MIN_PITCH_RATIO, SpatialAudio.MAX_PITCH_RATIO)
+        } else {
+            1f
+        }
+        var curPitch = slot.currentPitchRatio
+        val pitchStep = (safeTargetPitch - curPitch) * invFrames
 
         val ring = slot.delayRing
         var writeIdx = slot.delayWriteIdx
-        var pos = slot.playPos
+        var phase = slot.playPhase
         val pcmLen = pcm.size
+        val pcmLenF = pcmLen.toFloat()
         var finished = false
 
         // Cache filter states in locals for tight inner loop.
@@ -712,13 +731,28 @@ class BinauralHrtfMixer(
         var pY2R = slot.pinnaY2R
 
         for (i in 0 until frameCount) {
+            curPitch += pitchStep
             val rawSample: Float
-            if (pos < pcmLen) {
-                rawSample = pcm[pos]
-                pos++
-                if (pos >= pcmLen) {
+            if (phase < pcmLenF) {
+                val idx0 = phase.toInt()
+                val frac = phase - idx0.toFloat()
+                val s0 = pcm[idx0]
+                val idx1 = idx0 + 1
+                val s1 = if (idx1 < pcmLen) {
+                    pcm[idx1]
+                } else if (loop) {
+                    pcm[0]
+                } else {
+                    0f
+                }
+                rawSample = s0 + (s1 - s0) * frac
+                phase += curPitch
+                if (phase >= pcmLenF) {
                     if (loop) {
-                        pos = 0
+                        phase -= pcmLenF
+                        if (phase >= pcmLenF) {
+                            phase %= pcmLenF
+                        }
                     } else {
                         finished = true
                     }
@@ -781,7 +815,8 @@ class BinauralHrtfMixer(
         }
 
         // Write back updated slot state.
-        slot.playPos = pos
+        slot.playPhase = phase
+        slot.currentPitchRatio = safeTargetPitch
         slot.delayWriteIdx = writeIdx
         slot.currentGain = targetGain
         slot.delayL = targetDelayL
@@ -1019,6 +1054,7 @@ class BinauralHrtfMixer(
         var nonSpatial = false
         var worldPos = Vec3.ZERO
         var targetGain = 0f
+        var targetPitchRatio = 1f
         var fallbackAzimuthRad = 0f
 
         fun resetForStart(gen: Long, ch: Int, buffer: FloatArray, isLoop: Boolean, isNonSpatial: Boolean) {
@@ -1031,6 +1067,7 @@ class BinauralHrtfMixer(
             nonSpatial = isNonSpatial
             worldPos = Vec3.ZERO
             targetGain = 0f
+            targetPitchRatio = 1f
             fallbackAzimuthRad = 0f
         }
 
@@ -1038,12 +1075,18 @@ class BinauralHrtfMixer(
             hasExplicitPose = true
             worldPos = pose.position
             targetGain = pose.gain.coerceIn(0f, 1f)
+            targetPitchRatio = if (pose.pitchRatio.isFinite()) {
+                pose.pitchRatio.coerceIn(SpatialAudio.MIN_PITCH_RATIO, SpatialAudio.MAX_PITCH_RATIO)
+            } else {
+                1f
+            }
         }
 
         fun applyNonSpatialGain(left: Float, right: Float) {
             val l = left.coerceIn(0f, 1f)
             val r = right.coerceIn(0f, 1f)
             targetGain = ((l + r) * 0.5f).coerceIn(0f, 1f)
+            targetPitchRatio = 1f
         }
 
         fun applyStereoFallback(left: Float, right: Float) {
@@ -1053,6 +1096,7 @@ class BinauralHrtfMixer(
             targetGain = if (sum > 1e-6f) sqrt(0.5f * (l * l + r * r)).coerceIn(0f, 1f) else 0f
             val pan = if (sum > 1e-6f) ((r - l) / sum).coerceIn(-1f, 1f) else 0f
             fallbackAzimuthRad = pan * (PI.toFloat() * 0.5f)
+            targetPitchRatio = 1f
         }
 
         fun clear() {
@@ -1065,6 +1109,7 @@ class BinauralHrtfMixer(
             nonSpatial = false
             worldPos = Vec3.ZERO
             targetGain = 0f
+            targetPitchRatio = 1f
             fallbackAzimuthRad = 0f
         }
     }
@@ -1080,6 +1125,7 @@ class BinauralHrtfMixer(
         var nonSpatial = false
         var worldPos = Vec3.ZERO
         var targetGain = 0f
+        var targetPitchRatio = 1f
         var fallbackAzimuthRad = 0f
 
         fun copyFrom(slot: ControlSlot) {
@@ -1092,6 +1138,7 @@ class BinauralHrtfMixer(
             nonSpatial = slot.nonSpatial
             worldPos = slot.worldPos
             targetGain = slot.targetGain
+            targetPitchRatio = slot.targetPitchRatio
             fallbackAzimuthRad = slot.fallbackAzimuthRad
         }
     }
@@ -1100,7 +1147,9 @@ class BinauralHrtfMixer(
     private class RenderSlot {
         var boundGeneration = 0L
         var playPos = 0
+        var playPhase = 0f
         var currentGain = 0f
+        var currentPitchRatio = 1f
 
         var delayL = 0f
         var delayR = 0f
@@ -1126,7 +1175,9 @@ class BinauralHrtfMixer(
         fun resetDsp(generation: Long) {
             boundGeneration = generation
             playPos = 0
+            playPhase = 0f
             currentGain = 0f
+            currentPitchRatio = 1f
             delayL = 0f
             delayR = 0f
             delayWriteIdx = 0

@@ -1091,7 +1091,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 probeLocalId = probeObj?.localId,
                 probeCenter = probeTransform?.first,
                 probe = probeParams,
-                structuralVersion = session.scene.structuralVersion,
+                structuralVersion = reflectionCacheVersion(),
                 cameraNear = CAMERA_NEAR,
                 cameraFar = CAMERA_FAR,
                 moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
@@ -1298,7 +1298,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 culler = frustumCuller,
             )
             val mirrorRestoreFbo = post?.activeSceneFboId ?: 0
-            val structuralVer = session.scene.structuralVersion
+            val structuralVer = reflectionCacheVersion()
             val moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL
             val mirrorCaptureColorSpace = resolveGlesOffscreenReflectionCaptureColorSpace(
                 sceneLinearOutput = linearSceneOutput,

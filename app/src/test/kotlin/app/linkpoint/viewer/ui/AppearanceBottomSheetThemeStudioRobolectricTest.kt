@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
@@ -50,9 +51,13 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ThemeValidationError
+import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1270,5 +1275,153 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             resolver.notifyChange(scaleUri, null)
             ShadowLooper.idleMainLooper()
         }
+    }
+
+    @Test
+    fun brutalistAppearancePickerAndPreviewUseOpaque1dpFramesWhileNonBrutalistAndEditorialStayUnchanged() {
+        val palette = Palettes.byKey("ink")
+
+        // Brutalist in standard and high-contrast modes
+        for (highContrast in listOf(false, true)) {
+            val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST, highContrast = highContrast)
+            val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST, highContrast = highContrast)
+            val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra, highContrast = highContrast)
+
+            val pickerColor = resolveLayoutPackPickerContainerColor(LayoutPacks.BRUTALIST, brutalistCs)
+            assertEquals(brutalistCs.surfaceContainer, pickerColor)
+            assertEquals(1f, pickerColor.alpha, 0.0001f)
+
+            val pickerBorder = requireNotNull(
+                resolveLayoutPackPickerContainerBorder(
+                    activeLayout = LayoutPacks.BRUTALIST,
+                    look = brutalistLook,
+                    colorScheme = brutalistCs,
+                    containerColor = pickerColor,
+                ),
+            )
+            assertTrue("Expected Brutalist picker border >= 1.dp (highContrast=$highContrast), got ${pickerBorder.width}", pickerBorder.width >= 1.dp)
+            assertTrue(
+                "Expected Brutalist picker border >= controlBorderWidth (${brutalistLook.controlBorderWidth}), got ${pickerBorder.width}",
+                pickerBorder.width >= brutalistLook.controlBorderWidth,
+            )
+
+            assertEquals(PreviewCardChrome.BRUTALIST_FRAME, brutalistLook.previewCardChrome)
+            val previewColor = previewCardInnerContainerColor(
+                useEditorialInkRules = false,
+                colorScheme = brutalistCs,
+                previewCardChrome = brutalistLook.previewCardChrome,
+            )
+            assertEquals(brutalistCs.surfaceContainer, previewColor)
+            assertEquals(1f, previewColor.alpha, 0.0001f)
+
+            val previewBorder = requireNotNull(
+                previewCardInnerBorder(
+                    useEditorialInkRules = false,
+                    previewLook = brutalistLook,
+                    colorScheme = brutalistCs,
+                ),
+            )
+            assertEquals(brutalistLook.controlBorderWidth, previewBorder.width)
+            assertTrue("Expected Brutalist preview border >= 1.dp (highContrast=$highContrast), got ${previewBorder.width}", previewBorder.width >= 1.dp)
+        }
+
+        // Non-Brutalist default layout keeps recessed 45% alpha picker container and 0.75.dp / 85% alpha preview inner card
+        val defaultCs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+        val defaultExtra = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT)
+        val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra)
+        assertEquals(
+            defaultCs.surfaceDim.copy(alpha = 0.45f),
+            resolveLayoutPackPickerContainerColor(LayoutPacks.DEFAULT, defaultCs),
+        )
+        assertNull(resolveLayoutPackPickerContainerBorder(LayoutPacks.DEFAULT, defaultLook, defaultCs))
+        assertEquals(
+            defaultCs.surfaceBright.copy(alpha = 0.85f),
+            previewCardInnerContainerColor(
+                useEditorialInkRules = false,
+                colorScheme = defaultCs,
+                previewCardChrome = defaultLook.previewCardChrome,
+            ),
+        )
+        val defaultPreviewBorder = requireNotNull(
+            previewCardInnerBorder(
+                useEditorialInkRules = false,
+                previewLook = defaultLook,
+                colorScheme = defaultCs,
+            ),
+        )
+        assertEquals(0.75.dp, defaultPreviewBorder.width)
+
+        // Editorial / Swiss hairline frames stay transparent and borderless
+        val pressCs = buildLinkpointColorScheme(palette, LayoutPacks.PRESS)
+        val pressExtra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS)
+        val pressLook = LookResolver.resolve(LayoutPacks.PRESS, pressCs, pressExtra)
+        assertEquals(
+            Color.Transparent,
+            previewCardInnerContainerColor(
+                useEditorialInkRules = true,
+                colorScheme = pressCs,
+                previewCardChrome = pressLook.previewCardChrome,
+            ),
+        )
+        assertNull(previewCardInnerBorder(useEditorialInkRules = true, previewLook = pressLook, colorScheme = pressCs))
+
+        val swissCs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS)
+        val swissExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS)
+        val swissLook = LookResolver.resolve(LayoutPacks.SWISS, swissCs, swissExtra)
+        assertEquals(
+            Color.Transparent,
+            previewCardInnerContainerColor(
+                useEditorialInkRules = true,
+                colorScheme = swissCs,
+                previewCardChrome = swissLook.previewCardChrome,
+            ),
+        )
+        assertNull(previewCardInnerBorder(useEditorialInkRules = true, previewLook = swissLook, colorScheme = swissCs))
+
+        // Robolectric UI verification under LayoutPacks.BRUTALIST in standard and high-contrast modes
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.setPalette("ink")
+        app.host.setLayout(LayoutPacks.BRUTALIST.key)
+        app.host.resetCustomTheme()
+        var highContrastOverride by mutableStateOf(false)
+
+        composeRule.setContent {
+            val paletteKey by app.host.palette.collectAsStateWithLifecycle()
+            val layoutKey by app.host.layout.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+                highContrastOverride = highContrastOverride,
+            ) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        // Standard mode Brutalist preview frame and picker container
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_brutalist_frame").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_live_preview_editorial_frame").assertDoesNotExist()
+        composeRule.onNodeWithTag("appearance_live_preview_swiss_frame").assertDoesNotExist()
+        val _ = composeRule.onNode(hasScrollToNodeAction())
+            .performScrollToNode(hasTestTag("appearance_layout_packs_recessed_container"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_layout_packs_recessed_container").assertIsDisplayed()
+
+        // High-contrast mode keeps both Brutalist frames rendered
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_brutalist_frame").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_layout_packs_recessed_container").assertIsDisplayed()
+
+        // Switching away from Brutalist removes the Brutalist preview frame tag while keeping the picker container
+        highContrastOverride = false
+        app.host.setLayout(LayoutPacks.DEFAULT.key)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appearance_live_preview_brutalist_frame").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("appearance_layout_packs_recessed_container").assertIsDisplayed()
     }
 }
