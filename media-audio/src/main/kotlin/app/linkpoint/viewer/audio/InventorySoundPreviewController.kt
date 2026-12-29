@@ -494,7 +494,11 @@ class InventorySoundPreviewController internal constructor(
                     isCancelled = isCancelled,
                 )
             },
-        private val trackFactory: (Int) -> PcmAudioTrack = ::createPlatformAudioTrack,
+        internal val audioUsage: Int = AudioAttributes.USAGE_MEDIA,
+        internal val maxDurationMs: Long? = null,
+        private val trackFactory: (Int) -> PcmAudioTrack = { bufferBytes ->
+            createPlatformAudioTrack(bufferBytes, audioUsage)
+        },
         private val minBufferBytesProvider: () -> Int = ::defaultMinBufferBytes,
     ) : SoundPreviewPlayerBridge {
         private class PlaybackHandle(
@@ -561,10 +565,17 @@ class InventorySoundPreviewController internal constructor(
                         created.play()
                     }
 
+                    val maxFrames = maxDurationMs?.let { limitMs ->
+                        ((limitMs.coerceAtLeast(0L) * BinauralHrtfMixer.SAMPLE_RATE_HZ.toLong()) / 1000L)
+                            .coerceAtMost(Int.MAX_VALUE.toLong())
+                            .toInt()
+                    }
+                    val totalFrames = if (maxFrames != null) minOf(mono.size, maxFrames) else mono.size
+
                     val stereoChunk = ShortArray(CHUNK_MONO_FRAMES * 2)
                     var offset = 0
-                    while (offset < mono.size && !handle.stopped.get() && isActive) {
-                        val frames = minOf(CHUNK_MONO_FRAMES, mono.size - offset)
+                    while (offset < totalFrames && !handle.stopped.get() && isActive) {
+                        val frames = minOf(CHUNK_MONO_FRAMES, totalFrames - offset)
                         for (i in 0 until frames) {
                             val sample = (mono[offset + i].coerceIn(-1f, 1f) * 32767f)
                                 .toInt()
@@ -668,9 +679,12 @@ class InventorySoundPreviewController internal constructor(
                 AudioFormat.ENCODING_PCM_16BIT,
             )
 
-            fun createPlatformAudioTrack(bufferBytes: Int): PcmAudioTrack {
+            internal fun createPlatformAudioTrack(
+                bufferBytes: Int,
+                audioUsage: Int = AudioAttributes.USAGE_MEDIA,
+            ): PcmAudioTrack {
                 val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(audioUsage)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
                 val format = AudioFormat.Builder()

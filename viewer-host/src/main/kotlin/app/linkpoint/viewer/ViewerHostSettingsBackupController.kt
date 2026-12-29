@@ -426,6 +426,7 @@ class ViewerHostSettingsBackupController(
         val _ = prefs.migrateUnifiedLindenSalesThresholdIfNeeded()
         host.audioSettings.value = AudioSettings.load(prefs)
         host.uiSounds.onSettingsChanged(host.audioSettings.value)
+        host.uiSounds.preloadConfiguredSounds(host.audioSettings.value)
         if (prevHapticsEnabled != host.hapticFeedbackEnabled.value ||
             prevEffectiveUiInteractionOn != host.audioSettings.value.effectiveUiInteractionOn
         ) {
