@@ -433,9 +433,7 @@ internal fun AlphaBodyMapSheet(
                 ) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        shape = MaterialTheme.shapes.small,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                     ) {
                         Row(
                             modifier = Modifier

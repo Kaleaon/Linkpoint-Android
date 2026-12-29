@@ -639,6 +639,7 @@ internal fun MaterialEditorContent(
             containerColor = cs.background,
             contentColor = cs.onBackground,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = true,
             applySurfaceTreatment = false,
             modifier = modifier
                 .fillMaxSize()

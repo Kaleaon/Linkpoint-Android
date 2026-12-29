@@ -639,6 +639,7 @@ private fun dofFocusModeLabelRes(mode: DofFocusMode): Int = when (mode) {
     DofFocusMode.AUTO -> R.string.world_phototools_dof_mode_auto
     DofFocusMode.LOCKED -> R.string.world_phototools_dof_mode_locked
     DofFocusMode.MANUAL -> R.string.world_phototools_dof_mode_manual
+    DofFocusMode.TRACK_SUBJECT -> R.string.world_phototools_dof_mode_track_subject
 }
 
 @Composable
@@ -660,7 +661,7 @@ internal fun PhototoolsDofControls(
         liveDofFocusDistanceMeters
     }
     val resolvedDisplayDistance = when (cinematicLook.dofFocusMode) {
-        DofFocusMode.AUTO -> (effectiveLiveDofFocusDistanceMeters ?: cinematicLook.dofFocusDistanceMeters)
+        DofFocusMode.AUTO, DofFocusMode.TRACK_SUBJECT -> (effectiveLiveDofFocusDistanceMeters ?: cinematicLook.dofFocusDistanceMeters)
             .coerceIn(CinematicLook.MIN_DOF_FOCUS_DISTANCE_METERS, CinematicLook.MAX_DOF_FOCUS_DISTANCE_METERS)
 
         DofFocusMode.LOCKED, DofFocusMode.MANUAL ->
@@ -683,7 +684,7 @@ internal fun PhototoolsDofControls(
             val next = when (mode) {
                 DofFocusMode.AUTO -> cinematicLook.copy(dofFocusMode = DofFocusMode.AUTO)
 
-                DofFocusMode.LOCKED -> cinematicLook.copy(
+                DofFocusMode.LOCKED, DofFocusMode.TRACK_SUBJECT -> cinematicLook.copy(
                     dofFocusMode = DofFocusMode.LOCKED,
                     dofFocusDistanceMeters = resolvedDisplayDistance,
                 )
@@ -714,6 +715,7 @@ internal fun PhototoolsDofControls(
         DofFocusMode.AUTO -> R.string.world_phototools_dof_target_distance
         DofFocusMode.LOCKED -> R.string.world_phototools_dof_locked_focus
         DofFocusMode.MANUAL -> R.string.world_phototools_focus_distance_label
+        DofFocusMode.TRACK_SUBJECT -> R.string.world_phototools_dof_mode_track_subject
     }
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,

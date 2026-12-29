@@ -1,9 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -16,14 +13,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
-import app.linkpoint.viewer.world.WorldRenderer
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.RenderBackendStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -32,8 +30,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WayfindingHapticsUiSyncComposeRobolectricTest {
 
     @get:Rule
@@ -43,7 +43,6 @@ class WayfindingHapticsUiSyncComposeRobolectricTest {
     fun compassGuidanceChipTogglesWayfindingWithoutClearingActiveBeacon() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val renderer = WorldRenderer(app)
         val beacon = WorldBeacon(label = "Maya Chen", position = Vec3(146f, 128f, 25f))
         host.haptics.setHapticFeedbackEnabled(true)
         host.haptics.setWorldHapticsQuietMode(false)
@@ -53,24 +52,11 @@ class WayfindingHapticsUiSyncComposeRobolectricTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                val worldState = rememberWorldScreenState(
-                    app = app,
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                WorldScreenHudTestHost(
                     host = host,
-                    renderer = renderer,
+                    selection = selection,
                 )
-                val metrics = remember {
-                    WorldHudLayoutMetrics.compute(
-                        widthDp = 390.dp,
-                        heightDp = 844.dp,
-                        isTablet = false,
-                        topStartAvailableWidth = 366.dp,
-                    )
-                }
-                Box(modifier = Modifier.width(366.dp)) {
-                    with(worldState) {
-                        WorldHudTopEssentialsChips(metrics = metrics)
-                    }
-                }
             }
         }
         composeRule.waitForIdle()
@@ -80,7 +66,7 @@ class WayfindingHapticsUiSyncComposeRobolectricTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
             .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
-            .assertContentDescriptionEquals("Compass guidance off. Tap to enable spatial haptics")
+            .assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_off))
             .performClick()
         composeRule.waitForIdle()
 

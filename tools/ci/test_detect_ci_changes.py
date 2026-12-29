@@ -3919,15 +3919,16 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 step_run = str(step.get("run") or "")
                 step_if = str(step.get("if") or "")
                 if "./gradlew" in step_run:
-                    gradle_steps.append((job_id, step_name, step_if))
-                    self.assertNotIn(
-                        "always()",
-                        step_if,
-                        f"Gradle step {job_id!r} / {step_name!r} must not use always() in its if condition",
-                    )
-                    if "--no-daemon" in step_run:
-                        build_invocations = step_run.count("./gradlew") - step_run.count("./gradlew --stop")
-                        gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + build_invocations
+                    build_invocations = step_run.count("./gradlew") - step_run.count("./gradlew --stop")
+                    if build_invocations > 0:
+                        gradle_steps.append((job_id, step_name, step_if))
+                        self.assertNotIn(
+                            "always()",
+                            step_if,
+                            f"Gradle step {job_id!r} / {step_name!r} must not use always() in its if condition",
+                        )
+                        if "--no-daemon" in step_run:
+                            gradle_no_daemon_by_job[job_id] = gradle_no_daemon_by_job.get(job_id, 0) + build_invocations
                 if "report_junit.py" in step_run:
                     junit_steps.append((job_id, step_name, step_if))
                 if job_id == "app-lint-debug" and step_name == "Run Android Debug Lint":
@@ -3938,10 +3939,12 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
-        # app-checks runs app/library checks, the non-PR verification dependency cache
-        # warmup, and the non-dry-run Gradle Project Isolation verification step;
-        # app-build assembles the release APK and runs an ARM64 instrumentation/benchmark APK
-        # task-graph --dry-run guard;
+        # app-checks runs app/library checks (with Project Isolation verification
+        # consolidated into the primary invocation) and the non-PR verification
+        # dependency cache warmup;
+        # app-build reuses a single job-scoped Gradle daemon across assembleRelease and
+        # the ARM64 instrumentation/benchmark task-graph --dry-run guard, then stops the
+        # daemon with if: always() before cache pruning/saving;
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
         # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
         # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
@@ -3949,12 +3952,16 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
-            "app-checks": 3,
-            "app-build": 2,
+            "app-checks": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,
             "wear-test-and-lint": 2,
         }
+        self.assertNotIn(
+            "app-build",
+            gradle_no_daemon_by_job,
+            "app-build must reuse a job-scoped Gradle daemon across assembleRelease and the ARM64 dry-run",
+        )
         for job_id, count in gradle_no_daemon_by_job.items():
             expected_count = expected_no_daemon_counts.get(job_id, 1)
             self.assertEqual(
@@ -3962,6 +3969,62 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                 expected_count,
                 f"Job {job_id!r} must invoke ./gradlew with --no-daemon {expected_count} time(s) (found {count})",
             )
+
+        app_build_steps = jobs["app-build"].get("steps", [])
+        app_build_restore = next(
+            step
+            for step in app_build_steps
+            if step.get("id") == "restore-build-cache"
+        )
+        app_build_restore_keys = [
+            line.strip()
+            for line in str((app_build_restore.get("with") or {}).get("restore-keys") or "").splitlines()
+            if line.strip()
+        ]
+        self.assertEqual(
+            app_build_restore_keys,
+            [
+                "gradle-build-cache-v2-${{ runner.os }}-app-build-",
+                "gradle-build-cache-v2-${{ runner.os }}-app-debug-",
+                "gradle-build-cache-v2-${{ runner.os }}-core-",
+            ],
+        )
+        app_build_gradle_idx, app_build_gradle_step = next(
+            (idx, step)
+            for idx, step in enumerate(app_build_steps)
+            if step.get("id") == "app-build-gradle"
+        )
+        app_build_dry_run_idx, app_build_dry_run_step = next(
+            (idx, step)
+            for idx, step in enumerate(app_build_steps)
+            if "--dry-run" in str(step.get("run") or "")
+        )
+        app_build_stop_idx, app_build_stop_step = next(
+            (idx, step)
+            for idx, step in enumerate(app_build_steps)
+            if "./gradlew --stop" in str(step.get("run") or "")
+        )
+        app_build_prune_idx = next(
+            idx
+            for idx, step in enumerate(app_build_steps)
+            if "prune_gradle_build_cache.py" in str(step.get("run") or "")
+        )
+        self.assertNotIn("--no-daemon", str(app_build_gradle_step.get("run") or ""))
+        app_build_dry_run_cmd = str(app_build_dry_run_step.get("run") or "")
+        self.assertNotIn("--no-daemon", app_build_dry_run_cmd)
+        self.assertIn("-Dorg.gradle.unsafe.isolated-projects=false", app_build_dry_run_cmd)
+        self.assertIn("--no-configuration-cache", app_build_dry_run_cmd)
+        for task in (
+            ":app:assembleDebug",
+            ":app:assembleDebugAndroidTest",
+            ":app:assembleBenchmark",
+            ":macrobenchmark:assembleBenchmark",
+        ):
+            self.assertIn(task, app_build_dry_run_cmd)
+        self.assertEqual(str(app_build_stop_step.get("if") or "").strip(), "always()")
+        self.assertLess(app_build_gradle_idx, app_build_dry_run_idx)
+        self.assertLess(app_build_dry_run_idx, app_build_stop_idx)
+        self.assertLess(app_build_stop_idx, app_build_prune_idx)
 
         wear_tests_step = next(
             step
@@ -4747,11 +4810,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             for step in checks_steps
             if isinstance(step, dict) and step.get("uses") == "./.github/actions/setup-filament-matc"
         ]
-        self.assertEqual(len(checks_matc_steps), 1)
-        self.assertEqual(
-            str(checks_matc_steps[0].get("if") or "").strip(),
-            "needs.detect-changes.outputs.filament_matc == 'true'",
-        )
+        self.assertEqual(len(checks_matc_steps), 0)
         checks_gradle = [
             str(step.get("run") or "")
             for step in checks_steps

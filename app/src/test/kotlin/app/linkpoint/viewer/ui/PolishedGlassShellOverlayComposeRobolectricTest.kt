@@ -90,6 +90,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -416,7 +417,9 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             }
             LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
                 CompositionLocalProvider(
-                    LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = keypadActive),
+                    LocalKeypadMode provides KeypadModeState(
+                        developerOverride = if (keypadActive) KeypadModeOverride.FORCE_ON else KeypadModeOverride.AUTO,
+                    ),
                 ) {
                     Box(Modifier.size(width = 411.dp, height = 700.dp)) {
                         LinkpointNavChromeShell(
@@ -2719,7 +2722,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             }
             LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
                 CompositionLocalProvider(
-                    LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                    LocalKeypadMode provides KeypadModeState(developerOverride = KeypadModeOverride.FORCE_ON),
                 ) {
                     Box(Modifier.size(width = 411.dp, height = 700.dp)) {
                         LinkpointNavChromeShell(

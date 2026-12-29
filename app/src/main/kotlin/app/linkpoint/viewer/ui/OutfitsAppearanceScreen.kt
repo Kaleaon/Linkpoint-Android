@@ -36,8 +36,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -84,9 +84,17 @@ fun OutfitsAppearanceScreen(
         return
     }
 
+    val contentWidthPolicy = if (
+        !showLayerManager &&
+        (activeSubView == "saved" || activeSubView == "starters")
+    ) {
+        PanelContentWidthPolicy.WIDE_GRID
+    } else {
+        PanelContentWidthPolicy.READING
+    }
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
-        widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+        widthPolicy = contentWidthPolicy,
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner outfits and layer manager views own scroll insets
         contentModifier = Modifier.testTag("outfits_screen_content"),
     ) {

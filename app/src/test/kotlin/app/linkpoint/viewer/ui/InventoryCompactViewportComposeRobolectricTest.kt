@@ -38,6 +38,7 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.data.inventoryLayoutMode
 import app.linkpoint.viewer.data.inventoryLayoutModeOverride
 import app.linkpoint.viewer.data.reduceMotionEnabled
@@ -293,7 +294,7 @@ class InventoryCompactViewportComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(
                     LocalSnackbarHostState provides snack,
-                    LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                    LocalKeypadMode provides KeypadModeState(developerOverride = KeypadModeOverride.FORCE_ON),
                 ) {
                     Box(modifier = Modifier.size(width = 320.dp, height = 354.dp)) {
                         InventoryScreen(host = app.host)
@@ -443,7 +444,7 @@ class InventoryCompactViewportComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 CompositionLocalProvider(
                     LocalSnackbarHostState provides snack,
-                    LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                    LocalKeypadMode provides KeypadModeState(developerOverride = KeypadModeOverride.FORCE_ON),
                 ) {
                     InventoryScreen(host = host)
                     SnackbarHost(hostState = snack)
