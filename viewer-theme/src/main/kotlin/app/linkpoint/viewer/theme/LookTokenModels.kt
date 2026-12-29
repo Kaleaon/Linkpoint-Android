@@ -390,6 +390,7 @@ enum class DialogFooterDividerKind {
     EDITORIAL,
     BRUTALIST,
     SWISS_HAIRLINE,
+    ART_DECO_RULE,
 }
 
 /**

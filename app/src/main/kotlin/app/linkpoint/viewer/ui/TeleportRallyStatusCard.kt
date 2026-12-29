@@ -1,14 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -31,6 +27,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 
 /**
@@ -50,6 +49,15 @@ internal fun TeleportRallyStatusCard(
     val look = LocalLinkpointLook.current
     val spacing = look.densityTokens.listSpacing
     val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
+    val progressSummary = if (rally.onlineTotalCount > 0) {
+        stringResource(
+            R.string.social_rally_progress_summary,
+            rally.arrivedCount,
+            rally.onlineTotalCount,
+        )
+    } else {
+        null
+    }
     val pendingIds = rally.pendingOrDeclinedOnlineIds
     val canConference = isConnected && rally.conferenceEligibleIds.size >= 2
 
@@ -87,6 +95,7 @@ internal fun TeleportRallyStatusCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     if (rally.hostRegionName.isNotBlank()) {
                         Text(
@@ -98,17 +107,15 @@ internal fun TeleportRallyStatusCard(
                         )
                     }
                 }
-                if (rally.onlineTotalCount > 0) {
+                if (progressSummary != null) {
                     Text(
-                        text = stringResource(
-                            R.string.social_rally_progress_summary,
-                            rally.arrivedCount,
-                            rally.onlineTotalCount,
-                        ),
+                        text = progressSummary,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.primary,
-                        modifier = Modifier.testTag("teleport_rally_progress_text"),
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("teleport_rally_progress_text"),
                     )
                 }
                 ThemedIconButton(
@@ -122,25 +129,15 @@ internal fun TeleportRallyStatusCard(
                 }
             }
 
-            if (rally.onlineTotalCount > 0) {
+            if (progressSummary != null) {
                 val fraction = (rally.progressPercent / 100f).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(look.tileShape)
-                        .background(cs.surfaceVariant),
-                ) {
-                    if (fraction > 0f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fraction)
-                                .height(6.dp)
-                                .clip(look.tileShape)
-                                .background(cs.primary),
-                        )
-                    }
-                }
+                ThemedLinearTrack(
+                    progress = fraction,
+                    fillColor = cs.primary,
+                    height = 6.dp,
+                    contentDescription = progressSummary,
+                    modifier = Modifier.testTag("teleport_rally_progress_bar"),
+                )
             }
 
             if (rally.offlineSlurlSentCount > 0) {
@@ -152,7 +149,9 @@ internal fun TeleportRallyStatusCard(
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("teleport_rally_offline_badge"),
+                    modifier = Modifier
+                        .linkpointPoliteStatus()
+                        .testTag("teleport_rally_offline_badge"),
                 )
             }
 
