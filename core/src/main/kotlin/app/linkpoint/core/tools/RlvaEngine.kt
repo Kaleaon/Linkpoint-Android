@@ -1125,7 +1125,9 @@ class RlvaEngine(
             buildList(targetIds.size) {
                 for (id in targetIds) {
                     val key = id.toString()
-                    if (key !in this) add(key)
+                    if (key !in this) {
+                        val _ = add(key)
+                    }
                 }
             }
         }

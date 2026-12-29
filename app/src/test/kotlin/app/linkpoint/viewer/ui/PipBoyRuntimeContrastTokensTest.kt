@@ -23,6 +23,7 @@ import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRadarRingColors
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
+import app.linkpoint.viewer.ui.components.resolveSegmentedSelectorVisualTokens
 import app.linkpoint.viewer.ui.components.resolveTerminalCrtBorderColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -741,6 +742,250 @@ class PipBoyRuntimeContrastTokensTest {
                     "$key standard $elevLabel contrast $ratio < ${ColorContrast.WCAG_AA_TEXT}",
                     ratio >= ColorContrast.WCAG_AA_TEXT,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun resolvePipBoyTacticalAccentColorMeetsFloorsAcrossCanonicalAndSyntheticAccents() {
+        val allPipBoyKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val syntheticAccents = listOf(
+            Color(0xFF2A3A2A),
+            Color(0xFF555555),
+            Color(0xFFB5C4B5),
+            Color(0xFF8EA4B8),
+        )
+        val syntheticSurfaces = listOf(
+            Color(0xFF0A120A),
+            Color(0xFF202820),
+            Color(0xFFF3EFE4),
+        )
+
+        for (highContrast in listOf(false, true)) {
+            val floor = ColorContrast.chromeFloor(highContrast)
+            for (key in allPipBoyKeys) {
+                val palette = Palettes.byKey(key)
+                assertNotNull("Expected canonical $key palette", palette)
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = highContrast)
+                val surfaces = listOf(
+                    cs.background.copy(alpha = 1f),
+                    cs.surface.copy(alpha = 1f),
+                    cs.surfaceContainerLow.copy(alpha = 1f),
+                    look.panelSurface.copy(alpha = 1f),
+                )
+                for (surface in surfaces) {
+                    for (accent in listOf(cs.primary, cs.secondary, cs.tertiary) + syntheticAccents) {
+                        val resolved = resolvePipBoyTacticalAccentColor(
+                            accentColor = accent,
+                            surfaceBackground = surface,
+                            highContrast = highContrast,
+                        )
+                        val ratio = ColorContrast.contrastRatio(resolved, surface)
+                        assertTrue(
+                            "$key (hc=$highContrast) tactical accent contrast $ratio < $floor",
+                            ratio >= floor,
+                        )
+                    }
+                }
+            }
+            for (surface in syntheticSurfaces) {
+                for (accent in syntheticAccents) {
+                    val resolved = resolvePipBoyTacticalAccentColor(
+                        accentColor = accent,
+                        surfaceBackground = surface,
+                        highContrast = highContrast,
+                    )
+                    val ratio = ColorContrast.contrastRatio(resolved, surface)
+                    assertTrue(
+                        "synthetic (hc=$highContrast) tactical accent contrast $ratio < $floor",
+                        ratio >= floor,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveSegmentedSelectorVisualTokensInPipBoyModeEnforcesStandardAndHighContrastFloors() {
+        val allPipBoyKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (key in allPipBoyKeys) {
+                val palette = Palettes.byKey(key)
+                assertNotNull("Expected canonical $key palette", palette)
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = highContrast)
+                val tokens = resolveSegmentedSelectorVisualTokens(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = lp.isLight,
+                    trackOutline = lp.trackOutline,
+                    glassEnabled = false,
+                )
+
+                val activeRatio = ColorContrast.contrastRatio(tokens.activeContent, tokens.activeContainer)
+                assertTrue(
+                    "$key (hc=$highContrast) segmented activeContent contrast $activeRatio < $textFloor",
+                    activeRatio >= textFloor,
+                )
+                val inactiveRatio = ColorContrast.contrastRatio(tokens.inactiveContent, cs.surface.copy(alpha = 1f))
+                assertTrue(
+                    "$key (hc=$highContrast) segmented inactiveContent contrast $inactiveRatio < $textFloor",
+                    inactiveRatio >= textFloor,
+                )
+                for (surface in listOf(
+                    cs.background.copy(alpha = 1f),
+                    cs.surface.copy(alpha = 1f),
+                    cs.surfaceContainerLow.copy(alpha = 1f),
+                )) {
+                    val dividerRatio = ColorContrast.compositedContrastRatio(tokens.pipBoyDividerColor, surface)
+                    assertTrue(
+                        "$key (hc=$highContrast) segmented pipBoyDividerColor contrast $dividerRatio < $chromeFloor",
+                        dividerRatio >= chromeFloor,
+                    )
+                }
+            }
+
+            // Synthetic low-contrast dark and light schemes where raw onPrimary / onSurfaceVariant fail 7.0:1
+            val baseDark = Palettes.byKey("pipboy_green")
+            val baseLight = Palettes.byKey("pipboy_manual")
+            assertNotNull(baseDark)
+            assertNotNull(baseLight)
+            val syntheticSchemes = listOf(
+                Triple(
+                    "synthetic_dark",
+                    buildLinkpointColorScheme(baseDark, LayoutPacks.PIP_BOY, highContrast = highContrast).copy(
+                        primary = Color(0xFF4CAF50),
+                        onPrimary = Color(0xFF1F4D22),
+                        surface = Color(0xFF0A140A),
+                        onSurfaceVariant = Color(0xFF2F5E34),
+                    ),
+                    buildLinkpointExtraColors(baseDark, LayoutPacks.PIP_BOY, highContrast = highContrast),
+                ),
+                Triple(
+                    "synthetic_light",
+                    buildLinkpointColorScheme(baseLight, LayoutPacks.PIP_BOY, highContrast = highContrast).copy(
+                        primary = Color(0xFF3A6B7C),
+                        onPrimary = Color(0xFFC7DCE3),
+                        surface = Color(0xFFF3EFE4),
+                        onSurfaceVariant = Color(0xFF7B8580),
+                    ),
+                    buildLinkpointExtraColors(baseLight, LayoutPacks.PIP_BOY, highContrast = highContrast),
+                ),
+            )
+            for ((label, cs, lp) in syntheticSchemes) {
+                val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = highContrast)
+                val tokens = resolveSegmentedSelectorVisualTokens(
+                    look = look,
+                    colorScheme = cs,
+                    isLight = lp.isLight,
+                    trackOutline = lp.trackOutline,
+                    glassEnabled = false,
+                )
+                val activeRatio = ColorContrast.contrastRatio(tokens.activeContent, tokens.activeContainer)
+                assertTrue(
+                    "$label (hc=$highContrast) segmented activeContent contrast $activeRatio < $textFloor",
+                    activeRatio >= textFloor,
+                )
+                val inactiveRatio = ColorContrast.contrastRatio(tokens.inactiveContent, cs.surface.copy(alpha = 1f))
+                assertTrue(
+                    "$label (hc=$highContrast) segmented inactiveContent contrast $inactiveRatio < $textFloor",
+                    inactiveRatio >= textFloor,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun pipBoyRuntimeContrastTokensEnforceSyntheticFloorsAndPreserveDarkPhosphorHierarchy() {
+        val darkKeys = listOf("pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white")
+        for (key in darkKeys) {
+            val palette = Palettes.byKey(key)
+            assertNotNull("Expected canonical $key palette", palette)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = false)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = false)
+            val tokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = cs,
+                isLight = lp.isLight,
+                trackOutline = lp.trackOutline,
+                highContrast = false,
+            )
+            val primaryLum = ColorContrast.relativeLuminance(cs.primary.copy(alpha = 1f))
+            val dividerLum = ColorContrast.relativeLuminance(tokens.sectionDivider.copy(alpha = 1f))
+            assertTrue(
+                "$key standard sectionDivider ($dividerLum) should remain dimmer than full primary ($primaryLum)",
+                dividerLum < primaryLum,
+            )
+        }
+
+        val baseDark = Palettes.byKey("pipboy_green")
+        val baseLight = Palettes.byKey("pipboy_manual")
+        assertNotNull(baseDark)
+        assertNotNull(baseLight)
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val syntheticCases = listOf(
+                Triple(
+                    "synthetic_low_contrast_dark",
+                    buildLinkpointColorScheme(baseDark, LayoutPacks.PIP_BOY, highContrast = highContrast).copy(
+                        primary = Color(0xFF2D5E32),
+                        background = Color(0xFF0A140A),
+                        surface = Color(0xFF101D10),
+                        surfaceContainerLow = Color(0xFF162516),
+                    ),
+                    false,
+                ),
+                Triple(
+                    "synthetic_low_contrast_light",
+                    buildLinkpointColorScheme(baseLight, LayoutPacks.PIP_BOY, highContrast = highContrast).copy(
+                        primary = Color(0xFF7B98A4),
+                        background = Color(0xFFF3EFE4),
+                        surface = Color(0xFFECE7D9),
+                        surfaceContainerLow = Color(0xFFE5DFCE),
+                    ),
+                    true,
+                ),
+            )
+            for ((label, cs, isLight) in syntheticCases) {
+                val tokens = resolvePipBoyRuntimeContrastTokens(
+                    colorScheme = cs,
+                    isLight = isLight,
+                    trackOutline = cs.outlineVariant,
+                    highContrast = highContrast,
+                )
+                for (surface in listOf(
+                    cs.background.copy(alpha = 1f),
+                    cs.surface.copy(alpha = 1f),
+                    cs.surfaceContainerLow.copy(alpha = 1f),
+                )) {
+                    val dividerRatio = ColorContrast.compositedContrastRatio(tokens.sectionDivider, surface)
+                    val borderRatio = ColorContrast.compositedContrastRatio(tokens.inactiveBorder, surface)
+                    assertTrue(
+                        "$label (hc=$highContrast) sectionDivider contrast $dividerRatio < $chromeFloor",
+                        dividerRatio >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$label (hc=$highContrast) inactiveBorder contrast $borderRatio < $chromeFloor",
+                        borderRatio >= chromeFloor,
+                    )
+                }
             }
         }
     }

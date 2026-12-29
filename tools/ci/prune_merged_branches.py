@@ -105,6 +105,36 @@ BASE_PROTECTED_BRANCHES: frozenset[str] = frozenset(
     }
 )
 
+NOOP_DELETE_REASONS: frozenset[str] = frozenset(
+    {
+        "git-merged",
+        "delete_merged_pr",
+        "delete_post_merge_noop",
+        "delete_closed_pr_noop",
+        "delete_orphan_follow_up_noop",
+    }
+)
+
+ARCHIVE_BACKED_EXPIRY_REASONS: frozenset[str] = frozenset(
+    {
+        "delete_post_merge_clean_expired",
+        "delete_post_merge_conflict_expired",
+        "delete_closed_sha_mismatch_expired",
+        "delete_closed_unmerged_expired",
+        "delete_orphan_follow_up_stale",
+        "delete_stale_prless",
+    }
+)
+
+ARCHIVE_CATEGORY_BY_REASON: dict[str, str] = {
+    "delete_post_merge_clean_expired": "post-merge",
+    "delete_post_merge_conflict_expired": "post-merge",
+    "delete_closed_sha_mismatch_expired": "closed-unmerged",
+    "delete_closed_unmerged_expired": "closed-unmerged",
+    "delete_orphan_follow_up_stale": "orphan-prless",
+    "delete_stale_prless": "orphan-prless",
+}
+
 _GITHUB_URL_RE = re.compile(
     r"^(?:https?://github\.com/|ssh://git@github\.com/|git@github\.com:)"
     r"(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+?)(?:\.git)?/?$"
@@ -735,13 +765,109 @@ def classify_reconciliation_branch(
         )
 
     def _preserve_post_merge(merged_pr: PullRequestInfo, default_reason: str) -> BranchDecision:
-        # A comment, archive setting, or claimed draft recovery is not proof
-        # of integration or owner's authorization to dispose of the original.
+        if tree_eval is None or tree_eval.status == "error":
+            return BranchDecision(
+                action="skip_post_merge_commits",
+                reason=default_reason + "; preserving without verified merge-tree evaluation",
+                branch=branch,
+                sha=current_sha,
+                pr=merged_pr,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+                age_days=age_days,
+            )
+
+        if tree_eval.is_conflict:
+            effective_conflict_max_age = (
+                max_age_days if max_age_days is not None else DEFAULT_CONFLICT_POST_MERGE_MAX_AGE_DAYS
+            )
+            behind_exceeded = commits_behind is not None and commits_behind >= min_commits_behind
+            age_exceeded = age_days is not None and age_days >= effective_conflict_max_age
+            if behind_exceeded or age_exceeded:
+                if stale_mode:
+                    return BranchDecision(
+                        action="skip_handled_by_pr_reconciliation",
+                        reason=(
+                            f"conflicting post-merge branch '{branch}' after PR #{merged_pr.number} "
+                            "exceeded expiry threshold (handled by merged/closed PR reconciliation)"
+                        ),
+                        branch=branch,
+                        sha=current_sha,
+                        pr=merged_pr,
+                        tree_eval=tree_eval,
+                        commits_behind=commits_behind,
+                        age_days=age_days,
+                    )
+                return BranchDecision(
+                    action="delete_post_merge_conflict_expired",
+                    reason=(
+                        f"conflicting post-merge branch '{branch}' after PR #{merged_pr.number} "
+                        f"exceeded conflict expiry limits (behind={commits_behind}, age_days={age_days}); "
+                        "eligible for archive-backed expiry"
+                    ),
+                    branch=branch,
+                    sha=current_sha,
+                    pr=merged_pr,
+                    tree_eval=tree_eval,
+                    commits_behind=commits_behind,
+                    age_days=age_days,
+                )
+
+        if tree_eval.is_clean_diff and recovery_comment is not None and recovery_comment.exists:
+            effective_clean_max_age = (
+                max_age_days if max_age_days is not None else DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS
+            )
+            severe_drift_eligible = (
+                bool(archive_ref_prefix.strip())
+                and commits_behind is not None
+                and commits_behind >= clean_severe_drift_commits
+            )
+            grace_elapsed = (
+                recovery_comment.age_days is not None
+                and recovery_comment.age_days >= clean_grace_days
+                and (
+                    (commits_behind is not None and commits_behind >= min_commits_behind)
+                    or (age_days is not None and age_days >= effective_clean_max_age)
+                )
+            )
+            if recovery_comment.recovery_pr_recorded or severe_drift_eligible or grace_elapsed:
+                if stale_mode:
+                    return BranchDecision(
+                        action="skip_handled_by_pr_reconciliation",
+                        reason=(
+                            f"clean post-merge branch '{branch}' after PR #{merged_pr.number} "
+                            "exceeded grace/recovery window (handled by merged/closed PR reconciliation)"
+                        ),
+                        branch=branch,
+                        sha=current_sha,
+                        pr=merged_pr,
+                        tree_eval=tree_eval,
+                        commits_behind=commits_behind,
+                        age_days=age_days,
+                    )
+                return BranchDecision(
+                    action="delete_post_merge_clean_expired",
+                    reason=(
+                        f"clean post-merge branch '{branch}' after PR #{merged_pr.number} "
+                        "passed recovery/grace window; eligible for archive-backed expiry"
+                    ),
+                    branch=branch,
+                    sha=current_sha,
+                    pr=merged_pr,
+                    tree_eval=tree_eval,
+                    commits_behind=commits_behind,
+                    age_days=age_days,
+                )
+
         return BranchDecision(
             action="skip_post_merge_commits",
-            reason=default_reason + "; preserving without verified integration",
-            branch=branch, sha=current_sha, pr=merged_pr, tree_eval=tree_eval,
-            commits_behind=commits_behind, age_days=age_days,
+            reason=default_reason + "; preserving within TTL/grace window",
+            branch=branch,
+            sha=current_sha,
+            pr=merged_pr,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            age_days=age_days,
         )
 
     ordered_closed = _sort_prs_most_recent(closed_prs)
@@ -828,9 +954,51 @@ def classify_reconciliation_branch(
                 commits_behind=commits_behind,
                 age_days=age_days,
             )
+        effective_closed_max_age = (
+            closed_sha_mismatch_max_age_days
+            if closed_sha_mismatch_max_age_days is not None
+            else (max_age_days if max_age_days is not None else DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS)
+        )
+        if (
+            (tree_eval is None or tree_eval.status != "error")
+            and age_days is not None
+            and age_days >= effective_closed_max_age
+        ):
+            if stale_mode:
+                return BranchDecision(
+                    action="skip_handled_by_pr_reconciliation",
+                    reason=(
+                        f"closed-unmerged PR #{latest_pr.number} branch '{branch}' exceeded "
+                        f"TTL ({effective_closed_max_age}d; handled by merged/closed PR reconciliation)"
+                    ),
+                    branch=branch,
+                    sha=current_sha,
+                    pr=latest_pr,
+                    tree_eval=tree_eval,
+                    commits_behind=commits_behind,
+                    age_days=age_days,
+                )
+            expired_action = (
+                "delete_closed_unmerged_expired"
+                if current_sha == latest_pr.head_sha
+                else "delete_closed_sha_mismatch_expired"
+            )
+            return BranchDecision(
+                action=expired_action,
+                reason=(
+                    f"closed-unmerged PR #{latest_pr.number} branch '{branch}' aged {age_days:.1f}d "
+                    f"(>= {effective_closed_max_age}d); eligible for archive-backed expiry"
+                ),
+                branch=branch,
+                sha=current_sha,
+                pr=latest_pr,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+                age_days=age_days,
+            )
         return BranchDecision(
             action="skip_closed_unmerged" if current_sha == latest_pr.head_sha else "skip_sha_mismatch",
-            reason=f"closed-unmerged PR #{latest_pr.number}; preserving branch without proof of integration",
+            reason=f"closed-unmerged PR #{latest_pr.number}; preserving branch within TTL",
             branch=branch,
             sha=current_sha,
             pr=latest_pr,
@@ -840,6 +1008,9 @@ def classify_reconciliation_branch(
         )
 
     # No open or closed PRs exist for this unmerged branch.
+    effective_prless_max_age = (
+        max_age_days if max_age_days is not None else DEFAULT_STALE_PRLESS_MAX_AGE_DAYS
+    )
     if branch.startswith(FOLLOW_UP_BRANCH_PREFIX):
         if tree_eval is not None and tree_eval.is_noop:
             if stale_mode:
@@ -864,11 +1035,82 @@ def classify_reconciliation_branch(
                 commits_behind=commits_behind,
                 age_days=age_days,
             )
+        if (
+            (tree_eval is None or tree_eval.status != "error")
+            and commits_behind is not None
+            and commits_behind >= min_commits_behind
+            and age_days is not None
+            and age_days >= effective_prless_max_age
+        ):
+            if stale_mode:
+                return BranchDecision(
+                    action="skip_handled_by_pr_reconciliation",
+                    reason=(
+                        f"PR-less follow-up branch '{branch}' exceeded stale thresholds "
+                        "(handled by merged/closed PR reconciliation)"
+                    ),
+                    branch=branch,
+                    sha=current_sha,
+                    tree_eval=tree_eval,
+                    commits_behind=commits_behind,
+                    age_days=age_days,
+                )
+            return BranchDecision(
+                action="delete_orphan_follow_up_stale",
+                reason=(
+                    f"PR-less follow-up branch '{branch}' is {commits_behind} commits behind "
+                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {effective_prless_max_age}d); "
+                    "eligible for archive-backed expiry"
+                ),
+                branch=branch,
+                sha=current_sha,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+                age_days=age_days,
+            )
+
+    if stale_mode:
+        if (
+            commits_behind is not None
+            and commits_behind >= min_commits_behind
+            and age_days is not None
+            and age_days >= effective_prless_max_age
+        ):
+            return BranchDecision(
+                action="delete_stale_prless",
+                reason=(
+                    f"unmerged PR-less branch '{branch}' is {commits_behind} commits behind "
+                    f"(>= {min_commits_behind}) and {age_days:.1f}d old (>= {effective_prless_max_age}d); "
+                    "eligible for archive-backed expiry"
+                ),
+                branch=branch,
+                sha=current_sha,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+                age_days=age_days,
+            )
+        if commits_behind is not None and commits_behind < min_commits_behind:
+            return BranchDecision(
+                action="skip_below_threshold",
+                reason=(
+                    f"unmerged PR-less branch '{branch}' is only {commits_behind} commits behind "
+                    f"(< {min_commits_behind})"
+                ),
+                branch=branch,
+                sha=current_sha,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+                age_days=age_days,
+            )
+
     return BranchDecision(
         action="skip_unmerged_no_pr",
-        reason=f"unmerged PR-less branch '{branch}'; preserving without proof of integration",
-        branch=branch, sha=current_sha, tree_eval=tree_eval,
-        commits_behind=commits_behind, age_days=age_days,
+        reason=f"unmerged PR-less branch '{branch}'; preserving within TTL/drift limits",
+        branch=branch,
+        sha=current_sha,
+        tree_eval=tree_eval,
+        commits_behind=commits_behind,
+        age_days=age_days,
     )
 
 
@@ -2677,6 +2919,19 @@ def normalize_archive_ref(branch: str, archive_prefix: str) -> str:
     return f"refs/tags/{cleaned}/{branch}"
 
 
+def resolve_archive_prefix_for_reason(reason: str, archive_prefix: str = "") -> str:
+    """Resolve an archive ref prefix under ``refs/tags/archive/<category>/`` for an expiry reason."""
+    category = ARCHIVE_CATEGORY_BY_REASON.get(reason, "orphaned")
+    cleaned = archive_prefix.strip().rstrip("/")
+    if not cleaned:
+        return f"archive/{category}"
+    if cleaned in ("archive", "refs/tags/archive"):
+        return f"{cleaned}/{category}"
+    if cleaned.endswith("/post-merge") and category != "post-merge":
+        return f"{cleaned[: -len('/post-merge')]}/{category}"
+    return cleaned
+
+
 def create_archive_ref(
     remote: str,
     branch: str,
@@ -2698,6 +2953,30 @@ def create_archive_ref(
         detail = proc.stderr.strip() or proc.stdout.strip()
         raise PruneError(f"failed to push archive ref '{archive_ref}' to '{remote}': {detail}")
     return archive_ref
+
+
+def verify_archive_ref(
+    remote: str,
+    archive_ref: str,
+    expected_sha: str,
+    *,
+    token: str | None = None,
+    cwd: Path | None = None,
+) -> bool:
+    """Verify ``archive_ref`` exists on ``remote`` and resolves to ``expected_sha``."""
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
+    proc = run_git(
+        ["ls-remote", "--exit-code", remote, archive_ref],
+        cwd=cwd,
+        env=auth_env,
+    )
+    if proc.returncode != 0:
+        return False
+    for line in proc.stdout.splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2 and parts[0] == expected_sha and parts[1] == archive_ref:
+            return True
+    return False
 
 
 def build_compare_url(repo: str, base_branch: str, head_branch: str) -> str:
@@ -3350,6 +3629,14 @@ def collect_reconciliation_candidates(
                     tree_eval = evaluator(base_ref, branch_ref)
                     behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
                     age_days = get_ref_age_days(branch_ref, now=now, cwd=cwd)
+                    if (
+                        recovery_comment_fetcher is not None
+                        and ordered_closed
+                        and ordered_closed[0].merged
+                        and tree_eval is not None
+                        and tree_eval.is_clean_diff
+                    ):
+                        recovery_comment = recovery_comment_fetcher(ordered_closed[0].number, branch, sha)
                 decision = classify_reconciliation_branch(
                     branch=branch,
                     current_sha=sha,
@@ -3375,6 +3662,11 @@ def collect_reconciliation_candidates(
                     "delete_post_merge_noop",
                     "delete_closed_pr_noop",
                     "delete_orphan_follow_up_noop",
+                    "delete_post_merge_clean_expired",
+                    "delete_post_merge_conflict_expired",
+                    "delete_closed_sha_mismatch_expired",
+                    "delete_closed_unmerged_expired",
+                    "delete_orphan_follow_up_stale",
                 ):
                     eligible.append(
                         BranchCandidate(
@@ -3441,7 +3733,17 @@ def collect_reconciliation_candidates(
             archive_ref_prefix=archive_ref_prefix,
             closed_sha_mismatch_max_age_days=closed_sha_mismatch_max_age_days,
         )
-        if decision.action == "skip_unmerged_no_pr":
+        if decision.action == "delete_stale_prless":
+            eligible.append(
+                BranchCandidate(
+                    branch=branch,
+                    sha=sha,
+                    commits_behind=behind,
+                    reason=decision.action,
+                    age_days=age_days,
+                )
+            )
+        elif decision.action == "skip_unmerged_no_pr":
             preserved_prless.append(decision)
         elif decision.action == "skip_post_merge_commits":
             skipped_post_merge_commits.append(decision)
@@ -4015,6 +4317,8 @@ def render_hygiene_triage_markdown(
     m = merged_report or {}
     counts_key = "eligible_by_reason" if dry_run else "deleted_by_reason"
     counts = m.get(counts_key, {}) if isinstance(m.get(counts_key), Mapping) else {}
+    s = stale_report or {}
+    stale_counts = s.get(counts_key, {}) if isinstance(s.get(counts_key), Mapping) else {}
     post_merge_noop_count = int(counts.get("delete_post_merge_noop", 0))
     closed_pr_noop_count = int(counts.get("delete_closed_pr_noop", 0))
     orphan_follow_up_noop_count = int(counts.get("delete_orphan_follow_up_noop", 0))
@@ -4022,6 +4326,10 @@ def render_hygiene_triage_markdown(
     conflict_expired_count = int(counts.get("delete_post_merge_conflict_expired", 0))
     clean_expired_count = int(counts.get("delete_post_merge_clean_expired", 0))
     closed_sha_mismatch_expired_count = int(counts.get("delete_closed_sha_mismatch_expired", 0))
+    closed_unmerged_expired_count = int(counts.get("delete_closed_unmerged_expired", 0))
+    stale_prless_expired_count = int(stale_counts.get("delete_stale_prless", 0)) + int(
+        counts.get("delete_stale_prless", 0)
+    )
     noop_label = "Eligible" if dry_run else "Deleted"
 
     # Merge and deduplicate preserved branches across merged and stale reports by branch name.
@@ -4059,6 +4367,8 @@ def render_hygiene_triage_markdown(
         f"- **{noop_label} expired conflicting post-merge branches (`delete_post_merge_conflict_expired`):** `{conflict_expired_count}`",
         f"- **{noop_label} expired clean post-merge branches (`delete_post_merge_clean_expired`):** `{clean_expired_count}`",
         f"- **{noop_label} expired closed-PR SHA-mismatch branches (`delete_closed_sha_mismatch_expired`):** `{closed_sha_mismatch_expired_count}`",
+        f"- **{noop_label} expired closed-unmerged branches (`delete_closed_unmerged_expired`):** `{closed_unmerged_expired_count}`",
+        f"- **{noop_label} expired stale PR-less branches (`delete_stale_prless`):** `{stale_prless_expired_count}`",
         f"- **Preserved cleanly recoverable post-merge branches:** `{len(clean_post_merge)}`",
         f"- **Preserved conflicting / manual-rebase post-merge branches:** `{len(conflicting_post_merge)}`",
         f"- **Preserved closed-PR SHA-mismatch / unmerged branches:** `{len(sha_mismatch_items)}`",
@@ -4850,16 +5160,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             details = [f"sha={cand.sha}"]
             if cand.commits_behind is not None:
                 details.append(f"behind={cand.commits_behind}")
+            if cand.age_days is not None:
+                details.append(f"age_days={cand.age_days:.1f}")
             if cand.reason and cand.reason not in ("git-merged", "stale-prless"):
                 details.append(f"reason={cand.reason}")
             if cand.pr_number is not None:
                 details.append(f"pr=#{cand.pr_number}")
-            if (
-                cand.reason == "delete_post_merge_clean_expired"
-                and archive_ref_prefix
-                and not has_dedicated_pr_create_token
-            ):
-                details.append(f"archive_ref={normalize_archive_ref(cand.branch, archive_ref_prefix)}")
+            if cand.reason in ARCHIVE_BACKED_EXPIRY_REASONS:
+                resolved_prefix = resolve_archive_prefix_for_reason(cand.reason, archive_ref_prefix)
+                details.append(f"archive_ref={normalize_archive_ref(cand.branch, resolved_prefix)}")
             print(f"  {args.remote}/{cand.branch} ({', '.join(details)})")
         return 0
 
@@ -4877,7 +5186,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if cand.pr_number is not None:
             details.append(f"pr=#{cand.pr_number}")
 
-        if cand.reason not in ("git-merged", "delete_merged_pr", "delete_post_merge_noop", "delete_closed_pr_noop", "delete_orphan_follow_up_noop"):
+        is_archive_backed = cand.reason in ARCHIVE_BACKED_EXPIRY_REASONS
+        if cand.reason not in NOOP_DELETE_REASONS and not is_archive_backed:
             failed += 1
             print(f"prune_merged_branches error: no integration proof for {args.remote}/{cand.branch}; preserving", file=sys.stderr)
             continue
@@ -4901,6 +5211,39 @@ def main(argv: Sequence[str] | None = None) -> int:
             failed += 1
             print(f"prune_merged_branches error: base changed or unavailable; preserving {args.remote}/{cand.branch}", file=sys.stderr)
             continue
+
+        archive_ref: str | None = None
+        if is_archive_backed:
+            resolved_prefix = resolve_archive_prefix_for_reason(cand.reason, archive_ref_prefix)
+            try:
+                archive_ref = create_archive_ref(
+                    args.remote,
+                    cand.branch,
+                    cand.sha,
+                    resolved_prefix,
+                    token=token,
+                )
+            except PruneError as exc:
+                failed += 1
+                print(
+                    f"prune_merged_branches error: archive ref creation failed for {args.remote}/{cand.branch}; "
+                    f"preserving remote branch: {exc}",
+                    file=sys.stderr,
+                )
+                continue
+            if not verify_archive_ref(args.remote, archive_ref, cand.sha, token=token):
+                failed += 1
+                print(
+                    f"prune_merged_branches error: archive ref '{archive_ref}' verification failed for "
+                    f"{args.remote}/{cand.branch} (expected sha={cand.sha}); preserving remote branch.",
+                    file=sys.stderr,
+                )
+                continue
+            print(
+                f"[prune_merged_branches] Created archive ref '{archive_ref}' on '{args.remote}' "
+                f"(sha={cand.sha})."
+            )
+
         # An archive/recovery comment must never authorize deleting a newer push.
         ref = f"refs/heads/{cand.branch}"
         push_proc = run_git(["push", f"--force-with-lease={ref}:{cand.sha}", args.remote, f":{ref}"])
@@ -4908,9 +5251,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             deleted += 1
             deleted_by_reason[cand.reason] = deleted_by_reason.get(cand.reason, 0) + 1
             reason_bit = f"; reason={cand.reason}" if cand.reason and cand.reason not in ("git-merged", "stale-prless") else ""
+            archive_bit = f"; archive_ref={archive_ref}" if archive_ref else ""
             print(
                 f"[prune_merged_branches] Deleted {args.remote}/{cand.branch} "
-                f"(sha={cand.sha}{reason_bit}; recover with: git push {args.remote} {cand.sha}:refs/heads/{cand.branch})"
+                f"(sha={cand.sha}{reason_bit}{archive_bit}; recover with: git push {args.remote} {cand.sha}:refs/heads/{cand.branch})"
             )
         else:
             combined_output = f"{push_proc.stderr}\n{push_proc.stdout}"

@@ -81,7 +81,7 @@ internal fun MapInspectorTabsSection(
                 selectedTarget = sel,
                 region = r,
                 agentPositionFlow = host.session.agentPosition,
-                nearbyFlow = host.session.nearby,
+                nearbyFlow = host.visibleNearby,
                 mapBlocks = mapBlocks,
                 mapItems = mapItems,
                 overlayLayers = overlayLayers,

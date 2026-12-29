@@ -411,7 +411,7 @@ fun Prefs.upsertSavedAccount(profile: SavedAccountProfile): List<SavedAccountPro
     return updated
 }
 
-fun Prefs.removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> {
+fun Prefs.removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> = synchronized(blobMigrationLock) {
     val targetId = SavedAccountProfile(gridKey, gridKey, residentName).normalizedIdentity()
     val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }
     val favKey = cachedFavoritesStorageKey(gridKey, residentName)
@@ -499,7 +499,7 @@ fun Prefs.removeSavedAccount(gridKey: String, residentName: String): List<SavedA
             remove(legacyMediaFilterKey)
         }
     }
-    return updated
+    updated
 }
 
 private fun Prefs.aoProfileStorageKey(gridKey: String, residentName: String): String? {

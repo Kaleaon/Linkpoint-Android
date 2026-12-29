@@ -948,14 +948,14 @@ internal fun NonWorldDetailSidePane(
         actionCoordinator.onSelectionChanged(activeSelectionKey)
     }
 
-    val nearbySummary = if (!canShowNearby) {
-        stringResource(R.string.outfits_action_blocked_by_rlva)
-    } else {
+    val nearbySummary = if (canShowNearby) {
         pluralStringResource(
             R.plurals.shell_non_world_nearby_count,
             nearby.size,
             LocaleFormatters.formatInteger(nearby.size),
         )
+    } else {
+        stringResource(R.string.social_rlva_flag_nearby_hidden)
     }
 
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
@@ -1241,15 +1241,15 @@ internal fun PersistentRadarMapPane(
         PersistentSidePaneMode.RADAR -> radarLabel.uppercase(locale)
         PersistentSidePaneMode.MAP -> mapLabel.uppercase(locale)
     }
-    val censusLabel = if (!canShowNearby) {
-        stringResource(R.string.outfits_action_blocked_by_rlva)
-    } else {
+    val censusLabel = if (canShowNearby) {
         pluralStringResource(
             R.plurals.radar_avatar_census,
             nearby.size,
             nearby.size,
             inChatCount,
         )
+    } else {
+        stringResource(R.string.social_rlva_flag_nearby_hidden)
     }
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
