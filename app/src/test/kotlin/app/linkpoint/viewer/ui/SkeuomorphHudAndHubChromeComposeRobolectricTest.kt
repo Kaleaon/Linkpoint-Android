@@ -1487,4 +1487,202 @@ class SkeuomorphHudAndHubChromeComposeRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun skeuomorphLongPressHudChipDepressesOnPressAndDisabledDoesNotAcrossLightAndDark() {
+        var useLight by mutableStateOf(true)
+        var clicks by mutableIntStateOf(0)
+        var longClicks by mutableIntStateOf(0)
+        var disabledClicks by mutableIntStateOf(0)
+        var disabledLongClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = LayoutPacks.SKEUOMORPH) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedHudChip(
+                        label = "Cam",
+                        onClick = { clicks += 1 },
+                        onLongClick = { longClicks += 1 },
+                        onLongClickLabel = "Camera presets",
+                        modifier = Modifier.testTag("long_press_hud_chip_enabled"),
+                    )
+                    ThemedHudChip(
+                        label = "Locked Cam",
+                        enabled = false,
+                        onClick = { disabledClicks += 1 },
+                        onLongClick = { disabledLongClicks += 1 },
+                        onLongClickLabel = "Camera presets",
+                        modifier = Modifier.testTag("long_press_hud_chip_disabled"),
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                useLight = light
+                clicks = 0
+                longClicks = 0
+                disabledClicks = 0
+                disabledLongClicks = 0
+            }
+            composeRule.waitForIdle()
+
+            val enabledNode = composeRule.onNodeWithTag("long_press_hud_chip_enabled")
+            val _ = enabledNode.assertExists().assertIsDisplayed()
+            val idleBevel = modifierInfoForTag("long_press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Idle enabled long-press HUD chip must start raised (light=$light)", idleBevel.raised)
+            assertTrue("Idle enabled long-press HUD chip must forward enabled=true (light=$light)", idleBevel.enabled)
+
+            val _ = enabledNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val pressedBevel = modifierInfoForTag("long_press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertFalse(
+                "Pressed enabled long-press HUD chip must depress bevel (raised = false) (light=$light)",
+                pressedBevel.raised,
+            )
+
+            val _ = enabledNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            val releasedBevel = modifierInfoForTag("long_press_hud_chip_enabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue(
+                "Released enabled long-press HUD chip must restore raised bevel (light=$light)",
+                releasedBevel.raised,
+            )
+            assertEquals("Releasing long-press HUD chip must fire onClick (light=$light)", 1, clicks)
+            assertEquals("Quick tap must not fire onLongClick (light=$light)", 0, longClicks)
+
+            val disabledNode = composeRule.onNodeWithTag("long_press_hud_chip_disabled")
+            val _ = disabledNode.assertExists().assertIsDisplayed()
+            val disabledIdleBevel = modifierInfoForTag("long_press_hud_chip_disabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue("Disabled long-press HUD chip must start raised (light=$light)", disabledIdleBevel.raised)
+            assertFalse("Disabled long-press HUD chip must forward enabled=false (light=$light)", disabledIdleBevel.enabled)
+
+            val _ = disabledNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val disabledPressedBevel = modifierInfoForTag("long_press_hud_chip_disabled")
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue(
+                "Disabled long-press HUD chip must remain raised on pointer down (light=$light)",
+                disabledPressedBevel.raised,
+            )
+
+            val _ = disabledNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("Disabled long-press HUD chip must not fire onClick (light=$light)", 0, disabledClicks)
+            assertEquals("Disabled long-press HUD chip must not fire onLongClick (light=$light)", 0, disabledLongClicks)
+        }
+    }
+
+    @Test
+    fun recessedSkeuomorphHudChipSuppressesShadowAndBevelWhileNonRecessedAndRetroRemainUnchanged() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedHudChip(
+                        label = "Recessed Cam",
+                        recessed = true,
+                        onClick = {},
+                        onLongClick = {},
+                        onLongClickLabel = "Camera presets",
+                        modifier = Modifier.testTag("hud_chip_recessed_long_press"),
+                    )
+                    ThemedHudChip(
+                        label = "Recessed Active",
+                        selected = true,
+                        recessed = true,
+                        onClick = {},
+                        modifier = Modifier.testTag("hud_chip_recessed_active"),
+                    )
+                    ThemedHudChip(
+                        label = "Raised Cam",
+                        recessed = false,
+                        onClick = {},
+                        onLongClick = {},
+                        onLongClickLabel = "Camera presets",
+                        modifier = Modifier.testTag("hud_chip_non_recessed"),
+                    )
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            for (recessedTag in listOf("hud_chip_recessed_long_press", "hud_chip_recessed_active")) {
+                val _ = composeRule.onNodeWithTag(recessedTag).assertExists().assertIsDisplayed()
+                val modInfo = modifierInfoForTag(recessedTag)
+                assertEquals(
+                    "Recessed Skeuomorph ThemedHudChip ($recessedTag) must emit zero drop shadows (light=$light)",
+                    0,
+                    modInfo.count { it.isNonZeroShadowModifier() },
+                )
+                val subtreeMods = subtreeModifiersForTag(recessedTag)
+                assertTrue(
+                    "Recessed Skeuomorph ThemedHudChip ($recessedTag) must emit no RoundedTactileBevelElement (light=$light)",
+                    subtreeMods.filterIsInstance<RoundedTactileBevelElement>().isEmpty(),
+                )
+                assertTrue(
+                    "Recessed Skeuomorph ThemedHudChip ($recessedTag) must retain its explicit recessed overlay border (light=$light)",
+                    subtreeMods.any { it::class.java.simpleName.contains("Border", ignoreCase = true) },
+                )
+            }
+
+            val nonRecessedModInfo = modifierInfoForTag("hud_chip_non_recessed")
+            assertEquals(
+                "Non-recessed Skeuomorph ThemedHudChip must retain its single drop shadow (light=$light)",
+                1,
+                nonRecessedModInfo.count { it.isNonZeroShadowModifier() },
+            )
+            val nonRecessedBevel = nonRecessedModInfo
+                .map { it.modifier }
+                .filterIsInstance<RoundedTactileBevelElement>()
+                .single()
+            assertTrue(
+                "Non-recessed Skeuomorph ThemedHudChip must remain raised (light=$light)",
+                nonRecessedBevel.raised,
+            )
+        }
+
+        // Sharp Win95 and Winamp Classic chips keep their retro Bevel3DFrameElement unchanged.
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                pack = retroPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+            val retroSubtree = subtreeModifiersForTag("hud_chip_recessed_long_press")
+            assertTrue(
+                "${retroPack.key} ThemedHudChip must retain Bevel3DFrameElement",
+                retroSubtree.filterIsInstance<Bevel3DFrameElement>().isNotEmpty(),
+            )
+            assertTrue(
+                "${retroPack.key} ThemedHudChip must not install RoundedTactileBevelElement",
+                retroSubtree.filterIsInstance<RoundedTactileBevelElement>().isEmpty(),
+            )
+        }
+    }
 }
