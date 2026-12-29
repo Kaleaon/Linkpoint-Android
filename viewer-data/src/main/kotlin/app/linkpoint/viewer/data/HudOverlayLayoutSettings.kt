@@ -231,6 +231,7 @@ data class HudOverlayLayoutSettings(
     val voiceCaptionsScale: Float = DEFAULT_CLUSTER_SCALE,
     val hopItineraryScale: Float = DEFAULT_CLUSTER_SCALE,
     val soundRadarScale: Float = DEFAULT_CLUSTER_SCALE,
+    val sideToolbarScale: Float = DEFAULT_CLUSTER_SCALE,
     val oneHandedMode: OneHandedHudMode = OneHandedHudMode.DEFAULT,
 ) {
     /** Returns a copy with all fields validated and clamped within safe bounds. */
@@ -256,6 +257,7 @@ data class HudOverlayLayoutSettings(
         voiceCaptionsScale = clampClusterScale(voiceCaptionsScale),
         hopItineraryScale = clampClusterScale(hopItineraryScale),
         soundRadarScale = clampClusterScale(soundRadarScale),
+        sideToolbarScale = clampClusterScale(sideToolbarScale),
         oneHandedMode = oneHandedMode,
     )
 
@@ -277,6 +279,7 @@ data class HudOverlayLayoutSettings(
             abs(voiceCaptionsScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(hopItineraryScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             abs(soundRadarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
+            abs(sideToolbarScale - DEFAULT_CLUSTER_SCALE) < EPSILON &&
             oneHandedMode == OneHandedHudMode.DEFAULT
 
     val hasCustomClusterPositions: Boolean
@@ -333,6 +336,9 @@ data class HudOverlayLayoutSettings(
 
     val soundRadarScalePercent: Int
         get() = (normalized().soundRadarScale * 100f).roundToInt()
+
+    val sideToolbarScalePercent: Int
+        get() = (normalized().sideToolbarScale * 100f).roundToInt()
 
     val horizontalPaddingPercent: Int
         get() = (normalized().horizontalPadding * 100f).roundToInt()

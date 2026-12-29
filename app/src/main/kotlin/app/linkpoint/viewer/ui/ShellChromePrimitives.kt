@@ -819,8 +819,9 @@ internal fun FocusableHorizontalStrip(
 private val ADAPTIVE_NAV_OVERFLOW_FADE_WIDTH: Dp = 22.dp
 
 /**
- * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) tint for [AdaptiveCompactNavBar] overflow
- * chevron indicators across frosted glass envelopes and opaque navigation bar surfaces.
+ * Resolves a WCAG 2.2 AA non-text contrast (`>= 3.0:1`, or `>= 4.5:1` in High Contrast via
+ * [ResolvedLook.chromeFloor]) tint for [AdaptiveCompactNavBar] overflow chevron indicators across
+ * frosted glass envelopes and opaque navigation bar surfaces.
  */
 internal fun resolveAdaptiveNavOverflowChevronTint(
     colorScheme: ColorScheme,
@@ -837,7 +838,7 @@ internal fun resolveAdaptiveNavOverflowChevronTint(
     return ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = fadeColor.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
 }
 
@@ -1148,6 +1149,26 @@ internal fun resolveShellCompactHeightPolicy(
         mergeHeaderIntoRail = mergeHeaderIntoRail,
     )
 }
+
+/**
+ * Resolves whether `LiquidGlassShell` should promote compact-height narrow book foldables to its
+ * floating start rail instead of a leading-pane bottom dock.
+ *
+ * Shared between `Root` (when resolving [LocalRenderedNavChromeMode]) and `LiquidGlassShell` so
+ * `MoreScreen` recovery tiles and `SettingsNavigationLayoutPanel` previews match the rendered
+ * floating start rail without altering [resolveShellCompactHeightPolicy] for other layout shells.
+ */
+internal fun shouldUseLiquidGlassBookCompactRail(
+    effectiveNavChrome: NavChrome,
+    keypadActive: Boolean,
+    hasBookLeadingPane: Boolean,
+    isCompactHeight: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+): Boolean = effectiveNavChrome == NavChrome.LIQUID_GLASS &&
+    !keypadActive &&
+    hasBookLeadingPane &&
+    isCompactHeight &&
+    !compactPolicy.useStartRail
 
 /**
  * Resolves whether the active shell should lift [MoreScreen] and nested subscreen

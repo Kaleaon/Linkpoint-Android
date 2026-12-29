@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +70,7 @@ internal fun HudAdjustModeBanner(
             .linkpointPoliteStatus("Adjusting $activeHudLabel. Drag to move or pinch to scale.")
             .testTag("world_hud_adjust_bar"),
     ) {
+        val innerCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(
                 horizontal = LocalLinkpointDensity.current.screenPadding,
@@ -84,7 +86,7 @@ internal fun HudAdjustModeBanner(
                 Box(
                     modifier = Modifier
                         .size(8.dp)
-                        .background(cs.primary, look.hudStatusIndicatorShape),
+                        .background(innerCs.primary, look.hudStatusIndicatorShape),
                 )
                 Text(
                     text = stringResource(R.string.world_world_adjusting, activeHudLabel),
@@ -94,7 +96,7 @@ internal fun HudAdjustModeBanner(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                val scaleBadgeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+                val scaleBadgeColors = innerCs.opaqueContainerColors(ContainerTone.PRIMARY)
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.badgeShape,
@@ -120,13 +122,13 @@ internal fun HudAdjustModeBanner(
                         .testTag("world_hud_adjust_reset"),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
-                    Text(stringResource(R.string.world_lsl_script_editor_reset), color = cs.onSurfaceVariant)
+                    Text(stringResource(R.string.world_lsl_script_editor_reset), color = innerCs.onSurfaceVariant)
                 }
                 ThemedButton(
                     onClick = onDone,
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
+                        containerColor = innerCs.primaryContainer,
+                        contentColor = innerCs.onPrimaryContainer,
                     ),
                     contentPadding = LocalLinkpointDensity.current.rowContentPadding,
                     modifier = Modifier
@@ -247,7 +249,6 @@ internal fun RenderFallbackModeBanner(
             Icon(
                 imageVector = LinkpointIcons.Action.Close,
                 contentDescription = stringResource(R.string.render_fallback_dismiss_cd),
-                tint = bannerColors.content,
             )
         }
     }
@@ -265,6 +266,7 @@ internal fun RenderFallbackModeBanner(
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("render_fallback_banner"),
     ) {
+        val overlayContentColor = LocalContentColor.current
         Column(
             modifier = Modifier.padding(
                 horizontal = LocalLinkpointDensity.current.screenPadding,
@@ -286,7 +288,6 @@ internal fun RenderFallbackModeBanner(
                 Icon(
                     imageVector = LinkpointIcons.Status.Info,
                     contentDescription = null,
-                    tint = bannerColors.content,
                     modifier = Modifier.size(18.dp),
                 )
                 Column(
@@ -319,7 +320,6 @@ internal fun RenderFallbackModeBanner(
                         Icon(
                             imageVector = LinkpointIcons.Nav.Settings,
                             contentDescription = stringResource(R.string.render_fallback_settings_action),
-                            tint = bannerColors.content,
                         )
                     }
                     dismissButton()
@@ -338,7 +338,7 @@ internal fun RenderFallbackModeBanner(
                     ) {
                         Text(
                             text = stringResource(R.string.render_fallback_settings_action),
-                            color = bannerColors.content,
+                            color = overlayContentColor,
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }

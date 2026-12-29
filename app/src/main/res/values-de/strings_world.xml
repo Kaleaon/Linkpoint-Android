@@ -549,6 +549,7 @@
     <string name="hud_layout_cluster_perf_lag">Leistung &amp; Lag</string>
     <string name="hud_layout_cluster_perf_overlay_label">Leistungs-Overlay</string>
     <string name="hud_layout_cluster_scales_label">2D-HUD-Cluster-Skalierung</string>
+    <string name="hud_layout_cluster_side_toolbar_label">Seitliche Werkzeugleisten</string>
     <string name="hud_layout_cluster_sound_radar_label">Sound-Radar</string>
     <string name="hud_layout_cluster_top_essentials">Obere Leiste</string>
     <string name="hud_layout_cluster_top_essentials_label">Obere Leiste</string>

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +21,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.launch
@@ -133,44 +133,46 @@ internal fun AccountMaturitySettingsPanel(
         }
 
         if (maturityState.updating) {
-            ThemedInlineStatusText(
-                text = stringResource(R.string.settings_maturity_syncing),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.settings_maturity_syncing),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_maturity_syncing"),
             )
         } else if (maturityState.lastErrorReason != null) {
             val errorText = maturityState.lastErrorReason?.formatLocalized().orEmpty()
-            ThemedInlineStatusText(
-                text = stringResource(R.string.settings_maturity_sync_failed, errorText),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.error,
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.settings_maturity_sync_failed, errorText),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Assertive,
                 modifier = Modifier.testTag("settings_maturity_error"),
             )
         } else if (!confirmationMessage.isNullOrBlank()) {
-            ThemedInlineStatusText(
-                text = confirmationMessage.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.primary,
+            ThemedInlineStatusBanner(
+                message = confirmationMessage.orEmpty(),
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.bodySmall,
                 liveRegionMode = LiveRegionMode.Polite,
                 modifier = Modifier.testTag("settings_maturity_confirmed"),
             )
         }
 
         if (!isConnected) {
-            Text(
-                text = stringResource(R.string.settings_maturity_notice_disconnected),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.settings_maturity_notice_disconnected),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Off,
                 modifier = Modifier.testTag("settings_maturity_notice"),
             )
         } else if (!maturityState.canUpdate || maxAllowed == null) {
-            Text(
-                text = stringResource(R.string.settings_maturity_notice_unsupported),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.settings_maturity_notice_unsupported),
+                tone = StatusBadgeTone.NEUTRAL,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Off,
                 modifier = Modifier.testTag("settings_maturity_notice"),
             )
         }

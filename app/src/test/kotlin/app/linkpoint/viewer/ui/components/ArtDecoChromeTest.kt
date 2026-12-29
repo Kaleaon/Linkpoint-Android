@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
@@ -76,6 +77,7 @@ import app.linkpoint.viewer.ui.WorldTouchCockpit
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveTouchCockpitHeaderFrameStyle
+import app.linkpoint.viewer.ui.shouldShowChatComposerTopDivider
 import app.linkpoint.viewer.world.ExternalPresentationState
 import app.linkpoint.viewer.world.WorldStats
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -472,12 +474,174 @@ class ArtDecoChromeTest {
                 fallbackBorder = fallbackBorder,
                 borderOverride = semanticOverride,
             )
-            assertEquals(
-                "${palette.key} RULE_RAIL HUD surface must preserve explicit semantic borderOverride",
-                semanticOverride,
+            assertNull(
+                "${palette.key} RULE_RAIL HUD surface must suppress flat surfaceBorder even with semantic borderOverride",
                 overridePolicy.surfaceBorder,
             )
+            assertEquals(
+                "${palette.key} RULE_RAIL HUD surface must route solid semantic borderOverride into rimBorderColor",
+                cs.error,
+                overridePolicy.rimBorderColor,
+            )
+            assertEquals(
+                "${palette.key} RULE_RAIL HUD surface must preserve solid semantic borderOverride width in rimBorderWidth",
+                1.5.dp,
+                overridePolicy.rimBorderWidth,
+            )
+
+            val gradientOverride = BorderStroke(
+                2.dp,
+                Brush.linearGradient(listOf(cs.primary, cs.error)),
+            )
+            val gradientPolicy = resolveHudSurfaceBorderPolicy(
+                pack = LayoutPacks.RULE_RAIL,
+                styleBorder = styleBorder,
+                fallbackBorder = fallbackBorder,
+                borderOverride = gradientOverride,
+            )
+            assertNull(
+                "${palette.key} RULE_RAIL HUD surface must not reintroduce flat surfaceBorder for non-solid brush overrides",
+                gradientPolicy.surfaceBorder,
+            )
+            assertNull(
+                "${palette.key} RULE_RAIL HUD surface must leave rimBorderColor null for non-solid brush overrides",
+                gradientPolicy.rimBorderColor,
+            )
+            assertEquals(1.dp, gradientPolicy.rimBorderWidth)
         }
+    }
+
+    @Test
+    fun artDecoChromeRimStyleCalibratesSemanticOverrideToWcagContrastFloors() {
+        for (paletteKey in listOf("deco", "ink")) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val bg = cs.surfaceContainerHigh
+            val defaultMetallic = resolveArtDecoMetallicStyle(
+                metallic = palette.effects?.metallic,
+                fallbackAccent = cs.primary,
+                highContrast = false,
+                surfaceBackground = bg,
+            )
+
+            // When rimBorderColor is null, the existing metallic style is preserved.
+            val preserved = resolveArtDecoChromeRimStyle(
+                artDecoMetallicStyle = defaultMetallic,
+                accentColor = cs.primary,
+                rimBorderColor = null,
+                highContrast = false,
+                surfaceBackground = bg,
+            )
+            assertSame(defaultMetallic, preserved)
+
+            // When rimBorderColor is non-null, semantic override is calibrated to WCAG AA chrome/text floors.
+            for (highContrast in listOf(false, true)) {
+                val floor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+                val tinted = resolveArtDecoChromeRimStyle(
+                    artDecoMetallicStyle = defaultMetallic,
+                    accentColor = cs.primary,
+                    rimBorderColor = cs.error,
+                    highContrast = highContrast,
+                    surfaceBackground = bg,
+                )
+                assertFalse("Semantic rim override must render solid calibrated tint without gold shimmer", tinted.useGradient)
+                val perimeter = tinted.perimeterColor ?: tinted.solidColor
+                val ratio = ColorContrast.contrastRatio(perimeter, bg)
+                assertTrue(
+                    "$paletteKey hc=$highContrast semantic rim perimeter contrast $ratio < $floor",
+                    ratio >= floor - 0.01,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun artDecoAndStargateSuppressChatComposerAndParcelAudioBarFlushDividers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val decoPalette = Palettes.byKey("deco")
+        for (frameOwnedPack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
+            val cs = buildLinkpointColorScheme(decoPalette, frameOwnedPack)
+            val spec = resolveChromeSurfaceFramingSpec(
+                pack = frameOwnedPack,
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                highContrast = false,
+            )
+            assertTrue("${frameOwnedPack.key} must own outer border", spec.frameOwnsOuterBorder)
+            assertFalse(
+                "${frameOwnedPack.key} must suppress chat_composer_top_divider when frameOwnsOuterBorder is true",
+                shouldShowChatComposerTopDivider(spec),
+            )
+        }
+        for (unframedPack in listOf(LayoutPacks.DEFAULT, LayoutPacks.TERMINAL)) {
+            val cs = buildLinkpointColorScheme(decoPalette, unframedPack)
+            val spec = resolveChromeSurfaceFramingSpec(
+                pack = unframedPack,
+                colorScheme = cs,
+                containerColor = cs.surfaceContainerLow,
+                highContrast = false,
+            )
+            assertFalse("${unframedPack.key} must not own outer border", spec.frameOwnsOuterBorder)
+            assertTrue(
+                "${unframedPack.key} must keep chat_composer_top_divider when unframed and borderless",
+                shouldShowChatComposerTopDivider(spec),
+            )
+        }
+
+        var activePack by mutableStateOf(LayoutPacks.RULE_RAIL)
+        var floatingOverlay by mutableStateOf(false)
+        val audioState = ParcelAudioState(
+            activeMusicUrl = "https://radio.example.com/deco",
+            music = StreamStatus.PLAYING,
+            musicMeta = StreamMeta(nowPlaying = "Gatsby Brass", station = "Deco FM"),
+        )
+        val audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ParcelAudioBarContent(
+                        audioState = audioState,
+                        audioSettings = audioSettings,
+                        compact = false,
+                        floatingOverlay = floatingOverlay,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                    Composer(
+                        host = app.host,
+                        text = "",
+                        onText = {},
+                        hint = "Say something",
+                        onSend = {},
+                    )
+                }
+            }
+        }
+
+        for (pack in listOf(LayoutPacks.RULE_RAIL, LayoutPacks.STARGATE)) {
+            for (floating in listOf(false, true)) {
+                composeRule.runOnIdle {
+                    activePack = pack
+                    floatingOverlay = floating
+                }
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("chat_composer_top_divider").assertDoesNotExist()
+                composeRule.onNodeWithTag("parcel_audio_bar_divider").assertDoesNotExist()
+            }
+        }
+
+        composeRule.runOnIdle {
+            activePack = LayoutPacks.DEFAULT
+            floatingOverlay = false
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("chat_composer_top_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_divider").assertIsDisplayed()
     }
 
     @Test
@@ -918,6 +1082,37 @@ class ArtDecoChromeTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("world_touch_cockpit").assertIsDisplayed()
+        val headerNode = composeRule.onNodeWithTag("world_touch_cockpit_header")
+        val _ = headerNode.assertIsDisplayed()
+        val headerModifiers = headerNode.fetchSemanticsNode().layoutInfo.getModifierInfo()
+        assertFalse(
+            "TouchCockpitHeader must not apply a nested artDecoSteppedFrame drawWithContent modifier under RULE_RAIL",
+            headerModifiers.any { it.modifier.javaClass.name.contains("DrawWithContent") },
+        )
+        assertFalse(
+            "TouchCockpitHeader must not apply a flat BorderModifier under RULE_RAIL",
+            headerModifiers.any { it.modifier.javaClass.name.contains("BorderModifier") },
+        )
+
+        // Internal Art Deco divider color calibrated against cockpit background must meet WCAG AA floors.
+        for (paletteKey in listOf("deco", "ink")) {
+            val palette = Palettes.byKey(paletteKey)
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            for (highContrast in listOf(false, true)) {
+                val style = resolveArtDecoMetallicStyle(
+                    metallic = palette.effects?.metallic,
+                    fallbackAccent = cs.primary,
+                    highContrast = highContrast,
+                    surfaceBackground = cs.background,
+                )
+                val floor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+                val ratio = ColorContrast.contrastRatio(style.subtleColor, cs.background)
+                assertTrue(
+                    "$paletteKey hc=$highContrast WorldTouchCockpit Art Deco divider contrast $ratio < $floor",
+                    ratio >= floor - 0.01,
+                )
+            }
+        }
     }
 
     @Test

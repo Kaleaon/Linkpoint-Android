@@ -4,6 +4,65 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DesktopAccentBand
+
+@Immutable
+internal data class LcarsDesktopSweepColors(
+    val capColor: Color,
+    val primarySweepColor: Color,
+    val secondarySweepColor: Color,
+    val tertiarySweepColor: Color,
+)
+
+/**
+ * Resolves WCAG 2.2 AA contrast-verified LCARS cap and three-segment sweep bar colors
+ * for desktop bars and floating camera HUD chrome, respecting [accentBand] and [highContrast].
+ */
+internal fun resolveLcarsDesktopSweepColors(
+    colorScheme: ColorScheme,
+    surfaceBackground: Color,
+    accentBand: DesktopAccentBand,
+    highContrast: Boolean = false,
+): LcarsDesktopSweepColors {
+    val chromeColors = resolveLcarsChromeColors(
+        colorScheme = colorScheme,
+        highContrast = highContrast,
+    )
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val opaqueSurface = surfaceBackground.copy(alpha = 1f)
+    val primaryBand = chromeColors.inactivePrimaryBlocks[0].background
+    val secondaryBand = chromeColors.inactivePrimaryBlocks[1].background
+    val tertiaryBand = chromeColors.inactivePrimaryBlocks[2].background
+    val rawPrimary = when (accentBand) {
+        DesktopAccentBand.PRIMARY -> primaryBand
+        DesktopAccentBand.SECONDARY -> secondaryBand
+    }
+    val rawSecondary = when (accentBand) {
+        DesktopAccentBand.PRIMARY -> secondaryBand
+        DesktopAccentBand.SECONDARY -> primaryBand
+    }
+    val resolvedPrimary = ColorContrast.ensureMinContrast(
+        fg = rawPrimary,
+        bg = opaqueSurface,
+        minRatio = chromeFloor,
+    )
+    val resolvedSecondary = ColorContrast.ensureMinContrast(
+        fg = rawSecondary,
+        bg = opaqueSurface,
+        minRatio = chromeFloor,
+    )
+    val resolvedTertiary = ColorContrast.ensureMinContrast(
+        fg = tertiaryBand,
+        bg = opaqueSurface,
+        minRatio = chromeFloor,
+    )
+    return LcarsDesktopSweepColors(
+        capColor = resolvedPrimary,
+        primarySweepColor = resolvedPrimary,
+        secondarySweepColor = resolvedSecondary,
+        tertiarySweepColor = resolvedTertiary,
+    )
+}
 
 @Immutable
 internal data class LcarsRailBlockColors(
