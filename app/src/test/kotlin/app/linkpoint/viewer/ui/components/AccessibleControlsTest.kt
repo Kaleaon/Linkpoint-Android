@@ -1782,6 +1782,7 @@ class AccessibleControlsTest {
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/PresenceSettingsDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AltAccountSwitcherDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceQuickStatusMenu.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
