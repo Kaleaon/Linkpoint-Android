@@ -888,11 +888,13 @@
     <string name="settings_cache_shared_hop_itineraries_label">Itinerari di salto</string>
     <string name="settings_cache_shared_inbound_shares_label">Immagini condivise in ingresso</string>
     <string name="settings_cache_shared_linden_ledger_label">Registro transazioni L$</string>
+    <string name="settings_cache_shared_mute_list_cache_label">Cache elenco silenziati</string>
     <string name="settings_cache_shared_notecard_drafts_label">Bozze di note</string>
     <string name="settings_cache_shared_offline_outbox_label">Coda in uscita offline</string>
     <string name="settings_cache_shared_offline_studio_project_label">Progetto studio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniature del lookbook outfit</string>
     <string name="settings_cache_shared_performance_deck_label">Console performance</string>
+    <string name="settings_cache_shared_prefs_user_blobs_label">Dati preferenze utente</string>
     <string name="settings_cache_shared_rent_leases_label">Contratti di affitto</string>
     <string name="settings_cache_shared_script_dialog_shortcuts_label">Scorciatoie finestre script</string>
     <string name="settings_cache_shared_shopping_wishlists_label">Liste acquisti</string>
