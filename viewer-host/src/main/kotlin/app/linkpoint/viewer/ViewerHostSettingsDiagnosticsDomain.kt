@@ -468,6 +468,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         context = app,
         store = rentLeaseStore,
         scope = scope,
+        ioDispatcher = runtime.persistenceIoDispatcher,
     )
 
     override val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())

@@ -106,6 +106,7 @@ class AppearanceBakeCoordinator(
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
     private val awaitCofBeforeLegacySync: () -> Boolean = { true },
     private val onCancelLegacyBake: () -> Unit = {},
+    private val onInvalidateLegacyBakeCache: (regionGeneration: Long) -> Unit = {},
     private val regionResolutionTimeoutMs: Long = DEFAULT_REGION_RESOLUTION_TIMEOUT_MS,
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
@@ -260,6 +261,7 @@ class AppearanceBakeCoordinator(
             nextGen
         }
         explicitSsaJobToCancel?.cancel()
+        onInvalidateLegacyBakeCache(gen)
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.REGION_CHANGING)
         onCancelLegacyBake()
         _regionGenerationFlow.update { current -> maxOf(current, gen) }
@@ -379,6 +381,7 @@ class AppearanceBakeCoordinator(
         }
         explicitSsaJobToCancel?.cancel()
         if (shouldCancelLegacyBake) {
+            onInvalidateLegacyBakeCache(gen)
             onCancelLegacyBake()
         }
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.CONFIGURED)
@@ -473,6 +476,7 @@ class AppearanceBakeCoordinator(
             nextGen
         }
         explicitSsaJobToCancel?.cancel()
+        onInvalidateLegacyBakeCache(gen)
         completeRegionResolutionWaiters(waitersToWake, RegionWaitSignal.DISCONNECTED)
         onCancelLegacyBake()
         _regionGenerationFlow.update { current -> maxOf(current, gen) }

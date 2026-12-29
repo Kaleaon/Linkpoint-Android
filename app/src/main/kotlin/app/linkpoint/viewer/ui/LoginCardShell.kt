@@ -21,6 +21,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
@@ -96,19 +97,27 @@ internal fun LoginCardShell(
     formContent: @Composable ColumnScope.() -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
-        val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
-            shape = look.cardShape,
-            role = ThemedSurfaceRole.CARD,
-            layout = layout,
-        )
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            modifier = modifier.macAquaPorcelainSurface(
+    val isMacAquaWindowCard = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN ||
+        look.loginHeaderStyle == LoginHeaderStyle.MAC_AQUA_TITLEBAR ||
+        layout.navChrome == NavChrome.MAC_AQUA
+    if (isMacAquaWindowCard) {
+        val cardModifier = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+            val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
+                shape = look.cardShape,
+                role = ThemedSurfaceRole.CARD,
+                layout = layout,
+            )
+            modifier.macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
                 bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
                 cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
-            ),
+            )
+        } else {
+            modifier
+        }
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            modifier = cardModifier,
             shape = look.cardShape,
             containerColor = look.cardSurface.copy(alpha = 1f),
             contentColor = look.cardContentColor,

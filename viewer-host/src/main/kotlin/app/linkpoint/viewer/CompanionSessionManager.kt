@@ -754,43 +754,46 @@ class CompanionSessionManager(
             return CompanionStartResult.MissingSavedPassword
         }
 
-        val maxSessions = maxCompanionSessions()
-        val entry: ManagedCompanion
-        synchronized(lock) {
-            val duplicate = companions.values.firstOrNull {
-                it.accountScope == accountScope || it.canonicalAccountScope == canonicalScope
-            }
-            if (duplicate != null) {
-                return CompanionStartResult.AlreadyActive(duplicate.accountScope)
-            }
-            if (companions.size >= maxSessions) {
-                return CompanionStartResult.LimitReached
-            }
-            val sessionScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
-            val gridPolicy = endpointPolicyForGrid(grid)
-            val companionSession = sessionFactory(grid, accountScope, gridPolicy, sessionScope)
-            companionSession.setForeground(false)
-            val autoReconnectController = AutoReconnectController(
-                scope = sessionScope,
-                networkMonitor = networkMonitor,
-                maxAttempts = reconnectMaxAttempts,
-                baseDelayMs = reconnectBaseDelayMs,
-                maxDelayMs = reconnectMaxDelayMs,
-                delayCalculator = reconnectDelayCalculator,
-                monotonicClock = monotonicClock,
-            )
-            entry = ManagedCompanion(
-                accountScope = accountScope,
-                profile = profile,
-                gridLabel = grid.label,
-                boundGrid = grid,
-                canonicalAccountScope = canonicalScope,
-                sessionScope = sessionScope,
-                session = companionSession,
-                autoReconnectController = autoReconnectController,
-            ).apply {
-                gridKey = grid.key.trim().lowercase(Locale.US)
-                gridCacheKey = GridCacheKey.fromGrid(grid)
+        synchronized(eventDeliveryLock) {
+            val maxSessions = maxCompanionSessions()
+            val entry: ManagedCompanion
+            synchronized(lock) {
+                val duplicate = companions.values.firstOrNull {
+                    it.accountScope == accountScope || it.canonicalAccountScope == canonicalScope
+                }
+                if (duplicate != null) {
+                    return CompanionStartResult.AlreadyActive(duplicate.accountScope)
+                }
+                if (companions.size >= maxSessions) {
+                    return CompanionStartResult.LimitReached
+                }
+                val sessionScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
+                val gridPolicy = endpointPolicyForGrid(grid)
+                val companionSession = sessionFactory(grid, accountScope, gridPolicy, sessionScope)
+                companionSession.setForeground(false)
+                val autoReconnectController = AutoReconnectController(
+                    scope = sessionScope,
+                    networkMonitor = networkMonitor,
+                    maxAttempts = reconnectMaxAttempts,
+                    baseDelayMs = reconnectBaseDelayMs,
+                    maxDelayMs = reconnectMaxDelayMs,
+                    delayCalculator = reconnectDelayCalculator,
+                    monotonicClock = monotonicClock,
+                )
+                entry = ManagedCompanion(
+                    accountScope = accountScope,
+                    profile = profile,
+                    gridLabel = grid.label,
+                    boundGrid = grid,
+                    canonicalAccountScope = canonicalScope,
+                    sessionScope = sessionScope,
+                    session = companionSession,
+                    autoReconnectController = autoReconnectController,
+                ).apply {
+                    gridKey = grid.key.trim().lowercase(Locale.US)
+                    gridCacheKey = GridCacheKey.fromGrid(grid)
+                }
+                companions[accountScope] = entry
             }
 
             publishSnapshot()
@@ -1231,12 +1234,13 @@ class CompanionSessionManager(
      * Trims memory held by active companion [ViewerSession] instances according to [tier].
      *
      * On [MemoryTrimTier.MODERATE] and [MemoryTrimTier.NORMAL], companions stay connected while
-     * trimming navigation, inventory, and local-texture caches. On [MemoryTrimTier.AGGRESSIVE],
-     * excess companions beyond [maxCompanionSessions] and non-viewed companions on
-     * [DeviceTier.CONSTRAINED] devices are cleanly disconnected on [parentScope] via
+     * trimming navigation, inventory, and local-texture caches (and on [MemoryTrimTier.NORMAL],
+     * also performing tier-aware settings-asset and recent avatar animation trims). On
+     * [MemoryTrimTier.AGGRESSIVE], excess companions beyond [maxCompanionSessions] and non-viewed
+     * companions on [DeviceTier.CONSTRAINED] devices are cleanly disconnected on [parentScope] via
      * [disconnectCompanionForTrim], which rechecks the selected session identity and the
-     * current aggressive policy before disconnecting, while retained companions also trim
-     * settings-asset and recent avatar animation caches.
+     * current aggressive policy before disconnecting, while retained companions perform aggressive
+     * settings-asset and recent avatar animation trims.
      */
     fun trimMemory(tier: MemoryTrimTier) {
         val aggressive = tier.isAggressive
@@ -1261,8 +1265,8 @@ class CompanionSessionManager(
             val _ = entry.session.trimInventoryMemory(aggressive = aggressive)
             val _ = entry.session.trimLocalTextures(aggressive = aggressive)
             val _ = entry.session.trimLocalMeshes(aggressive = aggressive)
-            if (aggressive) {
-                entry.session.settingsAssets.trimMemory()
+            if (tier != MemoryTrimTier.MODERATE) {
+                entry.session.settingsAssets.trimMemory(tier)
                 entry.session.scene.trimRecentAvatarAnimations()
             }
         }
@@ -1278,6 +1282,14 @@ class CompanionSessionManager(
                     disconnectCompanionForTrim(candidate)
                 }
             }
+        }
+    }
+
+    /** Update the in-memory settings asset cache ceiling across all active companion sessions. */
+    fun updateSettingsAssetCacheLimits(maxCachedBytes: Long) {
+        val snapshot = synchronized(lock) { companions.values.toList() }
+        for (entry in snapshot) {
+            entry.session.settingsAssets.updateCacheLimits(maxCachedBytes)
         }
     }
 

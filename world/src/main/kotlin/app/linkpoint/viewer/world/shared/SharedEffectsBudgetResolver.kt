@@ -28,6 +28,7 @@ data class ResolvedEffectsBudget(
     val weatherShelterCheckIntervalNs: Long,
     val flexiStepDivisor: Int = SharedFlexiblePrimPolicy.FULL_STEP_DIVISOR,
     val maxFlexiDistanceMeters: Float = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+    val maxFlexiUpdatesPerFrame: Int = SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME,
     val maxCategoryBeacons: Int = BeaconClassifier.DEFAULT_MAX_BEACONS,
     val categoryBeaconRefreshIntervalNs: Long = SharedEffectsBudgetResolver.DEFAULT_CATEGORY_BEACON_REFRESH_INTERVAL_NS,
     val worldLabelUpdateIntervalNs: Long = WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
@@ -51,6 +52,17 @@ object SharedEffectsBudgetResolver {
     const val MIN_VISIBLE_WORLD_LABELS = 8
     const val MIN_VISIBLE_SCRIPT_ERROR_BADGES = 4
     const val MIN_WORLD_LABEL_DISTANCE_METERS = 16f
+    const val MIN_FLEXI_DISTANCE_METERS = 16f
+    const val CONSTRAINED_BASE_FLEXI_DISTANCE_METERS = 32f
+    const val STANDARD_BALANCED_MAX_FLEXI_UPDATES = 48
+    const val STANDARD_CONSERVE_MAX_FLEXI_UPDATES = 24
+    const val STANDARD_HARD_THROTTLE_MAX_FLEXI_UPDATES = 12
+    const val CONSTRAINED_FULL_MAX_FLEXI_UPDATES = 24
+    const val CONSTRAINED_BALANCED_MAX_FLEXI_UPDATES = 16
+    const val CONSTRAINED_CONSERVE_MAX_FLEXI_UPDATES = 8
+    const val CONSTRAINED_HARD_THROTTLE_MAX_FLEXI_UPDATES = 4
+    private const val BALANCED_FLEXI_DISTANCE_SCALE = 0.75f
+    private const val CONSERVE_FLEXI_DISTANCE_SCALE = 0.5f
     private const val CONSERVE_LOCAL_LIGHT_SCALE = 0.25f
     private const val CONSERVE_MAX_PARTICLES = 384
     private const val CONSERVE_PARTICLE_STEP_DIVISOR = 3
@@ -185,8 +197,41 @@ object SharedEffectsBudgetResolver {
                 tier = governorBudget.tier,
                 batterySaverEnabled = batterySaverEnabled,
                 thermalPressure = thermalPressure,
+                deviceTier = deviceTier,
             ),
         )
+        val baseFlexiDistanceMeters = if (applyTierCeiling) {
+            CONSTRAINED_BASE_FLEXI_DISTANCE_METERS
+        } else {
+            SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS
+        }
+        val flexiDistanceScale = when {
+            hardThrottle || governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ->
+                CONSERVE_FLEXI_DISTANCE_SCALE
+
+            governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ->
+                BALANCED_FLEXI_DISTANCE_SCALE
+
+            else -> 1.0f
+        }
+        val maxFlexiDistanceMeters = (baseFlexiDistanceMeters * flexiDistanceScale)
+            .coerceIn(MIN_FLEXI_DISTANCE_METERS, SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS)
+            .coerceAtMost(effectiveDrawDistance)
+        val maxFlexiUpdatesPerFrame = if (applyTierCeiling) {
+            when {
+                hardThrottle -> CONSTRAINED_HARD_THROTTLE_MAX_FLEXI_UPDATES
+                governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> CONSTRAINED_CONSERVE_MAX_FLEXI_UPDATES
+                governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> CONSTRAINED_BALANCED_MAX_FLEXI_UPDATES
+                else -> CONSTRAINED_FULL_MAX_FLEXI_UPDATES
+            }
+        } else {
+            when {
+                hardThrottle -> STANDARD_HARD_THROTTLE_MAX_FLEXI_UPDATES
+                governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> STANDARD_CONSERVE_MAX_FLEXI_UPDATES
+                governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> STANDARD_BALANCED_MAX_FLEXI_UPDATES
+                else -> SharedFlexiblePrimPolicy.UNRESTRICTED_MAX_UPDATES_PER_FRAME
+            }
+        }
 
         val beaconScale = when {
             hardThrottle || governorBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ->
@@ -284,7 +329,8 @@ object SharedEffectsBudgetResolver {
             allowWeatherShelterQuery = allowWeatherShelterQuery,
             weatherShelterCheckIntervalNs = weatherShelterCheckIntervalNs,
             flexiStepDivisor = effectiveFlexiStepDivisor,
-            maxFlexiDistanceMeters = SharedFlexiblePrimPolicy.MAX_FLEXI_DISTANCE_METERS,
+            maxFlexiDistanceMeters = maxFlexiDistanceMeters,
+            maxFlexiUpdatesPerFrame = maxFlexiUpdatesPerFrame,
             maxCategoryBeacons = maxCategoryBeacons,
             categoryBeaconRefreshIntervalNs = categoryBeaconRefreshIntervalNs,
             worldLabelUpdateIntervalNs = worldLabelUpdateIntervalNs,

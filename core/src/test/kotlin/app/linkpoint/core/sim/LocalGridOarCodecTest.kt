@@ -1532,6 +1532,59 @@ class LocalGridOarCodecTest {
         assertTrue(prim.faceLegacyMaterials.isEmpty())
     }
 
+    @Test
+    fun importOarAcceptsOpenSimGravityModifierAndClampsParticleBurstCount() {
+        val xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <SceneObjectGroup>
+              <RootPart>
+                <SceneObjectPart>
+                  <Name>GravityModifier Part</Name>
+                  <GroupPosition><X>128</X><Y>128</Y><Z>25</Z></GroupPosition>
+                  <Scale><X>1</X><Y>1</Y><Z>1</Z></Scale>
+                  <GravityModifier>0.75</GravityModifier>
+                </SceneObjectPart>
+              </RootPart>
+            </SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val oar = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/gravity_modifier.xml", xml)
+        }
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oar))
+        val prim = imported.prims.single()
+        assertNotNull(prim.physicsData)
+        assertEquals(0.75f, prim.physicsData!!.gravityMultiplier, 0.001f)
+
+        val oversizedBurst = ParticleParams(
+            partFlags = 0L,
+            pattern = 1,
+            maxAge = 0f,
+            startAge = 0f,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstRate = 0.1f,
+            burstRadius = 0f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 1f,
+            burstPartCount = 300,
+            angularVelocity = Vec3(0f, 0f, 0f),
+            partAcceleration = Vec3(0f, 0f, 0f),
+            textureId = UUID(0L, 0L),
+            targetId = UUID(0L, 0L),
+            dataFlags = 0L,
+            partMaxAge = 1f,
+            startColor = floatArrayOf(1f, 1f, 1f, 1f),
+            endColor = floatArrayOf(1f, 1f, 1f, 1f),
+            startScaleX = 1f,
+            startScaleY = 1f,
+            endScaleX = 1f,
+            endScaleY = 1f,
+        )
+        val decoded = ParticleParams.parse(oversizedBurst.encode())
+        assertNotNull(decoded)
+        assertEquals(255, decoded!!.burstPartCount)
+    }
+
     private fun listTarEntryNames(oarBytes: ByteArray): List<String> {
         val tarBytes = GZIPInputStream(ByteArrayInputStream(oarBytes)).use { it.readBytes() }
         val names = ArrayList<String>()
