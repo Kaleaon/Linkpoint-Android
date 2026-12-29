@@ -239,7 +239,7 @@ class FrostedHostScopeAndInkContrastTest {
         composeRule.setContent {
             // Outer theme is SWISS (non-frosted), while preview selects LIQUID_GLASS (frosted)
             LinkpointTheme(palette = palette, layout = LayoutPacks.SWISS) {
-                LiveDesignPreviewCardForTest(
+                LiveDesignPreviewCard(
                     activeLayout = LayoutPacks.LIQUID_GLASS,
                     activePalette = palette,
                     crtEffectsEnabled = false,
@@ -2250,7 +2250,7 @@ class FrostedHostScopeAndInkContrastTest {
             LinkpointTheme(palette = palette, layout = pack, highContrast = highContrastState) {
                 CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
                     Box(Modifier.fillMaxSize()) {
-                        LiveDesignPreviewCardForTest(
+                        LiveDesignPreviewCard(
                             activeLayout = pack,
                             activePalette = palette,
                             crtEffectsEnabled = false,

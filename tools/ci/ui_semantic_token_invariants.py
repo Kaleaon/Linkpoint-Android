@@ -904,17 +904,17 @@ _BORDER_BLOCK_START_RE = re.compile(
 _DISABLED_ENFORCE_CONTRAST_RE = re.compile(r"\benforceContrast\s*=\s*(?:false|enabled|inScene)\b")
 _ELSE_WORD_RE = re.compile(r"\belse\b")
 
-_PIP_BOY_LOW_ALPHA_ACCENT_COPY_RE = re.compile(
-    r"\b(?:(?:cs|colorScheme|MaterialTheme\.colorScheme)\.)?(?:primary|primaryContainer|resolvedAccent)\.copy\s*\([^)]*?\balpha\s*=\s*([0-9]+(?:\.[0-9]+)?)f?"
+_PIP_BOY_ACCENT_COPY_START_RE = re.compile(
+    r"\b(?:(?:cs|colorScheme|MaterialTheme\.colorScheme)\.)?(?:primary|primaryContainer|resolvedAccent)\.copy\s*\("
 )
 _PIP_BOY_CHROME_STROKE_CONTEXT_RE = re.compile(
-    r"\b(?:borderStroke|borderColor|themedBorder|ThemedHorizontalDivider|ThemedVerticalDivider|drawRect|drawLine|dimAccent)\b"
+    r"\b(?:borderStroke|borderColor|themedBorder|ThemedHorizontalDivider|ThemedVerticalDivider|drawRect|drawLine|dimAccent|pipBoyCornerBrackets)\b"
 )
 _PIP_BOY_CONTEXT_MARKER_RE = re.compile(r"\b(?:isPipBoy|PipBoy\w*|PIP_BOY|pipBoy\w*)\b")
 _PIP_BOY_LOW_ALPHA_STROKE_EXEMPTION_RE = re.compile(
     r"//\s*guardrail-allow-pipboy-low-alpha-stroke:\s*\S+"
 )
-_PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA = 0.70
+_PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA = 1.0
 
 _THEMED_SURFACE_CALL_RE = re.compile(r"\bThemedSurface\s*\(")
 _PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.PANEL\b")
@@ -2317,6 +2317,48 @@ def find_low_alpha_semantic_border_violations(source: str, display_path: str) ->
     return violations
 
 
+def _extract_pipboy_copy_low_alpha_values(mline: str) -> list[float]:
+    """Return numeric alpha literals < _PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA inside primary.copy(alpha = ...)."""
+    low_alphas: list[float] = []
+    for match in _PIP_BOY_ACCENT_COPY_START_RE.finditer(mline):
+        args_start = match.end()
+        depth = 1
+        pos = args_start
+        while pos < len(mline) and depth > 0:
+            ch = mline[pos]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            pos += 1
+        args_end = pos - 1 if depth == 0 else len(mline)
+        args_text = mline[args_start:args_end]
+        alpha_match = _ALPHA_PARAM_START_RE.search(args_text)
+        if alpha_match is None:
+            continue
+        expr_start = alpha_match.end()
+        expr_depth = 0
+        expr_pos = expr_start
+        while expr_pos < len(args_text):
+            ch = args_text[expr_pos]
+            if ch == "(":
+                expr_depth += 1
+            elif ch == ")":
+                expr_depth = max(0, expr_depth - 1)
+            elif ch == "," and expr_depth == 0:
+                break
+            expr_pos += 1
+        alpha_expr = args_text[expr_start:expr_pos]
+        for lit_match in _FLOAT_NUMERIC_LITERAL_RE.finditer(alpha_expr):
+            try:
+                alpha = float(lit_match.group(1))
+            except ValueError:
+                continue
+            if alpha < _PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA:
+                low_alphas.append(alpha)
+    return low_alphas
+
+
 def find_unclamped_pipboy_low_alpha_strokes(
     source: str,
     display_path: str,
@@ -2332,14 +2374,7 @@ def find_unclamped_pipboy_low_alpha_strokes(
         raw_line = raw_lines[idx] if idx < len(raw_lines) else ""
         if _PIP_BOY_LOW_ALPHA_STROKE_EXEMPTION_RE.search(raw_line) is not None:
             continue
-        match = _PIP_BOY_LOW_ALPHA_ACCENT_COPY_RE.search(mline)
-        if match is None:
-            continue
-        try:
-            alpha = float(match.group(1))
-        except ValueError:
-            continue
-        if alpha >= _PIP_BOY_LOW_ALPHA_STROKE_MIN_ALPHA:
+        if not _extract_pipboy_copy_low_alpha_values(mline):
             continue
         trimmed = mline.strip()
         if _PIP_BOY_CHROME_STROKE_CONTEXT_RE.search(mline) is not None:

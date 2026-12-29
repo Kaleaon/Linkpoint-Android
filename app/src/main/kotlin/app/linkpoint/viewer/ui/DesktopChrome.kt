@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -45,12 +46,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.InputMode
@@ -64,14 +68,18 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -772,6 +780,13 @@ internal fun DesktopMenuBar(
     }
 }
 
+internal fun findHoveredMenuHeaderIndex(
+    screenPoint: Offset,
+    headerBounds: List<Rect?>,
+): Int? = headerBounds.indexOfFirst { rect ->
+    rect != null && rect.contains(screenPoint)
+}.takeIf { it >= 0 }
+
 /**
  * Reusable interactive 6-menu button strip (`File`, `Edit`, `View`, `World`, `Build`, `Help`)
  * with 216dp minimum dropdown width, 32dp minimum item height, and WAI-ARIA keyboard navigation.
@@ -800,6 +815,20 @@ internal fun DesktopMenuButtonsRow(
     var menuBarHasFocus by remember { mutableStateOf(false) }
     var handledActivationNonce by remember { mutableIntStateOf(desktopChrome.menuBarActivationNonce) }
     val headerFocusRequesters = remember(menus.size) { List(menus.size) { FocusRequester() } }
+    val headerScreenBounds = remember(menus.size) { MutableList<Rect?>(menus.size) { null } }
+    val handleHeaderHover: (Int) -> Unit = { targetIndex ->
+        val nextState = DesktopMenuNavigationReducer.onHeaderHover(
+            state = navState,
+            menuIndex = targetIndex,
+            floaters = desktopChrome.floaters,
+            canUndo = desktopChrome.canUndoBuild,
+            canRedo = desktopChrome.canRedoBuild,
+        )
+        if (nextState != navState) {
+            navState = nextState
+        }
+    }
+    val currentHandleHeaderHover by rememberUpdatedState(handleHeaderHover)
 
     LaunchedEffect(desktopChrome.menuBarActivationNonce) {
         val nonce = desktopChrome.menuBarActivationNonce
@@ -967,6 +996,7 @@ internal fun DesktopMenuButtonsRow(
                                 navState = navState.copy(focusedMenuIndex = index)
                             }
                         },
+                        onHovered = { handleHeaderHover(index) },
                         onClick = {
                             navState = if (isOpen) {
                                 DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = true)
@@ -981,6 +1011,18 @@ internal fun DesktopMenuButtonsRow(
                             }
                         },
                         modifier = Modifier
+                            .onGloballyPositioned { coordinates ->
+                                if (coordinates.isAttached) {
+                                    val topLeft = coordinates.localToScreen(Offset.Zero)
+                                    val bottomRight = coordinates.localToScreen(
+                                        Offset(
+                                            x = coordinates.size.width.toFloat(),
+                                            y = coordinates.size.height.toFloat(),
+                                        ),
+                                    )
+                                    headerScreenBounds[index] = Rect(topLeft, bottomRight)
+                                }
+                            }
                             .linkpointBringIntoViewOnFocus()
                             .testTag("desktop_menu_header_${menuId.testTagKey}"),
                     )
@@ -1000,6 +1042,7 @@ internal fun DesktopMenuButtonsRow(
                             isConnected = desktopChrome.isConnected,
                         )
                     }
+                    var dropdownCoordinates by remember(menuId) { mutableStateOf<LayoutCoordinates?>(null) }
                     ThemedDropdownMenu(
                         expanded = isOpen,
                         onDismissRequest = {
@@ -1015,6 +1058,33 @@ internal fun DesktopMenuButtonsRow(
                         shadowElevation = 0.dp,
                         modifier = Modifier
                             .widthIn(min = DESKTOP_DROPDOWN_MIN_WIDTH)
+                            .onGloballyPositioned { coordinates ->
+                                dropdownCoordinates = coordinates
+                            }
+                            .pointerInput(isOpen, menuId) {
+                                if (!isOpen) return@pointerInput
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (
+                                            event.type == PointerEventType.Move ||
+                                            event.type == PointerEventType.Enter ||
+                                            event.type == PointerEventType.Exit
+                                        ) {
+                                            val coords = dropdownCoordinates?.takeIf { it.isAttached } ?: continue
+                                            for (change in event.changes) {
+                                                val screenPoint = coords.localToScreen(change.position)
+                                                findHoveredMenuHeaderIndex(
+                                                    screenPoint = screenPoint,
+                                                    headerBounds = headerScreenBounds,
+                                                )?.let { hoveredIndex ->
+                                                    currentHandleHeaderHover(hoveredIndex)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             .then(
                                 if (look.flatOverlayChrome) {
                                     Modifier
@@ -1101,6 +1171,37 @@ internal fun DesktopMenuButtonsRow(
                             }
                             .testTag("desktop_menu_dropdown_${menuId.testTagKey}"),
                     ) {
+                        val popupRootView = LocalView.current.rootView
+                        DisposableEffect(isOpen, popupRootView) {
+                            if (!isOpen) {
+                                onDispose {}
+                            } else {
+                                val locationOnScreen = IntArray(2)
+                                popupRootView.setOnHoverListener { view, motionEvent ->
+                                    val action = motionEvent.actionMasked
+                                    if (
+                                        action == MotionEvent.ACTION_HOVER_ENTER ||
+                                        action == MotionEvent.ACTION_HOVER_MOVE
+                                    ) {
+                                        view.getLocationOnScreen(locationOnScreen)
+                                        val screenPoint = Offset(
+                                            x = locationOnScreen[0].toFloat() + motionEvent.x,
+                                            y = locationOnScreen[1].toFloat() + motionEvent.y,
+                                        )
+                                        findHoveredMenuHeaderIndex(
+                                            screenPoint = screenPoint,
+                                            headerBounds = headerScreenBounds,
+                                        )?.let { hoveredIndex ->
+                                            currentHandleHeaderHover(hoveredIndex)
+                                        }
+                                    }
+                                    false
+                                }
+                                onDispose {
+                                    popupRootView.setOnHoverListener(null)
+                                }
+                            }
+                        }
                         val itemFocusRequesters = remember(items.size) { List(items.size) { FocusRequester() } }
                         LaunchedEffect(isOpen, navState.activeItemIndex, items.size) {
                             val targetIdx = navState.activeItemIndex
@@ -1137,6 +1238,16 @@ internal fun DesktopMenuButtonsRow(
                                     onFocused = {
                                         if (navState.activeItemIndex != itemIdx) {
                                             navState = navState.copy(activeItemIndex = itemIdx)
+                                        }
+                                    },
+                                    onHovered = {
+                                        val nextState = DesktopMenuNavigationReducer.onItemHover(
+                                            state = navState,
+                                            itemIndex = itemIdx,
+                                            items = items,
+                                        )
+                                        if (nextState != navState) {
+                                            navState = nextState
                                         }
                                     },
                                     onClick = {

@@ -10,8 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,7 +100,7 @@ internal fun microphoneRecoveryConfig(
 internal fun cameraRecoveryConfig(
     reason: CameraPermissionReason,
 ): RuntimePermissionRecoveryConfig = RuntimePermissionRecoveryConfig(
-    icon = Icons.Filled.VideocamOff,
+    icon = LinkpointIcons.Media.VideoOff,
     titleRes = when (reason) {
         CameraPermissionReason.TEXTURE_CAPTURE -> R.string.camera_permission_recovery_texture_title
         CameraPermissionReason.POSE_CAPTURE -> R.string.camera_permission_recovery_pose_title
