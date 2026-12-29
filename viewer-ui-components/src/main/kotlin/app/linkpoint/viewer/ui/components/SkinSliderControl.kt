@@ -477,6 +477,7 @@ fun SkinSlider(
                             val colors = resolveOrbitalSliderThumbColors(
                                 resolved = resolved,
                                 specularHighlight = lp.specularHighlight,
+                                activeTrack = cs.primary,
                             )
                             Box(
                                 modifier = Modifier

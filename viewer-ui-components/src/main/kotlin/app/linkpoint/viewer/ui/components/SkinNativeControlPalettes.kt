@@ -121,10 +121,38 @@ fun resolveOrbitalRadioColors(
 fun resolveOrbitalSliderThumbColors(
     resolved: ResolvedLook,
     specularHighlight: Color,
-): OrbitalSliderThumbColors = OrbitalSliderThumbColors(
-    fill = resolved.controlTrackOn,
-    border = specularHighlight.copy(alpha = 0.85f),
-)
+    activeTrack: Color = resolved.controlTrackOn,
+): OrbitalSliderThumbColors {
+    val preferred = specularHighlight.copy(alpha = 1f)
+    val backgrounds = listOf(resolved.controlTrackOn, activeTrack)
+        .map { it.copy(alpha = 1f) }
+        .distinct()
+    val border = if (backgrounds.size == 1) {
+        ColorContrast.bestOnColor(
+            container = backgrounds.first(),
+            preferred = preferred,
+            alternate = resolved.controlThumbOn,
+            minRatio = resolved.chromeFloor,
+        )
+    } else {
+        val alternate = resolved.controlThumbOn.copy(alpha = 1f)
+        when {
+            backgrounds.all { bg -> ColorContrast.contrastRatio(preferred, bg) >= resolved.chromeFloor } -> preferred
+
+            backgrounds.all { bg -> ColorContrast.contrastRatio(alternate, bg) >= resolved.chromeFloor } -> alternate
+
+            else -> ColorContrast.ensureMinContrastAgainstAll(
+                fg = preferred,
+                backgrounds = backgrounds,
+                minRatio = resolved.chromeFloor,
+            )
+        }
+    }
+    return OrbitalSliderThumbColors(
+        fill = resolved.controlTrackOn,
+        border = border,
+    )
+}
 
 fun resolveStargateSwitchColors(
     colorScheme: ColorScheme,
