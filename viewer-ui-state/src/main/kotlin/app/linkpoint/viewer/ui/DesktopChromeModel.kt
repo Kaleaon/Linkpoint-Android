@@ -111,6 +111,7 @@ data class DesktopFloaterEntry(
     val isOpen: Boolean = false,
     val isMinimized: Boolean = false,
     val isFocused: Boolean = false,
+    val unreadCount: Int = 0,
 ) {
     /** Per linkpoint-design `MenuBar.jsx`, View checkmarks appear for floaters that are open and not minimized. */
     val isVisibleInViewMenu: Boolean
@@ -216,6 +217,7 @@ data class DesktopChromeState(
     val camHudActive: Boolean = false,
     val canUndoBuild: Boolean = false,
     val canRedoBuild: Boolean = false,
+    val isConnected: Boolean = true,
     val clockText: String = "—",
     val onToggleFloater: (String) -> Unit = {},
     val onFloaterPillClick: (String) -> Unit = {},
@@ -277,12 +279,30 @@ fun resolveFocusedDesktopFloaterId(layoutState: LpLayoutState?): String? {
 }
 
 /**
+ * Maps a desktop floater ID to its unread badge count from [destinationBadges], clamping negative
+ * counts to `0`.
+ */
+fun resolveDesktopFloaterBadgeCount(
+    floaterId: String,
+    destinationBadges: Map<NavDestination, Int>,
+): Int {
+    val destination = when (floaterId) {
+        "chat" -> NavDestination.CHAT
+        "friends" -> NavDestination.FRIENDS
+        "groups", "notices" -> NavDestination.GROUPS
+        else -> return 0
+    }
+    return (destinationBadges[destination] ?: 0).coerceAtLeast(0)
+}
+
+/**
  * Builds the desktop floater entries from [LpLayoutModel.REGISTRY] (all non-`world_3d`
  * design panels) plus any open secondary inventory panels (`inventory#2`..`inventory#4`)
  * merged with live [LpLayoutState.panels] open/minimized flags and `stackIndex`-derived focus state.
  */
 fun buildDesktopFloatersFromLayout(
     layoutState: LpLayoutState? = null,
+    destinationBadges: Map<NavDestination, Int> = emptyMap(),
 ): List<DesktopFloaterEntry> {
     val definitions = resolveDesktopFloaterDefinitions(layoutState)
     val focusedFloaterId = resolveFocusedDesktopFloaterId(layoutState)
@@ -297,6 +317,7 @@ fun buildDesktopFloatersFromLayout(
             isOpen = isOpen,
             isMinimized = isMinimized,
             isFocused = isOpen && !isMinimized && focusedFloaterId == def.id,
+            unreadCount = resolveDesktopFloaterBadgeCount(def.id, destinationBadges),
         )
     }
 }
@@ -330,10 +351,20 @@ fun defaultDesktopFloaters(): List<DesktopFloaterEntry> = buildDesktopFloatersFr
 
 fun defaultDesktopDockButtons(
     activeIds: Set<DesktopDockButtonId> = emptySet(),
+    isConnected: Boolean = true,
 ): List<DesktopDockButtonState> = DesktopDockButtonId.DEFAULT_DOCK_IDS.map { id ->
+    val requiresConnection = when (id) {
+        DesktopDockButtonId.HOME,
+        DesktopDockButtonId.FLY,
+        DesktopDockButtonId.SIT,
+        -> true
+
+        else -> false
+    }
     DesktopDockButtonState(
         id = id,
         active = id in activeIds,
+        enabled = if (requiresConnection) isConnected else true,
     )
 }
 
@@ -396,6 +427,7 @@ fun buildDesktopMenuItems(
     floaters: List<DesktopFloaterEntry>,
     canUndo: Boolean = true,
     canRedo: Boolean = true,
+    isConnected: Boolean = true,
 ): List<DesktopMenuItemSpec> = when (menuId) {
     DesktopMenuId.FILE -> listOf(
         desktopMenuItem(id = "file_upload", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_FILE_UPLOAD), action = DesktopMenuAction.UploadAsset),
@@ -441,13 +473,28 @@ fun buildDesktopMenuItems(
             }
 
     DesktopMenuId.WORLD -> listOf(
-        desktopMenuItem(id = "world_teleport_home", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_TELEPORT_HOME), action = DesktopMenuAction.TeleportHome),
+        desktopMenuItem(
+            id = "world_teleport_home",
+            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_TELEPORT_HOME),
+            action = DesktopMenuAction.TeleportHome,
+            enabled = isConnected,
+        ),
         desktopMenuItem(id = "world_map", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_MAP), action = DesktopMenuAction.ToggleWorldMap),
         desktopMenuItem(id = "world_minimap", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_MINIMAP), action = DesktopMenuAction.ToggleMiniMap),
         desktopMenuItem(id = "world_places", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PLACES), action = DesktopMenuAction.OpenPlaces),
         DesktopMenuItemSpec(id = "world_sep_1", isSeparator = true),
-        desktopMenuItem(id = "world_fly", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_FLY), action = DesktopMenuAction.ToggleFly),
-        desktopMenuItem(id = "world_sit", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_SIT), action = DesktopMenuAction.ToggleSit),
+        desktopMenuItem(
+            id = "world_fly",
+            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_FLY),
+            action = DesktopMenuAction.ToggleFly,
+            enabled = isConnected,
+        ),
+        desktopMenuItem(
+            id = "world_sit",
+            labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_SIT),
+            action = DesktopMenuAction.ToggleSit,
+            enabled = isConnected,
+        ),
         DesktopMenuItemSpec(id = "world_sep_2", isSeparator = true),
         desktopMenuItem(id = "world_environment", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_ENVIRONMENT), action = DesktopMenuAction.OpenEnvironment),
         desktopMenuItem(id = "world_parcel", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_DESKTOP_MENU_ITEM_WORLD_PARCEL), action = DesktopMenuAction.OpenParcel),
@@ -521,10 +568,17 @@ object DesktopMenuNavigationReducer {
         focusLast: Boolean = false,
         canUndo: Boolean = true,
         canRedo: Boolean = true,
+        isConnected: Boolean = true,
     ): DesktopMenuNavigationState {
         val safeIndex = menuIndex.floorMod(menus.size)
         val menuId = menus[safeIndex]
-        val items = buildDesktopMenuItems(menuId, floaters, canUndo = canUndo, canRedo = canRedo)
+        val items = buildDesktopMenuItems(
+            menuId,
+            floaters,
+            canUndo = canUndo,
+            canRedo = canRedo,
+            isConnected = isConnected,
+        )
         val targetItem = if (focusLast) {
             lastInteractiveIndex(items)
         } else {
@@ -555,12 +609,28 @@ object DesktopMenuNavigationReducer {
         floaters: List<DesktopFloaterEntry>,
         canUndo: Boolean = true,
         canRedo: Boolean = true,
+        isConnected: Boolean = true,
     ): DesktopMenuKeyResult {
         val openMenu = state.openMenu
         return if (openMenu == null) {
-            handleHeaderKeyDown(state, key, floaters, canUndo = canUndo, canRedo = canRedo)
+            handleHeaderKeyDown(
+                state,
+                key,
+                floaters,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                isConnected = isConnected,
+            )
         } else {
-            handleDropdownKeyDown(state, openMenu, key, floaters, canUndo = canUndo, canRedo = canRedo)
+            handleDropdownKeyDown(
+                state,
+                openMenu,
+                key,
+                floaters,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                isConnected = isConnected,
+            )
         }
     }
 
@@ -570,6 +640,7 @@ object DesktopMenuNavigationReducer {
         floaters: List<DesktopFloaterEntry>,
         canUndo: Boolean,
         canRedo: Boolean,
+        isConnected: Boolean,
     ): DesktopMenuKeyResult = when (key) {
         Key.DirectionRight -> {
             val nextFocused = (state.focusedMenuIndex + 1).floorMod(menus.size)
@@ -614,13 +685,27 @@ object DesktopMenuNavigationReducer {
         }
 
         Key.DirectionDown, Key.Enter, Key.NumPadEnter, Key.Spacebar -> DesktopMenuKeyResult(
-            state = openMenu(state.focusedMenuIndex, floaters, focusLast = false, canUndo = canUndo, canRedo = canRedo),
+            state = openMenu(
+                state.focusedMenuIndex,
+                floaters,
+                focusLast = false,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                isConnected = isConnected,
+            ),
             consumed = true,
             sound = UiInteractionSound.BUTTON_TAP,
         )
 
         Key.DirectionUp -> DesktopMenuKeyResult(
-            state = openMenu(state.focusedMenuIndex, floaters, focusLast = true, canUndo = canUndo, canRedo = canRedo),
+            state = openMenu(
+                state.focusedMenuIndex,
+                floaters,
+                focusLast = true,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                isConnected = isConnected,
+            ),
             consumed = true,
             sound = UiInteractionSound.BUTTON_TAP,
         )
@@ -642,8 +727,15 @@ object DesktopMenuNavigationReducer {
         floaters: List<DesktopFloaterEntry>,
         canUndo: Boolean,
         canRedo: Boolean,
+        isConnected: Boolean,
     ): DesktopMenuKeyResult {
-        val items = buildDesktopMenuItems(openMenu, floaters, canUndo = canUndo, canRedo = canRedo)
+        val items = buildDesktopMenuItems(
+            openMenu,
+            floaters,
+            canUndo = canUndo,
+            canRedo = canRedo,
+            isConnected = isConnected,
+        )
         return when (key) {
             Key.DirectionRight -> {
                 val nextState = openMenu(
@@ -652,6 +744,7 @@ object DesktopMenuNavigationReducer {
                     focusLast = false,
                     canUndo = canUndo,
                     canRedo = canRedo,
+                    isConnected = isConnected,
                 )
                 DesktopMenuKeyResult(
                     state = nextState,
@@ -667,6 +760,7 @@ object DesktopMenuNavigationReducer {
                     focusLast = false,
                     canUndo = canUndo,
                     canRedo = canRedo,
+                    isConnected = isConnected,
                 )
                 DesktopMenuKeyResult(
                     state = nextState,

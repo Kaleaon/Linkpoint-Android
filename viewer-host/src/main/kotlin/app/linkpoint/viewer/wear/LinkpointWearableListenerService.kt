@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.wear
 
 import android.content.Context
+import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
@@ -116,6 +118,64 @@ fun handleWearRespondToOffer(
         )
     }
     return succeeded
+}
+
+fun handleWearRunQuickRoutine(
+    context: Context,
+    host: ViewerHost,
+    routineId: String,
+    startRoutine: (QuickRoutine) -> Boolean = { routine ->
+        host.startQuickRoutine(routine) is app.linkpoint.viewer.QuickRoutineStartResult.Started
+    },
+): Boolean {
+    val state = host.session.state.value
+    val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
+    if (state != ConnectionState.CONNECTED || privacyPolicy.privacyShieldActive) {
+        val _ = WearCompanionPublisher.publishRoutinesState(
+            context = context,
+            snapshot = WearCompanionSnapshotMapper.mapRoutines(
+                connectionState = state,
+                routines = emptyList(),
+                status = QuickRoutineStatus.Idle,
+                privacyPolicy = privacyPolicy,
+            ),
+            forceImmediate = true,
+            alreadyNormalized = true,
+        )
+        return false
+    }
+    val routine = host.allRoutines.value.firstOrNull { it.id == routineId } ?: return false
+    if (host.quickRoutineRunner.status.value is QuickRoutineStatus.Running) {
+        return false
+    }
+    return startRoutine(routine)
+}
+
+fun handleWearSavedOutfit(
+    context: Context,
+    host: ViewerHost,
+    folderId: String,
+    replace: Boolean,
+    onTriggerWearOutfit: (UUID, Boolean) -> Unit,
+): Boolean {
+    val state = host.session.state.value
+    val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
+    if (state != ConnectionState.CONNECTED || privacyPolicy.privacyShieldActive) {
+        val _ = WearCompanionPublisher.publishSavedOutfits(
+            context = context,
+            snapshot = WearCompanionSnapshotMapper.mapSavedOutfits(
+                connectionState = state,
+                snapshot = OutfitsInventorySnapshot(),
+                privacyPolicy = privacyPolicy,
+            ),
+            forceImmediate = true,
+            alreadyNormalized = true,
+        )
+        return false
+    }
+    val targetUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return false
+    onTriggerWearOutfit(targetUuid, replace)
+    return true
 }
 
 /**
@@ -336,12 +396,11 @@ class LinkpointWearableListenerService : WearableListenerService() {
             },
             onRunQuickRoutine = { routineId ->
                 val activeHost = host ?: return@execute false
-                val routine = activeHost.allRoutines.value.firstOrNull { it.id == routineId }
-                    ?: return@execute false
-                if (activeHost.quickRoutineRunner.status.value is QuickRoutineStatus.Running) {
-                    return@execute false
-                }
-                activeHost.startQuickRoutine(routine) is app.linkpoint.viewer.QuickRoutineStartResult.Started
+                handleWearRunQuickRoutine(
+                    context = applicationContext ?: this,
+                    host = activeHost,
+                    routineId = routineId,
+                )
             },
             onStopQuickRoutine = {
                 val activeHost = host ?: return@execute false
@@ -368,9 +427,15 @@ class LinkpointWearableListenerService : WearableListenerService() {
             },
             onWearSavedOutfit = { folderId, replace ->
                 val activeHost = host ?: return@execute false
-                val targetUuid = runCatching { UUID.fromString(folderId) }.getOrNull() ?: return@execute false
-                triggerRemoteWearOutfit(activeHost, targetUuid, replace)
-                true
+                handleWearSavedOutfit(
+                    context = applicationContext ?: this,
+                    host = activeHost,
+                    folderId = folderId,
+                    replace = replace,
+                    onTriggerWearOutfit = { targetUuid, shouldReplace ->
+                        triggerRemoteWearOutfit(activeHost, targetUuid, shouldReplace)
+                    },
+                )
             },
         )
     }
@@ -379,6 +444,9 @@ class LinkpointWearableListenerService : WearableListenerService() {
         val appContext = applicationContext ?: this
         val _ = host.scope.launch {
             try {
+                if (host.currentWearCompanionPrivacyPolicy().privacyShieldActive) {
+                    return@launch
+                }
                 val _ = host.session.wearOutfitFolderResult(folderId = folderId, replace = replace)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -388,6 +456,7 @@ class LinkpointWearableListenerService : WearableListenerService() {
                 val updatedOutfits = WearCompanionSnapshotMapper.mapSavedOutfits(
                     connectionState = host.session.state.value,
                     snapshot = host.session.outfitsInventorySnapshot.value,
+                    privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
                 )
                 val _ = WearCompanionPublisher.publishSavedOutfits(
                     context = appContext,
