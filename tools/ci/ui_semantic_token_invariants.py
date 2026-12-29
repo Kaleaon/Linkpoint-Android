@@ -279,7 +279,6 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ),
         verified_container_alpha_exemption_files=frozenset(
             {
-                "LslScriptEditorDialog.kt",
                 "WorldMovementPadOverlay.kt",
             }
         ),
