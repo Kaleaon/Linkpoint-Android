@@ -8421,6 +8421,197 @@ class StudioPlanRezzerTest {
         )
     }
 
+    @Test
+    fun failedBasePbrFetchReportsMaterialWarningCountAndClearsOnRetry() = runTest {
+        val gridMatId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-111111111111")
+        val session = FakeStudioPlanRezSession()
+        session.gridPbrMaterials[gridMatId] = null
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_pbr_fetch_warning_count",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-pbr-fetch-warning", projectName = "PBR Fetch Warning"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "PbrPanel",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(gridMatId),
+                    faceMaterialOverrides = mapOf(
+                        0 to MaterialOverride(roughnessFactor = 0.25f),
+                    ),
+                ),
+            ),
+        )
+
+        val firstOutcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Completed)
+        val firstCompleted = firstOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(1, firstCompleted.failedMaterialPrimCount)
+        assertEquals(0, firstCompleted.failedMediaPrimCount)
+        assertTrue(firstCompleted.hasMaterialOrMediaWarnings)
+        assertTrue(firstCompleted.hasWarnings)
+        assertFalse(firstCompleted.hasLinksetWarnings)
+
+        // Retry with base material available clears warnings.
+        session.gridPbrMaterials[gridMatId] = GltfMaterial(metallicFactor = 0.7f, roughnessFactor = 0.5f)
+        val secondOutcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $secondOutcome", secondOutcome is StudioPlanRezOutcome.Completed)
+        val secondCompleted = secondOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, secondCompleted.failedMaterialPrimCount)
+        assertEquals(0, secondCompleted.failedMediaPrimCount)
+        assertFalse(secondCompleted.hasMaterialOrMediaWarnings)
+        assertFalse(secondCompleted.hasWarnings)
+    }
+
+    @Test
+    fun failedObjectMediaUpdateReportsMediaWarningCount() = runTest {
+        val session = FakeStudioPlanRezSession()
+        session.updateObjectMediaResult = false
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_media_warning_count",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-media-warning", projectName = "Media Warning"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "MediaBoard",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 2f,
+                    sy = 0.1f,
+                    sz = 1f,
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            currentUrl = "https://example.invalid/board",
+                            homeUrl = "https://example.invalid/board",
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val outcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.failedMaterialPrimCount)
+        assertEquals(1, completed.failedMediaPrimCount)
+        assertTrue(completed.hasMaterialOrMediaWarnings)
+        assertTrue(completed.hasWarnings)
+        assertFalse(completed.hasLinksetWarnings)
+    }
+
+    @Test
+    fun failedFlushPendingMaterialsReportsDistinctFailedMaterialPrimCount() = runTest {
+        val pbrSession = FakeStudioPlanRezSession()
+        pbrSession.onFlushMaterialUpdates = { batchIndex, _, _ -> batchIndex != 1 }
+        val pbrCoordinator = StudioPlanRezCoordinator(
+            session = pbrSession,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_flush_pbr_warning_count",
+        )
+        val project = buildFiftyPrimMultiFaceProject(includeMedia = false)
+        val pbrOutcome = pbrCoordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $pbrOutcome", pbrOutcome is StudioPlanRezOutcome.Completed)
+        val pbrCompleted = pbrOutcome as StudioPlanRezOutcome.Completed
+        // Batch 2 holds faces 3..5 of prim 43 plus prims 44..50 -> 8 distinct prims.
+        assertEquals(8, pbrCompleted.failedMaterialPrimCount)
+        assertEquals(0, pbrCompleted.failedMediaPrimCount)
+        assertTrue(pbrCompleted.hasMaterialOrMediaWarnings)
+        assertTrue(pbrCompleted.hasWarnings)
+        assertFalse(pbrCompleted.hasLinksetWarnings)
+
+        val legacySession = FakeStudioPlanRezSession()
+        legacySession.onCommitLegacyBatch = { batchIndex, _ -> batchIndex != 1 }
+        val legacyCoordinator = StudioPlanRezCoordinator(
+            session = legacySession,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_flush_legacy_warning_count",
+        )
+        val legacyOutcome = legacyCoordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $legacyOutcome", legacyOutcome is StudioPlanRezOutcome.Completed)
+        val legacyCompleted = legacyOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(8, legacyCompleted.failedMaterialPrimCount)
+        assertEquals(0, legacyCompleted.failedMediaPrimCount)
+        assertTrue(legacyCompleted.hasMaterialOrMediaWarnings)
+        assertTrue(legacyCompleted.hasWarnings)
+    }
+
+    @Test
+    fun multipleMaterialAndMediaFailuresOnSamePrimDeduplicatePerPrim() = runTest {
+        val gridMatA = UUID.fromString("aaaaaaaa-1111-4ccc-8ddd-222222222222")
+        val gridMatB = UUID.fromString("bbbbbbbb-2222-4ccc-8ddd-333333333333")
+        val session = FakeStudioPlanRezSession()
+        session.gridPbrMaterials[gridMatA] = null
+        session.gridPbrMaterials[gridMatB] = null
+        session.flushMaterialUpdatesResult = false
+        session.commitLegacyMaterialResult = false
+        session.updateObjectMediaResult = false
+
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_dedup_failures",
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-dedup-failures", projectName = "Dedup Failures"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "MultiFailPrim",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    materialIds = listOf(gridMatA, gridMatB),
+                    faceMaterialOverrides = mapOf(
+                        0 to MaterialOverride(roughnessFactor = 0.2f),
+                        1 to MaterialOverride(roughnessFactor = 0.4f),
+                    ),
+                    faceLegacyMaterials = mapOf(
+                        0 to LegacyMaterial(specExp = 64),
+                        1 to LegacyMaterial(specExp = 128),
+                    ),
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            currentUrl = "https://example.invalid/face0",
+                            homeUrl = "https://example.invalid/face0",
+                        ),
+                        MediaEntry(
+                            currentUrl = "https://example.invalid/face1",
+                            homeUrl = "https://example.invalid/face1",
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val outcome = coordinator.rezOrReconcileTrustedProject(project)
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        val completed = outcome as StudioPlanRezOutcome.Completed
+        assertEquals(1, completed.failedMaterialPrimCount)
+        assertEquals(1, completed.failedMediaPrimCount)
+        assertTrue(completed.hasMaterialOrMediaWarnings)
+        assertTrue(completed.hasWarnings)
+        assertFalse(completed.hasLinksetWarnings)
+    }
+
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")
         private val OTHER_ID: UUID = UUID.fromString("22222222-2222-4222-8222-222222222222")

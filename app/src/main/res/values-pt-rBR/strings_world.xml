@@ -2075,6 +2075,17 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Enviar texturas locais referenciadas</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promove texturas locais a ativos da grade antes de materializar; caso contrário, UUIDs locais sintéticos são removidos.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">As atualizações de material falharam em %1$d prim.</item>
+        <item quantity="many">As atualizações de material falharam em %1$d prims.</item>
+        <item quantity="other">As atualizações de material falharam em %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">As atualizações de mídia falharam em %1$d prim.</item>
+        <item quantity="many">As atualizações de mídia falharam em %1$d prims.</item>
+        <item quantity="other">As atualizações de mídia falharam em %1$d prims.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Execute a reconciliação novamente para tentar de novo as atualizações incompletas.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d conjunto vinculado foi ignorado porque um prim ainda está vinculado a outra raiz.</item>
         <item quantity="many">%1$d conjuntos vinculados foram ignorados porque um prim ainda está vinculado a outra raiz.</item>

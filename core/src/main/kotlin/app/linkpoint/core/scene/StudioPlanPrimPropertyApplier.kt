@@ -40,6 +40,8 @@ internal class PendingMaterialBatches {
 internal data class PrimPropertyApplyResult(
     val immediatePropertiesApplied: Boolean,
     val hasDeferredMaterials: Boolean,
+    val pbrBaseFetchFailed: Boolean = false,
+    val mediaUpdateFailed: Boolean = false,
 )
 
 internal sealed interface MaterialBatchFlushResult {
@@ -167,6 +169,8 @@ internal class StudioPlanPrimPropertyApplier(
 
         var immediatePropertiesApplied = true
         var hasDeferredMaterials = false
+        var pbrBaseFetchFailed = false
+        var mediaUpdateFailed = false
 
         // 1. Base PBR materials first (also resets faces whose overrides were removed on in-place updates).
         if (fullId != null && session.hasModifyMaterialParamsCapability) {
@@ -239,6 +243,7 @@ internal class StudioPlanPrimPropertyApplier(
                             logger.warning(
                                 "Skipping PBR override on prim '${prim.name}' face $faceIdx: failed to fetch grid base material $resolvedMatId",
                             )
+                            pbrBaseFetchFailed = true
                             immediatePropertiesApplied = false
                             continue
                         }
@@ -363,6 +368,7 @@ internal class StudioPlanPrimPropertyApplier(
             if (mediaFaceUpdates.isNotEmpty()) {
                 val result = session.updateObjectMedia(localId, mediaFaceUpdates)
                 if (result.isFailure) {
+                    mediaUpdateFailed = true
                     immediatePropertiesApplied = false
                 }
             }
@@ -371,6 +377,8 @@ internal class StudioPlanPrimPropertyApplier(
         return PrimPropertyApplyResult(
             immediatePropertiesApplied = immediatePropertiesApplied,
             hasDeferredMaterials = hasDeferredMaterials,
+            pbrBaseFetchFailed = pbrBaseFetchFailed,
+            mediaUpdateFailed = mediaUpdateFailed,
         )
     }
 
