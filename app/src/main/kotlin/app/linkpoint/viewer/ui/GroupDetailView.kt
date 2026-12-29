@@ -15,6 +15,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.group.GroupMemberInactivity
+import app.linkpoint.core.group.GroupMemberInactivityFilter
+import app.linkpoint.core.group.GroupMemberSortMode
 import app.linkpoint.core.model.GroupAccountingState
 import app.linkpoint.core.model.GroupAccountingSubView
 import app.linkpoint.core.model.GroupBanListState
@@ -31,8 +35,13 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
+import app.linkpoint.viewer.groups.ViewerHostScheduledNoticeAdapter
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -191,7 +200,42 @@ internal fun GroupDetailView(
     var memberSearch by remember(current.id) { mutableStateOf("") }
     var selectedRoleFilter by remember(current.id) { mutableStateOf<String?>(null) }
     var roleFilterExpanded by remember(current.id) { mutableStateOf(false) }
+    var inactivityFilter by remember(current.id) { mutableStateOf(GroupMemberInactivityFilter.ALL) }
+    var memberSortMode by remember(current.id) { mutableStateOf(GroupMemberSortMode.DEFAULT) }
+    var selectionMode by remember(current.id) { mutableStateOf(false) }
+    var selectedMemberIds by remember(current.id) { mutableStateOf<Set<UUID>>(emptySet()) }
+    var skippedProtectedCount by remember(current.id) { mutableIntStateOf(0) }
+    var banSelectionMode by remember(current.id) { mutableStateOf(false) }
+    var selectedBanIds by remember(current.id) { mutableStateOf<Set<UUID>>(emptySet()) }
     var visibleMemberLimit by remember(current.id) { mutableIntStateOf(20) }
+    val accountScope = remember(host, current.id) {
+        ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+    }
+    val composerStore = remember(ctx) { ScheduledGroupNoticeCoordinator.store(ctx) }
+    val composerRevision by composerStore.revision.collectAsStateWithLifecycle()
+    val scheduledNotices = remember(accountScope, current.id, composerRevision) {
+        composerStore.loadScheduledNotices(accountScope, current.id)
+    }
+    LaunchedEffect(host, accountScope) {
+        ScheduledGroupNoticeCoordinator.registerActiveHost(host, accountScope)
+    }
+    LaunchedEffect(isConnected, current.id, accountScope) {
+        if (isConnected) {
+            ScheduledGroupNoticeCoordinator.registerActiveHost(host, accountScope)
+            val _ = ScheduledGroupNoticeCoordinator.processDueNotices(ctx)
+        }
+    }
+    LaunchedEffect(activeTab) {
+        if (activeTab != GroupDetailTab.MEMBERS) {
+            selectionMode = false
+            selectedMemberIds = emptySet()
+            skippedProtectedCount = 0
+        }
+        if (activeTab != GroupDetailTab.BANS) {
+            banSelectionMode = false
+            selectedBanIds = emptySet()
+        }
+    }
     var noticeSearch by remember(current.id) { mutableStateOf("") }
     var noticeAttachmentsOnly by remember(current.id) { mutableStateOf(false) }
     var noticeSortMode by remember(current.id) { mutableStateOf(GroupNoticeSortMode.DATE_DESC) }
@@ -275,22 +319,36 @@ internal fun GroupDetailView(
             locale = defaultLocale,
         )
     }
-    val filteredMembers = remember(membersState.members, knownNames, memberSearch, selectedRoleFilter) {
-        val query = memberSearch.trim().lowercase()
-        membersState.members.filter { member ->
-            val resolvedName = knownNames[member.agentId].orEmpty()
-            val roleLabel = member.title.ifBlank {
-                if (member.isOwner) "Owner" else ""
-            }
-            val matchesQuery = query.isEmpty() ||
-                resolvedName.lowercase().contains(query) ||
-                roleLabel.lowercase().contains(query) ||
-                member.agentId.toString().lowercase().contains(query)
-            val matchesRole = selectedRoleFilter == null ||
-                roleLabel.equals(selectedRoleFilter, ignoreCase = true)
-            matchesQuery && matchesRole
-        }
+    val filteredMembers = remember(
+        membersState.members,
+        knownNames,
+        memberSearch,
+        selectedRoleFilter,
+        inactivityFilter,
+        memberSortMode,
+    ) {
+        GroupMemberInactivity.filterAndSort(
+            members = membersState.members,
+            knownNames = knownNames,
+            query = memberSearch,
+            selectedRoleFilter = selectedRoleFilter,
+            inactivityFilter = inactivityFilter,
+            sortMode = memberSortMode,
+        )
     }
+    val canBulkTriage = canManageMemberRoles || canEject || (canBanAccess && banListState.capAvailable)
+    val selfAgentId = host.session.selfId
+    val eligibleFilteredIds = remember(filteredMembers, selfAgentId) {
+        filteredMembers
+            .asSequence()
+            .filter { !it.isOwner && it.agentId != selfAgentId }
+            .map { it.agentId }
+            .toSet()
+    }
+    val protectedFilteredCount = remember(filteredMembers, selfAgentId) {
+        filteredMembers.count { it.isOwner || it.agentId == selfAgentId }
+    }
+    val allEligibleSelected = eligibleFilteredIds.isNotEmpty() && eligibleFilteredIds.all { it in selectedMemberIds }
 
     val displayedMembers = remember(filteredMembers, visibleMemberLimit) {
         filteredMembers.take(visibleMemberLimit)
@@ -409,7 +467,8 @@ internal fun GroupDetailView(
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val canSetGroup = rememberRlvaCanSetGroup(host)
-                val foldBottomActionsIntoList = shouldFoldGroupDetailBottomActionsIntoList(maxHeight)
+                val showBulkMembersBar = activeTab == GroupDetailTab.MEMBERS && selectionMode && canBulkTriage
+                val foldBottomActionsIntoList = !showBulkMembersBar && shouldFoldGroupDetailBottomActionsIntoList(maxHeight)
                 val bottomActionsBar: @Composable () -> Unit = {
                     ThemedHorizontalDivider()
                     AdaptiveCompactActionRow(
@@ -543,10 +602,15 @@ internal fun GroupDetailView(
                                 )
                             }
                             Column(modifier = Modifier.weight(1f).padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)) {
+                                val detailHeaderIsEditorial = LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL
+                                val detailHeaderTitleStyle = if (detailHeaderIsEditorial) {
+                                    LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+                                } else {
+                                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                }
                                 Text(
                                     text = groupHeaderTitle,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    style = detailHeaderTitleStyle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -654,6 +718,28 @@ internal fun GroupDetailView(
 
                             GroupDetailTab.NOTICES -> groupDetailNoticesItems(
                                 host = host, current = current, canSendNotices = canSendNotices,
+                                isConnected = isConnected,
+                                scheduledNotices = scheduledNotices,
+                                onSendScheduledNoticeNow = { notice ->
+                                    val result = ScheduledGroupNoticeCoordinator.sendScheduledNoticeNow(
+                                        context = ctx,
+                                        notice = notice,
+                                        session = ViewerHostScheduledNoticeAdapter(host, accountScope),
+                                    )
+                                    val err = result.exceptionOrNull()?.message
+                                    if (result.isFailure) {
+                                        showMemberSnackbar(err ?: ctx.getString(R.string.group_scheduled_notice_status_failed))
+                                    } else {
+                                        showMemberSnackbar(ctx.getString(R.string.group_scheduled_notice_sent_snackbar))
+                                    }
+                                },
+                                onCancelScheduledNotice = { notice ->
+                                    val _ = ScheduledGroupNoticeCoordinator.cancelAndDeleteNotice(
+                                        context = ctx,
+                                        accountScope = accountScope,
+                                        noticeId = notice.id,
+                                    )
+                                },
                                 noticeSearch = noticeSearch, onNoticeSearchChange = { noticeSearch = it },
                                 noticeAttachmentsOnly = noticeAttachmentsOnly,
                                 onNoticeAttachmentsOnlyChange = { noticeAttachmentsOnly = it },
@@ -684,11 +770,49 @@ internal fun GroupDetailView(
                                 banListState = banListState,
                                 isConnected = isConnected, canInvite = canInvite, canEject = canEject,
                                 canBanAccess = canBanAccess, canManageMemberRoles = canManageMemberRoles,
+                                scheduledNotices = scheduledNotices,
+                                onManageScheduledNotices = { activeTab = GroupDetailTab.NOTICES },
                                 memberSearch = memberSearch, onMemberSearchChange = { memberSearch = it },
                                 selectedRoleFilter = selectedRoleFilter,
                                 onSelectedRoleFilterChange = { selectedRoleFilter = it },
                                 roleFilterExpanded = roleFilterExpanded,
                                 onRoleFilterExpandedChange = { roleFilterExpanded = it },
+                                inactivityFilter = inactivityFilter,
+                                onInactivityFilterChange = { next ->
+                                    inactivityFilter = next
+                                    skippedProtectedCount = 0
+                                },
+                                memberSortMode = memberSortMode,
+                                onMemberSortModeChange = { memberSortMode = it },
+                                canBulkTriage = canBulkTriage,
+                                selectionMode = selectionMode,
+                                onToggleSelectionMode = {
+                                    selectionMode = !selectionMode
+                                    if (!selectionMode) {
+                                        selectedMemberIds = emptySet()
+                                        skippedProtectedCount = 0
+                                    }
+                                },
+                                selectedMemberIds = selectedMemberIds,
+                                onToggleMemberSelected = { agentId ->
+                                    selectedMemberIds = if (agentId in selectedMemberIds) {
+                                        selectedMemberIds - agentId
+                                    } else {
+                                        selectedMemberIds + agentId
+                                    }
+                                },
+                                eligibleVisibleCount = eligibleFilteredIds.size,
+                                allEligibleSelected = allEligibleSelected,
+                                onToggleSelectAllVisible = {
+                                    if (allEligibleSelected) {
+                                        selectedMemberIds = selectedMemberIds - eligibleFilteredIds
+                                        skippedProtectedCount = 0
+                                    } else {
+                                        selectedMemberIds = selectedMemberIds + eligibleFilteredIds
+                                        skippedProtectedCount = protectedFilteredCount
+                                    }
+                                },
+                                skippedProtectedCount = skippedProtectedCount,
                                 visibleMemberLimit = visibleMemberLimit,
                                 onVisibleMemberLimitChange = { visibleMemberLimit = it },
                                 filteredMembers = filteredMembers, displayedMembers = displayedMembers,
@@ -703,6 +827,23 @@ internal fun GroupDetailView(
                                     effectivePowers = effectivePowers, ownerRoleId = ownerRoleId,
                                     banListState = banListState, canBanAccess = canBanAccess,
                                     knownNames = knownNames, unbanFailedMsg = unbanFailedMsg,
+                                    banSelectionMode = banSelectionMode,
+                                    onToggleBanSelectionMode = {
+                                        banSelectionMode = !banSelectionMode
+                                        if (!banSelectionMode) selectedBanIds = emptySet()
+                                    },
+                                    selectedBanIds = selectedBanIds,
+                                    onToggleBanSelected = { agentId ->
+                                        selectedBanIds = if (agentId in selectedBanIds) {
+                                            selectedBanIds - agentId
+                                        } else {
+                                            selectedBanIds + agentId
+                                        }
+                                    },
+                                    onClearBanSelection = {
+                                        banSelectionMode = false
+                                        selectedBanIds = emptySet()
+                                    },
                                     parcelsState = parcelsState, accountingState = accountingState,
                                     totalContributedTier = totalContributedTier,
                                     canViewAccounting = canViewAccounting,
@@ -730,7 +871,49 @@ internal fun GroupDetailView(
                         }
                     }
 
-                    if (!foldBottomActionsIntoList) {
+                    if (showBulkMembersBar) {
+                        val clearSelection = {
+                            selectedMemberIds = emptySet()
+                            skippedProtectedCount = 0
+                            selectionMode = false
+                        }
+                        GroupMembersBulkActionBar(
+                            selectedCount = selectedMemberIds.size,
+                            canManageRoles = canManageMemberRoles,
+                            canEject = canEject,
+                            canBan = canBanAccess && banListState.capAvailable,
+                            isConnected = isConnected,
+                            applyOverlayBottomPadding = true,
+                            onBulkRoles = {
+                                val _ = runCatching {
+                                    if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
+                                    host.session.requestGroupRoleMembers(current.id)
+                                }
+                                modals.bulkAssignRolesTarget = BulkMemberActionRequest(
+                                    group = current,
+                                    memberIds = selectedMemberIds.toList(),
+                                    skippedProtectedCount = skippedProtectedCount,
+                                    onCompleted = clearSelection,
+                                )
+                            },
+                            onBulkEject = {
+                                modals.confirmBulkEject = BulkMemberActionRequest(
+                                    group = current,
+                                    memberIds = selectedMemberIds.toList(),
+                                    skippedProtectedCount = skippedProtectedCount,
+                                    onCompleted = clearSelection,
+                                )
+                            },
+                            onBulkBan = {
+                                modals.confirmBulkBan = BulkMemberActionRequest(
+                                    group = current,
+                                    memberIds = selectedMemberIds.toList(),
+                                    skippedProtectedCount = skippedProtectedCount,
+                                    onCompleted = clearSelection,
+                                )
+                            },
+                        )
+                    } else if (!foldBottomActionsIntoList) {
                         bottomActionsBar()
                     }
                 }

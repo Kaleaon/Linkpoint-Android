@@ -758,12 +758,13 @@ internal fun BuildStudioFeaturesTab(
         }
     }
 
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("build_features_tab"),
-        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.sectionCardStackSpacing),
     ) {
         val bannerFeedback = when {
             !isConnected -> AsyncActionFeedback.Error(backend.disconnectedMessage)

@@ -2,7 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -51,8 +50,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -343,10 +340,9 @@ internal fun OfflineDressingRoomSheet(
     }
 
     val effectiveAudit = liveAudit ?: loadState.initialAudit
-    val density = LocalDensity.current
-    val containerSize = LocalWindowInfo.current.containerSize
-    val windowWidthDp = with(density) { containerSize.width.toDp() }
-    val windowHeightDp = with(density) { containerSize.height.toDp() }
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val windowWidthDp = windowLayoutClass.widthDp.dp
+    val windowHeightDp = windowLayoutClass.heightDp.dp
     val isTabletOrDesktop = resolveTabletModalBounds(
         windowWidthDp = windowWidthDp,
         windowHeightDp = windowHeightDp,
@@ -743,8 +739,10 @@ private fun DressingRoomViewport(
                         .testTag("offline_dressing_room_3d_surface"),
                 ) {
                     key(renderer) {
+                        // Use TextureView so the 3D viewport honors rounded Compose clips and vertical scroll
+                        // without SurfaceView corner bleed or header punch-through (see DialogCameraPreview).
                         AndroidView(
-                            factory = { ctx -> SurfaceView(ctx) },
+                            factory = { ctx -> TextureView(ctx) },
                             update = { view -> renderer.attach(view) },
                             modifier = Modifier.fillMaxSize(),
                         )

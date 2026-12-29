@@ -5,7 +5,9 @@ import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.AssetStreamingTier
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.PrimToColladaExporter
@@ -13,8 +15,11 @@ import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -242,5 +247,177 @@ class OfflineColladaExportDecodeCapsTest {
         } finally {
             val _ = cacheDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun exportBoundsDecodedMeshCacheWithLruEvictionAndOversizedSkip() {
+        val sphereDae = PrimToColladaExporter.exportPrimParams(
+            params = PrimParams(pathCurve = 0x20, profileCurve = 5),
+            name = "CacheSphere",
+        )
+        val uploadModel = MeshUploadEncoder.parseCollada(sphereDae.daeBytes, "CacheSphere.dae")
+        val llMeshBytes = MeshUploadEncoder.encodeMultiLodPackage(uploadModel).llMeshBytes
+
+        // 1. Within cache cap: shared mesh across 3 prims and Pass 1 + Pass 2 decodes raw bytes only once.
+        val meshA = UUID.randomUUID()
+        val meshB = UUID.randomUUID()
+        val rawMeshACalls = AtomicInteger(0)
+        val sharedSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = listOf(
+                meshPrim(localId = 5001L, assetId = meshA),
+                meshPrim(localId = 5002L, assetId = meshB),
+                meshPrim(localId = 5003L, assetId = meshA),
+            ),
+            output = ByteArrayOutputStream(),
+            meshBytesProvider = { id ->
+                if (id == meshA) {
+                    val _ = rawMeshACalls.incrementAndGet()
+                }
+                if (id == meshA || id == meshB) llMeshBytes else null
+            },
+        )
+        assertEquals(3, sharedSummary.primCount)
+        assertEquals("Shared mesh asset should hit decodedMeshCache across Pass 1, Pass 2, and shared prims", 1, rawMeshACalls.get())
+
+        // 2. Entry-count LRU eviction: > DEFAULT_MESH_CACHE_MAX_ENTRIES (32) unique meshes evicts oldest.
+        val tinyFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val tinyDecoded = LlMesh.Decoded(lod = "high_lod", faces = listOf(tinyFace), hasSkin = false)
+        val uniqueIds = List(40) { UUID.randomUUID() }
+        val manyPrims = ArrayList<SimObject>(41)
+        for ((idx, id) in uniqueIds.withIndex()) {
+            manyPrims += meshPrim(localId = 5100L + idx, assetId = id)
+        }
+        manyPrims += meshPrim(localId = 5999L, assetId = uniqueIds.first())
+
+        val firstMeshCalls = AtomicInteger(0)
+        val manySummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = manyPrims,
+            output = ByteArrayOutputStream(),
+            decodedMeshProvider = { id, _ ->
+                if (id == uniqueIds.first()) {
+                    val _ = firstMeshCalls.incrementAndGet()
+                }
+                tinyDecoded
+            },
+        )
+        assertEquals(manyPrims.size, manySummary.primCount)
+        assertTrue(
+            "Oldest mesh entry should be evicted from bounded LRU cache and reloaded (calls=${firstMeshCalls.get()})",
+            firstMeshCalls.get() >= 2,
+        )
+
+        // 3. Byte-cap eviction: maxMeshCacheBytes fits 1 entry but not 2.
+        val largeFace = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 5), detail = 24).faces.first()
+        val largeDecoded = LlMesh.Decoded(lod = "high_lod", faces = listOf(largeFace), hasSkin = false)
+        val approxEntryBytes =
+            128L + 64L +
+                largeFace.positions.size.toLong() * Float.SIZE_BYTES +
+                largeFace.normals.size.toLong() * Float.SIZE_BYTES +
+                largeFace.uvs.size.toLong() * Float.SIZE_BYTES +
+                largeFace.indices.size.toLong() * Int.SIZE_BYTES
+
+        val byteCappedCalls = AtomicInteger(0)
+        val idA = UUID.randomUUID()
+        val idB = UUID.randomUUID()
+        val byteCappedSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = listOf(
+                meshPrim(localId = 6001L, assetId = idA),
+                meshPrim(localId = 6002L, assetId = idB),
+                meshPrim(localId = 6003L, assetId = idA),
+            ),
+            output = ByteArrayOutputStream(),
+            decodedMeshProvider = { id, _ ->
+                if (id == idA) {
+                    val _ = byteCappedCalls.incrementAndGet()
+                }
+                largeDecoded
+            },
+            maxMeshCacheBytes = approxEntryBytes + 256L,
+        )
+        assertEquals(3, byteCappedSummary.primCount)
+        assertTrue(
+            "Byte-bounded LRU cache must evict idA when idB is inserted (calls=${byteCappedCalls.get()})",
+            byteCappedCalls.get() >= 2,
+        )
+
+        // 4. Oversized single mesh (> maxMeshCacheBytes) is skipped from cache insertion.
+        val oversizedCalls = AtomicInteger(0)
+        val oversizedId = UUID.randomUUID()
+        val oversizedSummary = OfflineColladaExportHelper.exportSingleDaeToStream(
+            prims = listOf(
+                meshPrim(localId = 6101L, assetId = oversizedId),
+                meshPrim(localId = 6102L, assetId = oversizedId),
+            ),
+            output = ByteArrayOutputStream(),
+            decodedMeshProvider = { id, _ ->
+                if (id == oversizedId) {
+                    val _ = oversizedCalls.incrementAndGet()
+                }
+                largeDecoded
+            },
+            maxMeshCacheBytes = approxEntryBytes / 2L,
+        )
+        assertEquals(2, oversizedSummary.primCount)
+        assertTrue(
+            "Oversized decoded mesh must bypass cache insertion (calls=${oversizedCalls.get()})",
+            oversizedCalls.get() >= 4,
+        )
+    }
+
+    @Test
+    fun inspectPreflightWarningsDecouplesFormatToggleFromMeshDecoding() {
+        val meshId = UUID.randomUUID()
+        val localTexId = UUID.randomUUID()
+        val nineFaces = List(9) { idx ->
+            MeshFace(
+                faceIndex = idx,
+                positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
+                normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+                uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+                indices = intArrayOf(0, 1, 2),
+            )
+        }
+        val prim = meshPrim(localId = 7001L, assetId = meshId).copy(
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = localTexId,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+        )
+        val decodeCalls = AtomicInteger(0)
+        val inspection = OfflineColladaExportHelper.inspectPreflightWarnings(
+            prims = listOf(prim),
+            decodedMeshProvider = { id, _ ->
+                if (id == meshId) {
+                    val _ = decodeCalls.incrementAndGet()
+                    LlMesh.Decoded("high_lod", nineFaces, hasSkin = false)
+                } else {
+                    null
+                }
+            },
+            localTextureExists = { it == localTexId },
+        )
+
+        assertEquals(1, decodeCalls.get())
+        assertTrue(inspection.baseWarnings.any { it.contains("9") && it.contains("8") })
+        assertNotNull(inspection.singleDaeLocalTextureWarning)
+
+        val singleDaeWarnings = inspection.warningsFor(OfflineColladaExportFormat.SINGLE_DAE)
+        val lodZipWarnings = inspection.warningsFor(OfflineColladaExportFormat.LOD_ZIP_PACKAGE)
+        assertTrue(singleDaeWarnings.any { it.contains("Standalone .dae") })
+        assertFalse(lodZipWarnings.any { it.contains("Standalone .dae") })
+        assertTrue(lodZipWarnings.any { it.contains("9") && it.contains("8") })
+        assertEquals(1, decodeCalls.get())
     }
 }

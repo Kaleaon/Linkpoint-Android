@@ -77,7 +77,18 @@ internal fun InventoryDestinationFolderPickerDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (isUnifiedScroll) Modifier else Modifier.heightIn(max = 380.dp)),
+                .then(
+                    if (isUnifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier.adaptiveViewportMaxHeight(
+                            viewportFraction = 0.65f,
+                            minCapFloor = 200.dp,
+                            maxHeight = 640.dp,
+                            fallbackMaxHeight = 380.dp,
+                        )
+                    },
+                ),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             if (!errorMessage.isNullOrBlank()) {

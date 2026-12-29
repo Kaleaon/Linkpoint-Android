@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.MeshFace
@@ -14,8 +15,11 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.HeightmapSnapshot
 import app.linkpoint.viewer.world.Geometry
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.locks.LockSupport
 
 /**
  * Immutable build specification captured on the render thread so [BackgroundGeometryWorker] never
@@ -133,10 +137,11 @@ class ReadyPackedGeometry(
 }
 
 /**
- * Dedicated background geometry tessellation and pure-Kotlin vertex-packing worker with a bounded
- * priority queue keyed by [SharedGeometryKey] and a bounded [ReadyPackedGeometry] output queue.
+ * Dedicated background geometry tessellation and pure-Kotlin vertex-packing worker pool with a
+ * bounded priority queue keyed by [SharedGeometryKey] and a bounded [ReadyPackedGeometry] output
+ * queue.
  *
- * Runs on its own daemon thread so heavy prim/sculpt/foliage builds never stall
+ * Runs on bounded daemon worker threads so heavy prim/sculpt/foliage/rigged-mesh builds never stall
  * [BackgroundFramePrepWorker] octree culling or the Android UI render loop.
  */
 class BackgroundGeometryWorker(
@@ -151,6 +156,7 @@ class BackgroundGeometryWorker(
     private val facePacker: (MeshFace, FloatArray?, FloatArray?) -> PackedFilamentMeshFace = DEFAULT_FACE_PACKER,
     private val riggedFacePacker: (MeshFace, Int, FloatArray?, FloatArray?, FilamentVertexLayout?) -> PackedFilamentMeshFace =
         DEFAULT_RIGGED_FACE_PACKER,
+    workerCount: Int = DEFAULT_WORKER_THREADS,
 ) {
     data class DrainResult(
         val uploadedCount: Int,
@@ -169,6 +175,8 @@ class BackgroundGeometryWorker(
         val evictedQueuedCount: Long,
         val evictedReadyCount: Long,
         val cancelledStaleCount: Long,
+        val inFlightCount: Int = if (inFlight) 1 else 0,
+        val workerCount: Int = DEFAULT_WORKER_THREADS,
     )
 
     private class QueuedRequest(
@@ -180,46 +188,66 @@ class BackgroundGeometryWorker(
         val requesterLocalIds: MutableSet<Long>,
     )
 
+    private class InFlightJob(
+        val key: SharedGeometryKey,
+        var distanceSq: Float,
+        var includeCpuFaces: Boolean,
+        val epoch: Long,
+    )
+
+    private class WorkerScratch {
+        var tangent: FloatArray? = null
+        var bitangent: FloatArray? = null
+        var releaseGeneration: Long = 0L
+
+        fun acquireTangent(floatCount: Int): FloatArray {
+            val existing = tangent
+            if (existing != null && existing.size >= floatCount) return existing
+            return FloatArray(floatCount).also { tangent = it }
+        }
+
+        fun acquireBitangent(floatCount: Int): FloatArray {
+            val existing = bitangent
+            if (existing != null && existing.size >= floatCount) return existing
+            return FloatArray(floatCount).also { bitangent = it }
+        }
+
+        fun release(generation: Long) {
+            tangent = null
+            bitangent = null
+            releaseGeneration = generation
+        }
+    }
+
+    private val maxWorkerCount: Int = workerCount.coerceIn(MIN_WORKER_THREADS, MAX_WORKER_THREADS)
     private val ownsExecutor = executorOverride == null
     private val executor: ExecutorService = executorOverride
-        ?: Executors.newSingleThreadExecutor { r ->
-            Thread(
-                {
-                    onWorkerThreadStarted?.let { callback ->
-                        val _ = runCatching {
-                            val tid = tidProvider()
-                            if (tid > 0) {
-                                callback(tid)
-                            }
-                        }
-                    }
-                    r.run()
-                },
-                threadName,
-            ).apply { isDaemon = true }
-        }
+        ?: createWorkerExecutor(
+            threadName = threadName,
+            workerCount = maxWorkerCount,
+            tidProvider = tidProvider,
+            onWorkerThreadStarted = onWorkerThreadStarted,
+        )
 
     private val lock = Any()
     private val queuedByKey = LinkedHashMap<SharedGeometryKey, QueuedRequest>()
     private val readyByKey = LinkedHashMap<SharedGeometryKey, ReadyPackedGeometry>()
-    private var inFlightKey: SharedGeometryKey? = null
-    private var inFlightIncludeCpuFaces: Boolean = false
-    private var workerScheduled: Boolean = false
+    private val inFlightByKey = HashMap<SharedGeometryKey, InFlightJob>()
+    private var activeWorkers: Int = 0
     private var nextSequence: Long = 0L
     private var epoch: Long = 0L
     private var closed: Boolean = false
     private var readyBytes: Long = 0L
     private var maxReadyBytesLimit: Long = maxReadyBytes.coerceAtLeast(MIN_READY_BYTES)
-    private var pendingScratchRelease: Boolean = false
+    private var scratchReleaseGeneration: Long = 0L
 
     private var completedCount: Long = 0L
     private var evictedQueuedCount: Long = 0L
     private var evictedReadyCount: Long = 0L
     private var cancelledStaleCount: Long = 0L
 
-    // Worker-thread-only reusable tangent/bitangent scratch buffers bounded by [maxScratchFloats].
-    private var workerTangentScratch: FloatArray? = null
-    private var workerBitangentScratch: FloatArray? = null
+    // Per-worker-thread reusable tangent/bitangent scratch buffers bounded by [maxScratchFloats].
+    private val workerScratch: ThreadLocal<WorkerScratch> = ThreadLocal.withInitial { WorkerScratch() }
 
     /**
      * Enqueue a deduplicated async geometry build for [key].
@@ -251,9 +279,13 @@ class BackgroundGeometryWorker(
                 readyBytes = (readyBytes - existingReady.estimatedBytes).coerceAtLeast(0L)
             }
 
-            if (inFlightKey == key) {
-                if (includeCpuFaces && !inFlightIncludeCpuFaces) {
-                    inFlightIncludeCpuFaces = true
+            val existingInFlight = inFlightByKey[key]
+            if (existingInFlight != null && existingInFlight.epoch == epoch) {
+                if (safeDistSq < existingInFlight.distanceSq) {
+                    existingInFlight.distanceSq = safeDistSq
+                }
+                if (includeCpuFaces && !existingInFlight.includeCpuFaces) {
+                    existingInFlight.includeCpuFaces = true
                 }
                 return false
             }
@@ -291,7 +323,7 @@ class BackgroundGeometryWorker(
                 includeCpuFaces = includeCpuFaces,
                 requesterLocalIds = requesters,
             )
-            scheduleWorkerLocked()
+            scheduleWorkersLocked()
             return true
         }
     }
@@ -301,7 +333,7 @@ class BackgroundGeometryWorker(
 
     /** True when any request is queued, currently building, or ready to drain. */
     fun hasPendingWork(): Boolean = synchronized(lock) {
-        queuedByKey.isNotEmpty() || inFlightKey != null || readyByKey.isNotEmpty()
+        queuedByKey.isNotEmpty() || inFlightByKey.isNotEmpty() || readyByKey.isNotEmpty()
     }
 
     /** Pop the closest [ReadyPackedGeometry] entry (lowest `distanceSq`), or `null` if empty. */
@@ -393,7 +425,7 @@ class BackgroundGeometryWorker(
     /** Release ready buffers and scratch memory under OS memory pressure. */
     fun trimMemory(aggressive: Boolean) {
         synchronized(lock) {
-            pendingScratchRelease = true
+            scratchReleaseGeneration++
             if (aggressive) {
                 readyByKey.clear()
                 readyBytes = 0L
@@ -416,7 +448,7 @@ class BackgroundGeometryWorker(
             queuedByKey.clear()
             readyByKey.clear()
             readyBytes = 0L
-            pendingScratchRelease = true
+            scratchReleaseGeneration++
         }
     }
 
@@ -428,9 +460,8 @@ class BackgroundGeometryWorker(
             queuedByKey.clear()
             readyByKey.clear()
             readyBytes = 0L
-            inFlightKey = null
-            inFlightIncludeCpuFaces = false
-            pendingScratchRelease = true
+            inFlightByKey.clear()
+            scratchReleaseGeneration++
         }
         if (ownsExecutor) {
             val _ = executor.shutdownNow()
@@ -438,9 +469,10 @@ class BackgroundGeometryWorker(
     }
 
     fun stats(): WorkerStats = synchronized(lock) {
+        val activeInFlight = inFlightByKey.size
         WorkerStats(
             queuedCount = queuedByKey.size,
-            inFlight = inFlightKey != null,
+            inFlight = activeInFlight > 0,
             readyCount = readyByKey.size,
             readyBytes = readyBytes,
             maxReadyBytes = maxReadyBytesLimit,
@@ -448,6 +480,8 @@ class BackgroundGeometryWorker(
             evictedQueuedCount = evictedQueuedCount,
             evictedReadyCount = evictedReadyCount,
             cancelledStaleCount = cancelledStaleCount,
+            inFlightCount = activeInFlight,
+            workerCount = maxWorkerCount,
         )
     }
 
@@ -455,145 +489,190 @@ class BackgroundGeometryWorker(
         val deadlineNs = System.nanoTime() + timeoutMs.coerceAtLeast(1L) * 1_000_000L
         while (System.nanoTime() < deadlineNs) {
             val idle = synchronized(lock) {
-                queuedByKey.isEmpty() && inFlightKey == null && !workerScheduled
+                queuedByKey.isEmpty() && inFlightByKey.isEmpty() && activeWorkers == 0
             }
             if (idle) return true
-            Thread.sleep(2L)
+            LockSupport.parkNanos(100_000L)
         }
         return synchronized(lock) {
-            queuedByKey.isEmpty() && inFlightKey == null && !workerScheduled
+            queuedByKey.isEmpty() && inFlightByKey.isEmpty() && activeWorkers == 0
         }
     }
 
     internal fun awaitTerminationForTest(timeoutMs: Long): Boolean = executor.awaitTermination(timeoutMs, TimeUnit.MILLISECONDS)
 
-    private fun scheduleWorkerLocked() {
-        if (closed || workerScheduled) return
-        workerScheduled = true
-        val submitted = runCatching {
-            executor.execute(::runWorkerLoop)
-            true
-        }.getOrDefault(false)
-        if (!submitted) {
-            workerScheduled = false
+    private fun scheduleWorkersLocked() {
+        if (closed) return
+        while (!closed && activeWorkers < maxWorkerCount && activeWorkers < queuedByKey.size + inFlightByKey.size) {
+            activeWorkers++
+            val submitted = runCatching {
+                executor.execute(::runWorkerLoop)
+                true
+            }.getOrDefault(false)
+            if (!submitted) {
+                activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
+                return
+            }
         }
     }
 
     private fun runWorkerLoop() {
-        while (true) {
-            val job: QueuedRequest
-            val jobEpoch: Long
-            val releaseScratch: Boolean
-            synchronized(lock) {
-                releaseScratch = pendingScratchRelease
-                if (releaseScratch) {
-                    pendingScratchRelease = false
-                }
-                if (closed || queuedByKey.isEmpty()) {
-                    workerScheduled = false
-                    if (releaseScratch || closed) {
-                        workerTangentScratch = null
-                        workerBitangentScratch = null
-                    }
-                    return
-                }
-                val next = findClosestQueuedLocked()
-                if (next == null) {
-                    workerScheduled = false
-                    return
-                }
-                queuedByKey.remove(next.key)
-                inFlightKey = next.key
-                inFlightIncludeCpuFaces = next.includeCpuFaces
-                job = next
-                jobEpoch = epoch
-            }
-            if (releaseScratch) {
-                workerTangentScratch = null
-                workerBitangentScratch = null
-            }
-
-            val spec = job.spec
-            if (spec is GeometryBuildSpec.RiggedMesh) {
-                val prepared = runCatching { prepareRiggedMesh(spec) }.getOrNull()
-                val stillValidBeforePack = synchronized(lock) { !closed && epoch == jobEpoch }
-                val optimizedFaces = if (stillValidBeforePack && prepared != null) {
-                    runCatching {
-                        prepared.faces.map { face ->
-                            VertexCacheOptimizer.optimizeFace(face, remapVertexFetch = true)
+        val scratch = workerScratch.get() ?: WorkerScratch().also { workerScratch.set(it) }
+        var decremented = false
+        var currentInFlight: InFlightJob? = null
+        try {
+            while (true) {
+                val job: QueuedRequest
+                val inFlightJob: InFlightJob
+                val jobEpoch: Long
+                val currentScratchGen: Long
+                synchronized(lock) {
+                    currentScratchGen = scratchReleaseGeneration
+                    if (closed || queuedByKey.isEmpty()) {
+                        activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
+                        decremented = true
+                        if (closed || scratch.releaseGeneration != currentScratchGen) {
+                            scratch.release(currentScratchGen)
                         }
-                    }.getOrNull() ?: prepared.faces
-                } else {
-                    null
+                        return
+                    }
+                    val next = findClosestQueuedLocked()
+                    if (next == null) {
+                        activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
+                        decremented = true
+                        if (scratch.releaseGeneration != currentScratchGen) {
+                            scratch.release(currentScratchGen)
+                        }
+                        return
+                    }
+                    queuedByKey.remove(next.key)
+                    jobEpoch = epoch
+                    inFlightJob = InFlightJob(
+                        key = next.key,
+                        distanceSq = next.distanceSq,
+                        includeCpuFaces = next.includeCpuFaces,
+                        epoch = jobEpoch,
+                    )
+                    inFlightByKey[next.key] = inFlightJob
+                    currentInFlight = inFlightJob
+                    job = next
                 }
-                val packedFaces = if (stillValidBeforePack && prepared != null && !optimizedFaces.isNullOrEmpty()) {
-                    val maxBoneIdx = (prepared.boneCount - 1).coerceIn(0, spec.maxBones)
-                    runCatching { packRiggedFacesOnWorker(optimizedFaces, maxBoneIdx) }.getOrNull()
+                if (scratch.releaseGeneration != currentScratchGen) {
+                    scratch.release(currentScratchGen)
+                }
+
+                val spec = job.spec
+                if (spec is GeometryBuildSpec.RiggedMesh) {
+                    val prepared = runCatching { prepareRiggedMesh(spec) }.getOrNull()
+                    val stillValidBeforePack = synchronized(lock) { !closed && epoch == jobEpoch }
+                    val optimizedFaces = if (stillValidBeforePack && prepared != null) {
+                        runCatching {
+                            prepared.faces.map { face ->
+                                VertexCacheOptimizer.optimizeFace(face, remapVertexFetch = true)
+                            }
+                        }.getOrNull() ?: prepared.faces
+                    } else {
+                        null
+                    }
+                    val packedFaces = if (stillValidBeforePack && prepared != null && !optimizedFaces.isNullOrEmpty()) {
+                        val maxBoneIdx = (prepared.boneCount - 1).coerceIn(0, spec.maxBones)
+                        runCatching { packRiggedFacesOnWorker(optimizedFaces, maxBoneIdx, scratch) }.getOrNull()
+                    } else {
+                        null
+                    }
+
+                    synchronized(lock) {
+                        val keepCpuFaces = inFlightJob.includeCpuFaces
+                        val finalDistanceSq = inFlightJob.distanceSq
+                        if (inFlightByKey[job.key] === inFlightJob) {
+                            val _ = inFlightByKey.remove(job.key)
+                        }
+                        currentInFlight = null
+                        if (!closed && epoch == jobEpoch && prepared != null && !packedFaces.isNullOrEmpty()) {
+                            val ready = ReadyPackedGeometry(
+                                key = job.key,
+                                packedFaces = packedFaces,
+                                cpuFaces = if (keepCpuFaces) optimizedFaces else null,
+                                distanceSq = finalDistanceSq,
+                                epoch = jobEpoch,
+                                activeJointIndices = prepared.activeJointIndices,
+                                jointBounds = prepared.jointBounds,
+                                boneCount = prepared.boneCount,
+                                meshLevelCompacted = prepared.meshLevelCompacted,
+                            )
+                            publishReadyLocked(ready)
+                            completedCount++
+                        }
+                    }
+                    continue
+                }
+
+                val cpuFaces = runCatching { buildCpuFaces(spec) }.getOrNull()
+                val stillValidBeforePack = synchronized(lock) { !closed && epoch == jobEpoch }
+                val allowVertexFetchRemap = !job.includeCpuFaces && spec !is GeometryBuildSpec.PackOnly
+                val optimizedFaces = if (stillValidBeforePack && !cpuFaces.isNullOrEmpty()) {
+                    runCatching {
+                        cpuFaces.map { face ->
+                            VertexCacheOptimizer.optimizeFace(face, remapVertexFetch = allowVertexFetchRemap)
+                        }
+                    }.getOrNull() ?: cpuFaces
+                } else {
+                    cpuFaces
+                }
+                val packedFaces = if (stillValidBeforePack && !optimizedFaces.isNullOrEmpty()) {
+                    runCatching { packFacesOnWorker(optimizedFaces, scratch) }.getOrNull()
                 } else {
                     null
                 }
 
                 synchronized(lock) {
-                    val keepCpuFaces = job.includeCpuFaces || inFlightIncludeCpuFaces
-                    inFlightKey = null
-                    inFlightIncludeCpuFaces = false
-                    if (!closed && epoch == jobEpoch && prepared != null && !packedFaces.isNullOrEmpty()) {
+                    val keepCpuFaces = inFlightJob.includeCpuFaces
+                    val finalDistanceSq = inFlightJob.distanceSq
+                    if (inFlightByKey[job.key] === inFlightJob) {
+                        val _ = inFlightByKey.remove(job.key)
+                    }
+                    currentInFlight = null
+                    if (!closed && epoch == jobEpoch && !packedFaces.isNullOrEmpty()) {
                         val ready = ReadyPackedGeometry(
                             key = job.key,
                             packedFaces = packedFaces,
                             cpuFaces = if (keepCpuFaces) optimizedFaces else null,
-                            distanceSq = job.distanceSq,
+                            distanceSq = finalDistanceSq,
                             epoch = jobEpoch,
-                            activeJointIndices = prepared.activeJointIndices,
-                            jointBounds = prepared.jointBounds,
-                            boneCount = prepared.boneCount,
-                            meshLevelCompacted = prepared.meshLevelCompacted,
                         )
                         publishReadyLocked(ready)
                         completedCount++
                     }
                 }
-                continue
             }
-
-            val cpuFaces = runCatching { buildCpuFaces(spec) }.getOrNull()
-            val stillValidBeforePack = synchronized(lock) { !closed && epoch == jobEpoch }
-            val allowVertexFetchRemap = !job.includeCpuFaces && spec !is GeometryBuildSpec.PackOnly
-            val optimizedFaces = if (stillValidBeforePack && !cpuFaces.isNullOrEmpty()) {
-                runCatching {
-                    cpuFaces.map { face ->
-                        VertexCacheOptimizer.optimizeFace(face, remapVertexFetch = allowVertexFetchRemap)
-                    }
-                }.getOrNull() ?: cpuFaces
-            } else {
-                cpuFaces
-            }
-            val packedFaces = if (stillValidBeforePack && !optimizedFaces.isNullOrEmpty()) {
-                runCatching { packFacesOnWorker(optimizedFaces) }.getOrNull()
-            } else {
-                null
-            }
-
+        } finally {
+            var isClosed = false
+            var currentScratchGen = 0L
             synchronized(lock) {
-                val keepCpuFaces = job.includeCpuFaces || inFlightIncludeCpuFaces
-                inFlightKey = null
-                inFlightIncludeCpuFaces = false
-                if (!closed && epoch == jobEpoch && !packedFaces.isNullOrEmpty()) {
-                    val ready = ReadyPackedGeometry(
-                        key = job.key,
-                        packedFaces = packedFaces,
-                        cpuFaces = if (keepCpuFaces) optimizedFaces else null,
-                        distanceSq = job.distanceSq,
-                        epoch = jobEpoch,
-                    )
-                    publishReadyLocked(ready)
-                    completedCount++
+                currentInFlight?.let { jobRef ->
+                    if (inFlightByKey[jobRef.key] === jobRef) {
+                        val _ = inFlightByKey.remove(jobRef.key)
+                    }
                 }
+                if (!decremented) {
+                    activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
+                }
+                isClosed = closed
+                currentScratchGen = scratchReleaseGeneration
+            }
+            if (isClosed || scratch.releaseGeneration != currentScratchGen) {
+                scratch.release(currentScratchGen)
+            }
+            if (isClosed) {
+                workerScratch.remove()
             }
         }
     }
 
-    private fun packFacesOnWorker(faces: List<MeshFace>): List<PackedFilamentMeshFace> {
+    private fun packFacesOnWorker(
+        faces: List<MeshFace>,
+        scratch: WorkerScratch,
+    ): List<PackedFilamentMeshFace> {
         val useDefaultPacker = facePacker === DEFAULT_FACE_PACKER
         val consolidatedLayout = if (useDefaultPacker) {
             Geometry.selectConsolidatedVertexLayout(faces)
@@ -606,8 +685,8 @@ class BackgroundGeometryWorker(
             val tScratch: FloatArray?
             val bScratch: FloatArray?
             if (floatCount in 1..maxScratchFloats) {
-                tScratch = acquireWorkerTangentScratch(floatCount)
-                bScratch = acquireWorkerBitangentScratch(floatCount)
+                tScratch = scratch.acquireTangent(floatCount)
+                bScratch = scratch.acquireBitangent(floatCount)
             } else {
                 tScratch = null
                 bScratch = null
@@ -629,6 +708,7 @@ class BackgroundGeometryWorker(
     private fun packRiggedFacesOnWorker(
         faces: List<MeshFace>,
         maxBoneIndex: Int,
+        scratch: WorkerScratch,
     ): List<PackedFilamentMeshFace> {
         val consolidatedLayout = Geometry.selectConsolidatedVertexLayout(faces)
         val out = ArrayList<PackedFilamentMeshFace>(faces.size)
@@ -637,8 +717,8 @@ class BackgroundGeometryWorker(
             val tScratch: FloatArray?
             val bScratch: FloatArray?
             if (floatCount in 1..maxScratchFloats) {
-                tScratch = acquireWorkerTangentScratch(floatCount)
-                bScratch = acquireWorkerBitangentScratch(floatCount)
+                tScratch = scratch.acquireTangent(floatCount)
+                bScratch = scratch.acquireBitangent(floatCount)
             } else {
                 tScratch = null
                 bScratch = null
@@ -646,18 +726,6 @@ class BackgroundGeometryWorker(
             out += riggedFacePacker(face, maxBoneIndex, tScratch, bScratch, consolidatedLayout)
         }
         return out
-    }
-
-    private fun acquireWorkerTangentScratch(floatCount: Int): FloatArray {
-        val existing = workerTangentScratch
-        if (existing != null && existing.size >= floatCount) return existing
-        return FloatArray(floatCount).also { workerTangentScratch = it }
-    }
-
-    private fun acquireWorkerBitangentScratch(floatCount: Int): FloatArray {
-        val existing = workerBitangentScratch
-        if (existing != null && existing.size >= floatCount) return existing
-        return FloatArray(floatCount).also { workerBitangentScratch = it }
     }
 
     private fun publishReadyLocked(ready: ReadyPackedGeometry) {
@@ -757,6 +825,68 @@ class BackgroundGeometryWorker(
         const val DEFAULT_MAX_READY_BYTES: Long = 16L * 1024L * 1024L
         const val MIN_READY_BYTES: Long = 256L * 1024L
         const val DEFAULT_MAX_SCRATCH_FLOATS: Int = 262_144
+        const val MIN_WORKER_THREADS: Int = 1
+        const val MAX_WORKER_THREADS: Int = 4
+        const val DEFAULT_WORKER_THREADS: Int = MIN_WORKER_THREADS
+        private const val DEFAULT_WORKER_KEEP_ALIVE_SECONDS: Long = 30L
+
+        /**
+         * Compute bounded background geometry build worker concurrency for [deviceTier].
+         *
+         * - [DeviceTier.CONSTRAINED]: 1 thread
+         * - [DeviceTier.STANDARD]: `minOf(2, maxOf(1, processors / 2))`
+         * - [DeviceTier.HIGH_END]: `(processors / 2).coerceIn(2, 4)`
+         */
+        fun workerCountForDeviceTier(
+            deviceTier: DeviceTier,
+            availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+        ): Int {
+            val processors = availableProcessors.coerceAtLeast(1)
+            return when (deviceTier) {
+                DeviceTier.CONSTRAINED -> 1
+                DeviceTier.STANDARD -> minOf(2, maxOf(1, processors / 2))
+                DeviceTier.HIGH_END -> (processors / 2).coerceIn(2, MAX_WORKER_THREADS)
+            }
+        }
+
+        internal fun createWorkerExecutor(
+            threadName: String,
+            workerCount: Int,
+            tidProvider: () -> Int = { 0 },
+            onWorkerThreadStarted: ((Int) -> Unit)? = null,
+        ): ThreadPoolExecutor {
+            val safeWorkers = workerCount.coerceIn(MIN_WORKER_THREADS, MAX_WORKER_THREADS)
+            val threadCounter = AtomicInteger(1)
+            return ThreadPoolExecutor(
+                safeWorkers,
+                safeWorkers,
+                DEFAULT_WORKER_KEEP_ALIVE_SECONDS,
+                TimeUnit.SECONDS,
+                LinkedBlockingQueue(),
+            ) { runnable ->
+                val resolvedName = if (safeWorkers > 1) {
+                    "$threadName-${threadCounter.getAndIncrement()}"
+                } else {
+                    threadName
+                }
+                Thread(
+                    {
+                        onWorkerThreadStarted?.let { callback ->
+                            val _ = runCatching {
+                                val tid = tidProvider()
+                                if (tid > 0) {
+                                    callback(tid)
+                                }
+                            }
+                        }
+                        runnable.run()
+                    },
+                    resolvedName,
+                ).apply { isDaemon = true }
+            }.apply {
+                allowCoreThreadTimeOut(true)
+            }
+        }
 
         /** Compute a ready-queue direct-buffer ceiling bounded within [poolGeometryBudgetBytes]. */
         fun readyBytesCeilingForPool(poolGeometryBudgetBytes: Long): Long {

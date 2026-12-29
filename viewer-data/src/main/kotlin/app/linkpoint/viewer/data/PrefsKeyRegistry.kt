@@ -153,6 +153,8 @@ object PrefsKeyRegistry {
         "mcp_enabled",
         "mcp_app_functions_enabled",
         "external_routine_intent_enabled",
+        Prefs.KEY_VOICE_SHORTCUTS_SYNC_ENABLED,
+        Prefs.KEY_VOICE_SHORTCUTS_CONFIRM_ROUTINES,
         "mcp_lan_enabled",
         "mcp_access_scope",
         "mcp_public_endpoint_url",
@@ -232,6 +234,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("crt_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("glass_effects_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("large_type_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("color_vision_mode", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec("dyslexia_reading_mode_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_CHAT_FONT_SIZE, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -431,6 +435,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("world_haptics_quiet_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("music_beat_haptics_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("music_beat_haptics_intensity", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("wayfinding_haptics_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("wayfinding_haptics_intensity", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("auto_send_dictated_chat", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_PLAY_TYPING_ANIMATION, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SEND_LOCAL_TYPING_INDICATORS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
@@ -584,6 +590,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_FRIEND_PRESENCE_SOUND, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_LIST, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_NEGATIVE_LIST, SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
@@ -640,6 +647,7 @@ object PrefsKeyRegistry {
         PrefixPrefKeySpec(Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
+        PrefixPrefKeySpec(Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec(Prefs.KEY_AUTOMATION_RULES_V2_PREFIX, SettingsCategory.SOCIAL_AO, PrefValueType.STRING),
         PrefixPrefKeySpec("ao_profile_", SettingsCategory.SOCIAL_AO, PrefValueType.STRING),

@@ -91,6 +91,7 @@ internal class WorldRendererDiagnosticsDelegate(
             destroyCategoryBeaconResources()
             physicsOverlayRenderer.clearGpuResources(engine, scene)
             arrayGhostOverlayRenderer.clearGpuResources(engine, scene)
+            renderMetadataOverlayRenderer.clearGpuResources(engine, scene)
             if (!renderDebugFilter.showWireframe) {
                 evictWireframeIndexBuffers()
             }

@@ -330,6 +330,7 @@ internal fun ColumnScope.PlacesLandmarksTabContent(
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
     if (tileView) {
         LazyVerticalGrid(
+            // guardrail-allow-unbounded-adaptive-grid: drawer-clamped width bounds adaptive columns
             columns = GridCells.Adaptive(minSize = 160.dp),
             modifier = (if (unifiedScroll) Modifier.heightIn(max = 360.dp) else Modifier.weight(1f))
                 .fillMaxWidth()

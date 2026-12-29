@@ -212,9 +212,19 @@ fun LinkpointStateBlock(
     } else {
         look.densityTokens.listSpacing
     }
+    val resolvedCardContainer = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = containerColor,
+    )
     val compactCardPadding = if (compactInline) {
         PaddingValues(
-            horizontal = look.densityTokens.cardPadding,
+            horizontal = resolveThemedCardHorizontalPadding(
+                look = look,
+                defaultHorizontal = look.densityTokens.cardPadding,
+                containerColor = resolvedCardContainer,
+            ),
             vertical = (look.densityTokens.cardPadding / 2).coerceAtLeast(6.dp),
         )
     } else {

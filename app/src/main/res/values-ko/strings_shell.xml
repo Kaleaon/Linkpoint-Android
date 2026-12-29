@@ -508,6 +508,7 @@
     <string name="offline_build_edit_kind_prim_params">모양 매개변수</string>
     <string name="offline_build_edit_kind_rotation">회전</string>
     <string name="offline_build_edit_kind_scale">크기</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">하위 오브젝트 메시 편집</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="other">%1$s 다시 실행함(프림 %2$d개)</item>
     </plurals>
@@ -557,6 +558,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">뷰포트를 3D 미리보기 모드로 전환</string>
     <string name="offline_build_studio_viewport_reset">보기 초기화</string>
     <string name="offline_build_studio_viewport_reset_cd">3D 뷰포트 카메라 초기화</string>
+    <string name="offline_build_sub_object_banner_converted">편집 가능한 메시로 변환되었습니다. 이 프림의 매개변수 모양 슬라이더는 이제 비활성화됩니다.</string>
+    <string name="offline_build_sub_object_banner_locked">하위 오브젝트 메시 형상을 변환하거나 편집하기 전에 이 프림의 잠금을 해제하세요.</string>
+    <string name="offline_build_sub_object_banner_rigged">스킨 가중치나 조인트가 있는 리깅 메시는 하위 오브젝트 모드에서 편집할 수 없습니다.</string>
+    <string name="offline_build_sub_object_convert_action">편집 가능한 메시로 변환</string>
+    <string name="offline_build_sub_object_convert_confirm">변환</string>
+    <string name="offline_build_sub_object_convert_dialog_body">이 매개변수 프림을 편집 가능한 메시로 변환하면 현재 모양이 정점, 모서리, 삼각형으로 고정됩니다. 매개변수 모양 슬라이더는 더 이상 적용되지 않지만 변환을 실행 취소할 수 있습니다.</string>
+    <string name="offline_build_sub_object_convert_dialog_title">편집 가능한 메시로 변환할까요?</string>
+    <string name="offline_build_sub_object_edit_enter">하위 오브젝트 편집</string>
+    <string name="offline_build_sub_object_edit_exit">하위 오브젝트 모드 종료</string>
+    <string name="offline_build_sub_object_mode_edge">모서리</string>
+    <string name="offline_build_sub_object_mode_triangle">삼각형</string>
+    <string name="offline_build_sub_object_mode_vertex">정점</string>
+    <string name="offline_build_sub_object_section_title">하위 오브젝트 메시 편집기</string>
+    <string name="offline_build_sub_object_selection_hint">뷰포트에서 정점, 모서리 또는 삼각형을 탭한 뒤 기즈모를 드래그해 이동하세요.</string>
+    <string name="offline_build_sub_object_selection_summary">선택됨: %1$d · 정:%2$d 모:%3$d 삼:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">이 그래픽 백엔드에서는 3D 미리보기를 사용할 수 없어 2D 룩북 썸네일을 표시합니다.</string>
     <string name="offline_dressing_room_close_cd">드레싱 룸 닫기</string>
     <string name="offline_dressing_room_light_neutral_daylight">주광</string>
@@ -572,6 +588,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">이 의상의 3D 외형 스냅샷이 아직 캐시되지 않았습니다. 연결된 상태에서 착용하거나 저장하면 오프라인 3D 보기가 활성화됩니다.</string>
     <string name="offline_dressing_room_open_preview_cd">%1$s 3D 미리보기 열기</string>
+    <string name="offline_dressing_room_orbit_down_cd">카메라 아래로 회전</string>
+    <string name="offline_dressing_room_orbit_left_cd">카메라 왼쪽으로 회전</string>
+    <string name="offline_dressing_room_orbit_right_cd">카메라 오른쪽으로 회전</string>
+    <string name="offline_dressing_room_orbit_up_cd">카메라 위로 회전</string>
     <string name="offline_dressing_room_partial_assets_banner">일부 캐시 에셋이 누락되었습니다(%1$s, %2$s). 사용 가능한 부분만 표시합니다.</string>
     <string name="offline_dressing_room_portrait_failed">새 인물 썸네일을 캡처하지 못했습니다.</string>
     <string name="offline_dressing_room_portrait_saved">새 룩북 인물 썸네일을 저장했습니다.</string>
@@ -584,6 +604,8 @@
     <string name="offline_dressing_room_queue_next_login">다음 로그인 시 착용 예약</string>
     <string name="offline_dressing_room_reset_camera_cd">카메라 시점 초기화</string>
     <string name="offline_dressing_room_save_portrait">인물 사진 저장</string>
+    <string name="offline_dressing_room_zoom_in_cd">카메라 확대</string>
+    <string name="offline_dressing_room_zoom_out_cd">카메라 축소</string>
     <string name="offline_grid_iar_creator">제작자: %1$s</string>
     <string name="offline_grid_iar_empty">이 .iar 아카이브에서 폴더나 항목을 찾지 못했습니다.</string>
     <string name="offline_grid_iar_import_btn">선택 항목 가져오기</string>
@@ -1440,6 +1462,8 @@
     <string name="shell_desktop_shortcut_toggle_build_tools">빌드 도구 전환</string>
     <string name="shell_desktop_shortcut_upload_asset">에셋 업로드</string>
     <string name="shell_desktop_shortcut_world_map">월드 맵</string>
+    <string name="shell_desktop_strip_scroll_end">스트립 앞으로 스크롤</string>
+    <string name="shell_desktop_strip_scroll_start">스트립 뒤로 스크롤</string>
     <string name="shell_desktop_theme_studio">테마 스튜디오</string>
     <string name="shell_desktop_window_state_active">활성 창</string>
     <string name="shell_desktop_window_state_minimized">최소화됨</string>
@@ -1866,6 +1890,10 @@
     <string name="shell_pipboy_telemetry_unavailable">사용 불가</string>
     <string name="shell_rail_scroll_down">탐색 레일 아래로 스크롤</string>
     <string name="shell_rail_scroll_up">탐색 레일 위로 스크롤</string>
+    <string name="shell_reader_dyslexia_label">고독성</string>
+    <string name="shell_reader_dyslexia_state_off">난독증 읽기 모드 꺼짐</string>
+    <string name="shell_reader_dyslexia_state_on">난독증 읽기 모드 켜짐</string>
+    <string name="shell_reader_dyslexia_toggle_cd">난독증 읽기 모드</string>
     <string name="shell_reader_typography_large">Aa 크게</string>
     <string name="shell_reader_typography_normal">Aa 보통</string>
     <string name="shell_reader_typography_state_large">큰 텍스트</string>

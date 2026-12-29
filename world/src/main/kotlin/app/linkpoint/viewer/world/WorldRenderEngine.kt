@@ -386,10 +386,20 @@ interface WorldRenderEngine :
 
     /**
      * Live resolved Depth of Field focus distance in meters (tracking the active camera target in
-     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual distance otherwise).
+     * [app.linkpoint.core.scene.DofFocusMode.AUTO] or the locked/manual/tracked/rack distance otherwise).
      */
     val liveDofFocusDistanceMeters: StateFlow<Float>
         get() = DefaultLiveDofFocusDistanceState
+
+    /** True while Phototools Tap Focus mode is intercepting single viewport taps for 3D DoF picking. */
+    var tapFocusPickMode: Boolean
+        get() = false
+        set(_) {}
+
+    /** Callback receiving 3D tap-to-focus raycast results on the main thread. */
+    var onTapFocusPick: ((app.linkpoint.viewer.world.shared.DofTapFocusPickResult) -> Unit)?
+        get() = null
+        set(_) {}
 
     /** Whether RLVa enforcement is currently enabled for this viewport. */
     var rlvaEnabled: Boolean

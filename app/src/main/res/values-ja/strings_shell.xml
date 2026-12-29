@@ -508,6 +508,7 @@
     <string name="offline_build_edit_kind_prim_params">形状パラメータ</string>
     <string name="offline_build_edit_kind_rotation">回転</string>
     <string name="offline_build_edit_kind_scale">サイズ</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">サブオブジェクトメッシュ編集</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="other">%1$sをやり直しました（%2$d個のプリム）</item>
     </plurals>
@@ -557,6 +558,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">ビューポートを 3D プレビューモードに切り替え</string>
     <string name="offline_build_studio_viewport_reset">表示をリセット</string>
     <string name="offline_build_studio_viewport_reset_cd">3D ビューポートカメラをリセット</string>
+    <string name="offline_build_sub_object_banner_converted">編集可能メッシュに変換されました。このプリムではパラメトリック形状スライダーが無効になります。</string>
+    <string name="offline_build_sub_object_banner_locked">サブオブジェクトメッシュを変換または編集する前に、このプリムのロックを解除してください。</string>
+    <string name="offline_build_sub_object_banner_rigged">スキンウェイトやジョイントを含むリグ付きメッシュはサブオブジェクトモードで編集できません。</string>
+    <string name="offline_build_sub_object_convert_action">編集可能メッシュに変換</string>
+    <string name="offline_build_sub_object_convert_confirm">変換</string>
+    <string name="offline_build_sub_object_convert_dialog_body">このパラメトリックプリムを編集可能メッシュに変換すると、現在の形状が頂点・辺・三角形として固定されます。パラメトリック形状スライダーは適用されなくなりますが、変換は元に戻せます。</string>
+    <string name="offline_build_sub_object_convert_dialog_title">編集可能メッシュに変換しますか？</string>
+    <string name="offline_build_sub_object_edit_enter">サブオブジェクトを編集</string>
+    <string name="offline_build_sub_object_edit_exit">サブオブジェクトモードを終了</string>
+    <string name="offline_build_sub_object_mode_edge">辺</string>
+    <string name="offline_build_sub_object_mode_triangle">三角形</string>
+    <string name="offline_build_sub_object_mode_vertex">頂点</string>
+    <string name="offline_build_sub_object_section_title">サブオブジェクトメッシュエディター</string>
+    <string name="offline_build_sub_object_selection_hint">ビューポートで頂点・辺・三角形をタップし、ギズモをドラッグして移動します。</string>
+    <string name="offline_build_sub_object_selection_summary">選択中: %1$d · 頂:%2$d 辺:%3$d 面:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">このグラフィックスバックエンドでは3Dプレビューを利用できません。代わりに2Dサムネイルを表示します。</string>
     <string name="offline_dressing_room_close_cd">試着室を閉じる</string>
     <string name="offline_dressing_room_light_neutral_daylight">昼光</string>
@@ -572,6 +588,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">このアウトフィットの3D外観スナップショットはまだキャッシュされていません。オンライン中に着用または保存するとオフライン3D確認が有効になります。</string>
     <string name="offline_dressing_room_open_preview_cd">%1$s の3Dプレビューを開く</string>
+    <string name="offline_dressing_room_orbit_down_cd">カメラを下に回転</string>
+    <string name="offline_dressing_room_orbit_left_cd">カメラを左に回転</string>
+    <string name="offline_dressing_room_orbit_right_cd">カメラを右に回転</string>
+    <string name="offline_dressing_room_orbit_up_cd">カメラを上に回転</string>
     <string name="offline_dressing_room_partial_assets_banner">一部のキャッシュアセットが不足しています（%1$s、%2$s）。利用可能なパーツを表示しています。</string>
     <string name="offline_dressing_room_portrait_failed">新しいポートレートサムネイルを撮影できませんでした。</string>
     <string name="offline_dressing_room_portrait_saved">新しいルックブック用ポートレートを保存しました。</string>
@@ -584,6 +604,8 @@
     <string name="offline_dressing_room_queue_next_login">次回ログイン時に着用予約</string>
     <string name="offline_dressing_room_reset_camera_cd">カメラ視点をリセット</string>
     <string name="offline_dressing_room_save_portrait">ポートレートを保存</string>
+    <string name="offline_dressing_room_zoom_in_cd">カメラをズームイン</string>
+    <string name="offline_dressing_room_zoom_out_cd">カメラをズームアウト</string>
     <string name="offline_grid_iar_creator">作成者: %1$s</string>
     <string name="offline_grid_iar_empty">この .iar アーカイブにフォルダやアイテムが見つかりません。</string>
     <string name="offline_grid_iar_import_btn">選択をインポート</string>
@@ -1440,6 +1462,8 @@
     <string name="shell_desktop_shortcut_toggle_build_tools">ビルドツールの切り替え</string>
     <string name="shell_desktop_shortcut_upload_asset">アセットをアップロード</string>
     <string name="shell_desktop_shortcut_world_map">ワールドマップ</string>
+    <string name="shell_desktop_strip_scroll_end">ストリップを前方へスクロール</string>
+    <string name="shell_desktop_strip_scroll_start">ストリップを後方へスクロール</string>
     <string name="shell_desktop_theme_studio">テーマスタジオ</string>
     <string name="shell_desktop_window_state_active">アクティブウィンドウ</string>
     <string name="shell_desktop_window_state_minimized">最小化</string>
@@ -1866,6 +1890,10 @@
     <string name="shell_pipboy_telemetry_unavailable">利用不可</string>
     <string name="shell_rail_scroll_down">ナビゲーションレールを下にスクロール</string>
     <string name="shell_rail_scroll_up">ナビゲーションレールを上にスクロール</string>
+    <string name="shell_reader_dyslexia_label">読みやすさ</string>
+    <string name="shell_reader_dyslexia_state_off">ディスレクシア読書モードオフ</string>
+    <string name="shell_reader_dyslexia_state_on">ディスレクシア読書モードオン</string>
+    <string name="shell_reader_dyslexia_toggle_cd">ディスレクシア読書モード</string>
     <string name="shell_reader_typography_large">Aa 大</string>
     <string name="shell_reader_typography_normal">Aa 標準</string>
     <string name="shell_reader_typography_state_large">大きい文字</string>

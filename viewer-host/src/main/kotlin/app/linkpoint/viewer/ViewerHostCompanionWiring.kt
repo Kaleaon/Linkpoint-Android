@@ -148,6 +148,9 @@ internal fun createViewerHostBackgroundNotifications(runtime: ViewerHostRuntime,
             notifyLindenSales = notifyLindenSales,
             lindenSalesMinThresholdProvider = { lindenSalesMinThreshold.value },
             companionFilterPolicy = companionAlertFilterPolicy,
+            groupNotificationRuleProvider = { groupId -> with(runtime.host) { groupNotificationRule(groupId) } },
+            isGroupUntilRelogSnoozed = { groupId -> with(runtime.host) { isGroupUntilRelogSnoozed(groupId) } },
+            selfNameProvider = { session.selfName },
         )
     }
 }

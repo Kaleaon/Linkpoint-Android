@@ -853,6 +853,49 @@ fun ProjectedWorldLabelOverlay(
                             y = cursorY + arcPadV,
                         ),
                     )
+                } else if (label.kind == ProjectedWorldLabelKind.RENDER_METADATA) {
+                    if (label.text.isBlank()) continue
+                    val metaLayout = textMeasurer.measure(
+                        text = AnnotatedString(label.text),
+                        style = arcBadgeTextStyle,
+                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 1,
+                        constraints = Constraints(maxWidth = maxTextWidthPx),
+                    )
+                    val metaPadH = 8.dp.toPx()
+                    val metaPadV = 4.dp.toPx()
+                    val pillW = metaLayout.size.width.toFloat() + metaPadH * 2f
+                    val pillH = metaLayout.size.height.toFloat() + metaPadV * 2f
+                    val left = (label.screenX - pillW * 0.5f)
+                        .coerceIn(minLeftBound, (size.width - safeRightPx - edgeInset - pillW).coerceAtLeast(minLeftBound))
+                    val top = (label.screenY - pillH)
+                        .coerceIn(minTopBound, (size.height - safeBottomPx - edgeInset - pillH).coerceAtLeast(minTopBound))
+                    val metaAccentColor = Color(label.textColorArgb)
+                    drawProjectedLabelFrame(
+                        frameStyle = frameStyle,
+                        framePath = framePath,
+                        left = left,
+                        top = top,
+                        width = pillW,
+                        height = pillH,
+                        chamferCutPx = chamferCutPx,
+                        cornerRadiusPx = minOf(pillH * 0.5f, maxNameplateCornerPx),
+                        fillColor = nameplateFill,
+                        borderColor = metaAccentColor.copy(alpha = 0.85f),
+                        borderWidthPx = maxOf(borderWidth, labelBorderWidth),
+                        useAeroGloss = frameStyle.useAeroGloss,
+                        useFrostedGlass = frameStyle.useFrostedGlass,
+                        useAquaPorcelain = frameStyle.useAquaPorcelain,
+                        glassEnabled = glassEnabled,
+                    )
+                    drawText(
+                        textLayoutResult = metaLayout,
+                        color = nameplateTextColor,
+                        topLeft = Offset(
+                            x = left + metaPadH,
+                            y = top + metaPadV,
+                        ),
+                    )
                 } else {
                     val alphaByte = (label.textColorArgb ushr 24) and 0xFF
                     if (alphaByte == 0) continue

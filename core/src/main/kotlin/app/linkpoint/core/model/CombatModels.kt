@@ -177,7 +177,8 @@ data class CombatLogEntry(
     val deltaHealth: Float,
     val resultingHealth: Float,
     val sourceName: String? = null,
-    val detail: String,
+    val detail: String = "",
+    val collisionType: MeanCollisionType? = null,
 )
 
 /** Emitted when simulator `HealthMessage` reports a reduction in avatar health. */

@@ -81,6 +81,7 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -649,6 +650,7 @@ fun InventoryTexturePreviewDialog(
                 border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
+                    // guardrail-allow-fixed-dialog-height: fixed-height zoomable texture preview viewport
                     .heightIn(min = 260.dp, max = 300.dp)
                     .linkpointDpadCapture(
                         shape = MaterialTheme.shapes.medium,
@@ -1363,7 +1365,13 @@ fun NotecardEditorDialog(
                     ) {
                         attachments.forEachIndexed { index, embedded ->
                             ThemedCard(
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = resolveThemedCardHorizontalPadding(
+                                        look = LocalLinkpointLook.current,
+                                        defaultHorizontal = LocalLinkpointDensity.current.listSpacing,
+                                    ),
+                                    vertical = 6.dp,
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("notecard_editor_attachment_row_$index"),
@@ -1676,6 +1684,22 @@ fun InventoryUnpackStatusBanner(
                     style = MaterialTheme.typography.bodySmall,
                     color = content,
                 )
+                val wearWarningText = if (doneState != null && lastTriageResult == null && undoFeedback == null) {
+                    doneState.wearWarning?.asString()
+                } else {
+                    null
+                }
+                if (!wearWarningText.isNullOrBlank()) {
+                    Text(
+                        text = wearWarningText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .padding(top = LocalLinkpointDensity.current.compactSpacing)
+                            .linkpointAssertiveAlert()
+                            .testTag("inventory_unpack_banner_wear_warning"),
+                    )
+                }
                 val triageErrorText = if (doneState != null && undoFeedback == null) {
                     lastTriageResult
                         ?.takeIf { it.failedCount > 0 || it.failureDetails.isNotEmpty() }

@@ -555,6 +555,7 @@ class InboundShareAndShortcutsTest {
         for (idx in 0 until shortcutNodes.length) {
             val shortcutNode = shortcutNodes.item(idx)
             var foundTrampolineTarget = false
+            var foundOpenAppFeatureBinding = false
             for (childIdx in 0 until shortcutNode.childNodes.length) {
                 val child = shortcutNode.childNodes.item(childIdx)
                 if (child.nodeName == "intent") {
@@ -564,9 +565,48 @@ class InboundShareAndShortcutsTest {
                         child.attributes?.getNamedItem("android:targetClass")?.nodeValue,
                     )
                     foundTrampolineTarget = true
+                } else if (child.nodeName == "capability-binding") {
+                    if (child.attributes?.getNamedItem("android:key")?.nodeValue ==
+                        LauncherShortcutActions.CAPABILITY_OPEN_APP_FEATURE
+                    ) {
+                        foundOpenAppFeatureBinding = true
+                    }
                 }
             }
             assertTrue("Each static shortcut must declare a target intent", foundTrampolineTarget)
+            assertTrue(
+                "Each static shortcut must bind actions.intent.OPEN_APP_FEATURE",
+                foundOpenAppFeatureBinding,
+            )
+        }
+
+        val capabilityNodes = shortcutsDoc.getElementsByTagName("capability")
+        val capabilityNames = (0 until capabilityNodes.length).mapNotNull { idx ->
+            capabilityNodes.item(idx).attributes?.getNamedItem("android:name")?.nodeValue
+        }.toSet()
+        assertTrue(
+            "shortcuts.xml must declare actions.intent.OPEN_APP_FEATURE capability",
+            LauncherShortcutActions.CAPABILITY_OPEN_APP_FEATURE in capabilityNames,
+        )
+        assertTrue(
+            "shortcuts.xml must declare actions.intent.GET_THING capability",
+            LauncherShortcutActions.CAPABILITY_GET_THING in capabilityNames,
+        )
+        for (idx in 0 until capabilityNodes.length) {
+            val capNode = capabilityNodes.item(idx)
+            var foundTrampolineIntent = false
+            for (childIdx in 0 until capNode.childNodes.length) {
+                val child = capNode.childNodes.item(childIdx)
+                if (child.nodeName == "intent") {
+                    assertEquals(
+                        "App Actions capabilities must target non-exported LauncherShortcutActivity",
+                        "app.linkpoint.viewer.LauncherShortcutActivity",
+                        child.attributes?.getNamedItem("android:targetClass")?.nodeValue,
+                    )
+                    foundTrampolineIntent = true
+                }
+            }
+            assertTrue("Each capability must declare a target intent", foundTrampolineIntent)
         }
 
         var shortcutTrampolineFound = false

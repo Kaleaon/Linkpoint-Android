@@ -55,8 +55,12 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LlMesh
+import app.linkpoint.core.scene.PrimMesh
+import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -307,7 +311,9 @@ internal fun OfflineBuildStudioScreen(
         onApplyLocalTextureOverride = { localId, faceIdx, textureId -> state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = textureId) } != null },
         onClearLocalTextureOverride = { localId, faceIdx -> val _ = state.updateFaceAppearance(localId, faceIdx) { it.copy(textureId = FaceAppearance.BLANK_ID) } },
     )
-    var activeAssetPicker by remember { mutableStateOf<OfflineAssetPickerRequest?>(null) }
+    var activeAssetPicker by rememberSaveable(stateSaver = OfflineAssetPickerRequestSaver) {
+        mutableStateOf<OfflineAssetPickerRequest?>(null)
+    }
     val unsupportedOfflineAssetPickerMsg =
         stringResource(R.string.offline_build_asset_picker_textures_only)
     val registerAsActiveEngine: ((RenderMemoryTrimmable) -> Unit)? = remember(host) {
@@ -329,6 +335,7 @@ internal fun OfflineBuildStudioScreen(
             scene = state.scene,
             localMeshResolver = studioAssetResolver::peekMesh,
             localSculptResolver = studioAssetResolver::peekSculpt,
+            editableMeshProvider = state::peekEditableMesh,
         )
     }
 
@@ -348,6 +355,9 @@ internal fun OfflineBuildStudioScreen(
     var customBudgetInput by rememberSaveable { mutableStateOf("") }
     var showLinearArray by rememberSaveable { mutableStateOf(false) }
     var showColladaExportDialog by rememberSaveable { mutableStateOf(false) }
+    var editingOfflineScriptTarget by remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
+    var viewingOfflineNotecardTarget by remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
+    var editingOfflineNotecardTarget by remember { mutableStateOf<OfflineTaskContentTarget?>(null) }
     var arInspectorSubject by remember { mutableStateOf<ArSpatialInspectorSubject?>(null) }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
@@ -421,18 +431,21 @@ internal fun OfflineBuildStudioScreen(
     val setStatus: (String, Boolean) -> Unit = { msg, isError ->
         statusBanner = BuildStudioStatus(message = msg, isError = isError)
     }
-    val openOfflineAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit = { assetType, title, onPicked ->
-        if (isOfflineAssetPickerSupported(assetType)) {
-            activeAssetPicker = OfflineAssetPickerRequest(
-                assetType = assetType,
-                title = title,
-                onPicked = onPicked,
-            )
-        } else {
-            activeAssetPicker = null
-            setStatus(unsupportedOfflineAssetPickerMsg, true)
+    val openOfflineAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit =
+        { assetType, title, primLocalId, faceIndex, slot ->
+            if (isOfflineAssetPickerSupported(assetType)) {
+                activeAssetPicker = OfflineAssetPickerRequest(
+                    assetType = assetType,
+                    title = title,
+                    primLocalId = primLocalId,
+                    faceIndex = faceIndex,
+                    slot = slot,
+                )
+            } else {
+                activeAssetPicker = null
+                setStatus(unsupportedOfflineAssetPickerMsg, true)
+            }
         }
-    }
 
     val prims = state.primsSnapshot()
     val propsMap: Map<UUID, ObjectInspectInfo> = remember(prims, state.revision) {
@@ -482,7 +495,12 @@ internal fun OfflineBuildStudioScreen(
         measurePointB,
         measureShowAvatarSilhouette,
         measureAvatarHeightMeters,
+        state.subObjectEditLocalId,
+        state.subObjectEditMode,
+        state.selectedSubObjectIds,
+        state.editedMeshRevision,
     ) {
+        val subObjectActive = state.isSubObjectEditActive
         ViewportGizmoConfig(
             kind = ViewportGizmoKind.BUILD_STUDIO,
             mode = gizmoMode,
@@ -504,6 +522,9 @@ internal fun OfflineBuildStudioScreen(
             measurePointB = measurePointB,
             measureShowAvatarSilhouette = measureShowAvatarSilhouette,
             measureAvatarHeightMeters = measureAvatarHeightMeters,
+            subObjectMode = subObjectActive,
+            subObjectLocalId = if (subObjectActive) state.subObjectEditLocalId else null,
+            subObjectPivotWorld = if (subObjectActive) state.activeSubObjectCentroidWorld() else null,
         )
     }
 
@@ -526,6 +547,12 @@ internal fun OfflineBuildStudioScreen(
                     MeasurePinId.POINT_B -> measurePointB = worldPoint
                 }
             },
+            onSubObjectTranslate = { _, localDelta, isFinal ->
+                val _ = state.applySubObjectTranslation(localDelta, isFinal)
+            },
+            onSubObjectTranslateCancel = {
+                state.cancelSubObjectTranslation()
+            },
         )
     }
 
@@ -546,8 +573,10 @@ internal fun OfflineBuildStudioScreen(
             }
 
             else -> {
-                statusBanner = null
-                showOutboxQueueDialog = true
+                runGuardedAction {
+                    statusBanner = null
+                    showOutboxQueueDialog = true
+                }
             }
         }
     }
@@ -776,6 +805,7 @@ internal fun OfflineBuildStudioScreen(
             sculptBytesProvider = exportSculptBytesProvider,
             decodedMeshProvider = studioAssetResolver::peekMesh,
             decodedSculptProvider = studioAssetResolver::peekSculpt,
+            editableMeshProvider = state::peekEditableMesh,
             baseMaterialProvider = exportBaseMaterialProvider,
             materialOverridesProvider = state.scene::overridesFor,
             localTextureExists = effectiveLocalAssetStore::hasPng,
@@ -806,6 +836,7 @@ internal fun OfflineBuildStudioScreen(
                                 sculptBytesProvider = exportSculptBytesProvider,
                                 decodedMeshProvider = studioAssetResolver::peekMesh,
                                 decodedSculptProvider = studioAssetResolver::peekSculpt,
+                                editableMeshProvider = state::peekEditableMesh,
                                 baseMaterialProvider = exportBaseMaterialProvider,
                                 materialOverridesProvider = state.scene::overridesFor,
                                 maxMeshInflatedBytes = activeStreamingTier.meshMaxInflatedBytes,
@@ -1010,13 +1041,27 @@ internal fun OfflineBuildStudioScreen(
                     projectBaseMaterialProvider = projectBaseMaterialProvider,
                     projectMeshBytesProvider = projectMeshBytesProvider,
                     projectSculptBytesProvider = projectSculptBytesProvider,
+                    editableMeshProvider = state::editableMeshFor,
                     assetResolver = studioAssetResolver,
                     lightingPreset = lightingPreset,
                     sceneGeometryVersion = state.sceneGeometryVersion,
                     sceneTransformVersion = state.sceneTransformVersion,
                     projectAssetsVersion = retainedAssetsVersion,
+                    editedMeshRevision = state.editedMeshRevision,
+                    lastEditedMeshLocalId = state.lastEditedMeshLocalId,
+                    subObjectEditLocalId = state.subObjectEditLocalId,
+                    subObjectEditMode = state.subObjectEditMode,
+                    selectedSubObjectIds = state.selectedSubObjectIds,
+                    onSubObjectPick = { elementId ->
+                        if (elementId == null) {
+                            state.clearSubObjectSelection()
+                        } else {
+                            state.selectSubObjectElement(elementId)
+                        }
+                    },
                     paused = arInspectorSubject != null,
                     forceFallback = force2DFallback,
+                    onFallbackActivated = { force2DFallback = true },
                     requestedBackend = requestedBackend,
                     filamentApiPreference = filamentApiPreference,
                     renderSettings = renderSettings,
@@ -1127,27 +1172,61 @@ internal fun OfflineBuildStudioScreen(
             onFocusCamera = { center, radius ->
                 cameraState = cameraState.focusOn(center, radius)
             },
-            onShowLinearArray = { showLinearArray = true },
-            onShowColladaExportDialog = { showColladaExportDialog = true },
+            onShowLinearArray = { runGuardedAction { showLinearArray = true } },
+            onShowColladaExportDialog = { runGuardedAction { showColladaExportDialog = true } },
             openQueueOutboxDialog = openQueueOutboxDialog,
             onRequestOpenPfs = { hasOverwriteRisk ->
-                if (hasOverwriteRisk) {
-                    pendingPfsOverwriteAction = PendingPfsOverwriteAction.OPEN
-                } else {
-                    fileLaunchers.launchOpenPfsPicker()
+                runGuardedAction {
+                    if (hasOverwriteRisk) {
+                        pendingPfsOverwriteAction = PendingPfsOverwriteAction.OPEN
+                    } else {
+                        fileLaunchers.launchOpenPfsPicker()
+                    }
                 }
             },
-            onRequestSavePfs = fileLaunchers.launchSavePfsPicker,
+            onRequestSavePfs = { runGuardedAction { fileLaunchers.launchSavePfsPicker() } },
             onRequestRecoverPfs = { hasOverwriteRisk ->
-                if (hasOverwriteRisk) {
-                    pendingPfsOverwriteAction = PendingPfsOverwriteAction.RECOVER
-                } else {
-                    fileLaunchers.launchRecoverPfs(false)
+                runGuardedAction {
+                    if (hasOverwriteRisk) {
+                        pendingPfsOverwriteAction = PendingPfsOverwriteAction.RECOVER
+                    } else {
+                        fileLaunchers.launchRecoverPfs(false)
+                    }
                 }
             },
             onOpenAssetPicker = openOfflineAssetPicker,
             onStartFaceDropper = { faceDropperActive = true },
             onUpdateArrayGhostPreview = { arrayGhostPreview = it },
+            onEditScript = { prim, item ->
+                editingOfflineScriptTarget = OfflineTaskContentTarget(
+                    localId = prim.localId,
+                    itemId = item.itemId,
+                )
+            },
+            onViewNotecard = { prim, item ->
+                viewingOfflineNotecardTarget = OfflineTaskContentTarget(
+                    localId = prim.localId,
+                    itemId = item.itemId,
+                )
+            },
+            resolveSubObjectMeshForPrim = { obj ->
+                val sculpt = obj.sculpt
+                if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+                    val assetId = sculpt.assetId
+                    val rawBytes = exportMeshBytesProvider(assetId)
+                    val decoded = rawBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
+                        runCatching { LlMesh.decode(asset = bytes, preferred = "high_lod") }.getOrNull()
+                    }
+                    if (decoded != null && decoded.faces.isNotEmpty()) {
+                        val isRigged = EditableStudioMesh.isRigged(decoded)
+                        (if (isRigged) null else PrimMesh(decoded.faces)) to isRigged
+                    } else {
+                        null to false
+                    }
+                } else {
+                    null to false
+                }
+            },
         )
     }
 
@@ -1279,8 +1358,34 @@ internal fun OfflineBuildStudioScreen(
         textureStore = effectiveLocalAssetStore,
         unsupportedAssetTypeMessage = unsupportedOfflineAssetPickerMsg,
         dependencies = offlineMaterialEnv.localTexturePickerDependencies,
+        primExists = { state.scene.get(it) != null },
+        onApplyPickedAsset = { pickerReq, entry ->
+            applyOfflineAssetPickerSelection(
+                state = state,
+                backend = backend,
+                request = pickerReq,
+                assetId = entry.id,
+                scope = scope,
+                peekBaseMaterial = studioAssetResolver::peekBaseMaterial,
+                onSceneVersionChanged = { state.notifySceneVersionChanged() },
+                onError = { setStatus(it, true) },
+            )
+        },
         onSceneVersionChanged = { state.notifySceneVersionChanged() },
         onError = { setStatus(it, true) },
         onDismiss = { activeAssetPicker = null },
+    )
+
+    OfflineBuildStudioContentEditorsHost(
+        state = state,
+        backend = backend,
+        editingScriptTarget = editingOfflineScriptTarget,
+        viewingNotecardTarget = viewingOfflineNotecardTarget,
+        editingNotecardTarget = editingOfflineNotecardTarget,
+        onDismissScriptEditor = { editingOfflineScriptTarget = null },
+        onDismissNotecardReader = { viewingOfflineNotecardTarget = null },
+        onOpenNotecardEditor = { target -> editingOfflineNotecardTarget = target },
+        onDismissNotecardEditor = { editingOfflineNotecardTarget = null },
+        onStatus = setStatus,
     )
 }

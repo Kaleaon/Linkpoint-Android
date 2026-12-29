@@ -137,6 +137,7 @@ from ui_semantic_token_invariants import (  # noqa: E402
     check_ui_semantic_token_invariants,
     collect_lcars_branch_lines,
     default_ui_token_exemption_manifest,
+    find_bounded_max_lines_text_without_ellipsis_violations,
     find_corner_large_clamp_and_percent_shape_violations,
     find_density_adoption_violations,
     find_docked_sheet_or_canonical_shell_rounded_corner_shape_violations,
@@ -1707,7 +1708,7 @@ _EMBEDDED_IN_SHEET_TRUE_RE = re.compile(r"\bembeddedInSheet\s*=\s*true\b")
 _VERTICAL_SCROLL_CALL_RE = re.compile(r"\.\s*verticalScroll\s*\(")
 _LAZY_COLUMN_CALL_RE = re.compile(r"\bLazyColumn\s*\(")
 _WEIGHT_1F_RE = re.compile(r"\.\s*weight\s*\(\s*1(?:\.0*)?[fF]\b")
-_ADAPTIVE_SHEET_LIST_HEIGHT_RE = re.compile(r"\.\s*adaptiveSheetListHeight\s*\(")
+_ADAPTIVE_SHEET_LIST_HEIGHT_RE = re.compile(r"\.\s*adaptive(?:Sheet|Panel)ListHeight\s*\(")
 
 
 def _extract_function_body(masked: str, func_name: str) -> str | None:
@@ -1975,9 +1976,15 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
         )
     ]
     profile = ui_prefix + "ProfileScreen.kt"
-    profile_extras = ui_prefix + "ProfileExtrasDialog.kt"
+    profile_extras_paths = [
+        ui_prefix + name for name in (
+            "ProfileExtrasDialog.kt",
+            "ProfileExtrasCoreTabs.kt",
+            "ProfileExtrasPicksAndClassifiedsTabs.kt",
+        )
+    ]
     recovery = ui_prefix + "ErrorRecoveryComponents.kt"
-    secondary_paths = [*info_paths, profile, profile_extras, recovery]
+    secondary_paths = [*info_paths, profile, *profile_extras_paths, recovery]
     # A synthetic or sparse module fixture may contain none of these screens.
     # Once any is present, require the entire original secondary-view contract.
     if any(path in main_sources for path in secondary_paths):
@@ -1985,6 +1992,7 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
             if path not in main_sources:
                 errors.append(f"{path}: missing required loading contract source")
         info = "\n".join(main_sources.get(path, "") for path in info_paths)
+        profile_extras = "\n".join(main_sources.get(path, "") for path in profile_extras_paths)
         required_groups = [
             ("inventory/people screens", info, (
                 "LinkpointLoadingState(", "R.string.loading_folder_contents",
@@ -1993,7 +2001,7 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
             (profile, main_sources.get(profile, ""), (
                 "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
             )),
-            (profile_extras, main_sources.get(profile_extras, ""), (
+            ("profile extras dialog", profile_extras, (
                 "R.string.loading_profile", "SkeletonCardList(", "SkeletonDetail(",
             )),
             (recovery, main_sources.get(recovery, ""), (

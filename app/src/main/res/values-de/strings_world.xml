@@ -306,6 +306,7 @@
     <string name="crowd_diet_card_description">Schwere Nicht-HUD-Objekte vor belebten Orten ablegen. Jederzeit wiederherstellbar.</string>
     <string name="crowd_diet_card_title">Crowd-Diät</string>
     <string name="crowd_diet_notice_already_light">Bereits innerhalb des gewählten Crowd-Diät-Ziels.</string>
+    <string name="crowd_diet_notice_no_reversible_items">Es können keine weiteren Anhänge sicher abgelegt und wiederhergestellt werden. Behalten Sie die verbleibenden Objekte angelegt.</string>
     <string name="crowd_diet_notice_not_connected">Verbinde dich mit Second Life, bevor du die Crowd-Diät nutzt.</string>
     <string name="crowd_diet_notice_restored">Outfit aus der Crowd-Diät wiederhergestellt.</string>
     <string name="crowd_diet_notice_rlva_blocked_restore">RLVa hat die Wiederherstellung blockiert: %1$s</string>
@@ -764,6 +765,9 @@
     <string name="performance_deck_track_template_label">Titelvorlage ({track}, {station})</string>
     <string name="phototools_action_stage_avatars">Avatare aufstellen</string>
     <string name="phototools_action_stage_avatars_count">Avatare aufstellen (%1$d)</string>
+    <string name="phototools_avatar_controls_title">Avatar-Steuerung</string>
+    <string name="phototools_avatar_force_rebake">Erneutes Berechnen erzwingen</string>
+    <string name="phototools_avatar_rebake_sent">Neuberechnung der Avatar-Texturen angefordert.</string>
     <string name="phototools_camera_rail_default_name">Schiene %1$d (%2$ds)</string>
     <string name="phototools_clear_reference_a">A lösen</string>
     <string name="phototools_clear_reference_a_cd">Angehefteten Referenz-Look A entfernen</string>
@@ -780,6 +784,33 @@
     <string name="phototools_mode_lens">Linse</string>
     <string name="phototools_pin_reference_a">A anheften</string>
     <string name="phototools_pin_reference_a_cd">Aktuellen Look als Referenz A für den A/B-Vergleich anheften</string>
+    <string name="phototools_scene_preset_active_subtitle">Aktiv: %1$s</string>
+    <string name="phototools_scene_preset_apply_selected">Auswahl anwenden</string>
+    <string name="phototools_scene_preset_cancel">Abbrechen</string>
+    <string name="phototools_scene_preset_delete">Löschen</string>
+    <string name="phototools_scene_preset_dismiss_notice_cd">Hinweis zur Szenenvoreinstellung schließen</string>
+    <string name="phototools_scene_preset_domain_camera">Kamera</string>
+    <string name="phototools_scene_preset_domain_look">Stil</string>
+    <string name="phototools_scene_preset_domain_quality">Qualität</string>
+    <string name="phototools_scene_preset_domain_sky">Himmel</string>
+    <string name="phototools_scene_preset_empty">Speichern Sie eine Szene, um Himmel, Stil, Qualität und Kamera mit einem Tippen abzurufen.</string>
+    <string name="phototools_scene_preset_menu_cd">Optionen für %1$s</string>
+    <string name="phototools_scene_preset_name_placeholder">Name der Voreinstellung</string>
+    <string name="phototools_scene_preset_notice_applied_with_skips">%1$s angewendet · Übersprungen: %2$s</string>
+    <string name="phototools_scene_preset_notice_only_skips">Übersprungen für %1$s: %2$s</string>
+    <string name="phototools_scene_preset_overwrite">Mit aktuellen Werten überschreiben</string>
+    <string name="phototools_scene_preset_rename">Umbenennen</string>
+    <string name="phototools_scene_preset_rename_save">Speichern</string>
+    <string name="phototools_scene_preset_save">Speichern</string>
+    <string name="phototools_scene_preset_save_button">+ Speichern</string>
+    <string name="phototools_scene_preset_selective_apply">Ausgewählt anwenden…</string>
+    <string name="phototools_scene_preset_skip_battery">Energiesparmodus</string>
+    <string name="phototools_scene_preset_skip_camera_unavailable">Kamera nicht verfügbar</string>
+    <string name="phototools_scene_preset_skip_gles2">GLES-2-Limit</string>
+    <string name="phototools_scene_preset_skip_inventory">EEP-Asset nicht verfügbar</string>
+    <string name="phototools_scene_preset_skip_not_saved">Nicht gespeichert</string>
+    <string name="phototools_scene_preset_skip_rlva">Durch RLVa gesperrt</string>
+    <string name="phototools_scene_preset_skip_thermal">Thermische Drosselung</string>
     <string name="phototools_split_compare">Teilen</string>
     <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
     <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
@@ -824,6 +855,7 @@
     <string name="quick_routine_status_stopped_by_user">Vom Benutzer gestoppt</string>
     <string name="quick_routine_trigger_source_nfc">NFC-Tag</string>
     <string name="quick_routine_trigger_source_uri">URI-Link</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Google-Assistent</string>
     <string name="quick_routines_cancelled_banner">%1$s gestoppt (%2$s)</string>
     <string name="quick_routines_dismiss_button">Schließen</string>
     <string name="quick_routines_failed_banner">%1$s bei Schritt %2$d (%3$s) fehlgeschlagen: %4$s</string>
@@ -1183,6 +1215,41 @@
     </plurals>
     <string name="unpack_verifying_inventory">Kopierte Objekte werden im Inventar überprüft…</string>
     <string name="unpack_verifying_progress">Kopierte Objekte werden überprüft (%1$d/%2$d)…</string>
+    <string name="venue_profile_auto_revert_summary">Stellt Ihre vorherigen Einstellungen beim Verlassen wieder her</string>
+    <string name="venue_profile_auto_revert_title">Beim Verlassen der Parzelle automatisch zurücksetzen</string>
+    <string name="venue_profile_banner_keep">Behalten</string>
+    <string name="venue_profile_close_cd">Ortsprofil schließen</string>
+    <string name="venue_profile_complexity_k_arc">%1$d Tsd. ARC</string>
+    <string name="venue_profile_complexity_unlimited">Unbegrenzt</string>
+    <string name="venue_profile_delete_cd">Ortsprofil löschen</string>
+    <string name="venue_profile_device_caps_note">Aktive Daten-, Akku- oder Wärmegrenzen des Geräts bleiben als Obergrenzen aktiv.</string>
+    <string name="venue_profile_graphics_custom">Benutzerdefiniert</string>
+    <string name="venue_profile_graphics_value">%1$s · %2$d m Sichtweite</string>
+    <string name="venue_profile_location_subtitle">%1$s · %2$s</string>
+    <string name="venue_profile_media_voice_value">%1$s · Sprache: %2$s</string>
+    <string name="venue_profile_minimap_hidden">Ausgeblendet</string>
+    <string name="venue_profile_minimap_shown">Angezeigt</string>
+    <string name="venue_profile_music_on_value">Ein · %1$d%%</string>
+    <string name="venue_profile_pause_button">Pausieren</string>
+    <string name="venue_profile_quick_prefs_active">Aktiv</string>
+    <string name="venue_profile_quick_prefs_paused">Pausiert</string>
+    <string name="venue_profile_quick_prefs_saved">Gespeichert</string>
+    <string name="venue_profile_quick_prefs_unsaved">Nicht gespeichert</string>
+    <string name="venue_profile_reset_button">Auf Standard zurücksetzen</string>
+    <string name="venue_profile_resume_button">Fortsetzen</string>
+    <string name="venue_profile_row_complexity">Avatar-Komplexität</string>
+    <string name="venue_profile_row_graphics">Grafik</string>
+    <string name="venue_profile_row_media">Parzellen-Medien</string>
+    <string name="venue_profile_row_minimap">Minikarte</string>
+    <string name="venue_profile_row_music">Parzellen-Musik</string>
+    <string name="venue_profile_save_button">Profil speichern</string>
+    <string name="venue_profile_saved_confirmation">Profil gespeichert</string>
+    <string name="venue_profile_sheet_title">Ortsprofil</string>
+    <string name="venue_profile_state_off">Aus</string>
+    <string name="venue_profile_state_on">Ein</string>
+    <string name="venue_profile_update_button">Profil aktualisieren</string>
+    <string name="venue_profile_voice_active">Aktiv</string>
+    <string name="venue_profile_voice_muted">Stummgeschaltet</string>
     <string name="visual_lens_action_copy">Kopieren</string>
     <string name="visual_lens_action_copy_link">Link kopieren</string>
     <string name="visual_lens_action_copy_qr">QR kopieren: %1$s</string>
@@ -1255,6 +1322,7 @@
     <string name="world_a11y_role_object">Objekt</string>
     <string name="world_a11y_role_resident">Bewohner</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
+    <string name="world_accordion_active_badge">Aktiv</string>
     <string name="world_action_accordion_collapsed">Eingeklappt</string>
     <string name="world_action_accordion_expanded">Ausgeklappt</string>
     <plurals name="world_action_arc_label">
@@ -1670,6 +1738,17 @@
     <string name="world_avatar_health_stop_revoke_subtitle">Animationen stoppen, Skriptrechte widerrufen und Steuerung freigeben</string>
     <string name="world_avatar_health_stop_revoke_title">Animationen stoppen &amp; Rechte widerrufen</string>
     <string name="world_avatar_health_title">Avatar-Status</string>
+    <string name="world_beacon_chip_clear_cd">Signalmarkierung entfernen: %1$s</string>
+    <plurals name="world_beacon_chip_clear_cd_with_distance">
+        <item quantity="one">Signalmarkierung entfernen: %1$s, %2$d Meter</item>
+        <item quantity="other">Signalmarkierung entfernen: %1$s, %2$d Meter</item>
+    </plurals>
+    <string name="world_beacon_chip_clear_fallback_cd">Aktive Signalmarkierung entfernen</string>
+    <plurals name="world_beacon_chip_clear_fallback_cd_with_distance">
+        <item quantity="one">Aktive Signalmarkierung entfernen, %1$d Meter</item>
+        <item quantity="other">Aktive Signalmarkierung entfernen, %1$d Meter</item>
+    </plurals>
+    <string name="world_beacon_chip_distance_suffix">· %1$d Meter</string>
     <string name="world_beacon_media">Medien</string>
     <string name="world_beacon_media_title">Leuchtfeuer für Medienquellen</string>
     <string name="world_beacon_particle">Partikel</string>
@@ -1865,6 +1944,8 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">Geschätzter Land Impact (Hinweis): ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Nur unverbindliche Schätzung; bei Verbindung ist GetObjectCost des Simulators maßgeblich.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Hinweis-Gewichte — Download: %1$s · Physik: %2$s · Server: %3$s</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Upload-Gebühr von L$%1$d genehmigen</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Bestätigen Sie die Ausgabe von L$%1$d zum Hochladen lokaler Texturen und PBR-Materialien vor dem Rezzen.</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Mit passendem lokalem Bau abgleichen</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Diese importierte Datei an den bestehenden Bau \"%1$s\" in dieser Region binden, statt eine neue Kopie zu rezzen.</string>
     <string name="world_build_rez_studio_plan_blocker_capacity">Nicht genügend Prim-Kapazität: Plan benötigt %1$d, Parzelle hat %2$d frei.</string>
@@ -1880,6 +1961,11 @@
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Warte vor dem Rezzen auf deine Position in der Region.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Warte auf aktive Parzellendaten vom Simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Das Rezzen von Objekten ist derzeit durch RLVa eingeschränkt.</string>
+    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Genehmigen Sie die Upload-Gebühr von L$%1$d vor dem Rezzen.</string>
+    <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
+        <item quantity="one">Upload-Gebühren für %1$d lokales Asset vor dem Rezzen berechnen.</item>
+        <item quantity="other">Upload-Gebühren für %1$d lokale Assets vor dem Rezzen berechnen.</item>
+    </plurals>
     <string name="world_build_rez_studio_plan_budget_label">Zielbudget: %1$d LI (%2$d frei)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Unverbindliche Schätzung (~%1$d LI) überschreitet das Zielbudget (%2$d LI) um %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Abbrechen</string>
@@ -1912,8 +1998,8 @@
         <item quantity="other">%1$d Prims haben Partikelsysteme, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d Prim verwendet Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
-        <item quantity="other">%1$d Prims verwenden Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="one">%1$d Prim verwendet ein Mesh-, lokales oder nicht hochgeladenes Sculpt-Asset, das nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="other">%1$d Prims verwenden Mesh-, lokale oder nicht hochgeladene Sculpt-Assets, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d Prim enthält vorgemerkte Inhalte (Skripte oder Notizkarten), die beim Grid-Sync nicht direkt hochgeladen werden können und ausgelassen werden.</item>
@@ -2056,6 +2142,15 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Referenzierte lokale Texturen hochladen</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Lokale Texturen vor dem Rezzen als Grid-Assets hochladen; sonst werden synthetische lokale UUIDs entfernt.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Materialaktualisierungen sind bei %1$d Prim fehlgeschlagen.</item>
+        <item quantity="other">Materialaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Medienaktualisierungen sind bei %1$d Prim fehlgeschlagen.</item>
+        <item quantity="other">Medienaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Führe den Abgleich erneut aus, um unvollständige Aktualisierungen zu wiederholen.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
         <item quantity="other">%1$d Linksets wurden übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
@@ -2138,6 +2233,7 @@
     <string name="world_build_studio_bulk_content_perms_scope_label">Bereich</string>
     <string name="world_build_studio_bulk_content_perms_scope_linkset">Gesamtes Linkset</string>
     <string name="world_build_studio_bulk_content_perms_scope_selected">Ausgewählter Prim</string>
+    <string name="world_build_studio_bulk_content_perms_select_asset_type_error">Wählen Sie mindestens einen Asset-Typ aus, um Berechtigungen anzuwenden.</string>
     <string name="world_build_studio_bulk_content_perms_short">Massenrechte</string>
     <string name="world_build_studio_bulk_content_perms_summary">Aktualisiert %1$d · Übersprungen %2$d · Fehlgeschlagen %3$d</string>
     <string name="world_build_studio_bulk_content_perms_summary_cancelled">Abgebrochen · Aktualisiert %1$d · Übersprungen %2$d · Fehlgeschlagen %3$d</string>
@@ -2508,8 +2604,14 @@
     <string name="world_build_studio_outliner_focus_cd">Kamera auf %1$s fokussieren</string>
     <string name="world_build_studio_outliner_group_collapse_cd">Linkset %1$s einklappen</string>
     <string name="world_build_studio_outliner_group_expand_cd">Linkset %1$s ausklappen</string>
-    <string name="world_build_studio_outliner_scene_summary">%1$s · %2$d Teile</string>
-    <string name="world_build_studio_outliner_search_placeholder">%1$d Teile nach Name oder # filtern</string>
+    <plurals name="world_build_studio_outliner_scene_summary">
+        <item quantity="one">%1$s · %2$d Teil</item>
+        <item quantity="other">%1$s · %2$d Teile</item>
+    </plurals>
+    <plurals name="world_build_studio_outliner_search_placeholder">
+        <item quantity="one">%1$d Teil nach Name oder # filtern</item>
+        <item quantity="other">%1$d Teile nach Name oder # filtern</item>
+    </plurals>
     <string name="world_build_studio_part_child_badge">Kind %1$d von %2$d</string>
     <string name="world_build_studio_part_root_badge">Wurzel (1 von %1$d)</string>
     <string name="world_build_studio_paste_face">Fläche einfügen</string>
@@ -2849,6 +2951,12 @@
     <string name="world_build_studio_swatch_channel_pbr">PBR-Material</string>
     <string name="world_build_studio_swatch_channel_uv_scale">UV / Skalierung</string>
     <string name="world_build_studio_swatch_clear">Leeren</string>
+    <string name="world_build_studio_swatch_clear_confirm_action">Nicht angeheftete leeren</string>
+    <plurals name="world_build_studio_swatch_clear_confirm_message">
+        <item quantity="one">%1$d nicht angeheftetes Farbfeld aus der Ablage entfernen? Angeheftete Farbfelder bleiben gespeichert.</item>
+        <item quantity="other">%1$d nicht angeheftete Farbfelder aus der Ablage entfernen? Angeheftete Farbfelder bleiben gespeichert.</item>
+    </plurals>
+    <string name="world_build_studio_swatch_clear_confirm_title">Nicht angeheftete Farbfelder leeren?</string>
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="one">%1$d / %2$d Farbfeld</item>
         <item quantity="other">%1$d / %2$d Farbfelder</item>
@@ -2862,6 +2970,7 @@
     <string name="world_build_studio_swatch_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
     <string name="world_build_studio_swatch_pick_face">Fläche wählen</string>
     <string name="world_build_studio_swatch_pin_cd">Muster anheften</string>
+    <string name="world_build_studio_swatch_removed_notice">Farbfeld „%1$s“ entfernt</string>
     <string name="world_build_studio_swatch_sampled_status">%1$s aufgenommen</string>
     <string name="world_build_studio_swatch_save">Speichern</string>
     <string name="world_build_studio_swatch_saved_status">Muster %1$s gespeichert</string>
@@ -2889,6 +2998,37 @@
     <string name="world_build_studio_twist_begin">Verdrehung Beginn</string>
     <string name="world_build_studio_unlocked_status">Objekt entsperrt</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Beschreibung</string>
+    <string name="world_build_studio_uv_action_decrease_repeat">Wiederholung verringern</string>
+    <string name="world_build_studio_uv_action_increase_repeat">Wiederholung erhöhen</string>
+    <string name="world_build_studio_uv_action_pan_down">V nach unten verschieben</string>
+    <string name="world_build_studio_uv_action_pan_left">U nach links verschieben</string>
+    <string name="world_build_studio_uv_action_pan_right">U nach rechts verschieben</string>
+    <string name="world_build_studio_uv_action_pan_up">V nach oben verschieben</string>
+    <string name="world_build_studio_uv_action_reset">UV zurücksetzen</string>
+    <string name="world_build_studio_uv_action_rotate_ccw">Gegen den Uhrzeigersinn drehen</string>
+    <string name="world_build_studio_uv_action_rotate_cw">Im Uhrzeigersinn drehen</string>
+    <string name="world_build_studio_uv_axis_u_handle_cd">Griff für U-Wiederholungsachse anpassen</string>
+    <string name="world_build_studio_uv_axis_v_handle_cd">Griff für V-Wiederholungsachse anpassen</string>
+    <string name="world_build_studio_uv_canvas_cd">Interaktive 2D-UV-Leinwand</string>
+    <string name="world_build_studio_uv_canvas_gesture_hint">Ziehen · Zoomen · Drehen</string>
+    <string name="world_build_studio_uv_canvas_readonly_hint">Schreibgeschützt</string>
+    <string name="world_build_studio_uv_canvas_state">Wiederholung %1$s mal %2$s, Versatz %3$s, %4$s, Drehung %5$s Grad</string>
+    <string name="world_build_studio_uv_canvas_title">Touch-UV-Leinwand</string>
+    <string name="world_build_studio_uv_canvas_wireframe_label">UV-Raster</string>
+    <string name="world_build_studio_uv_chip_live_preview">Live-Vorschau</string>
+    <string name="world_build_studio_uv_chip_lock_aspect">Seitenverhältnis sperren</string>
+    <string name="world_build_studio_uv_chip_snap_quarter">Rasten 0,25</string>
+    <string name="world_build_studio_uv_chip_snap_rotation">Rasten 15°</string>
+    <string name="world_build_studio_uv_numeric_collapsed">Eingeklappt</string>
+    <string name="world_build_studio_uv_numeric_controls_title">Präzise numerische Steuerung</string>
+    <string name="world_build_studio_uv_numeric_expanded">Ausgeklappt</string>
+    <string name="world_build_studio_uv_readout_offset">Versatz</string>
+    <string name="world_build_studio_uv_readout_offset_value">%1$s, %2$s</string>
+    <string name="world_build_studio_uv_readout_repeat">Wiederh.</string>
+    <string name="world_build_studio_uv_readout_repeat_value">%1$s × %2$s</string>
+    <string name="world_build_studio_uv_readout_rot">Dreh.</string>
+    <string name="world_build_studio_uv_readout_rot_value">%1$s°</string>
+    <string name="world_build_studio_uv_reset">UV zurücksetzen</string>
     <string name="world_build_studio_viewport_eyedropper_cd">Farbe aus der 3D-Ansicht aufnehmen</string>
     <string name="world_build_studio_viewport_eyedropper_label">Ansicht</string>
     <string name="world_build_studio_viewport_eyedropper_unavailable">Ansichtsaufnahme ist derzeit nicht verfügbar.</string>
@@ -3022,6 +3162,11 @@
     <string name="world_command_palette_voice_state_idle">Bereit</string>
     <string name="world_command_palette_voice_state_listening">Hört zu</string>
     <string name="world_command_palette_voice_stop_cd">Zuhören beenden</string>
+    <string name="world_compass_guidance_chip_cd_locked">Kompass auf Ziel ausgerichtet. Tippen, um räumliche Haptik zu pausieren</string>
+    <string name="world_compass_guidance_chip_cd_off">Kompassführung aus. Tippen, um räumliche Haptik zu aktivieren</string>
+    <string name="world_compass_guidance_chip_cd_on">Kompassführung ein. Tippen, um räumliche Haptik zu pausieren</string>
+    <string name="world_compass_guidance_chip_label">Kompass</string>
+    <string name="world_compass_guidance_chip_locked">Kompass · Ausgerichtet</string>
     <string name="world_confirm_delete_action">Löschen</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" ist gesperrt, um versehentliche Änderungen zu verhindern. Möchtest du es wirklich aus der Region löschen?</string>
     <string name="world_confirm_delete_locked_object_title">Gesperrtes Objekt löschen?</string>
@@ -3030,6 +3175,11 @@
     <string name="world_confirm_derender_perm_action">Ausblenden (Dauerh.)</string>
     <string name="world_confirm_derender_perm_message">Blendet \"%1$s\" dauerhaft aus deiner 3D-Ansicht aus und fügt es deiner lokalen Asset-Sperrliste hinzu, bis du es entfernst.</string>
     <string name="world_confirm_derender_perm_title">Dauerhaft ausblenden?</string>
+    <plurals name="world_confirm_reset_scripts_message">
+        <item quantity="one">%2$d Skript auf %1$s zurücksetzen? Aktiver Skriptzustand und Speicher werden gelöscht.</item>
+        <item quantity="other">%2$d Skripte auf %1$s zurücksetzen? Aktiver Skriptzustand und Speicher werden gelöscht.</item>
+    </plurals>
+    <string name="world_confirm_reset_scripts_title">Skripte zurücksetzen?</string>
     <string name="world_confirm_return_action">Zurückgeben</string>
     <string name="world_confirm_return_object_message">Gibt \"%1$s\" aus der Region in den Fundbüro-Ordner des Eigentümers zurück. Diese Aktion wird auf dem Simulator ausgeführt.</string>
     <string name="world_confirm_return_object_title">Objekt an Eigentümer zurückgeben?</string>
@@ -3263,8 +3413,10 @@
         <item quantity="other">%1$d ausgewählt</item>
     </plurals>
     <string name="world_gestures_clear_search_cd">Suche löschen</string>
+    <string name="world_gestures_create_unavailable_banner">Neue Gesten können noch nicht erstellt werden — Ihr Gestenordner ist nicht verfügbar.</string>
     <string name="world_gestures_deactivate_cd">%1$s deaktivieren</string>
     <string name="world_gestures_disabled_banner">Gesten sind stummgeschaltet. Chat-Auslöser und Wiedergabe sind pausiert, während deine aktiven Gesten gespeichert bleiben.</string>
+    <string name="world_gestures_dismiss_error_cd">Fehler schließen</string>
     <string name="world_gestures_done_selecting">Fertig</string>
     <string name="world_gestures_empty_active_title">Keine aktiven Gesten</string>
     <string name="world_gestures_empty_inventory_search_title">Keine Treffer im Inventar</string>
@@ -3487,6 +3639,8 @@
     <string name="world_hud_targets_chip">Ziele</string>
     <string name="world_hud_targets_chip_cd">Zielauswahl öffnen</string>
     <string name="world_hud_toggle_cd">Sichtbarkeit von %1$s umschalten</string>
+    <string name="world_hud_venue_chip">Ort</string>
+    <string name="world_hud_venue_chip_cd">Ortsprofil</string>
     <string name="world_inline_cam_front">VORNE</string>
     <string name="world_inline_cam_front_cd">Kamera auf Vorderansicht ausrichten</string>
     <string name="world_inline_cam_mouselook">EGO</string>
@@ -3844,22 +3998,42 @@
     <string name="world_lsl_script_editor_lang_lsl2">LSL · LSL2</string>
     <string name="world_lsl_script_editor_lang_mono">LSL · Mono</string>
     <string name="world_lsl_script_editor_lang_slua">SLua (Luau)</string>
+    <plurals name="world_lsl_script_editor_lint_advisory_banner_title">
+        <item quantity="one">%1$d Leistungshinweis · Kompilierbar</item>
+        <item quantity="other">%1$d Leistungshinweise · Kompilierbar</item>
+    </plurals>
     <string name="world_lsl_script_editor_lint_badge_cd">Lokale Syntaxprüfung: %1$s</string>
     <string name="world_lsl_script_editor_lint_badge_clean">Keine Probleme</string>
+    <string name="world_lsl_script_editor_lint_badge_errors_and_warnings">%1$s · %2$s</string>
+    <string name="world_lsl_script_editor_lint_badge_lag_health" tools:ignore="PluralsCandidate">Lag-Status · %1$d</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor">Schneller Sensor-Zyklus (%1$ss)</string>
+    <string name="world_lsl_script_editor_lint_fast_sensor_tip">Häufige wiederholte Sensoren erhöhen die Simulatorlast.</string>
+    <string name="world_lsl_script_editor_lint_fast_timer">Schneller Timer (%1$ss)</string>
+    <string name="world_lsl_script_editor_lint_fast_timer_tip">Timer unter einer Sekunde erhöhen die Simulator-Framezeit.</string>
     <plurals name="world_lsl_script_editor_lint_issues">
         <item quantity="one">%1$d Problem</item>
         <item quantity="other">%1$d Probleme</item>
     </plurals>
+    <string name="world_lsl_script_editor_lint_line_prefix" tools:ignore="PluralsCandidate">Zeile %1$d · %2$s</string>
     <string name="world_lsl_script_editor_lint_mismatched_closing_delimiter">Nicht passendes schließendes \'%1$s\' (erwartet \'%2$s\' für \'%3$s\' in Zeile %4$d)</string>
     <string name="world_lsl_script_editor_lint_missing_semicolon">Fehlendes \';\' am Ende der Anweisung</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener">Offener Kanal-0-Listener</string>
+    <string name="world_lsl_script_editor_lint_open_channel_0_listener_tip">Verarbeitet den gesamten öffentlichen Chat in der Region.</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_filter_owner">Auf Eigentümer filtern</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_sensor_2s">Auf 2,0s setzen</string>
+    <string name="world_lsl_script_editor_lint_quick_fix_set_timer_1s">Auf 1,0s setzen</string>
     <string name="world_lsl_script_editor_lint_severity_error">FEHLER</string>
     <string name="world_lsl_script_editor_lint_severity_warning">WARNUNG</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop">Sleep in Schleife (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_sleep_in_loop_tip">Ein Aufruf von %1$s in einer Schleife blockiert Ereigniswarteschlangen.</string>
     <string name="world_lsl_script_editor_lint_slua_repeat_closed_with_end">\'repeat\'-Block in Zeile %1$d muss mit \'until\' geschlossen werden, nicht mit \'end\'</string>
     <string name="world_lsl_script_editor_lint_slua_unclosed_block">Nicht geschlossener \'%1$s\'-Block (\'%2$s\' fehlt)</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_end">Unerwartetes \'end\' ohne passenden Blockbeginn</string>
     <string name="world_lsl_script_editor_lint_slua_unexpected_until">Unerwartetes \'until\' ohne passendes \'repeat\'</string>
     <string name="world_lsl_script_editor_lint_unclosed_delimiter">Nicht geschlossenes \'%1$s\' (\'%2$s\' fehlt)</string>
     <string name="world_lsl_script_editor_lint_unexpected_closing_delimiter">Unerwartetes schließendes \'%1$s\' ohne passendes \'%2$s\'</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth">Unbegrenztes Listenwachstum (%1$s)</string>
+    <string name="world_lsl_script_editor_lint_unguarded_list_growth_tip">Anhängen in Schleifen oder Events riskiert Mono-Stack-Heap-Kollisionen.</string>
     <string name="world_lsl_script_editor_lint_unknown_lsl_function">Unbekannte LSL-Funktion \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unknown_slua_function">Unbekannte SLua-Funktion \'%1$s\'</string>
     <string name="world_lsl_script_editor_lint_unterminated_lsl_comment">Nicht abgeschlossener Blockkommentar \'/*\'</string>
@@ -3943,6 +4117,8 @@
     <string name="world_map_canvas_state">%1$s · %2$d%% Zoom</string>
     <string name="world_map_center_badge_you">DU</string>
     <string name="world_map_clear_search_cd">Suche löschen</string>
+    <string name="world_map_controls_button_cd">Kartensteuerung</string>
+    <string name="world_map_controls_title">Kartensteuerung</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>
@@ -4424,6 +4600,7 @@
     <string name="world_parcel_budget_cost_scan_error">Land-Impact-Kosten der Objekte konnten nicht geladen werden. Es werden zwischengespeicherte Anzahlen und VRAM-Schätzungen angezeigt.</string>
     <string name="world_parcel_budget_empty">Auf dieser Parzelle wurden noch keine gerezzten Objekte gefunden.</string>
     <string name="world_parcel_budget_land_resources_error">Skriptmetriken der Parzelle konnten nicht geladen werden. Die Skriptsummen sind möglicherweise unvollständig.</string>
+    <string name="world_parcel_budget_membership_unavailable">Parzellenzugehörigkeit nicht verfügbar. Warten Sie auf aktuelle Parzellendaten, bevor Sie Objekte prüfen oder zurückgeben.</string>
     <string name="world_parcel_budget_metric_combined">Kombiniert</string>
     <string name="world_parcel_budget_metric_land_impact">Land-Impact</string>
     <string name="world_parcel_budget_metric_script_kb">Skript-KB</string>
@@ -4434,6 +4611,7 @@
     <string name="world_parcel_budget_return_confirm_message">„%1$s“ in den Fundsachen-Ordner des Eigentümers zurückgeben?</string>
     <string name="world_parcel_budget_return_confirm_title">Objekt zurückgeben?</string>
     <string name="world_parcel_budget_return_error">Objekt konnte nicht zurückgegeben werden. Bitte versuche es erneut.</string>
+    <string name="world_parcel_budget_return_rejected">Objekt oder Parzelle wurde geändert; nichts wurde zurückgegeben. Aktualisieren Sie und versuchen Sie es erneut.</string>
     <string name="world_parcel_budget_return_sent">Rückgabeanfrage für „%1$s“ gesendet.</string>
     <string name="world_parcel_budget_return_unauthorized">Du hast keine Berechtigung, Objekte auf dieser Parzelle zurückzugeben.</string>
     <plurals name="world_parcel_budget_row_li_prims">
@@ -4500,6 +4678,10 @@
     <string name="world_perf_overlay_section_expanded">Erweitert</string>
     <string name="world_perf_overlay_section_network_sim">Netzwerk &amp; Simulator</string>
     <string name="world_perf_overlay_thermal">Thermik: %1$s · %2$s (HR %3$s) · GM %4$s · GPU-OL %5$s</string>
+    <string name="world_phototools_accordion_color_grading">Farbkorrektur &amp; gespeicherte Stile</string>
+    <string name="world_phototools_accordion_composition_guides">Kompositionshilfen</string>
+    <string name="world_phototools_accordion_format_resolution">Format &amp; Auflösung</string>
+    <string name="world_phototools_accordion_video_replay">Video- &amp; Wiedergabeeinstellungen</string>
     <string name="world_phototools_aperture_label">Blende (f-Stop)</string>
     <string name="world_phototools_arcore_exit_cd">Kamera-Passthrough beenden</string>
     <string name="world_phototools_arcore_fallback_constrained_tier">2D-Passthrough zur Schonung der Geräteleistung aktiv.</string>
@@ -4536,12 +4718,34 @@
     <string name="world_phototools_delete_preset">Voreinstellung löschen</string>
     <string name="world_phototools_dof_bokeh_title">Tiefenschärfe (Bokeh)</string>
     <string name="world_phototools_dof_distance_meters">%1$.1f m</string>
+    <string name="world_phototools_dof_done">Fertig</string>
     <string name="world_phototools_dof_lock_focus">Fokus sperren</string>
     <string name="world_phototools_dof_locked_focus">Fokus gesperrt</string>
     <string name="world_phototools_dof_mode_auto">Auto</string>
     <string name="world_phototools_dof_mode_locked">Gesperrt</string>
     <string name="world_phototools_dof_mode_manual">Manuell</string>
+    <string name="world_phototools_dof_mode_track_subject">Verfolgung</string>
+    <string name="world_phototools_dof_rack_ab_badge">Punkt A ↔ B</string>
+    <string name="world_phototools_dof_rack_duration_label">Dauer</string>
+    <string name="world_phototools_dof_rack_duration_seconds">%1$.1f Sek.</string>
+    <string name="world_phototools_dof_rack_easing_cd">Fokusfahrt-Kurve: %1$s</string>
+    <string name="world_phototools_dof_rack_point_a_badge">Punkt A · %1$.1f m</string>
+    <string name="world_phototools_dof_rack_point_b_badge">Punkt B · %1$.1f m</string>
+    <string name="world_phototools_dof_rack_pull_a_to_b">Fokus A → B</string>
+    <string name="world_phototools_dof_rack_pull_b_to_a">Fokus B → A</string>
+    <string name="world_phototools_dof_rack_set_a">A setzen</string>
+    <string name="world_phototools_dof_rack_set_a_value">A setzen · %1$.1f m</string>
+    <string name="world_phototools_dof_rack_set_b">B setzen</string>
+    <string name="world_phototools_dof_rack_set_b_value">B setzen · %1$.1f m</string>
+    <string name="world_phototools_dof_rack_title">Schärfeverlagerung</string>
+    <string name="world_phototools_dof_reticle_cd">Fokus-Fadenkreuz bei %1$.1f Metern</string>
+    <string name="world_phototools_dof_tap_focus">Tipp-Fokus</string>
+    <string name="world_phototools_dof_tap_focus_prompt">Motiv zum Fokussieren antippen</string>
+    <string name="world_phototools_dof_tap_focus_prompt_a">Motiv für Punkt A antippen</string>
+    <string name="world_phototools_dof_tap_focus_prompt_b">Motiv für Punkt B antippen</string>
     <string name="world_phototools_dof_target_distance">Zieldistanz</string>
+    <string name="world_phototools_dof_track_subject">Verfolgung</string>
+    <string name="world_phototools_dof_track_subject_cd">Fokusmotiv verfolgen</string>
     <string name="world_phototools_dof_unlock_focus">Entsperren</string>
     <string name="world_phototools_exposure_label">Belichtung</string>
     <string name="world_phototools_focus_distance_label">Fokusdistanz</string>
@@ -4596,11 +4800,29 @@
     <string name="world_phototools_sky_aurora">Polarlicht</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; Environment Edits gesperrt von RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Farbtemperatur des Studiolichts</string>
+    <string name="world_phototools_studio_light_distance">Abstand</string>
+    <string name="world_phototools_studio_light_gel_amber">Bernstein</string>
+    <string name="world_phototools_studio_light_gel_blend">Farbfolien-Stärke</string>
+    <string name="world_phototools_studio_light_gel_cyan">Zyan</string>
+    <string name="world_phototools_studio_light_gel_hue">Farbfolien-Farbton</string>
+    <string name="world_phototools_studio_light_gel_label">Farbfolie</string>
+    <string name="world_phototools_studio_light_gel_magenta">Leuchtendes Magenta</string>
+    <string name="world_phototools_studio_light_gel_neutral">Farbneutral</string>
+    <string name="world_phototools_studio_light_gel_rose">Rosé</string>
+    <string name="world_phototools_studio_light_gel_violet">Violett</string>
     <string name="world_phototools_studio_light_intensity">Studiolicht-Intensität</string>
+    <string name="world_phototools_studio_light_orbit_pad_cd">2D-Orbitfeld für Studiolicht</string>
+    <string name="world_phototools_studio_light_orbit_readout">Azimut %1$d° · Höhe %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Aufhelllicht</string>
     <string name="world_phototools_studio_light_placement_front">Frontlicht</string>
     <string name="world_phototools_studio_light_placement_key">Hauptlicht</string>
     <string name="world_phototools_studio_light_placement_overhead">Deckenlicht</string>
+    <string name="world_phototools_studio_light_preset_butterfly">Schmetterling</string>
+    <string name="world_phototools_studio_light_preset_neon_rim">Neon-Kante</string>
+    <string name="world_phototools_studio_light_preset_rembrandt">Rembrandt-Stil</string>
+    <string name="world_phototools_studio_light_preset_soft_clamshell">Weiche Muschel</string>
+    <string name="world_phototools_studio_light_slot_enabled">%1$s-Licht aktivieren</string>
+    <string name="world_phototools_studio_light_slot_rim">Kante</string>
     <string name="world_phototools_studio_light_summary">Nur lokales Porträtlicht — wird nie ans Grid gesendet</string>
     <string name="world_phototools_studio_light_thermal_cap">Der Wärmeschutz begrenzt das Studiolicht auf %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Studiolicht</string>
@@ -4916,6 +5138,7 @@
     <string name="world_quick_prefs_always_run">Immer rennen</string>
     <string name="world_quick_prefs_audio_camera">Kamera</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
+    <string name="world_quick_prefs_audio_chimes_radar_section">Signaltöne &amp; Radar</string>
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Gruppen</string>
     <string name="world_quick_prefs_audio_master_mute">Welt-Audio stummschalten</string>
     <string name="world_quick_prefs_audio_offers">Angebote</string>
@@ -4942,6 +5165,7 @@
     <string name="world_quick_prefs_disable_camera_constraints_title">Kamerabeschränkungen deaktivieren</string>
     <string name="world_quick_prefs_double_tap_land_section">Doppeltippen auf Gelände</string>
     <string name="world_quick_prefs_double_tap_land_summary">Tippe doppelt auf offenes Gelände oder Oberflächen in der 3D-Ansicht, um zu gehen oder lokal zu teleportieren</string>
+    <string name="world_quick_prefs_graphics_advanced_section">Qualität, Komplexität &amp; Energie</string>
     <string name="world_quick_prefs_graphics_perf">Grafik &amp; Leistung</string>
     <string name="world_quick_prefs_gyro_look_summary">Telefon im Handheld-Modus neigen, um sich umzusehen</string>
     <string name="world_quick_prefs_gyro_look_title">Gyroskop-Umschauen</string>
@@ -4958,6 +5182,7 @@
     <string name="world_quick_prefs_lookat_hide_others_title">LookAt vor anderen verbergen</string>
     <string name="world_quick_prefs_lookat_hide_own_summary">Eigenes Kamera-Fadenkreuz ausblenden</string>
     <string name="world_quick_prefs_lookat_hide_own_title">Eigenes Fadenkreuz ausblenden</string>
+    <string name="world_quick_prefs_lookat_privacy_section">Blickrichtungs-Datenschutz</string>
     <string name="world_quick_prefs_lookat_show_crosshairs_summary">Fokusmarkierungen naher Avatare projizieren</string>
     <string name="world_quick_prefs_lookat_show_crosshairs_title">LookAt-Fadenkreuze anzeigen</string>
     <string name="world_quick_prefs_lookat_show_lines_summary">Gestrichelte Sichtlinien von nahen Avataren zeichnen</string>
@@ -5004,6 +5229,33 @@
     <string name="world_radial_pie_state_rlva_blocked">Durch RLVa gesperrt</string>
     <string name="world_radial_pie_state_unavailable">Nicht verfügbar</string>
     <string name="world_radial_resident_fallback_id">Bewohner #%1$d</string>
+    <string name="world_render_metadata_avatar_joints_summary">Knochenhierarchien und Gelenkpunkte an nahen Avataren anzeigen</string>
+    <string name="world_render_metadata_avatar_joints_title">Avatar-Gelenke</string>
+    <string name="world_render_metadata_bounding_boxes_summary">Ausgerichtete 3D-Begrenzungsrahmen um nahe Objekte zeichnen</string>
+    <string name="world_render_metadata_bounding_boxes_title">Begrenzungsrahmen</string>
+    <string name="world_render_metadata_collision_skeleton_summary">Fitted-Mesh-Kollisionsvolumen-Boxen an nahen Avataren visualisieren</string>
+    <string name="world_render_metadata_collision_skeleton_title">Kollisionsskelett</string>
+    <string name="world_render_metadata_group_avatar_rigging">Avatar-Rigging</string>
+    <string name="world_render_metadata_group_geometry">Geometrie</string>
+    <string name="world_render_metadata_group_lighting_probes">Beleuchtung &amp; Sonden</string>
+    <string name="world_render_metadata_group_performance_textures">Leistung &amp; Texturen</string>
+    <string name="world_render_metadata_lights_summary">Lokale Punktlicht-Abfallkugeln und Scheinwerferkegel anzeigen</string>
+    <string name="world_render_metadata_lights_title">Lichter</string>
+    <string name="world_render_metadata_lod_info_summary">Aktive LOD-Stufen-Abzeichen über nahen Objekten einblenden</string>
+    <string name="world_render_metadata_lod_info_title">LOD-Info</string>
+    <string name="world_render_metadata_range_label">Metadaten-Reichweite</string>
+    <string name="world_render_metadata_raycast_summary">Kamera-Strahlprüfungen und Treffermarkierungen in 3D zeichnen</string>
+    <string name="world_render_metadata_raycast_title">Strahlprüfung</string>
+    <string name="world_render_metadata_reflection_probes_summary">PBR-Reflexionssonden-Volumen und Einflussgrenzen anzeigen</string>
+    <string name="world_render_metadata_reflection_probes_title">Reflexionssonden</string>
+    <string name="world_render_metadata_section_subtitle">Bedarfsweise 3D-Drahtgitter-Overlays und projizierte Technik-Badges für Geometrie, Rigging, Beleuchtung und Leistung</string>
+    <string name="world_render_metadata_section_title">Render-Metadaten</string>
+    <string name="world_render_metadata_surface_normals_summary">Oberflächennormalen-Nadeln auf nahen Prims und Meshes zeichnen</string>
+    <string name="world_render_metadata_surface_normals_title">Oberflächennormalen</string>
+    <string name="world_render_metadata_texture_density_summary">Geschätzte Texeldichte-Abzeichen (px/m) über nahen Objekten einblenden</string>
+    <string name="world_render_metadata_texture_density_title">Texturdichte</string>
+    <string name="world_render_metadata_triangle_count_summary">Dreiecksanzahl-Abzeichen über nahen Objekten einblenden</string>
+    <string name="world_render_metadata_triangle_count_title">Dreiecksanzahl</string>
     <string name="world_render_stats_hidden_state">Filament- und OpenGL ES-Renderstatistiken ausgeblendet</string>
     <string name="world_render_stats_visible_state">Filament- und OpenGL ES-Renderstatistiken sichtbar</string>
     <string name="world_rlva_inventory_locked_message">Der Zugriff auf das Inventar ist derzeit durch eine aktive RLVa-Sitzung eingeschränkt.</string>
@@ -5163,6 +5415,7 @@
     <string name="world_sound_bookmark_dialog_rename_title">Lesezeichen umbenennen</string>
     <string name="world_sound_bookmark_label_field">Name des Lesezeichens</string>
     <string name="world_sound_bookmark_label_placeholder">Club-Neon-DJ-Radio</string>
+    <string name="world_sound_bookmark_more_cd">Weitere Aktionen für %1$s</string>
     <string name="world_sound_bookmark_play_cd">%1$s abspielen</string>
     <string name="world_sound_bookmark_rename_cd">%1$s umbenennen</string>
     <string name="world_sound_bookmark_save_action">Speichern</string>
@@ -5308,6 +5561,7 @@
     <string name="world_sound_this_parcel_has_no_media">Diese Parzelle hat keinen Medienstream.</string>
     <string name="world_sound_track_copy">Titel kopieren</string>
     <string name="world_sound_track_copy_cd">%1$s kopieren</string>
+    <string name="world_sound_track_more_cd">Weitere Aktionen für %1$s</string>
     <string name="world_sound_track_search">Titel suchen</string>
     <string name="world_sound_track_search_cd">Nach %1$s suchen</string>
     <string name="world_sound_track_share">Titel teilen</string>
@@ -5438,6 +5692,7 @@
     <string name="world_tools_quick_touch">Schnell-Berühren</string>
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_more">Offen in Mehr</string>
+    <string name="world_tools_section_quick_tools">Schnellwerkzeuge</string>
     <string name="world_tools_section_safety">Sicherheit &amp; Integrationen</string>
     <string name="world_tools_sheet_title">Weltweite Werkzeuge</string>
     <string name="world_tools_snapshot">Schnappschuss</string>

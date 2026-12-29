@@ -544,6 +544,7 @@
     <string name="offline_build_edit_kind_prim_params">Paramètres de forme</string>
     <string name="offline_build_edit_kind_rotation">Rotation</string>
     <string name="offline_build_edit_kind_scale">Échelle</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">Édition de maillage de sous-objets</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="one">%1$s rétabli (%2$d prim)</item>
         <item quantity="many">%1$s rétabli (%2$d prims)</item>
@@ -599,6 +600,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">Basculer la fenêtre en mode aperçu 3D</string>
     <string name="offline_build_studio_viewport_reset">Réinitialiser la vue</string>
     <string name="offline_build_studio_viewport_reset_cd">Réinitialiser la caméra de la fenêtre 3D</string>
+    <string name="offline_build_sub_object_banner_converted">Converti en maillage modifiable. Les curseurs de forme paramétrique sont désormais désactivés pour ce prim.</string>
+    <string name="offline_build_sub_object_banner_locked">Déverrouillez ce prim avant de convertir ou de modifier la géométrie de maillage des sous-objets.</string>
+    <string name="offline_build_sub_object_banner_rigged">Les maillages riggés avec poids de peau ou articulations ne peuvent pas être modifiés en mode sous-objets.</string>
+    <string name="offline_build_sub_object_convert_action">Convertir en maillage modifiable</string>
+    <string name="offline_build_sub_object_convert_confirm">Convertir</string>
+    <string name="offline_build_sub_object_convert_dialog_body">La conversion de ce prim paramétrique en maillage modifiable fige sa forme actuelle en sommets, arêtes et triangles. Les curseurs de forme paramétrique ne s\'appliqueront plus, mais vous pouvez annuler la conversion.</string>
+    <string name="offline_build_sub_object_convert_dialog_title">Convertir en maillage modifiable ?</string>
+    <string name="offline_build_sub_object_edit_enter">Modifier les sous-objets</string>
+    <string name="offline_build_sub_object_edit_exit">Quitter le mode sous-objets</string>
+    <string name="offline_build_sub_object_mode_edge">Arête</string>
+    <string name="offline_build_sub_object_mode_triangle">Triangles</string>
+    <string name="offline_build_sub_object_mode_vertex">Sommet</string>
+    <string name="offline_build_sub_object_section_title">Éditeur de maillage de sous-objets</string>
+    <string name="offline_build_sub_object_selection_hint">Appuyez sur un sommet, une arête ou un triangle dans la vue, puis faites glisser le gizmo pour déplacer.</string>
+    <string name="offline_build_sub_object_selection_summary">Sélection : %1$d · S:%2$d A:%3$d T:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">L\'aperçu 3D est indisponible sur ce moteur graphique ; affichage de la miniature 2D à la place.</string>
     <string name="offline_dressing_room_close_cd">Fermer la cabine d\'essayage</string>
     <string name="offline_dressing_room_light_neutral_daylight">Lumière du jour</string>
@@ -618,6 +634,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">Aucun instantané d\'apparence 3D n\'est encore en cache pour cette tenue. Portez-la ou enregistrez-la en ligne pour activer l\'inspection 3D hors ligne.</string>
     <string name="offline_dressing_room_open_preview_cd">Ouvrir l\'aperçu 3D de %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">Faire pivoter la caméra vers le bas</string>
+    <string name="offline_dressing_room_orbit_left_cd">Faire pivoter la caméra vers la gauche</string>
+    <string name="offline_dressing_room_orbit_right_cd">Faire pivoter la caméra vers la droite</string>
+    <string name="offline_dressing_room_orbit_up_cd">Faire pivoter la caméra vers le haut</string>
     <string name="offline_dressing_room_partial_assets_banner">Certains éléments en cache sont manquants (%1$s, %2$s). Affichage des éléments disponibles.</string>
     <string name="offline_dressing_room_portrait_failed">Impossible de capturer une nouvelle miniature portrait.</string>
     <string name="offline_dressing_room_portrait_saved">Nouvelle miniature portrait enregistrée.</string>
@@ -630,6 +650,8 @@
     <string name="offline_dressing_room_queue_next_login">Mettre en file pour la prochaine connexion</string>
     <string name="offline_dressing_room_reset_camera_cd">Réinitialiser la caméra</string>
     <string name="offline_dressing_room_save_portrait">Enregistrer le portrait</string>
+    <string name="offline_dressing_room_zoom_in_cd">Zoomer la caméra</string>
+    <string name="offline_dressing_room_zoom_out_cd">Dézoomer la caméra</string>
     <string name="offline_grid_iar_creator">Créateur : %1$s</string>
     <string name="offline_grid_iar_empty">Aucun dossier ni objet trouvé dans cette archive .iar.</string>
     <string name="offline_grid_iar_import_btn">Importer la sélection</string>
@@ -1552,6 +1574,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_toggle_build_tools">Basculer les outils de construction</string>
     <string name="shell_desktop_shortcut_upload_asset">Envoyer un asset</string>
     <string name="shell_desktop_shortcut_world_map">Carte du monde</string>
+    <string name="shell_desktop_strip_scroll_end">Faire défiler la barre vers l\'avant</string>
+    <string name="shell_desktop_strip_scroll_start">Faire défiler la barre vers l\'arrière</string>
     <string name="shell_desktop_theme_studio">Studio de thèmes</string>
     <string name="shell_desktop_window_state_active">Fenêtre active</string>
     <string name="shell_desktop_window_state_minimized">Réduite</string>
@@ -2006,6 +2030,10 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponible</string>
     <string name="shell_rail_scroll_down">Faire défiler la barre de navigation vers le bas</string>
     <string name="shell_rail_scroll_up">Faire défiler la barre de navigation vers le haut</string>
+    <string name="shell_reader_dyslexia_label">Hyper-lisible</string>
+    <string name="shell_reader_dyslexia_state_off">Mode lecture dyslexie désactivé</string>
+    <string name="shell_reader_dyslexia_state_on">Mode lecture dyslexie activé</string>
+    <string name="shell_reader_dyslexia_toggle_cd">Mode lecture dyslexie</string>
     <string name="shell_reader_typography_large">Aa GRAND</string>
     <string name="shell_reader_typography_normal">Aa STANDARD</string>
     <string name="shell_reader_typography_state_large">Grand texte</string>

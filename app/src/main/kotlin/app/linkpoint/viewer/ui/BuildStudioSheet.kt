@@ -483,6 +483,7 @@ fun BuildStudioSheet(
     externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
+    includePanelChrome: Boolean = true,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -666,9 +667,21 @@ fun BuildStudioSheet(
     }
     val copyWearFeedback: AsyncActionFeedback = when (val progress = unpackProgress) {
         is UnpackProgressState.Working -> AsyncActionFeedback.Running(progress.stepLabel.asString())
-        is UnpackProgressState.Done -> AsyncActionFeedback.Success(progress.summary.asString())
+
+        is UnpackProgressState.Done -> {
+            val summaryText = progress.summary.asString()
+            val wearWarningText = progress.wearWarning?.asString()
+            if (wearWarningText != null) {
+                AsyncActionFeedback.Error(stringResource(R.string.unpack_done_with_wear_warning, summaryText, wearWarningText))
+            } else {
+                AsyncActionFeedback.Success(summaryText)
+            }
+        }
+
         is UnpackProgressState.Unconfirmed -> AsyncActionFeedback.Error(progress.reason.asString())
+
         is UnpackProgressState.Error -> AsyncActionFeedback.Error(progress.reason.asString())
+
         UnpackProgressState.Idle -> localCopyWearError?.let { AsyncActionFeedback.Error(it) } ?: AsyncActionFeedback.Idle
     }
     val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
@@ -1142,57 +1155,10 @@ fun BuildStudioSheet(
     }
     RegisterDockedToolDismissGuard(canDismissNow)
 
-    ThemedToolPanel(
-        title =
-        if (selectedObject ==
-            null
-        ) {
-            stringResource(R.string.world_build_studio_title)
-        } else {
-            inspectInfo?.name?.ifBlank { null }
-                ?: stringResource(R.string.world_build_studio_prim_number, selectedObject.localId)
-        },
-        subtitle =
-        if (liveSelectedObject == null) {
-            stringResource(R.string.world_build_studio_create_rez_subtitle)
-        } else {
-            val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
-            val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
-            val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
-            if (isChildPrim) {
-                stringResource(
-                    R.string.world_build_studio_local_offset_subtitle,
-                    formattedX,
-                    formattedY,
-                    formattedZ,
-                )
-            } else {
-                stringResource(
-                    R.string.world_build_studio_region_pos_subtitle,
-                    formattedX,
-                    formattedY,
-                    formattedZ,
-                )
-            }
-        },
-        accentColor = cs.primary,
-        onClose = requestClose,
-        showBody = !collapsed,
-        headerActions = {
-            if (hasUnsavedEdits) {
-                StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
-            }
-            ThemedToolPanelCollapseButton(
-                collapsed = collapsed,
-                onToggle = toggleCollapsed,
-                testTag = "build_studio_collapse_toggle",
-            )
-        },
-        scrollableBody = false,
-        embeddedInSheet = embeddedInSheet,
-        applyReadingMeasure = false,
-        modifier = modifier.testTag("build_studio_sheet"),
-    ) {
+    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        if (!includePanelChrome && hasUnsavedEdits) {
+            StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+        }
         if (!isConnected) {
             SimulatorReconnectingBanner(testTag = "build_reconnecting_banner")
         }
@@ -1703,6 +1669,69 @@ fun BuildStudioSheet(
         }
     }
 
+    if (includePanelChrome) {
+        ThemedToolPanel(
+            title =
+            if (selectedObject ==
+                null
+            ) {
+                stringResource(R.string.world_build_studio_title)
+            } else {
+                inspectInfo?.name?.ifBlank { null }
+                    ?: stringResource(R.string.world_build_studio_prim_number, selectedObject.localId)
+            },
+            subtitle =
+            if (liveSelectedObject == null) {
+                stringResource(R.string.world_build_studio_create_rez_subtitle)
+            } else {
+                val formattedX = LocaleFormatters.formatDecimal(liveSelectedObject.position.x, decimals = 1)
+                val formattedY = LocaleFormatters.formatDecimal(liveSelectedObject.position.y, decimals = 1)
+                val formattedZ = LocaleFormatters.formatDecimal(liveSelectedObject.position.z, decimals = 1)
+                if (isChildPrim) {
+                    stringResource(
+                        R.string.world_build_studio_local_offset_subtitle,
+                        formattedX,
+                        formattedY,
+                        formattedZ,
+                    )
+                } else {
+                    stringResource(
+                        R.string.world_build_studio_region_pos_subtitle,
+                        formattedX,
+                        formattedY,
+                        formattedZ,
+                    )
+                }
+            },
+            accentColor = cs.primary,
+            onClose = requestClose,
+            showBody = !collapsed,
+            headerActions = {
+                if (hasUnsavedEdits) {
+                    StudioUnsavedEditsBadge(testTag = "build_studio_unsaved_indicator")
+                }
+                ThemedToolPanelCollapseButton(
+                    collapsed = collapsed,
+                    onToggle = toggleCollapsed,
+                    testTag = "build_studio_collapse_toggle",
+                )
+            },
+            scrollableBody = false,
+            embeddedInSheet = embeddedInSheet,
+            applyReadingMeasure = false,
+            modifier = modifier.testTag("build_studio_sheet"),
+            content = panelBody,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("build_studio_sheet"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            content = panelBody,
+        )
+    }
+
     if (showDeleteConfirm && selectedObject != null) {
         val objectLabel = inspectInfo?.name?.takeIf { it.isNotBlank() }
             ?: stringResource(R.string.world_object_fallback_name, selectedObject.localId)
@@ -1911,6 +1940,7 @@ fun BuildStudioSheet(
                 )
             },
             translationController = host.chatTranslationController,
+            documentAudioReader = host.documentAudioReader,
         )
     }
 
@@ -1985,6 +2015,3 @@ fun BuildStudioSheet(
         )
     }
 }
-
-internal val BuildStudioPasteIcon
-    get() = LinkpointIcons.Action.Paste

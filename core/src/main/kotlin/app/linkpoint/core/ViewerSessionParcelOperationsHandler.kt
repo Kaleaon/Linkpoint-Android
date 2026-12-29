@@ -19,6 +19,10 @@ internal fun ViewerSession.buyCurrentParcelImpl(
     covenantLoaded: Boolean = false,
     covenantAccepted: Boolean = false,
 ): ParcelPurchaseSubmissionResult {
+    val rlvaDecision = worldInteractionRlvaGate.requireRlvaLandPurchaseAllowed()
+    if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return ParcelPurchaseSubmissionResult.BlockedByRlva(rlvaDecision.typedReason)
+    }
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return ParcelPurchaseSubmissionResult.Disconnected
     }
@@ -86,6 +90,10 @@ internal fun ViewerSession.buyCurrentParcelImpl(
  * log a [PaymentNotice], and request a live balance refresh.
  */
 internal fun ViewerSession.buyParcelPassImpl(): ParcelPurchaseSubmissionResult {
+    val rlvaDecision = worldInteractionRlvaGate.requireRlvaLandPurchaseAllowed()
+    if (rlvaDecision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return ParcelPurchaseSubmissionResult.BlockedByRlva(rlvaDecision.typedReason)
+    }
     if (_state.value != ConnectionState.CONNECTED || circuit == null) {
         return ParcelPurchaseSubmissionResult.Disconnected
     }

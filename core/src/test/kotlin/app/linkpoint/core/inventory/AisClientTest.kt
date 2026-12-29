@@ -1591,4 +1591,180 @@ class AisClientTest {
             client.extractCategoryVersions(explicitPrecedenceXml, defaultFolderId = fallbackId),
         )
     }
+
+    @Test
+    fun testTransientServerErrorsAndIoExceptionRetryWithIdenticalTidWithinBudget() = runBlocking {
+        // Test createFolder, createLinkWithVersions, and postLinkChunk across IOException and HTTP 500/502/503/504
+        val faults: List<Pair<String, () -> AisHttpResponse>> = listOf(
+            "IOException" to { throw java.io.IOException("connection reset after commit") },
+            "HTTP 500" to { AisHttpResponse(500, "Internal Server Error") },
+            "HTTP 502" to { AisHttpResponse(502, "Bad Gateway") },
+            "HTTP 503" to { AisHttpResponse(503, "Service Unavailable") },
+            "HTTP 504" to { AisHttpResponse(504, "Gateway Timeout") },
+        )
+
+        for ((label, fault) in faults) {
+            var nowMs = 1_000L
+            val delays = mutableListOf<Long>()
+
+            // 1. createFolder with plain http:// opaque capability URL preserved verbatim
+            val folderUrls = mutableListOf<String>()
+            val folderClient = AisClient(
+                transport = FakeAisTransport { _, url, _, _ ->
+                    folderUrls += url
+                    if (folderUrls.size < 3) {
+                        fault()
+                    } else {
+                        AisHttpResponse(201, """{"_embedded":{"categories":[{"category_id":"created-folder-1"}]}}""")
+                    }
+                },
+                capabilityUrl = "http://sim.opensim.local:9000/caps/ais",
+                maxRetryAttempts = 3,
+                baseBackoffMs = 100L,
+                maxRetryDelayMs = 5_000L,
+                maxTotalRetryDurationMs = 10_000L,
+                clockMs = { nowMs },
+                delayFn = { ms ->
+                    delays += ms
+                    nowMs += ms
+                },
+                jitterFraction = { 0.0 },
+            )
+            assertEquals("$label createFolder should succeed on retry", "created-folder-1", folderClient.createFolder("parent-1", "Outfits", 47))
+            assertEquals("$label createFolder should make 3 attempts", 3, folderUrls.size)
+            assertEquals("$label createFolder must reuse exact same tid URL", 1, folderUrls.toSet().size)
+            assertTrue(folderUrls[0].startsWith("http://sim.opensim.local:9000/caps/ais/category/parent-1?tid="))
+            assertEquals(listOf(100L, 200L), delays)
+
+            // 2. postLinkChunk (via createLinksWithVersions)
+            delays.clear()
+            val batchUrls = mutableListOf<String>()
+            val batchClient = AisClient(
+                transport = FakeAisTransport { _, url, _, _ ->
+                    batchUrls += url
+                    if (batchUrls.size == 1) {
+                        fault()
+                    } else {
+                        AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"link-ok-1","target_id":"target-1"}]}}""")
+                    }
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 50L,
+                maxTotalRetryDurationMs = 5_000L,
+                clockMs = { nowMs },
+                delayFn = { ms ->
+                    delays += ms
+                    nowMs += ms
+                },
+                jitterFraction = { 0.0 },
+            )
+            val batchRes = batchClient.createLinksWithVersions("cof-1", listOf(AisLinkRequest("target-1", name = "Coat")))
+            assertEquals(listOf("link-ok-1"), batchRes.value)
+            assertEquals(2, batchUrls.size)
+            assertEquals("$label postLinkChunk must reuse exact same tid URL", batchUrls[0], batchUrls[1])
+            assertEquals(listOf(50L), delays)
+
+            // 3. createLinkWithVersions (single link)
+            val singleUrls = mutableListOf<String>()
+            val singleClient = AisClient(
+                transport = FakeAisTransport { _, url, _, _ ->
+                    singleUrls += url
+                    if (singleUrls.size == 1) {
+                        fault()
+                    } else {
+                        AisHttpResponse(201, """{"_embedded":{"links":[{"item_id":"link-single-1","target_id":"target-2"}]}}""")
+                    }
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 2,
+                baseBackoffMs = 50L,
+                clockMs = { nowMs },
+                delayFn = { nowMs += it },
+                jitterFraction = { 0.0 },
+            )
+            val singleRes = singleClient.createLinkWithVersions("cof-1", "target-2", name = "Hat")
+            assertEquals("link-single-1", singleRes.value)
+            assertEquals(2, singleUrls.size)
+            assertEquals("$label createLinkWithVersions must reuse exact same tid URL", singleUrls[0], singleUrls[1])
+        }
+
+        // Verify maxRetryAttempts and maxTotalRetryDurationMs bounds stop retrying
+        var budgetNowMs = 0L
+        var attemptCount = 0
+        val maxAttemptClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                attemptCount++
+                throw java.io.IOException("persistent timeout")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 2,
+            baseBackoffMs = 100L,
+            maxTotalRetryDurationMs = 10_000L,
+            clockMs = { budgetNowMs },
+            delayFn = { budgetNowMs += it },
+            jitterFraction = { 0.0 },
+        )
+        try {
+            val _ = maxAttemptClient.createFolder("parent-1", "BudgetTest")
+            fail("Expected IOException after maxRetryAttempts exhausted")
+        } catch (e: java.io.IOException) {
+            assertEquals("persistent timeout", e.message)
+        }
+        assertEquals("Initial call + 2 retries = 3 attempts", 3, attemptCount)
+
+        var durationNowMs = 0L
+        var durationAttempts = 0
+        val durationBudgetClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                durationAttempts++
+                durationNowMs += 150L
+                AisHttpResponse(503, "Service Unavailable")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 5,
+            baseBackoffMs = 100L,
+            maxTotalRetryDurationMs = 200L,
+            clockMs = { durationNowMs },
+            delayFn = { durationNowMs += it },
+            jitterFraction = { 0.0 },
+        )
+        try {
+            val _ = durationBudgetClient.createLinksWithVersions("cof-1", listOf(AisLinkRequest("target-1", name = "Shirt")))
+            fail("Expected AisHttpException(503) after maxTotalRetryDurationMs exhausted")
+        } catch (e: AisHttpException) {
+            assertEquals(503, e.statusCode)
+        }
+        assertEquals("Retry loop must stop once maxTotalRetryDurationMs is reached", 2, durationAttempts)
+    }
+
+    @Test
+    fun testNonTidEndpointsDoNotRetryOnIoExceptionOrHttp5xx() = runBlocking {
+        val faults: List<() -> AisHttpResponse> = listOf(
+            { throw java.io.IOException("socket closed") },
+            { AisHttpResponse(500, "Internal Server Error") },
+            { AisHttpResponse(502, "Bad Gateway") },
+            { AisHttpResponse(503, "Service Unavailable") },
+            { AisHttpResponse(504, "Gateway Timeout") },
+        )
+        for (fault in faults) {
+            var calls = 0
+            val client = AisClient(
+                transport = FakeAisTransport { _, _, _, _ ->
+                    calls++
+                    fault()
+                },
+                capabilityUrl = "https://grid.example/ais",
+                maxRetryAttempts = 3,
+                delayFn = { fail("Non-tid endpoint must not retry transient 5xx/IOException") },
+            )
+            try {
+                val _ = client.renameItem("item-1", "New Name")
+                fail("Expected failure on non-tid endpoint")
+            } catch (_: Exception) {
+                // expected
+            }
+            assertEquals("Non-tid endpoint must be invoked exactly once", 1, calls)
+        }
+    }
 }

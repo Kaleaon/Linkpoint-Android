@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.BulkContentPermissionsProgress
 import app.linkpoint.core.model.BulkContentPermissionsResult
 import app.linkpoint.core.model.InventoryItem
@@ -1138,10 +1139,11 @@ class OfflineSceneBuildBackend(
         if (rejectIfLocked(localId, onError)) return false
         val parentUuid = obj.fullId ?: UUID(0L, localId)
         val existing = state.taskInventoryFor(localId)
+        val assetId = UUID.randomUUID()
         val item = TaskInventoryItem(
             itemId = UUID.randomUUID(),
             parentId = parentUuid,
-            assetId = UUID.randomUUID(),
+            assetId = assetId,
             name = name.ifBlank { "New Script" },
             description = "Staged offline script",
             assetType = 10,
@@ -1156,6 +1158,7 @@ class OfflineSceneBuildBackend(
             label = "Stage Script",
         ) {
             state.setTaskInventoryInternal(localId, existing + item)
+            state.setTaskAssetTextInternal(assetId, DEFAULT_OFFLINE_LSL_SOURCE)
         }
     }
 
@@ -1168,10 +1171,11 @@ class OfflineSceneBuildBackend(
         if (rejectIfLocked(localId, onError)) return false
         val parentUuid = obj.fullId ?: UUID(0L, localId)
         val existing = state.taskInventoryFor(localId)
+        val assetId = UUID.randomUUID()
         val item = TaskInventoryItem(
             itemId = UUID.randomUUID(),
             parentId = parentUuid,
-            assetId = UUID.randomUUID(),
+            assetId = assetId,
             name = name.ifBlank { "New Note" },
             description = "Staged offline notecard",
             assetType = 7,
@@ -1186,6 +1190,91 @@ class OfflineSceneBuildBackend(
             label = "Stage Notecard",
         ) {
             state.setTaskInventoryInternal(localId, existing + item)
+            state.setTaskAssetTextInternal(assetId, "")
+        }
+    }
+
+    /** Returns the stored UTF-8 LSL source for [item], falling back to [DEFAULT_OFFLINE_LSL_SOURCE]. */
+    fun taskScriptSourceFor(item: TaskInventoryItem): String = state.taskAssetTextFor(item.assetId) ?: DEFAULT_OFFLINE_LSL_SOURCE
+
+    /** Returns the stored UTF-8 text payload for notecard [item], or empty string if absent. */
+    fun taskNotecardBodyFor(item: TaskInventoryItem): String = state.taskAssetTextFor(item.assetId).orEmpty()
+
+    /**
+     * Updates the staged UTF-8 LSL source text for [itemId] on prim [localId], recording a
+     * reversible `CONTENTS` history entry. Rejects edits when the prim is locked.
+     */
+    fun updateTaskScriptSource(
+        localId: Long,
+        itemId: UUID,
+        source: String,
+        onError: (String) -> Unit = {},
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
+        val existing = state.taskInventoryFor(localId)
+        val targetIndex = existing.indexOfFirst { it.itemId == itemId && it.isScript }
+        if (targetIndex < 0) return false
+        val target = existing[targetIndex]
+        val existingAssetId = target.assetId
+        if (existingAssetId != null && state.taskAssetTextFor(existingAssetId) == source) {
+            return true
+        }
+        val resolvedAssetId = existingAssetId ?: UUID.randomUUID()
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.CONTENTS,
+            affectedLocalIds = listOf(localId),
+            label = "Edit Script",
+        ) {
+            if (existingAssetId == null) {
+                val updatedItems = existing.toMutableList()
+                updatedItems[targetIndex] = target.copy(assetId = resolvedAssetId)
+                state.setTaskInventoryInternal(localId, updatedItems)
+            }
+            state.setTaskAssetTextInternal(resolvedAssetId, source)
+        }
+    }
+
+    /**
+     * Updates the staged UTF-8 notecard body text for [itemId] on prim [localId], enforcing
+     * [NotecardParser.MAX_NOTECARD_BODY_BYTES] and recording a reversible `CONTENTS` history
+     * entry. Rejects edits when the prim is locked.
+     */
+    fun updateTaskNotecardBody(
+        localId: Long,
+        itemId: UUID,
+        body: String,
+        onError: (String) -> Unit = {},
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
+        val byteCount = NotecardParser.utf8ByteCount(body)
+        if (byteCount > NotecardParser.MAX_NOTECARD_BODY_BYTES) {
+            onError(
+                "Notecard body is $byteCount bytes, exceeding the ${NotecardParser.MAX_NOTECARD_BODY_BYTES}-byte limit.",
+            )
+            return false
+        }
+        val existing = state.taskInventoryFor(localId)
+        val targetIndex = existing.indexOfFirst { it.itemId == itemId && it.isNotecard }
+        if (targetIndex < 0) return false
+        val target = existing[targetIndex]
+        val existingAssetId = target.assetId
+        if (existingAssetId != null && state.taskAssetTextFor(existingAssetId) == body) {
+            return true
+        }
+        val resolvedAssetId = existingAssetId ?: UUID.randomUUID()
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.CONTENTS,
+            affectedLocalIds = listOf(localId),
+            label = "Edit Notecard",
+        ) {
+            if (existingAssetId == null) {
+                val updatedItems = existing.toMutableList()
+                updatedItems[targetIndex] = target.copy(assetId = resolvedAssetId)
+                state.setTaskInventoryInternal(localId, updatedItems)
+            }
+            state.setTaskAssetTextInternal(resolvedAssetId, body)
         }
     }
 
@@ -1272,6 +1361,8 @@ class OfflineSceneBuildBackend(
             "Object is locked. Unlock it in the Permissions tab before editing."
         const val OFFLINE_LOCAL_TEXTURE_BASE_MATERIAL_MESSAGE: String =
             "Local image textures cannot be assigned as a PBR base material. Use Blank Material or a glTF material UUID."
+        const val DEFAULT_OFFLINE_LSL_SOURCE: String =
+            "// New LSL Script\ndefault\n{\n    state_entry()\n    {\n        llSay(0, \"Hello, Avatar!\");\n    }\n}\n"
 
         fun maxPrimsExceededMessage(primCount: Int): String = "Duplicating $primCount prim(s) would exceed the ${PrimforgeProjectCodec.MAX_PRIMS}-prim offline scene limit."
 

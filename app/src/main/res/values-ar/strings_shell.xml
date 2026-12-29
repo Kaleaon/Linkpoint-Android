@@ -598,6 +598,7 @@
     <string name="offline_build_edit_kind_prim_params">معلمات الشكل</string>
     <string name="offline_build_edit_kind_rotation">الدوران</string>
     <string name="offline_build_edit_kind_scale">الحجم</string>
+    <string name="offline_build_edit_kind_sub_object_mesh">تحرير شبكة العناصر الفرعية</string>
     <plurals name="offline_build_history_redo_applied">
         <item quantity="zero">تمت إعادة %1$s (%2$d بريم)</item>
         <item quantity="one">تمت إعادة %1$s (%2$d بريم)</item>
@@ -662,6 +663,21 @@
     <string name="offline_build_studio_viewport_mode_3d_cd">تبديل منفذ العرض إلى وضع معاينة 3D</string>
     <string name="offline_build_studio_viewport_reset">إعادة تعيين العرض</string>
     <string name="offline_build_studio_viewport_reset_cd">إعادة تعيين كاميرا منفذ العرض 3D</string>
+    <string name="offline_build_sub_object_banner_converted">تم التحويل إلى شبكة قابلة للتحرير. تم تعطيل منزلقات الشكل البارامتري لهذا العنصر الآن.</string>
+    <string name="offline_build_sub_object_banner_locked">قم بإلغاء قفل هذا العنصر قبل تحويل هندسة شبكة العناصر الفرعية أو تحريرها.</string>
+    <string name="offline_build_sub_object_banner_rigged">لا يمكن تحرير الشبكات المربوطة بأوزان الجلد أو المفاصل في وضع العناصر الفرعية.</string>
+    <string name="offline_build_sub_object_convert_action">تحويل إلى شبكة قابلة للتحرير</string>
+    <string name="offline_build_sub_object_convert_confirm">تحويل</string>
+    <string name="offline_build_sub_object_convert_dialog_body">يؤدي تحويل هذا العنصر البارامتري إلى شبكة قابلة للتحرير إلى تثبيت شكله الحالي في رؤوس وحواف ومثلثات. لن تنطبق منزلقات الشكل البارامتري بعد ذلك، لكن يمكنك التراجع عن التحويل.</string>
+    <string name="offline_build_sub_object_convert_dialog_title">تحويل إلى شبكة قابلة للتحرير؟</string>
+    <string name="offline_build_sub_object_edit_enter">تحرير العناصر الفرعية</string>
+    <string name="offline_build_sub_object_edit_exit">إنهاء وضع العناصر الفرعية</string>
+    <string name="offline_build_sub_object_mode_edge">حافة</string>
+    <string name="offline_build_sub_object_mode_triangle">مثلث</string>
+    <string name="offline_build_sub_object_mode_vertex">رأس</string>
+    <string name="offline_build_sub_object_section_title">محرر شبكة العناصر الفرعية</string>
+    <string name="offline_build_sub_object_selection_hint">انقر على رأس أو حافة أو مثلث في نافذة العرض، ثم اسحب أداة التحريك للنقل.</string>
+    <string name="offline_build_sub_object_selection_summary">المحدد: %1$d · ر:%2$d ح:%3$d م:%4$d</string>
     <string name="offline_dressing_room_backend_fallback_banner">المعاينة ثلاثية الأبعاد غير متاحة على محرك الرسوميات هذا؛ يتم عرض الصورة المصغرة ثنائية الأبعاد بدلاً من ذلك.</string>
     <string name="offline_dressing_room_close_cd">إغلاق غرفة القياس</string>
     <string name="offline_dressing_room_light_neutral_daylight">ضوء النهار</string>
@@ -687,6 +703,10 @@
     </plurals>
     <string name="offline_dressing_room_no_snapshot_banner">لا توجد لقطة مظهر ثلاثية الأبعاد مخزنة مؤقتاً لهذا الزي بعد. ارتده أو احفظه أثناء الاتصال لتفعيل المعاينة ثلاثية الأبعاد دون اتصال.</string>
     <string name="offline_dressing_room_open_preview_cd">فتح معاينة ثلاثية الأبعاد لـ %1$s</string>
+    <string name="offline_dressing_room_orbit_down_cd">تدوير الكاميرا للأسفل</string>
+    <string name="offline_dressing_room_orbit_left_cd">تدوير الكاميرا لليسار</string>
+    <string name="offline_dressing_room_orbit_right_cd">تدوير الكاميرا لليمين</string>
+    <string name="offline_dressing_room_orbit_up_cd">تدوير الكاميرا للأعلى</string>
     <string name="offline_dressing_room_partial_assets_banner">بعض الأصول المخزنة مفقودة (%1$s، %2$s). يتم عرض الأجزاء المتاحة.</string>
     <string name="offline_dressing_room_portrait_failed">تعذر التقاط صورة بورتريه مصغرة جديدة.</string>
     <string name="offline_dressing_room_portrait_saved">تم حفظ صورة بورتريه مصغرة جديدة.</string>
@@ -699,6 +719,8 @@
     <string name="offline_dressing_room_queue_next_login">إضافة لقائمة تسجيل الدخول القادم</string>
     <string name="offline_dressing_room_reset_camera_cd">إعادة ضبط الكاميرا</string>
     <string name="offline_dressing_room_save_portrait">حفظ البورتريه</string>
+    <string name="offline_dressing_room_zoom_in_cd">تكبير الكاميرا</string>
+    <string name="offline_dressing_room_zoom_out_cd">تصغير الكاميرا</string>
     <string name="offline_grid_iar_creator">المنشئ: %1$s</string>
     <string name="offline_grid_iar_empty">لم يتم العثور على مجلدات أو عناصر في أرشيف .iar هذا.</string>
     <string name="offline_grid_iar_import_btn">استيراد المحدد</string>
@@ -1720,6 +1742,8 @@
     <string name="shell_desktop_shortcut_toggle_build_tools">تبديل أدوات البناء</string>
     <string name="shell_desktop_shortcut_upload_asset">رفع أصل</string>
     <string name="shell_desktop_shortcut_world_map">خريطة العالم</string>
+    <string name="shell_desktop_strip_scroll_end">تمرير الشريط للأمام</string>
+    <string name="shell_desktop_strip_scroll_start">تمرير الشريط للخلف</string>
     <string name="shell_desktop_theme_studio">استوديو السمات</string>
     <string name="shell_desktop_window_state_active">نافذة نشطة</string>
     <string name="shell_desktop_window_state_minimized">مصغّرة</string>
@@ -2216,6 +2240,10 @@
     <string name="shell_pipboy_telemetry_unavailable">غير متاح</string>
     <string name="shell_rail_scroll_down">تمرير شريط التنقل لأسفل</string>
     <string name="shell_rail_scroll_up">تمرير شريط التنقل لأعلى</string>
+    <string name="shell_reader_dyslexia_label">قراءة واضحة</string>
+    <string name="shell_reader_dyslexia_state_off">وضع قراءة عسر القراءة متوقف</string>
+    <string name="shell_reader_dyslexia_state_on">وضع قراءة عسر القراءة مفعل</string>
+    <string name="shell_reader_dyslexia_toggle_cd">وضع قراءة عسر القراءة</string>
     <string name="shell_reader_typography_large">Aa كبير</string>
     <string name="shell_reader_typography_normal">Aa عادي</string>
     <string name="shell_reader_typography_state_large">نص كبير</string>
