@@ -1171,6 +1171,113 @@ class TonalBorderlessSurfaceContractTest {
     }
 
     @Test
+    fun themedInlineStatusBannerTonalFillsSeparateFromSurfaceContainerLowAndMeetContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val m3Pack = LayoutPacks.M3_EXPRESSIVE
+        assertEquals(CardStyle.TONAL, m3Pack.look.card)
+
+        val failures = mutableListOf<String>()
+        val opaqueTones = setOf(
+            StatusBadgeTone.WARNING,
+            StatusBadgeTone.POSITIVE,
+            StatusBadgeTone.NEUTRAL,
+        )
+
+        for (highContrast in listOf(false, true)) {
+            val expectedTextFloor = ColorContrast.textFloor(highContrast)
+            val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, m3Pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, m3Pack, highContrast = highContrast)
+                val look = LookResolver.resolve(m3Pack, cs, extra, palette.effects, highContrast = highContrast)
+
+                val stylesByTone = StatusBadgeTone.entries.associateWith { tone ->
+                    resolveThemedInlineStatusBannerStyle(
+                        tone = tone,
+                        look = look,
+                        colorScheme = cs,
+                        linkpointColors = extra,
+                    )
+                }
+
+                for ((tone, style) in stylesByTone) {
+                    val tag = "${palette.key}(hc=$highContrast)/$tone"
+                    assertEquals("$tag must keep TILE role", ThemedSurfaceRole.TILE, style.role)
+                    if (style.containerColor == cs.surfaceContainerLow) {
+                        failures += "$tag containerColor must differ from surfaceContainerLow"
+                    }
+                    if (tone in opaqueTones) {
+                        assertEquals(
+                            "$tag tonal containerColor must remain opaque",
+                            1.0f,
+                            style.containerColor.alpha,
+                            0.001f,
+                        )
+                    }
+
+                    val surfaceStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = cs,
+                        role = style.role,
+                        shape = style.shape,
+                        containerColor = style.containerColor,
+                        borderColor = style.borderColor,
+                    )
+                    if (!highContrast) {
+                        assertNull("$tag must omit borderColor at normal contrast", style.borderColor)
+                        assertNull("$tag ThemedSurface border must be null at normal contrast", surfaceStyle.border)
+                        assertEquals("$tag tonal elevation must be 0.dp", 0.dp, surfaceStyle.tonalElevation)
+                        assertEquals("$tag shadow elevation must be 0.dp", 0.dp, surfaceStyle.shadowElevation)
+                    } else {
+                        assertNotNull("$tag must restore borderColor in high contrast", style.borderColor)
+                        assertNotNull("$tag ThemedSurface border must be restored in high contrast", surfaceStyle.border)
+                    }
+
+                    val effectiveBackgrounds = if (style.containerColor.alpha < 1f) {
+                        listOf(
+                            ColorContrast.compositeOver(style.containerColor, cs.surfaceContainerLow),
+                            ColorContrast.compositeOver(style.containerColor, cs.surface),
+                        )
+                    } else {
+                        listOf(style.containerColor.copy(alpha = 1f))
+                    }
+                    val minTextRatio = effectiveBackgrounds.minOf { bg ->
+                        ColorContrast.contrastRatio(style.contentColor, bg)
+                    }
+                    val minIconRatio = effectiveBackgrounds.minOf { bg ->
+                        ColorContrast.contrastRatio(style.iconTint, bg)
+                    }
+                    if (minTextRatio < expectedTextFloor) {
+                        failures += "$tag text=${"%.2f".format(minTextRatio)} < ${"%.2f".format(expectedTextFloor)}"
+                    }
+                    if (minIconRatio < expectedChromeFloor) {
+                        failures += "$tag icon=${"%.2f".format(minIconRatio)} < ${"%.2f".format(expectedChromeFloor)}"
+                    }
+                }
+
+                val warningFill = stylesByTone.getValue(StatusBadgeTone.WARNING).containerColor
+                val positiveFill = stylesByTone.getValue(StatusBadgeTone.POSITIVE).containerColor
+                val neutralFill = stylesByTone.getValue(StatusBadgeTone.NEUTRAL).containerColor
+                if (warningFill == neutralFill) {
+                    failures += "${palette.key}(hc=$highContrast) WARNING fill must differ from NEUTRAL"
+                }
+                if (positiveFill == neutralFill) {
+                    failures += "${palette.key}(hc=$highContrast) POSITIVE fill must differ from NEUTRAL"
+                }
+                if (!highContrast && warningFill == positiveFill) {
+                    failures += "${palette.key}(hc=$highContrast) WARNING fill must differ from POSITIVE"
+                }
+            }
+        }
+
+        assertTrue(
+            "Tonal inline status banner contract failures (${failures.size}):\n${failures.take(20).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun centralizedTonalSuppressionRemovesCallerBordersAcrossRolesWhilePreservingOptOutsViewportOverlaysAndHighContrast() {
         val palette = Palettes.ALL.first()
         val m3Pack = LayoutPacks.M3_EXPRESSIVE
