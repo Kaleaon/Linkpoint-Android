@@ -110,7 +110,6 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
-internal val PIPBOY_TERMINAL_WIDE_MIN_WIDTH = 600.dp
 internal const val PIPBOY_COMPACT_INSPECTOR_MAX_FIELDS_DP = 180f
 internal const val PIPBOY_COMPACT_INSPECTOR_CHROME_ESTIMATE_DP = 112f
 internal const val PIPBOY_COMPACT_INSPECTOR_MIN_FIELDS_DP = 44f

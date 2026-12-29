@@ -1223,7 +1223,7 @@ class Hud2dLayoutEditorComposeRobolectricTest {
                             topStartEndPaddingDp = 72f,
                         ),
                     )
-                    // Mirror solveActive2dClusterPlacements: skip PERF_LAG when measured size is 0x0dp.
+                    // Mirror solveActive2dClusterLayout: skip PERF_LAG when measured size is 0x0dp.
                     val perfSize = reportedSizesDp[Hud2dClusterId.PERF_LAG]
                     if (perfSize != null && perfSize.first > 0f && perfSize.second > 0f) {
                         add(
