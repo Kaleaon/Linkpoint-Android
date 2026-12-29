@@ -1836,8 +1836,8 @@
         <item quantity="other">%1$d Prims haben Partikelsysteme, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
-        <item quantity="one">%1$d Prim verwendet Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
-        <item quantity="other">%1$d Prims verwenden Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="one">%1$d Prim verwendet ein Mesh-, lokales oder nicht hochgeladenes Sculpt-Asset, das nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+        <item quantity="other">%1$d Prims verwenden Mesh-, lokale oder nicht hochgeladene Sculpt-Assets, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_staged_contents">
         <item quantity="one">%1$d Prim enthält vorgemerkte Inhalte (Skripte oder Notizkarten), die beim Grid-Sync nicht direkt hochgeladen werden können und ausgelassen werden.</item>
@@ -1980,6 +1980,15 @@
     </plurals>
     <string name="world_build_rez_studio_plan_upload_toggle">Referenzierte lokale Texturen hochladen</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Lokale Texturen vor dem Rezzen als Grid-Assets hochladen; sonst werden synthetische lokale UUIDs entfernt.</string>
+    <plurals name="world_build_rez_studio_plan_warning_failed_materials">
+        <item quantity="one">Materialaktualisierungen sind bei %1$d Prim fehlgeschlagen.</item>
+        <item quantity="other">Materialaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_failed_media">
+        <item quantity="one">Medienaktualisierungen sind bei %1$d Prim fehlgeschlagen.</item>
+        <item quantity="other">Medienaktualisierungen sind bei %1$d Prims fehlgeschlagen.</item>
+    </plurals>
+    <string name="world_build_rez_studio_plan_warning_retry_reconcile">Führe den Abgleich erneut aus, um unvollständige Aktualisierungen zu wiederholen.</string>
     <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
         <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
         <item quantity="other">%1$d Linksets wurden übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
