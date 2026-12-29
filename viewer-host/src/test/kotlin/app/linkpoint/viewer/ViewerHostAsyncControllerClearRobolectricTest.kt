@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.PaymentDirection
@@ -38,6 +39,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -61,6 +63,9 @@ import kotlin.coroutines.CoroutineContext
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class ViewerHostAsyncControllerClearRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val createdHosts = mutableListOf<ViewerHost>()
     private val createdExecutors = mutableListOf<ExecutorService>()
 

@@ -4,10 +4,12 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,6 +17,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ViewerHostDispatchUiSoundSilentPrecedenceTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun dispatchUiSoundSuppressesSilentChannelWithoutCustomUuidAndPlaysWithValidCustomUuid() {

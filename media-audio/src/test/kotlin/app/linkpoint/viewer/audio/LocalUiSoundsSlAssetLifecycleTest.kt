@@ -3,6 +3,7 @@ package app.linkpoint.viewer.audio
 import android.app.NotificationManager
 import android.media.AudioAttributes
 import android.media.AudioManager
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.net.Http
@@ -21,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -33,6 +35,8 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalUiSoundsSlAssetLifecycleTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeSystemBridge :
         SystemAudioPolicyGate.PolicyBridge,

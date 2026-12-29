@@ -2,6 +2,7 @@ package app.linkpoint.viewer.groups
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
@@ -21,6 +22,9 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ScheduledGroupNoticeCoordinatorRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
