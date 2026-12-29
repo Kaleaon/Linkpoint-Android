@@ -896,6 +896,217 @@ class GraphicsSettingsTierComposeRobolectricTest {
     }
 
     @Test
+    fun graphicsSettingsPanelPreservesAvatarOverridesByDefaultAndSupportsFullApplyAndReset() {
+        val host = createHostForTier("graphics_scoped_preset_apply", DeviceTier.STANDARD)
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        // Exact MID match initially; avatar-differs notice is absent and preserve toggle defaults ON.
+        val _ = composeRule.onNodeWithText("Mid ·", substring = true).assertExists()
+        composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice").assertDoesNotExist()
+        val preserveToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
+        val _ = preserveToggle.performScrollTo()
+        val _ = preserveToggle.assertIsOn()
+
+        // Customizing avatar settings immediately flips status to Custom and displays the avatar-differs notice.
+        composeRule.runOnUiThread {
+            host.setGpuSkinningEnabled(false)
+            host.setMaxAvatarComplexity(240_000)
+            host.setMaxNonImpostorAvatars(9)
+            host.setAvatarPhysicsDetail(0.9f)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Custom (~Mid)", substring = true).assertExists()
+        val differsNotice = composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice")
+        val _ = differsNotice.performScrollTo()
+        val _ = differsNotice.assertTextContains("Mid", substring = true)
+
+        // Selecting HIGH chip with preserve toggle ON updates world fields while preserving all 4 avatar overrides.
+        val highChip = composeRule.onNodeWithTag("settings_graphics_preset_high")
+        val _ = highChip.performScrollTo()
+        val _ = highChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(GraphicsPreset.HIGH.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+        assertEquals(GraphicsPreset.HIGH.shadowDetail, host.shadowDetail.value)
+        assertFalse(host.gpuSkinningEnabled.value)
+        assertEquals(240_000, host.maxAvatarComplexity.value)
+        assertEquals(9, host.maxNonImpostorAvatars.value)
+        assertEquals(0.9f, host.avatarPhysicsDetail.value, 0.001f)
+        val _ = differsNotice.performScrollTo()
+        val _ = differsNotice.assertTextContains("High", substring = true)
+
+        // Turning off preservation and selecting LOW chip applies all 24 fields including avatar defaults.
+        val _ = preserveToggle.performScrollTo()
+        val _ = preserveToggle.performClick()
+        composeRule.waitForIdle()
+        val _ = preserveToggle.assertIsOff()
+
+        val lowChip = composeRule.onNodeWithTag("settings_graphics_preset_low")
+        val _ = lowChip.performScrollTo()
+        val _ = lowChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(GraphicsPreset.LOW.drawDistanceMeters, host.drawDistanceMeters.value, 0.01f)
+        assertEquals(GraphicsPreset.LOW.gpuSkinningEnabled, host.gpuSkinningEnabled.value)
+        assertEquals(GraphicsPreset.LOW.maxAvatarComplexity, host.maxAvatarComplexity.value)
+        assertEquals(GraphicsPreset.LOW.maxNonImpostorAvatars, host.maxNonImpostorAvatars.value)
+        assertEquals(GraphicsPreset.LOW.avatarPhysicsDetail, host.avatarPhysicsDetail.value, 0.001f)
+        composeRule.onNodeWithTag("settings_graphics_avatar_differs_notice").assertDoesNotExist()
+
+        // Re-enabling preservation and clicking Reset to Recommended still restores all 24 fields (ALL scope).
+        val _ = preserveToggle.performScrollTo()
+        val _ = preserveToggle.performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            host.setMaxNonImpostorAvatars(14)
+        }
+        composeRule.waitForIdle()
+        val resetButton = composeRule.onNodeWithTag("settings_graphics_reset")
+        val _ = resetButton.performScrollTo()
+        val _ = resetButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(GraphicsPreset.MID, WorldRenderOptimization.matchingPreset(host.graphicsQualitySnapshot.value))
+        assertEquals(GraphicsPreset.MID.maxNonImpostorAvatars, host.maxNonImpostorAvatars.value)
+    }
+
+    @Test
+    fun settingsScreenReflectsCanonicalHostSnapshotEditsImmediately() {
+        val host = createHostForTier("settings_screen_canonical_snapshot", DeviceTier.STANDARD)
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                SettingsScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Changing a previously omitted world flag (pbrMaterialsEnabled) flips SettingsScreen to Custom immediately.
+        composeRule.runOnUiThread {
+            host.setPbrMaterialsEnabled(false)
+        }
+        composeRule.waitForIdle()
+        assertFalse(host.graphicsQualitySnapshot.value.pbrMaterialsEnabled)
+        val _ = composeRule.onNodeWithText("Custom (~Mid)", substring = true).assertExists()
+
+        // Restoring PBR and changing maxNonImpostorAvatars also flips SettingsScreen to Custom immediately.
+        composeRule.runOnUiThread {
+            host.setPbrMaterialsEnabled(true)
+            host.setMaxNonImpostorAvatars(7)
+        }
+        composeRule.waitForIdle()
+        assertEquals(7, host.graphicsQualitySnapshot.value.maxNonImpostorAvatars)
+        val _ = composeRule.onNodeWithText("Custom (~Mid)", substring = true).assertExists()
+    }
+
+    @Test
+    fun lightingTabExposesBounceLightSelectorAndCapabilityGatedAdaptiveExposure() {
+        val host = createHostForTier("graphics_lighting_bounce_exposure", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setBatterySaverEnabled(false)
+        host.setBounceLightLevel(0)
+        host.setAdaptiveExposure(false)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
+        val _ = composeRule.onNodeWithTag("settings_graphics_tab_lighting").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Bounce light segmented selector (0..2) updates host state.
+        val bounceOff = composeRule.onNodeWithTag("settings_bounce_light_0")
+        val bounceTint = composeRule.onNodeWithTag("settings_bounce_light_1")
+        val bounceStrong = composeRule.onNodeWithTag("settings_bounce_light_2")
+
+        val _ = bounceOff.performScrollTo().assertIsSelected()
+        val _ = bounceTint.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, host.bounceLightLevel.value)
+        val _ = bounceTint.assertIsSelected()
+
+        val _ = bounceStrong.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, host.bounceLightLevel.value)
+        val _ = bounceStrong.assertIsSelected()
+
+        val _ = bounceOff.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, host.bounceLightLevel.value)
+        val _ = bounceOff.assertIsSelected()
+
+        // Adaptive exposure switch updates host state when enabled.
+        val adaptiveSwitch = composeRule.onNodeWithTag("settings_adaptive_exposure_toggle")
+        val _ = adaptiveSwitch.performScrollTo().assertIsEnabled().assertIsOff().performClick()
+        composeRule.waitForIdle()
+        assertTrue(host.adaptiveExposure.value)
+        val _ = adaptiveSwitch.assertIsOn()
+
+        // Under Battery Saver: adaptive exposure locks off with badge without mutating stored preference.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(true)
+        }
+        composeRule.waitForIdle()
+        val _ = adaptiveSwitch
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .assertIsOff()
+            .assertTextContains("Battery Saver", substring = true)
+        assertTrue("Battery Saver lockout must not mutate adaptiveExposure preference", host.adaptiveExposure.value)
+
+        // Under OpenGL ES 2.0: adaptive exposure locks off with ES 3.0+ badge without mutating stored preference.
+        composeRule.runOnUiThread {
+            host.setBatterySaverEnabled(false)
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = adaptiveSwitch
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .assertIsOff()
+            .assertTextContains("ES 3.0+", substring = true)
+        assertTrue("ES 2.0 lockout must not mutate adaptiveExposure preference", host.adaptiveExposure.value)
+
+        // Restoring Filament ES 3.2 re-enables adaptive exposure and shows stored preference.
+        composeRule.runOnUiThread {
+            host.renderBackendStatus.value = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.FILAMENT,
+                activeBackend = RenderEngineBackend.FILAMENT,
+                detectedGlesMajor = 3,
+                detectedGlesMinor = 2,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = adaptiveSwitch.performScrollTo().assertIsEnabled().assertIsOn()
+    }
+
+    @Test
     fun governorPriorityModePersistsAndLiveGovernorBadgesUpdateAndClearWithoutMutatingPrefs() {
         val host = createHostForTier("graphics_governor_priority_badges", DeviceTier.STANDARD)
         host.renderBackendStatus.value = RenderBackendStatus(
