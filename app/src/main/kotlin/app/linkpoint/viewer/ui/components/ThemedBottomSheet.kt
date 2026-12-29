@@ -80,11 +80,13 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
@@ -750,14 +752,21 @@ fun ThemedDockedSheetSurface(
                     ),
                 )
             }
-            FrostedBackdropScope(
-                active = isFrostedHost,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = resolvedLook.liquidGlassForeground,
-                glassAlpha = 0.88f,
-                refractionStrength = 0.95f,
-            ) {
-                content()
+            val sheetTonalTier = resolveTonalSurfaceTier(
+                containerColor = tokens.opaqueSurfaceRef,
+                colorScheme = cs,
+                fallback = LocalTonalContainerTier.current,
+            )
+            CompositionLocalProvider(LocalTonalContainerTier provides sheetTonalTier) {
+                FrostedBackdropScope(
+                    active = isFrostedHost,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = resolvedLook.liquidGlassForeground,
+                    glassAlpha = 0.88f,
+                    refractionStrength = 0.95f,
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -785,6 +794,7 @@ fun ThemedBottomSheet(
     onClose: (() -> Unit)? = onDismissRequest,
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     enableReaderTypographyToggle: Boolean = false,
     scrollableBody: Boolean = true,
@@ -816,6 +826,7 @@ fun ThemedBottomSheet(
         onClose = onClose,
         closeTestTag = closeTestTag,
         closeContentDescription = closeContentDescription,
+        leadingHeaderContent = leadingHeaderContent,
         headerActions = headerActions,
         enableReaderTypographyToggle = enableReaderTypographyToggle,
         scrollableBody = scrollableBody,
@@ -881,6 +892,7 @@ fun ThemedBottomSheet(
         onClose = null,
         closeTestTag = null,
         closeContentDescription = null,
+        leadingHeaderContent = null,
         headerActions = null,
         enableReaderTypographyToggle = false,
         scrollableBody = scrollableBody,
@@ -935,6 +947,7 @@ private fun ThemedBottomSheetImpl(
     onClose: (() -> Unit)?,
     closeTestTag: String?,
     closeContentDescription: String?,
+    leadingHeaderContent: (@Composable () -> Unit)?,
     headerActions: (@Composable () -> Unit)?,
     enableReaderTypographyToggle: Boolean,
     scrollableBody: Boolean,
@@ -1025,6 +1038,7 @@ private fun ThemedBottomSheetImpl(
     val currentAccentColor by rememberUpdatedState(accentColor)
     val currentCloseTestTag by rememberUpdatedState(closeTestTag)
     val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
+    val currentLeadingHeaderContent by rememberUpdatedState(leadingHeaderContent)
     val currentHeaderActions by rememberUpdatedState(headerActions)
     val currentEnableReaderTypographyToggle by rememberUpdatedState(enableReaderTypographyToggle)
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
@@ -1060,10 +1074,16 @@ private fun ThemedBottomSheetImpl(
                     null
                 },
             )
+            val modalSheetTonalTier = resolveTonalSurfaceTier(
+                containerColor = tokens.opaqueSurfaceRef,
+                colorScheme = cs,
+                fallback = LocalTonalContainerTier.current,
+            )
             CompositionLocalProvider(
                 LocalAdaptiveSheetSpec provides currentAdaptiveSpec,
                 LocalInsideModalWindow provides true,
                 LocalEmbeddedInFloater provides false,
+                LocalTonalContainerTier provides modalSheetTonalTier,
             ) {
                 NonModalPanelFocusEffect(
                     panelFocusRequester = currentHeaderFocusRequester,
@@ -1133,6 +1153,7 @@ private fun ThemedBottomSheetImpl(
                                 playCloseSound = currentPlayHeaderCloseSound,
                                 closeTestTag = currentCloseTestTag,
                                 closeContentDescription = currentCloseContentDescription,
+                                leadingHeaderContent = currentLeadingHeaderContent,
                                 headerActions = currentHeaderActions,
                                 enableReaderTypographyToggle = currentEnableReaderTypographyToggle,
                                 headerFocusRequester = currentHeaderFocusRequester,

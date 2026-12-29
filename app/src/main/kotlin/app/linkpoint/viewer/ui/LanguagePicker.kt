@@ -45,9 +45,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
-import app.linkpoint.viewer.ui.components.LocalModalTransitionCloseAudio
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioSelectable
@@ -91,19 +89,25 @@ fun LanguagePickerSheet(
         )
     }
 
+    val rawTitle = stringResource(R.string.settings_language_title)
     val sheetTitle = SettingsThemeStyle.formatTitle(
-        stringResource(R.string.settings_language_title),
+        rawTitle,
         activeLayout,
     )
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
+        title = rawTitle,
+        onClose = onDismiss,
+        closeTestTag = "language_sheet_close",
+        closeContentDescription = stringResource(R.string.settings_language_close_cd),
+        playHeaderCloseSound = false,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
-        val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val effectiveMaxWidth = effectiveResponsiveMaxWidth(640.dp, LocalLinkpointLook.current.measure)
         Column(
             modifier = Modifier
@@ -112,36 +116,6 @@ fun LanguagePickerSheet(
                 .adaptiveSheetFillHeight(bottomSheetFraction = 0.72f)
                 .testTag("language_picker_sheet"),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = sheetTitle,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                ThemedIconButton(
-                    onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onDismiss()
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("language_sheet_close"),
-                    playInteractionSound = false,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Close,
-                        contentDescription = stringResource(R.string.settings_language_close_cd),
-                    )
-                }
-            }
-            ThemedHorizontalDivider()
             ThemedTextField(
                 value = query,
                 onValueChange = { query = it },

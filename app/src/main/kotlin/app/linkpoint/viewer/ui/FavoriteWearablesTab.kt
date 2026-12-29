@@ -193,10 +193,10 @@ internal fun filterAndSortFavoriteWearables(
     )
 }
 
-private fun favoriteAssetTypeSortRank(assetType: Int): Int = when (assetType) {
-    InventoryActionLogic.ASSET_BODY_PART -> 0
-    InventoryActionLogic.ASSET_CLOTHING -> 1
-    InventoryActionLogic.ASSET_OBJECT -> 2
+private fun favoriteAssetTypeSortRank(assetType: Int): Int = when {
+    assetType == InventoryActionLogic.ASSET_BODY_PART -> 0
+    assetType == InventoryActionLogic.ASSET_CLOTHING -> 1
+    InventoryState.isAttachableAssetType(assetType) -> 2
     else -> 3
 }
 
@@ -813,16 +813,16 @@ private fun FavoriteWearableCard(
 ) {
     val densityTokens = LocalLinkpointDensity.current
     var menuExpanded by remember { mutableStateOf(false) }
-    val isObject = entry.effectiveAssetType == InventoryActionLogic.ASSET_OBJECT
+    val isAttachment = entry.isAttachment
     val wearableType: WearableType? = remember(entry, inv, wornEntry) {
-        if (entry.isBroken || isObject) {
+        if (entry.isBroken || isAttachment) {
             null
         } else {
             wornEntry?.wearableType ?: entry.resolvedItem?.let { inv.resolveWearableType(it) }
         }
     }
-    val attachmentPointName = remember(entry, isObject) {
-        if (!entry.isBroken && isObject) {
+    val attachmentPointName = remember(entry, isAttachment) {
+        if (!entry.isBroken && isAttachment) {
             host.session.resolveAttachmentPointName(entry.targetItemId)?.takeIf { it.isNotBlank() }
         } else {
             null
@@ -831,7 +831,7 @@ private fun FavoriteWearableCard(
     val subtitle = when {
         entry.isBroken -> stringResource(R.string.outfits_favorites_broken_subtitle)
 
-        isObject -> {
+        isAttachment -> {
             val typeLabel = stringResource(R.string.outfits_favorites_type_attachment)
             if (attachmentPointName != null) "$attachmentPointName • $typeLabel" else typeLabel
         }
@@ -971,7 +971,7 @@ private fun FavoriteWearableCard(
                             }
                         }
 
-                        isObject -> {
+                        isAttachment -> {
                             val attachCd = stringResource(
                                 R.string.outfits_favorites_action_attach_cd,
                                 entry.displayName,
@@ -1049,7 +1049,7 @@ private fun FavoriteWearableCard(
                                 expanded = menuExpanded,
                                 onDismissRequest = { menuExpanded = false },
                             ) {
-                                if (isObject && !isWorn) {
+                                if (isAttachment && !isWorn) {
                                     ThemedDropdownMenuItem(
                                         text = { Text(stringResource(R.string.outfits_favorites_action_wear_replace)) },
                                         enabled = canMutateOutfit,

@@ -30,6 +30,7 @@ internal fun WorldRendererSceneSyncDelegate.isLitRefractionAllowedImpl(): Boolea
         tierPolicy = RenderTierPolicy.forTier(deviceTier),
         primLitRefractReady = materials.primLitRefract != null,
         thermalThrottling = currentPowerLoadPolicy().thermalThrottling,
+        primLitRefractThinReady = materials.primLitRefractThin != null,
     )
 }
 
@@ -702,6 +703,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             isUnlit = resolved?.unlit == true,
             transmissionFactor = resolved?.transmissionFactor ?: 0f,
             allowLitRefraction = allowLitRefraction,
+            thicknessFactor = resolved?.thicknessFactor ?: 0f,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -804,12 +806,18 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             hud = hud,
             fullbright = app.fullbright,
         )
+        val usePbrDiffuseTransmissionSubsurface = isPbrDiffuseTransmissionSubsurfaceFace(
+            pbr = resolved,
+            hud = hud,
+            fullbright = app.fullbright,
+        )
+        val useSubsurface = useBomSkinSubsurface || usePbrDiffuseTransmissionSubsurface
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 hiddenFaceMaterial() to "hidden"
 
             WorldRenderOptimization.FilamentFaceShader.MASKED_LIT ->
-                if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
+                if (useSubsurface && isAvatarSkinSubsurfaceAllowed(masked = true)) {
                     materials.faceAvatarSkinSubsurfaceMasked(
                         app, tex?.texture, effectivePbr, khr,
                         effectiveNormalTexture, normalKhr,
@@ -885,7 +893,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                         baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
                         isolationKey = isolationKey,
                     ) to RenderTierPolicy.MATERIAL_PRIM_MIRROR
-                } else if (useBomSkinSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
+                } else if (useSubsurface && isAvatarSkinSubsurfaceAllowed(masked = false)) {
                     materials.faceAvatarSkinSubsurface(
                         app, tex?.texture, effectivePbr, khr,
                         effectiveNormalTexture, normalKhr,
@@ -1005,6 +1013,31 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
                     thicknessKhr = thicknessKhrOverride,
                     transmissionThicknessChannelMask = transmissionThicknessChannelMask,
                 ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT
+
+            WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_THIN_LIT ->
+                materials.faceLitRefractThin(
+                    app, tex?.texture, effectivePbr, khr,
+                    effectiveNormalTexture, normalKhr,
+                    mrTex?.texture, mrKhr,
+                    emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
+                    legacyNormalUv = legacyNormalUv,
+                    normalMapIsRg8 = normalMapIsRg8,
+                    baseTextureRequiresShaderSrgbDecode = baseTextureRequiresShaderSrgbDecode,
+                    emissiveTextureRequiresShaderSrgbDecode = emissiveTextureRequiresShaderSrgbDecode,
+                    isolationKey = isolationKey,
+                    occlusionTexture = occlusionTex?.texture,
+                    occlusionKhr = occlusionKhr,
+                    specularTexture = effectiveSpecularTexture,
+                    specularKhr = specularKhr,
+                    specularTextureRequiresShaderSrgbDecode = specularTextureRequiresShaderSrgbDecode,
+                    specularChannelMask = effectiveSpecularChannelMask,
+                    localProbeId = localProbeId,
+                    transmissionThicknessTexture = transmissionThicknessTextureOverride,
+                    transmissionKhr = transmissionKhrOverride,
+                    thicknessKhr = thicknessKhrOverride,
+                    transmissionThicknessChannelMask = transmissionThicknessChannelMask,
+                ) to RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_MASK ->
                 materials.face(

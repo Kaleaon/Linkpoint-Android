@@ -196,7 +196,7 @@ object LocalScenePrimMapper {
             }
         }
         for (material in pbrMaterials.values) {
-            for (texId in material.textures.values) {
+            for (texId in material.referencedTextureIds()) {
                 addIfLocal(texId)
             }
         }

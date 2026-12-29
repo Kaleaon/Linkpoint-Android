@@ -542,6 +542,7 @@ class ViewerHost private constructor(
     internal val loadedDigestConnection get() = socialPresenceDomain.loadedDigestConnection
     internal fun currentDigestConnectionScope(): DigestConnectionScope? = socialPresenceDomain.currentDigestConnectionScope()
     internal val groupChatSilenceLock get() = socialPresenceDomain.groupChatSilenceLock
+    internal val _groupNotificationRules get() = socialPresenceDomain._groupNotificationRules
     internal val _groupChatSilence get() = socialPresenceDomain._groupChatSilence
     internal val _digestAttachmentStates get() = socialPresenceDomain._digestAttachmentStates
     internal var outboxLoadJob: Job?

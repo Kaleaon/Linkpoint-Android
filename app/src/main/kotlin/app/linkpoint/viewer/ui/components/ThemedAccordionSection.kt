@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
@@ -128,6 +129,36 @@ internal fun resolveThemedAccordionHeaderSurfaceContainerColor(
     } else {
         headerBg
     }
+}
+
+/**
+ * Resolves the horizontal padding for [ThemedAccordionSection] headers from the effective
+ * surface color. Transparent [CardStyle.QUIET] (`LayoutPacks.PRESS`) headers align flush at
+ * `0.dp`, while tinted danger headers and non-Press layouts retain [defaultHorizontalPadding].
+ */
+internal fun resolveThemedAccordionHeaderHorizontalPadding(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+    highContrast: Boolean = look.highContrast,
+    defaultHorizontalPadding: Dp = look.densityTokens.screenPadding,
+): Dp {
+    val effectiveContainer = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = colorScheme,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = resolveThemedAccordionHeaderSurfaceContainerColor(
+            look = look,
+            colorScheme = colorScheme,
+            isDanger = isDanger,
+            highContrast = highContrast,
+        ),
+    )
+    return resolveThemedCardHorizontalPadding(
+        look = look,
+        defaultHorizontal = defaultHorizontalPadding,
+        containerColor = effectiveContainer,
+    )
 }
 
 /**
@@ -291,6 +322,13 @@ fun ThemedAccordionSection(
         highContrast = highContrast,
         specularHighlight = lp.specularHighlight,
     )
+    val headerHorizontalPadding = resolveThemedAccordionHeaderHorizontalPadding(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
+        highContrast = highContrast,
+        defaultHorizontalPadding = screenPadding,
+    )
     val headerBorder = resolveThemedAccordionHeaderBorderColor(
         isDanger = isDanger,
         colorScheme = cs,
@@ -332,7 +370,7 @@ fun ThemedAccordionSection(
                 role = Role.Button,
                 expandedStateLabel = expandedStateLabel,
                 collapsedStateLabel = collapsedStateLabel,
-                contentPadding = PaddingValues(horizontal = screenPadding, vertical = rowVerticalPadding),
+                contentPadding = PaddingValues(horizontal = headerHorizontalPadding, vertical = rowVerticalPadding),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier,

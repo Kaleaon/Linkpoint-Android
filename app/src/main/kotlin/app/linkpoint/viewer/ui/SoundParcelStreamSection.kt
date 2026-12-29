@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,12 +35,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.audio.StreamUrlResolver
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.SleepTimerPostFadeAction
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.media.CastMediaSource
@@ -47,8 +50,10 @@ import app.linkpoint.viewer.media.CastRouteState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.BedtimeWindDownSheet
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SleepTimerChip
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -94,6 +99,8 @@ internal fun ParcelMusicStreamPanel(
     val activeUrl = audio.activeMusicUrl
     val meta = audio.musicMeta
     val musicStatusLabel = statusText(audio.music, audio.musicMessage, cfg.effectiveMusicOn)
+    val sleepTimerState by host.sleepTimer.state.collectAsStateWithLifecycle()
+    var sleepTimerSheetOpen by rememberSaveable { mutableStateOf(false) }
     ThemedToolPanel(
         title = stringResource(R.string.world_sound_parcel_music_title),
         subtitle = buildString {
@@ -180,6 +187,89 @@ internal fun ParcelMusicStreamPanel(
             unit = SliderValueUnit.PERCENT,
             sliderModifier = Modifier.testTag("sound_music_slider"),
         )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("sound_music_sleep_timer_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.bedtime_wind_down_panel_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val actionSummary = when (
+                    if (sleepTimerState.isActive) sleepTimerState.postFadeAction else cfg.sleepTimerPostFadeAction
+                ) {
+                    SleepTimerPostFadeAction.PAUSE_STREAM -> stringResource(R.string.bedtime_wind_down_action_pause)
+                    SleepTimerPostFadeAction.PAUSE_AND_AWAY -> stringResource(R.string.bedtime_wind_down_action_away)
+                    SleepTimerPostFadeAction.PAUSE_AND_DISCONNECT -> stringResource(R.string.bedtime_wind_down_action_disconnect)
+                }
+                Text(
+                    text = if (sleepTimerState.isActive) {
+                        "${sleepTimerState.formattedRemaining} · $actionSummary"
+                    } else {
+                        stringResource(
+                            R.string.bedtime_wind_down_panel_inactive_summary,
+                            cfg.effectiveSleepTimerFadeSeconds,
+                        )
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("sound_music_sleep_timer_summary"),
+                )
+            }
+            SleepTimerChip(
+                sleepTimerState = sleepTimerState,
+                onClick = { sleepTimerSheetOpen = true },
+                compactInactive = false,
+                modifier = Modifier.testTag("sound_music_sleep_timer_chip"),
+            )
+        }
+        if (sleepTimerState.isActive) {
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                ThemedButton(
+                    onClick = { val _ = host.extendSleepTimer() },
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("sound_music_sleep_timer_extend_15m"),
+                ) {
+                    Text(stringResource(R.string.bedtime_wind_down_extend_15m))
+                }
+                ThemedButton(
+                    onClick = host::cancelSleepTimer,
+                    variant = ThemedButtonVariant.TEXT,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("sound_music_sleep_timer_cancel"),
+                ) {
+                    Text(stringResource(R.string.bedtime_wind_down_cancel_timer))
+                }
+            }
+        }
+        if (sleepTimerSheetOpen) {
+            BedtimeWindDownSheet(
+                sleepTimerState = sleepTimerState,
+                audioSettings = cfg,
+                onStartPreset = { minutes ->
+                    host.startSleepTimer(
+                        durationMinutes = minutes,
+                        fadeSeconds = cfg.effectiveSleepTimerFadeSeconds,
+                        postFadeAction = cfg.sleepTimerPostFadeAction,
+                    )
+                },
+                onFadeSecondsChange = host::updateSleepTimerFadeSeconds,
+                onPostFadeActionChange = host::updateSleepTimerPostFadeAction,
+                onExtend15m = { val _ = host.extendSleepTimer() },
+                onCancelTimer = host::cancelSleepTimer,
+                onDismiss = { sleepTimerSheetOpen = false },
+            )
+        }
         Text(
             text = stringResource(R.string.world_sound_stream_status, musicStatusLabel),
             style = MaterialTheme.typography.labelSmall,
