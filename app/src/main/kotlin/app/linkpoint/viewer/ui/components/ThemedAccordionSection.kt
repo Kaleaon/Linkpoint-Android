@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -27,11 +29,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.subtleContainerTint
 
 /**
  * Resolves the header surface shape for [ThemedAccordionSection] from [look].
@@ -46,6 +49,62 @@ internal fun resolveThemedAccordionHeaderShape(
     null
 } else {
     fallbackShape
+}
+
+/**
+ * Resolves the header fill for [ThemedAccordionSection].
+ * Danger sections preserve the subtle error container tint; non-danger borderless [CardStyle.TONAL]
+ * headers step up to [ColorScheme.surfaceContainerHighest] so they separate cleanly from
+ * `surfaceContainerHigh` tonal panels and bottom sheets, while non-tonal packs keep
+ * [ColorScheme.surfaceContainerHigh].
+ */
+internal fun resolveThemedAccordionHeaderContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+    highContrast: Boolean = look.highContrast,
+): Color = when {
+    isDanger -> colorScheme.subtleContainerTint(
+        tone = ContainerTone.ERROR,
+        highContrast = highContrast,
+    )
+
+    look.look.card == CardStyle.TONAL -> colorScheme.surfaceContainerHighest
+
+    else -> colorScheme.surfaceContainerHigh
+}
+
+internal data class ThemedAccordionBadgeColors(
+    val containerColor: Color,
+    val contentColor: Color,
+)
+
+/**
+ * Resolves the count badge container and text colors for [ThemedAccordionSection].
+ * Under [CardStyle.TONAL], non-danger badges use [ColorScheme.secondaryContainer] /
+ * [ColorScheme.onSecondaryContainer] so they remain visually distinct against the
+ * `surfaceContainerHighest` header fill across every palette; non-tonal packs keep
+ * [ColorScheme.surfaceContainerHighest] and danger badges preserve `errorContainer`.
+ */
+internal fun resolveThemedAccordionCountBadgeColors(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    isDanger: Boolean,
+): ThemedAccordionBadgeColors = when {
+    isDanger -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.errorContainer,
+        contentColor = colorScheme.onErrorContainer,
+    )
+
+    look.look.card == CardStyle.TONAL -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.secondaryContainer,
+        contentColor = colorScheme.onSecondaryContainer,
+    )
+
+    else -> ThemedAccordionBadgeColors(
+        containerColor = colorScheme.surfaceContainerHighest,
+        contentColor = colorScheme.onSurfaceVariant,
+    )
 }
 
 /**
@@ -82,7 +141,17 @@ fun ThemedAccordionSection(
     val density = look.densityTokens
     val screenPadding = LocalLinkpointDensity.current.screenPadding
     val rowVerticalPadding = LocalLinkpointDensity.current.rowVerticalPadding
-    val headerBg = if (isDanger) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.surfaceContainerHigh
+    val headerBg = resolveThemedAccordionHeaderContainerColor(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
+        highContrast = LocalHighContrastEnabled.current,
+    )
+    val countBadgeColors = resolveThemedAccordionCountBadgeColors(
+        look = look,
+        colorScheme = cs,
+        isDanger = isDanger,
+    )
     val headerBorder = if (isDanger) cs.error else cs.outlineVariant
     val accentTint = if (isDanger) cs.error else cs.primary
     val titleColor = if (isDanger) cs.error else cs.onSurface
@@ -189,14 +258,14 @@ fun ThemedAccordionSection(
                 if (count != null && count > 0) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        containerColor = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest,
+                        containerColor = countBadgeColors.containerColor,
                         shape = look.badgeShape,
                         modifier = countBadgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
                     ) {
                         Text(
                             text = count.toString(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isDanger) cs.onErrorContainer else cs.onSurfaceVariant,
+                            color = countBadgeColors.contentColor,
                             modifier = Modifier.padding(
                                 horizontal = density.compactSpacing,
                                 vertical = density.microSpacing,

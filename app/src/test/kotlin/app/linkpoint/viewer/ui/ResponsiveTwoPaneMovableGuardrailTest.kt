@@ -327,6 +327,64 @@ class ResponsiveTwoPaneMovableGuardrailTest {
     }
 
     @Test
+    fun scannerFlagsUnguardedNonDefaultTwoColumnVariableName() {
+        val sheetSpecDirectSource =
+            """
+            @Composable
+            fun ContactSheetLikeStudio(sheetSpec: AdaptiveSheetSpec) {
+                if (sheetSpec.twoColumn) {
+                    Row(Modifier.fillMaxWidth()) {
+                        PreviewPane(Modifier.weight(1f))
+                        ControlsPane(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        PreviewPane(Modifier.fillMaxWidth())
+                        ControlsPane(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val sheetSpecFlagSource =
+            """
+            @Composable
+            fun CustomSpecFlagStudio(customSpec: AdaptiveSheetSpec) {
+                val useTwoCol = customSpec.twoColumn
+                if (useTwoCol) {
+                    Row(Modifier.fillMaxWidth()) {
+                        PreviewPane(Modifier.weight(1f))
+                        ControlsPane(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        PreviewPane(Modifier.fillMaxWidth())
+                        ControlsPane(Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val directViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "ContactSheetLikeStudio.kt",
+            sheetSpecDirectSource,
+        )
+        assertFalse(
+            "Expected unguarded sheetSpec.twoColumn direct branch to fail guardrail",
+            directViolations.isEmpty(),
+        )
+
+        val flagViolations = ResponsiveTwoPaneMovableScanner.scanUiSource(
+            "CustomSpecFlagStudio.kt",
+            sheetSpecFlagSource,
+        )
+        assertFalse(
+            "Expected unguarded customSpec.twoColumn flag branch to fail guardrail",
+            flagViolations.isEmpty(),
+        )
+    }
+
+    @Test
     fun scannerFlagsUnguardedLocalTwoColumnPropertySplit() {
         val unguardedSheetSpecSplit =
             """

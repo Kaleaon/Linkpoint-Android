@@ -75,7 +75,9 @@ private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
 private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 112.dp
 private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 92.dp
 private val STARGATE_COMPACT_INLINE_STRIP_HEIGHT: Dp = 10.dp
+internal val STARGATE_COMPACT_HAIRLINE_STRIP_MAX_WIDTH: Dp = 112.dp
 private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 6.dp
+internal val STARGATE_FULL_STRIP_MAX_WIDTH: Dp = 168.dp
 private val STARGATE_FULL_STRIP_HEIGHT: Dp = 10.dp
 
 internal enum class StargateHeaderChevronMode {
@@ -87,20 +89,22 @@ internal enum class StargateHeaderChevronMode {
 @Immutable
 internal data class StargateHeaderChevronLayout(
     val mode: StargateHeaderChevronMode,
-    val stripWidth: Dp = Dp.Unspecified,
+    val stripWidth: Dp,
     val stripHeight: Dp,
 )
 
 /**
  * Resolves how [StargateCommandShell] renders its 7-chevron telemetry strip across normal-height
- * and compact-height viewports, matching the tiered degradation model in
+ * and compact-height viewports, matching the bounded tiered degradation model in
  * [resolveDesktopMenuStargateTelemetryLayout]:
- * - Normal height (`!collapseHeaderToSingleLine`): full-width 10dp strip + locked-sector readout.
+ * - Normal height (`!collapseHeaderToSingleLine`): bounded 168dp max-width x 10dp strip anchored
+ *   at the start edge + locked-sector readout at the end edge.
  * - Compact height with effective width >= 480dp: compact 92-112dp x 10dp inline strip inside the
  *   single-line header row (keeping total header height <= 48dp and omitting the text readout).
  * - Compact height with effective width < 480dp (narrow phones or elevated font scale >= 1.5x):
- *   6dp full-width compact strip with 3dp vertical clearance above the single-line header row so
- *   title and actions keep full horizontal width without border collisions.
+ *   bounded 112dp max-width x 6dp hairline strip anchored at the start edge with 3dp vertical
+ *   clearance above the single-line header row so title and actions keep full horizontal width
+ *   without border collisions.
  */
 internal fun resolveStargateHeaderChevronLayout(
     collapseHeaderToSingleLine: Boolean,
@@ -110,6 +114,7 @@ internal fun resolveStargateHeaderChevronLayout(
     if (!collapseHeaderToSingleLine) {
         return StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.FULL_ROW,
+            stripWidth = STARGATE_FULL_STRIP_MAX_WIDTH,
             stripHeight = STARGATE_FULL_STRIP_HEIGHT,
         )
     }
@@ -129,6 +134,7 @@ internal fun resolveStargateHeaderChevronLayout(
 
         else -> StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.COMPACT_HAIRLINE,
+            stripWidth = STARGATE_COMPACT_HAIRLINE_STRIP_MAX_WIDTH,
             stripHeight = STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT,
         )
     }
@@ -304,15 +310,22 @@ internal fun StargateCommandShell(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    StargateChevronStrip(
-                                        activeSector = activeSector,
-                                        destinationLabel = destinationLabel,
+                                    Box(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .height(chevronLayout.stripHeight),
-                                    )
+                                            .weight(1f, fill = false)
+                                            .padding(end = rowSpacing),
+                                    ) {
+                                        StargateChevronStrip(
+                                            activeSector = activeSector,
+                                            destinationLabel = destinationLabel,
+                                            modifier = Modifier
+                                                .widthIn(max = chevronLayout.stripWidth)
+                                                .fillMaxWidth()
+                                                .height(chevronLayout.stripHeight),
+                                        )
+                                    }
                                     Text(
                                         text = stringResource(
                                             R.string.shell_design_pack_chv_0_locked,
@@ -334,17 +347,24 @@ internal fun StargateCommandShell(
                         }
 
                         StargateHeaderChevronMode.COMPACT_HAIRLINE -> {
-                            StargateChevronStrip(
-                                activeSector = activeSector,
-                                destinationLabel = destinationLabel,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(
                                         horizontal = LocalLinkpointDensity.current.screenPadding,
                                         vertical = 3.dp,
-                                    )
-                                    .height(chevronLayout.stripHeight),
-                            )
+                                    ),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                StargateChevronStrip(
+                                    activeSector = activeSector,
+                                    destinationLabel = destinationLabel,
+                                    modifier = Modifier
+                                        .widthIn(max = chevronLayout.stripWidth)
+                                        .fillMaxWidth()
+                                        .height(chevronLayout.stripHeight),
+                                )
+                            }
                         }
 
                         StargateHeaderChevronMode.COMPACT_INLINE -> {
