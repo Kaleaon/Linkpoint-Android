@@ -126,15 +126,20 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     )
     val nextCamAvDist = session.rlva.maxAvatarVisibleDistanceMeters()
     val nextCamTextures = session.rlva.cameraTextureOverride()
+    var rlvaVisualChanged = false
     if (nextCamAvDist != rlvaMaxAvatarDistanceMeters) {
         rlvaMaxAvatarDistanceMeters = nextCamAvDist
-        forceSync = true
-        retainedDrawCache.invalidate()
+        rlvaVisualChanged = true
     }
     if (nextCamTextures != rlvaCameraTextureOverride) {
         rlvaCameraTextureOverride = nextCamTextures
+        rlvaVisualChanged = true
+    }
+    if (rlvaVisualChanged) {
+        rlvaVisualEpoch++
         forceSync = true
         retainedDrawCache.invalidate()
+        invalidateReflectionCachesForRlvaEpochChange()
     }
     val seatTransform = cameraRig.updateSitFrame(
         scene = session.scene,
@@ -266,7 +271,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
     val localProbeWillCaptureFace = localProbeEligible && localProbePass.willCaptureFace(
         probeLocalId = enclosingProbe?.localId,
         probe = enclosingProbe?.reflectionProbe,
-        structuralVersion = session.scene.structuralVersion,
+        structuralVersion = reflectionCacheVersion(),
         moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
         allowCapture = true,
         allowDynamicRecapture = !effectiveBatterySaver,
@@ -467,6 +472,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
             budgetTier = currentBudget.tier,
             minStep = minTerrainStep,
+            rlvaCameraTextureOverride = rlvaCameraTextureOverride,
         )
     }
 
@@ -1516,6 +1522,7 @@ internal fun GlesWorldRenderer.syncLights(
             cameraForward = cameraForward,
             previousActiveIds = lastActiveProjectorIds,
             previousActiveCount = lastActiveProjectorCount,
+            rlvaCameraTextureOverride = rlvaCameraTextureOverride,
         )
     if (resolvedProjectors.projectors.size > lastActiveProjectorIds.size) {
         lastActiveProjectorIds = LongArray(resolvedProjectors.projectors.size)

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -319,7 +320,10 @@ internal fun BoxScope.Hud2dClusterSlotBox(
             .testTag("world_hud_2d_cluster_${clusterId.key}"),
     ) {
         Box(
-            modifier = modifier
+            modifier = Modifier
+                .widthIn(max = safeArea.width.coerceAtLeast(1f).dp)
+                .heightIn(max = safeArea.height.coerceAtLeast(1f).dp)
+                .then(modifier)
                 .onSizeChanged { size ->
                     measuredWidthPx = size.width
                     measuredHeightPx = size.height
@@ -453,8 +457,12 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
-                        dragOffsetXDp += dragAmount.x / density.density
-                        dragOffsetYDp += dragAmount.y / density.density
+                        val maxX = (latestSafeArea.right - latestWidthDp).coerceAtLeast(latestSafeArea.left)
+                        val maxY = (latestSafeArea.bottom - latestHeightDp).coerceAtLeast(latestSafeArea.top)
+                        dragOffsetXDp = (dragOffsetXDp + dragAmount.x / density.density)
+                            .coerceIn(latestSafeArea.left, maxX)
+                        dragOffsetYDp = (dragOffsetYDp + dragAmount.y / density.density)
+                            .coerceIn(latestSafeArea.top, maxY)
                         val candidate = WorldHudSlotLayout.normalizedPositionFromOffset(
                             topLeftXDp = dragOffsetXDp,
                             topLeftYDp = dragOffsetYDp,

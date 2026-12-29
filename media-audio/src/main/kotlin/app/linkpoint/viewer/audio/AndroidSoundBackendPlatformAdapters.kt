@@ -81,6 +81,18 @@ internal class AndroidPoolHandle(private val delegate: SoundPool) : AndroidSound
         delegate.setVolume(streamId, left, right)
     }
 
+    override fun setRate(streamId: Int, rate: Float) {
+        val safeRate = if (rate.isFinite()) {
+            rate.coerceIn(
+                app.linkpoint.core.audio.SpatialAudio.MIN_PITCH_RATIO,
+                app.linkpoint.core.audio.SpatialAudio.MAX_PITCH_RATIO,
+            )
+        } else {
+            1f
+        }
+        delegate.setRate(streamId, safeRate)
+    }
+
     override fun stop(streamId: Int) {
         delegate.stop(streamId)
     }

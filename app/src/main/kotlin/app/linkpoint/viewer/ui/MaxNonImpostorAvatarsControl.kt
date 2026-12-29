@@ -26,6 +26,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
+import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderSettingBounds
 import kotlin.math.roundToInt
 
@@ -124,6 +125,9 @@ internal fun MaxNonImpostorAvatarsSliderCard(
     safetyCeilingActive: Boolean,
     sliderTestTag: String,
     modifier: Modifier = Modifier,
+    effectiveMaxNonImpostorAvatars: Int? = null,
+    governorBadgeLabel: String? = null,
+    badgeTestTag: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
@@ -135,6 +139,22 @@ internal fun MaxNonImpostorAvatarsSliderCard(
     } else {
         null
     }
+    val currentTargetLabel = when (clamped) {
+        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> autoLabel
+        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> unlimitedLabel
+        else -> currentCountLabel ?: "$clamped"
+    }
+    val cappedActiveCount = effectiveMaxNonImpostorAvatars?.takeIf { activeCap ->
+        activeCap in 1 until app.linkpoint.core.scene.RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS && (
+            clamped == RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO ||
+                clamped == RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED ||
+                activeCap < clamped
+            )
+    }
+    val cappedValueLabel = cappedActiveCount?.let { activeCap ->
+        stringResource(R.string.settings_graphics_slider_effective_value, currentTargetLabel, "$activeCap")
+    }
+    val activeBadgeLabel = if (cappedActiveCount != null) governorBadgeLabel else null
     val summaryText = if (safetyCeilingActive && clamped != RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO) {
         stringResource(R.string.settings_graphics_max_non_impostor_avatars_summary_ceiling)
     } else {
@@ -159,11 +179,24 @@ internal fun MaxNonImpostorAvatarsSliderCard(
                 valueRange = MAX_NON_IMPOSTOR_SLIDER_MIN..MAX_NON_IMPOSTOR_SLIDER_MAX,
                 unit = SliderValueUnit.INTEGER,
                 valueFormatter = { sliderValue ->
-                    when (val mapped = sliderValueToMaxNonImpostorAvatars(sliderValue)) {
-                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> autoLabel
-                        RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> unlimitedLabel
-                        clamped -> currentCountLabel ?: "$mapped"
-                        else -> "$mapped"
+                    val mapped = sliderValueToMaxNonImpostorAvatars(sliderValue)
+                    if (mapped == clamped && cappedValueLabel != null) {
+                        cappedValueLabel
+                    } else {
+                        when (mapped) {
+                            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_AUTO -> autoLabel
+                            RenderSettingBounds.MAX_NON_IMPOSTOR_AVATARS_UNLIMITED -> unlimitedLabel
+                            clamped -> currentCountLabel ?: "$mapped"
+                            else -> "$mapped"
+                        }
+                    }
+                },
+                titleAccessory = activeBadgeLabel?.let { badgeLabel ->
+                    {
+                        BackendCapabilityBadge(
+                            label = badgeLabel,
+                            modifier = badgeTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                        )
                     }
                 },
                 sliderModifier = Modifier.testTag(sliderTestTag),
@@ -422,4 +455,32 @@ internal fun AvatarQualityBudgetControls(
             }
         }
     }
+}
+
+@Composable
+internal fun GraphicsQualityMasterSlider(
+    exactPreset: GraphicsPreset?,
+    sliderLevel: Int,
+    onApplyPreset: (GraphicsPreset) -> Unit,
+) {
+    val presetLabels = GraphicsPreset.entries.associateWith { stringResource(it.labelRes) }
+    val customPresetPrefix = stringResource(R.string.settings_graphics_status_custom, "%1\$s")
+    ThemedLabeledSlider(
+        label = stringResource(R.string.settings_graphics_perf_vs_quality_label),
+        summary = exactPreset?.let { stringResource(it.summaryRes) }
+            ?: stringResource(R.string.settings_graphics_perf_vs_quality_custom_summary),
+        value = sliderLevel.toFloat(),
+        onValueChange = { raw ->
+            onApplyPreset(GraphicsPreset.byLevel(raw.roundToInt()))
+        },
+        valueRange = 0f..GraphicsPreset.entries.lastIndex.toFloat(),
+        steps = GraphicsPreset.entries.size - 2,
+        unit = SliderValueUnit.INTEGER,
+        valueFormatter = { v ->
+            val p = GraphicsPreset.byLevel(v.roundToInt())
+            val pLabel = presetLabels[p] ?: p.label
+            if (exactPreset == null) customPresetPrefix.format(pLabel) else pLabel
+        },
+        sliderModifier = Modifier.testTag("settings_graphics_quality_slider"),
+    )
 }

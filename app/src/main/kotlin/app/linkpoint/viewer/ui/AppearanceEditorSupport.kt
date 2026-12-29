@@ -66,7 +66,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -290,9 +289,11 @@ internal fun AppearanceTexturePickerDialog(
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                             },
-                            modifier =
-                            Modifier.themedEnabledState(canEditTextures).audioClickable(enabled = canEditTextures, role = Role.Button) {
-                                val chosenUuid = texItem.assetId ?: return@audioClickable
+                            modifier = Modifier.themedEnabledState(canEditTextures),
+                            enabled = canEditTextures,
+                            role = Role.Button,
+                            onClick = {
+                                val chosenUuid = texItem.assetId ?: return@SafeListItem
                                 onApplyTexture(chosenUuid)
                             },
                         )

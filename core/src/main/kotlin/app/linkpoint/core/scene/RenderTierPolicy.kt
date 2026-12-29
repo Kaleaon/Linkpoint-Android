@@ -252,12 +252,22 @@ data class RenderTierPolicy(
 
     /**
      * Resolve the active minimum fraction of `effectiveMaxDrawnObjects` reserved for tier-2
-     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare].
+     * world geometry, combining this tier's [minWorldGeometryShare] with any governor [floorShare]
+     * and lowering the floor to [PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE] when
+     * [degradationPriority] is [GovernorDegradationPriority.PROTECT_AVATARS].
      */
-    fun resolveEffectiveMinWorldGeometryShare(floorShare: Float = 0f): Float {
+    fun resolveEffectiveMinWorldGeometryShare(
+        floorShare: Float = 0f,
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
+    ): Float {
         val tierShare = if (minWorldGeometryShare.isFinite()) minWorldGeometryShare.coerceIn(0f, 1f) else 0f
         val safeFloor = if (floorShare.isFinite()) floorShare.coerceIn(0f, 1f) else 0f
-        return maxOf(tierShare, safeFloor)
+        val baseShare = maxOf(tierShare, safeFloor)
+        return if (degradationPriority == GovernorDegradationPriority.PROTECT_AVATARS && baseShare > 0f) {
+            minOf(baseShare, PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE)
+        } else {
+            baseShare
+        }
     }
 
     /**
@@ -507,6 +517,7 @@ data class RenderTierPolicy(
         const val CONSERVE_MAX_NON_IMPOSTOR_AVATARS: Int = 12
         const val CONSERVE_MAX_ACTIVE_WORLD_ANIMESH: Int = 8
         const val CONSERVE_MIN_WORLD_GEOMETRY_SHARE: Float = 0.35f
+        const val PROTECT_AVATARS_MIN_WORLD_GEOMETRY_SHARE: Float = 0.15f
 
         const val MIN_SCALED_NON_IMPOSTOR_AVATARS: Int = 2
         const val MIN_SCALED_ACTIVE_WORLD_ANIMESH: Int = 2
