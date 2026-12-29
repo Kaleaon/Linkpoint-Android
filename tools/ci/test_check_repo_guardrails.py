@@ -8251,6 +8251,106 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_reusable_verify_caller_omits_debug_keystore_secrets(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        publish_yml = fixture / ".github/workflows/publish.yml"
+        original = publish_yml.read_text(encoding="utf-8")
+        mutated = original.replace(
+            "      DEBUG_KEY_PASSWORD: ${{ secrets.DEBUG_KEY_PASSWORD }}\n",
+            "",
+            1,
+        )
+        self.assertNotEqual(mutated, original)
+        publish_yml.write_text(mutated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture, "--docs-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job verify-full)", result.stderr)
+        self.assertIn("DEBUG_KEY_PASSWORD", result.stderr)
+
+    def test_fails_when_debug_or_benchmark_apk_job_omits_setup_debug_keystore(self) -> None:
+        for workflow_name, job_id in (
+            ("pss-soak-baseline-refresh.yml", "refresh-pss-soak-baseline"),
+            ("macrobenchmark-baseline-refresh.yml", "refresh-macrobenchmark-baseline"),
+        ):
+            with self.subTest(workflow=workflow_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / ".github/workflows" / workflow_name
+                original = wf_path.read_text(encoding="utf-8")
+                target_block = (
+                    "      - name: Set up external debug signing keystore (optional)\n"
+                    "        uses: ./.github/actions/setup-debug-keystore\n"
+                    "        with:\n"
+                    "          keystore_base64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}\n"
+                    "          store_password: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}\n"
+                    "          key_alias: ${{ secrets.DEBUG_KEY_ALIAS }}\n"
+                    "          key_password: ${{ secrets.DEBUG_KEY_PASSWORD }}\n\n"
+                )
+                self.assertIn(target_block, original)
+                wf_path.write_text(original.replace(target_block, "", 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture, "--docs-only")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"{workflow_name} (job {job_id})", result.stderr)
+                self.assertIn("./.github/actions/setup-debug-keystore", result.stderr)
+
+    def test_debug_keystore_guardrail_exempts_dry_run_and_enforces_non_dry_run(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        # Baseline repo (including reusable-verify.yml:app-build --dry-run) must pass.
+        baseline_result = self._run_guardrails(fixture, "--docs-only")
+        self.assertEqual(
+            baseline_result.returncode,
+            0,
+            msg=f"Expected baseline --docs-only to pass.\nstdout:\n{baseline_result.stdout}\nstderr:\n{baseline_result.stderr}",
+        )
+
+        # Removing --dry-run from reusable-verify.yml:app-build must fail the guardrail.
+        reusable_yml = fixture / ".github/workflows/reusable-verify.yml"
+        original = reusable_yml.read_text(encoding="utf-8")
+        mutated = original.replace("            --dry-run\n", "            --stacktrace\n", 1)
+        self.assertNotEqual(mutated, original)
+        reusable_yml.write_text(mutated, encoding="utf-8")
+
+        result = self._run_guardrails(fixture, "--docs-only")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("reusable-verify.yml (job app-build)", result.stderr)
+        self.assertIn("./.github/actions/setup-debug-keystore", result.stderr)
+
+    def test_fails_when_publish_release_jobs_reference_debug_signing(self) -> None:
+        for job_id, needle, replacement in (
+            (
+                "build",
+                "      - name: Check out verified commit\n",
+                "      - name: Leaked debug keystore secret\n"
+                "        env:\n"
+                "          LEAKED: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}\n"
+                "        run: echo leaked\n\n"
+                "      - name: Check out verified commit\n",
+            ),
+            (
+                "build-wear",
+                "      - name: Set up JDK 21\n",
+                "      - name: Leaked setup-debug-keystore\n"
+                "        uses: ./.github/actions/setup-debug-keystore\n\n"
+                "      - name: Set up JDK 21\n",
+            ),
+        ):
+            with self.subTest(job=job_id):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                publish_yml = fixture / ".github/workflows/publish.yml"
+                original = publish_yml.read_text(encoding="utf-8")
+                # Locate the target job section so we mutate only the intended release job.
+                job_header = f"  {job_id}:\n"
+                job_pos = original.index(job_header)
+                needle_pos = original.index(needle, job_pos)
+                mutated = original[:needle_pos] + replacement + original[needle_pos + len(needle):]
+                publish_yml.write_text(mutated, encoding="utf-8")
+
+                result = self._run_guardrails(fixture, "--docs-only")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"publish.yml (job {job_id})", result.stderr)
+                self.assertIn("must not reference DEBUG_KEYSTORE_* secrets or invoke setup-debug-keystore", result.stderr)
+
 
 def load_tests(
     loader: unittest.TestLoader,
