@@ -2830,6 +2830,11 @@
     <string name="world_command_palette_voice_state_idle">空闲</string>
     <string name="world_command_palette_voice_state_listening">正在聆听</string>
     <string name="world_command_palette_voice_stop_cd">停止聆听</string>
+    <string name="world_compass_guidance_chip_cd_locked">罗盘已锁定目标方向。轻按以暂停空间触觉反馈</string>
+    <string name="world_compass_guidance_chip_cd_off">罗盘引导已关闭。轻按以开启空间触觉反馈</string>
+    <string name="world_compass_guidance_chip_cd_on">罗盘引导已开启。轻按以暂停空间触觉反馈</string>
+    <string name="world_compass_guidance_chip_label">罗盘</string>
+    <string name="world_compass_guidance_chip_locked">罗盘 · 已锁定</string>
     <string name="world_confirm_delete_action">删除</string>
     <string name="world_confirm_delete_locked_object_message">“%1$s”已锁定以防误操作。确定要将其从区域中删除吗？</string>
     <string name="world_confirm_delete_locked_object_title">删除已锁定的对象？</string>

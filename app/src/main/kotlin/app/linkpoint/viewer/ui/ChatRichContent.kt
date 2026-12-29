@@ -1882,7 +1882,6 @@ internal fun ConferenceParticipantPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 60.dp)
-                                .linkpointFocusRingIndicator(rowInteractionSource, shape = tileShape)
                                 .themedInteractiveState(
                                     interactionSource = rowInteractionSource,
                                     enabled = !isSubmitting,

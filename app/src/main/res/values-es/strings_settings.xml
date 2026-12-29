@@ -3207,6 +3207,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp clásico, biseles acero cepillado con visor LED verde neón y ecualizador</string>
     <string name="settings_theme_palette_xmb_wave_name">Onda XMB Medianoche</string>
     <string name="settings_theme_palette_xmb_wave_note">Onda XMB, serenas ondas de seda PlayStation índigo obsidiana con cian hielo y violeta</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Intensidad de orientación</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Ajusta la fuerza de los topes de rumbo, pulsos de proximidad y avisos de llegada</string>
+    <string name="settings_wayfinding_haptics_summary_off">Desactivada — balizas, amigos seguidos y paradas de ruta no activarán la háptica de brújula</string>
+    <string name="settings_wayfinding_haptics_summary_on">Tope de rumbo, pulsos de proximidad y aviso de llegada para balizas, amigos y paradas</string>
+    <string name="settings_wayfinding_haptics_title">Brújula espacial háptica</string>
     <string name="settings_world_haptics_intensity_label">Intensidad de háptica del mundo</string>
     <string name="settings_world_haptics_intensity_summary">Ajusta la fuerza de las ondas del teléfono y la vibración del mando Bluetooth</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Desactivado — las vibraciones del mundo siguen el control de intensidad y No molestar</string>

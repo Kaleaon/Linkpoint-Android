@@ -25,8 +25,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.RlvaClickActionDecision
 import app.linkpoint.core.RlvaTouchBlockReason
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.scene.ClickAction
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SceneStore
@@ -186,6 +188,46 @@ internal data class QuickTouchOutcome(
 
 internal fun resolveEffectiveClickAction(obj: SimObject, scene: SceneStore): Int = ClickAction.resolveEffective(obj, scene)
 
+internal fun rlvaClickActionBlockedUiText(decision: RlvaClickActionDecision): UiText? {
+    if (!decision.blockedByRlva) return null
+    return when (val reason = decision.typedReason) {
+        SessionNoticeReason.RlvaPayRestricted ->
+            UiText.StringResource(R.string.core_notice_rlva_pay_restricted)
+
+        SessionNoticeReason.RlvaBuyRestricted ->
+            UiText.StringResource(R.string.core_notice_rlva_buy_restricted)
+
+        SessionNoticeReason.RlvaEditRestricted ->
+            UiText.StringResource(R.string.core_notice_rlva_edit_restricted)
+
+        SessionNoticeReason.RlvaInteractRestricted ->
+            UiText.StringResource(R.string.core_notice_rlva_interact_restricted)
+
+        is SessionNoticeReason.RlvaTouchDistanceExceeded -> {
+            val maxMeters = reason.maxMeters
+            if (maxMeters.isFinite() && maxMeters >= 0f) {
+                UiText.StringResource(R.string.world_screen_banner_touch_blocked_rlva, maxMeters)
+            } else {
+                UiText.StringResource(R.string.core_notice_rlva_touch_restricted)
+            }
+        }
+
+        SessionNoticeReason.RlvaTouchRestricted,
+        null,
+        -> UiText.StringResource(R.string.core_notice_rlva_touch_restricted)
+
+        else -> UiText.StringResource(R.string.core_notice_rlva_interact_restricted)
+    }
+}
+
+internal fun evaluateFirstClickMediaRlvaBanner(
+    rlvaEnabled: Boolean,
+    evaluateMediaClickAction: () -> RlvaClickActionDecision,
+): UiText? {
+    if (!rlvaEnabled) return null
+    return rlvaClickActionBlockedUiText(evaluateMediaClickAction())
+}
+
 internal fun dispatchQuickTouch(
     hit: PickHit,
     liveObj: SimObject,
@@ -194,6 +236,7 @@ internal fun dispatchQuickTouch(
     rlvaEnabled: Boolean,
     evaluateTouchReach: () -> ViewerSession.RlvaTouchReach = { ViewerSession.RlvaTouchReach(allowed = true) },
     evaluateSitReach: (UUID) -> ViewerSession.RlvaSitReach = { ViewerSession.RlvaSitReach(allowed = true) },
+    evaluateClickAction: (clickAction: Int) -> RlvaClickActionDecision = { RlvaClickActionDecision.ALLOWED },
     canSit: Boolean,
     isSeated: Boolean,
     canUnsit: Boolean,
@@ -296,6 +339,11 @@ internal fun dispatchQuickTouch(
         }
 
         ClickAction.PAY -> {
+            if (rlvaEnabled) {
+                rlvaClickActionBlockedUiText(evaluateClickAction(ClickAction.PAY))?.let { blockedMessage ->
+                    return QuickTouchOutcome(bannerMessage = blockedMessage, performHaptic = false)
+                }
+            }
             if (targetId == null) {
                 QuickTouchOutcome(
                     bannerMessage = UiText.StringResource(R.string.world_screen_banner_unable_to_pay, label),
@@ -308,6 +356,11 @@ internal fun dispatchQuickTouch(
         }
 
         ClickAction.BUY -> {
+            if (rlvaEnabled) {
+                rlvaClickActionBlockedUiText(evaluateClickAction(ClickAction.BUY))?.let { blockedMessage ->
+                    return QuickTouchOutcome(bannerMessage = blockedMessage, performHaptic = false)
+                }
+            }
             if (targetId == null) {
                 QuickTouchOutcome(
                     bannerMessage = UiText.StringResource(R.string.world_screen_banner_unable_to_buy, label),
@@ -320,16 +373,31 @@ internal fun dispatchQuickTouch(
         }
 
         ClickAction.OPEN -> {
+            if (rlvaEnabled) {
+                rlvaClickActionBlockedUiText(evaluateClickAction(ClickAction.OPEN))?.let { blockedMessage ->
+                    return QuickTouchOutcome(bannerMessage = blockedMessage, performHaptic = false)
+                }
+            }
             onOpenContents()
             QuickTouchOutcome(bannerMessage = null, performHaptic = true)
         }
 
         ClickAction.PLAY -> {
+            if (rlvaEnabled) {
+                rlvaClickActionBlockedUiText(evaluateClickAction(ClickAction.PLAY))?.let { blockedMessage ->
+                    return QuickTouchOutcome(bannerMessage = blockedMessage, performHaptic = false)
+                }
+            }
             val message = onPlayMedia()?.let { UiText.DynamicString(it) }
             QuickTouchOutcome(bannerMessage = message, performHaptic = true)
         }
 
         ClickAction.OPEN_MEDIA -> {
+            if (rlvaEnabled) {
+                rlvaClickActionBlockedUiText(evaluateClickAction(ClickAction.OPEN_MEDIA))?.let { blockedMessage ->
+                    return QuickTouchOutcome(bannerMessage = blockedMessage, performHaptic = false)
+                }
+            }
             val message = onOpenMedia()?.let { UiText.DynamicString(it) }
             QuickTouchOutcome(bannerMessage = message, performHaptic = true)
         }

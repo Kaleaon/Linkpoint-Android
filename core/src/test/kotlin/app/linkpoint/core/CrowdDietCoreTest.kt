@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.ConnectionState
@@ -8,23 +9,39 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class CrowdDietCoreTest {
 
@@ -62,8 +79,9 @@ class CrowdDietCoreTest {
     private fun buildLogin(
         sim: FakeSim,
         rootId: UUID,
-        cofId: UUID,
+        cofId: UUID?,
         extraFolders: List<InventoryFolder> = emptyList(),
+        seedCapability: String = "",
     ): LoginResult = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
@@ -71,7 +89,7 @@ class CrowdDietCoreTest {
         circuitCode = 7171,
         simIp = "127.0.0.1",
         simPort = sim.socket.localPort,
-        seedCapability = "",
+        seedCapability = seedCapability,
         firstName = "Crowd",
         lastName = "Tester",
         regionX = 256000,
@@ -79,10 +97,13 @@ class CrowdDietCoreTest {
         message = "",
         buddies = emptyList(),
         inventoryRootId = rootId.toString(),
-        inventorySkeleton = listOf(
-            InventoryFolder(rootId, null, "My Inventory", 8, 1),
-            InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 2),
-        ) + extraFolders,
+        inventorySkeleton = buildList {
+            add(InventoryFolder(rootId, null, "My Inventory", 8, 1))
+            if (cofId != null) {
+                add(InventoryFolder(cofId, rootId, "Current Outfit", ViewerSession.FT_CURRENT_OUTFIT, 2))
+            }
+            addAll(extraFolders)
+        },
         mfaHash = null,
         raw = emptyMap(),
     )
@@ -391,6 +412,679 @@ class CrowdDietCoreTest {
                     assertFalse(missing.isFullRevert)
                     assertEquals(listOf(omittedFromSnapshot), missing.unresolvedItems.map { it.itemId })
                     assertEquals(0, missing.restoredAttachmentCount)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun shedAttachmentsForCrowdDietSerializesCofRemovalWithSsaBakeAndSchedulesAppearanceSync() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val wingsItemId = UUID.randomUUID()
+        val wingsLinkId = UUID.randomUUID()
+
+        val serverCofVersion = AtomicInteger(2)
+        val bakeCount = AtomicInteger(0)
+        val firstBakeEntered = CompletableDeferred<Unit>()
+        val releaseFirstBake = CompletableDeferred<Unit>()
+        val secondBakeSignal = TestSignal()
+        val deletedLinkIds = CopyOnWriteArrayList<UUID>()
+        val timeline = CopyOnWriteArrayList<String>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                            "UpdateAvatarAppearance" to "https://sim.test/ssa-bake",
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                "https://sim.test/ssa-bake" -> {
+                    val callNumber = bakeCount.incrementAndGet()
+                    timeline += "bake-enter-$callNumber"
+                    if (callNumber == 1) {
+                        val _ = firstBakeEntered.complete(Unit)
+                        releaseFirstBake.await()
+                    }
+                    timeline += "bake-exit-$callNumber"
+                    if (callNumber >= 2) {
+                        secondBakeSignal.signal()
+                    }
+                    HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray(Charsets.UTF_8))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val linkId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    timeline += "cof-delete"
+                    deletedLinkIds += linkId
+                    val nextVer = serverCofVersion.incrementAndGet()
+                    HttpResponse(
+                        200,
+                        """{"_updated_category_versions":{"$cofId":$nextVer}}""".toByteArray(Charsets.UTF_8),
+                    )
+                }
+
+                method == "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(objectsId, rootId, "Objects", 6, 1)),
+                            seedCapability = "https://sim.test/seed",
+                        ),
+                    )
+                    val _ = session.capabilities.awaitState(what = "SSA and AISv3 caps") {
+                        it["InventoryAPIv3"] != null && it["UpdateAvatarAppearance"] != null
+                    }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                objectsId to listOf(
+                                    InventoryItem(
+                                        id = wingsItemId,
+                                        parentId = objectsId,
+                                        name = "Heavy Wings",
+                                        description = "",
+                                        assetType = 6,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = UUID.randomUUID(),
+                                    ),
+                                ),
+                                cofId to listOf(
+                                    InventoryItem(
+                                        id = wingsLinkId,
+                                        parentId = cofId,
+                                        name = "Heavy Wings",
+                                        description = "",
+                                        assetType = ViewerSession.AT_LINK,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = wingsItemId,
+                                    ),
+                                ),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsId),
+                        ),
+                    )
+                    session.wornAttachmentTracker.recordFallback(wingsItemId, POINT_SPINE)
+
+                    // Hold AppearanceBakeCoordinator.mutationMutex with an active SSA bake.
+                    val bakeDeferred = async {
+                        session.appearanceBakeCoordinator.requestBakeAndAwait(emitBakeState = false)
+                    }
+                    withTimeout(5_000) { firstBakeEntered.await() }
+
+                    val detachPacketReceived = CompletableDeferred<Unit>()
+                    val detachWatcher = launch {
+                        sim.inboundPackets.collect { (msgId, _) ->
+                            if (msgId == Msg.DetachAttachmentIntoInv) {
+                                val _ = detachPacketReceived.complete(Unit)
+                            }
+                        }
+                    }
+                    val shedDeferred = async {
+                        session.shedAttachmentsForCrowdDietResult(
+                            listOf(
+                                CrowdDietDetachTarget(
+                                    itemId = wingsItemId,
+                                    localId = null,
+                                    pointId = POINT_SPINE,
+                                    pointLabel = "Spine",
+                                    name = "Heavy Wings",
+                                ),
+                            ),
+                        )
+                    }
+
+                    // Wait until the detach packet is sent, proving shedding reached COF mutation.
+                    withTimeout(5_000) { detachPacketReceived.await() }
+                    detachWatcher.cancel()
+                    assertTrue(
+                        "COF link deletion must block while SSA bake holds mutationMutex",
+                        deletedLinkIds.isEmpty(),
+                    )
+                    assertFalse(
+                        "Crowd Diet shedding must wait for active SSA bake before finishing COF sync",
+                        shedDeferred.isCompleted,
+                    )
+
+                    val _ = releaseFirstBake.complete(Unit)
+                    assertTrue("Initial SSA bake must succeed", withTimeout(5_000) { bakeDeferred.await() })
+                    val result = withTimeout(5_000) { shedDeferred.await() }
+
+                    assertEquals(setOf(wingsItemId), result.detachedItemIds)
+                    assertNull(result.failureReason)
+                    assertNull(result.failureMessage)
+                    assertEquals(listOf(wingsLinkId), deletedLinkIds)
+
+                    // AppearanceBakeCoordinator must schedule an appearance sync after COF deletion.
+                    secondBakeSignal.awaitCondition(what = "post-shedding appearance sync") { bakeCount.get() >= 2 }
+
+                    val bakeExitIdx = timeline.indexOf("bake-exit-1")
+                    val cofDeleteIdx = timeline.indexOf("cof-delete")
+                    val secondBakeIdx = timeline.indexOf("bake-enter-2")
+                    assertTrue("COF deletion must happen after first SSA bake exits: $timeline", cofDeleteIdx > bakeExitIdx)
+                    assertTrue("Post-shedding appearance sync must happen after COF deletion: $timeline", secondBakeIdx > cofDeleteIdx)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun shedAttachmentsForCrowdDietClearsOptimisticCofRemovalsOnFailureSoSimulatorDetachFallsBack() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val wingsItemId = UUID.randomUUID()
+        val wingsLinkId = UUID.randomUUID()
+        val selfLocalId = 10L
+        val wingsLocalId = 201L
+        val wingsFullId = UUID.randomUUID()
+
+        val failDeletes = AtomicBoolean(true)
+        val deletedLinkIds = CopyOnWriteArrayList<UUID>()
+        val deleteSignal = TestSignal()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "FetchInventoryDescendents2" to "https://sim.test/fetch",
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                "https://sim.test/fetch" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "folders" to listOf(
+                                mapOf(
+                                    "folder_id" to cofId,
+                                    "version" to 2,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to wingsLinkId,
+                                            "parent_id" to cofId,
+                                            "name" to "Heavy Wings",
+                                            "type" to ViewerSession.AT_LINK,
+                                            "inv_type" to 6,
+                                            "asset_id" to wingsItemId,
+                                            "flags" to 0,
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val linkId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    if (failDeletes.get()) {
+                        HttpResponse(403, ByteArray(0))
+                    } else {
+                        deletedLinkIds += linkId
+                        deleteSignal.signal()
+                        HttpResponse(200, """{"_updated_category_versions":{"$cofId":3}}""".toByteArray(Charsets.UTF_8))
+                    }
+                }
+
+                method == "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(objectsId, rootId, "Objects", 6, 1)),
+                            seedCapability = "https://sim.test/seed",
+                        ),
+                    )
+                    val _ = session.capabilities.awaitState(what = "AISv3 and fetch caps") {
+                        it["InventoryAPIv3"] != null && it["FetchInventoryDescendents2"] != null
+                    }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                objectsId to listOf(
+                                    InventoryItem(
+                                        id = wingsItemId,
+                                        parentId = objectsId,
+                                        name = "Heavy Wings",
+                                        description = "",
+                                        assetType = 6,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = UUID.randomUUID(),
+                                    ),
+                                ),
+                                cofId to listOf(
+                                    InventoryItem(
+                                        id = wingsLinkId,
+                                        parentId = cofId,
+                                        name = "Heavy Wings",
+                                        description = "",
+                                        assetType = ViewerSession.AT_LINK,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = wingsItemId,
+                                    ),
+                                ),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsId),
+                        ),
+                    )
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = wingsLocalId,
+                            fullId = wingsFullId,
+                            parentId = selfLocalId,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = POINT_SPINE,
+                            attachItemId = wingsItemId,
+                        ),
+                    )
+                    session.reconcileAttachmentLifecycle()
+                    val _ = session.attachmentStateReconciler.onAvatarAppearanceAttachments(
+                        attachments = listOf(wingsItemId to POINT_SPINE),
+                        scene = session.scene,
+                        selfId = session.selfId,
+                        expandIds = session::expandAttachmentItemIds,
+                    )
+
+                    val result = session.shedAttachmentsForCrowdDietResult(
+                        listOf(
+                            CrowdDietDetachTarget(
+                                itemId = wingsItemId,
+                                localId = wingsLocalId,
+                                pointId = POINT_SPINE,
+                                pointLabel = "Spine",
+                                name = "Heavy Wings",
+                            ),
+                        ),
+                    )
+
+                    assertEquals(setOf(wingsItemId), result.detachedItemIds)
+                    assertEquals(TryOnRevertFailureReason.COF_SYNC_FAILED, result.failureReason)
+                    assertNotNull(result.failureMessage)
+                    assertFalse(
+                        "Target item optimistic removal marker must be cleared on COF sync failure",
+                        session.attachmentStateReconciler.consumeOptimisticCofRemoval(wingsItemId),
+                    )
+                    assertFalse(
+                        "COF link optimistic removal marker must be cleared on COF sync failure",
+                        session.attachmentStateReconciler.consumeOptimisticCofRemoval(wingsLinkId),
+                    )
+
+                    // Subsequent simulator Detached event must enqueue fallback COF link deletion.
+                    failDeletes.set(false)
+                    session.onMessage(Received(Msg.KillObject, WireWriter().u8(1).u32(wingsLocalId).toByteArray()))
+                    deleteSignal.awaitCondition(what = "fallback COF link deletion after simulator detach") {
+                        wingsLinkId in deletedLinkIds
+                    }
+                    assertEquals(listOf(wingsLinkId), deletedLinkIds)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun shedAttachmentsForCrowdDietClearsOptimisticCofRemovalsWhenCofRemovalThrows() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val wingsItemId = UUID.randomUUID()
+        val wingsLinkId = UUID.randomUUID()
+        val selfLocalId = 10L
+        val wingsLocalId = 202L
+        val wingsFullId = UUID.randomUUID()
+
+        val suspendFirstDelete = AtomicBoolean(true)
+        val firstDeleteEntered = CompletableDeferred<Unit>()
+        val deletedLinkIds = CopyOnWriteArrayList<UUID>()
+        val deleteSignal = TestSignal()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "InventoryAPIv3" to "https://sim.test/ais",
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val linkId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    if (suspendFirstDelete.compareAndSet(true, false)) {
+                        val _ = firstDeleteEntered.complete(Unit)
+                        awaitCancellation()
+                    }
+                    deletedLinkIds += linkId
+                    deleteSignal.signal()
+                    HttpResponse(200, """{"_updated_category_versions":{"$cofId":3}}""".toByteArray(Charsets.UTF_8))
+                }
+
+                method == "POST" -> post(url, body ?: ByteArray(0), contentType ?: "application/octet-stream", headers, timeoutMs, maxResponseBytes)
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(objectsId, rootId, "Objects", 6, 1)),
+                            seedCapability = "https://sim.test/seed",
+                        ),
+                    )
+                    val _ = session.capabilities.awaitState(what = "AISv3 cap") { it["InventoryAPIv3"] != null }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                objectsId to listOf(
+                                    InventoryItem(
+                                        id = wingsItemId,
+                                        parentId = objectsId,
+                                        name = "Heavy Wings",
+                                        description = "",
+                                        assetType = 6,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = UUID.randomUUID(),
+                                    ),
+                                ),
+                                cofId to listOf(
+                                    InventoryItem(
+                                        id = wingsLinkId,
+                                        parentId = cofId,
+                                        name = "Heavy Wings",
+                                        description = "",
+                                        assetType = ViewerSession.AT_LINK,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = wingsItemId,
+                                    ),
+                                ),
+                            ),
+                            loaded = setOf(rootId, cofId, objectsId),
+                        ),
+                    )
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = wingsLocalId,
+                            fullId = wingsFullId,
+                            parentId = selfLocalId,
+                            pcode = PCode.PRIM,
+                            attachmentPoint = POINT_SPINE,
+                            attachItemId = wingsItemId,
+                        ),
+                    )
+                    session.reconcileAttachmentLifecycle()
+                    val _ = session.attachmentStateReconciler.onAvatarAppearanceAttachments(
+                        attachments = listOf(wingsItemId to POINT_SPINE),
+                        scene = session.scene,
+                        selfId = session.selfId,
+                        expandIds = session::expandAttachmentItemIds,
+                    )
+
+                    val shedJob = launch {
+                        val _ = session.shedAttachmentsForCrowdDietResult(
+                            listOf(
+                                CrowdDietDetachTarget(
+                                    itemId = wingsItemId,
+                                    localId = wingsLocalId,
+                                    pointId = POINT_SPINE,
+                                    pointLabel = "Spine",
+                                    name = "Heavy Wings",
+                                ),
+                            ),
+                        )
+                    }
+                    withTimeout(5_000) { firstDeleteEntered.await() }
+                    shedJob.cancelAndJoin()
+
+                    assertFalse(
+                        "Target item optimistic removal marker must be cleared when removeLinksMatching throws",
+                        session.attachmentStateReconciler.consumeOptimisticCofRemoval(wingsItemId),
+                    )
+                    assertFalse(
+                        "COF link optimistic removal marker must be cleared when removeLinksMatching throws",
+                        session.attachmentStateReconciler.consumeOptimisticCofRemoval(wingsLinkId),
+                    )
+
+                    // Subsequent simulator Detached event must enqueue fallback COF link deletion.
+                    session.onMessage(Received(Msg.KillObject, WireWriter().u8(1).u32(wingsLocalId).toByteArray()))
+                    deleteSignal.awaitCondition(what = "fallback COF link deletion after cancellation") {
+                        wingsLinkId in deletedLinkIds
+                    }
+                    assertEquals(listOf(wingsLinkId), deletedLinkIds)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun shedAttachmentsForCrowdDietWithoutCofEnqueuesDeferredRemovalsAndSyncsAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val wingsItemId = UUID.randomUUID()
+
+        val bakeCount = AtomicInteger(0)
+        val bakeSignal = TestSignal()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "UpdateAvatarAppearance" to "https://sim.test/ssa-bake",
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                "https://sim.test/ssa-bake" -> {
+                    val _ = bakeCount.incrementAndGet()
+                    bakeSignal.signal()
+                    HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray(Charsets.UTF_8))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = null,
+                            extraFolders = listOf(InventoryFolder(objectsId, rootId, "Objects", 6, 1)),
+                            seedCapability = "https://sim.test/seed",
+                        ),
+                    )
+                    val _ = session.capabilities.awaitState(what = "UpdateAvatarAppearance cap") {
+                        it["UpdateAvatarAppearance"] != null
+                    }
+                    assertNull("COF must be absent for this test", session.currentOutfitFolderId())
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                objectsId to listOf(
+                                    InventoryItem(
+                                        id = wingsItemId,
+                                        parentId = objectsId,
+                                        name = "Heavy Wings",
+                                        description = "",
+                                        assetType = 6,
+                                        invType = 6,
+                                        flags = 0,
+                                        assetId = UUID.randomUUID(),
+                                    ),
+                                ),
+                            ),
+                            loaded = setOf(rootId, objectsId),
+                        ),
+                    )
+                    session.wornAttachmentTracker.recordFallback(wingsItemId, POINT_SPINE)
+
+                    val result = session.shedAttachmentsForCrowdDietResult(
+                        listOf(
+                            CrowdDietDetachTarget(
+                                itemId = wingsItemId,
+                                localId = null,
+                                pointId = POINT_SPINE,
+                                pointLabel = "Spine",
+                                name = "Heavy Wings",
+                            ),
+                        ),
+                    )
+
+                    assertEquals(setOf(wingsItemId), result.detachedItemIds)
+                    assertNull(result.failureReason)
+                    assertNull(result.failureMessage)
+                    assertTrue(
+                        "Detached items must be queued for deferred COF removal when cofId is null",
+                        session.attachmentStateReconciler.hasPendingDeferredCofRemovals(),
+                    )
+                    assertEquals(
+                        setOf(wingsItemId),
+                        session.attachmentStateReconciler.drainDeferredCofRemovals(),
+                    )
+                    bakeSignal.awaitCondition(what = "syncAppearanceToGrid when cofId is null") {
+                        bakeCount.get() >= 1
+                    }
                 } finally {
                     session.logout()
                 }

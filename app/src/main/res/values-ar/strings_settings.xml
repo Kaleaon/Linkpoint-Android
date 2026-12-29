@@ -3432,6 +3432,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp كلاسيكي، حواف معدنية مصقولة مع شاشة LED خضراء ومؤشرات صوتية</string>
     <string name="settings_theme_palette_xmb_wave_name">موجة XMB الليلية</string>
     <string name="settings_theme_palette_xmb_wave_note">موجة XMB، أمواج حريرية هادئة بلون نيلي أوبسيديان ولمعان سيان وبنفسجي</string>
+    <string name="settings_wayfinding_haptics_intensity_label">شدة التوجيه المكاني</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">يضبط قوة نقرات تثبيت الاتجاه ونبضات القرب وإشارات الوصول</string>
+    <string name="settings_wayfinding_haptics_summary_off">متوقف — لن تؤدي المنارات والأصدقاء المتعقبون ومحطات الجولة إلى تشغيل اهتزازات البوصلة</string>
+    <string name="settings_wayfinding_haptics_summary_on">نقرة تثبيت الاتجاه ونبضات القرب وإشارة الوصول للمنارات والأصدقاء ومحطات الجولة</string>
+    <string name="settings_wayfinding_haptics_title">البوصلة المكانية اللمسية</string>
     <string name="settings_world_haptics_intensity_label">شدة اهتزازات العالم</string>
     <string name="settings_world_haptics_intensity_summary">يضبط قوة موجات اهتزاز الهاتف واهتزاز وحدة تحكم Bluetooth لأحداث العالم</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">متوقف — تتبع اهتزازات أحداث العالم شريط الشدة وحالة عدم الإزعاج</string>

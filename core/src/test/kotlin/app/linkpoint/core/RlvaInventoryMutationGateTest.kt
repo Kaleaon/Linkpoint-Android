@@ -1,6 +1,8 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisLinkRequest
+import app.linkpoint.core.inventory.InventoryMutationGate
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
@@ -17,6 +19,7 @@ import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
@@ -274,9 +277,20 @@ class RlvaInventoryMutationGateTest {
                 val controllerId = UUID.randomUUID()
                 val _ = session.rlva.processCommand(controllerId, "Collar", "@detach:Outfits/Locked=n")
 
-                // 1. purgeInventoryFolderInternal on locked folder throws InventoryGuardException with 0 server calls.
-                assertGuardBlocks("purgeInventoryFolderInternal on locked folder") {
-                    session.purgeInventoryFolderInternal(lockedId, WornItemBlockedAction.EMPTY)
+                // 1. purgeInventoryFolderAsync and purgeInventoryFolderInternal on locked folder throw InventoryGuardException with 0 server calls.
+                try {
+                    session.purgeInventoryFolderAsync(lockedId)
+                    fail("Expected InventoryGuardException for purgeInventoryFolderAsync on locked folder")
+                } catch (e: InventoryGuardException) {
+                    assertEquals(SessionNoticeReason.RlvaInventoryRestricted, e.noticeReason)
+                    assertTrue("Expected 'emptied' verb in message: ${e.message}", e.message.orEmpty().contains("emptied"))
+                }
+                try {
+                    session.purgeInventoryFolderInternal(lockedId, WornItemBlockedAction.DELETE)
+                    fail("Expected InventoryGuardException for purgeInventoryFolderInternal(DELETE) on locked folder")
+                } catch (e: InventoryGuardException) {
+                    assertEquals(SessionNoticeReason.RlvaInventoryRestricted, e.noticeReason)
+                    assertTrue("Expected 'deleted' verb in message: ${e.message}", e.message.orEmpty().contains("deleted"))
                 }
                 // 2. purgeInventoryFolderInternal on ancestor of locked folder also blocks.
                 assertGuardBlocks("purgeInventoryFolderInternal on ancestor folder") {
@@ -582,6 +596,289 @@ class RlvaInventoryMutationGateTest {
                     "Expected copyable item share to send ImprovedInstantMessage",
                     sentPackets.value.contains(Msg.ImprovedInstantMessage),
                 )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `updateCurrentOutfitInPlace blocks locked RLV folders and cross-boundary links before network mutations`() = runBlocking {
+        val rlvRootId = UUID(0, 731)
+        val lockedOutfitId = UUID(0, 732)
+        val unlockedRlvOutfitId = UUID(0, 733)
+        val clothingId = UUID(0, 734)
+        val cofId = UUID(0, 735)
+
+        val outsideShirtId = UUID(10, 731)
+        val rlvHatId = UUID(10, 732)
+        val staleLockedLinkId = UUID(10, 733)
+        val staleUnlockedLinkId = UUID(10, 734)
+        val cofShirtLinkId = UUID(10, 735)
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedOutfitId, rlvRootId, "LockedOutfit", typeDefault = 47),
+                MockGrid.MockInventoryFolderSpec(unlockedRlvOutfitId, rlvRootId, "UnlockedOutfit", typeDefault = 47),
+                MockGrid.MockInventoryFolderSpec(clothingId, MockGrid.INV_ROOT, "Clothing", typeDefault = 5),
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = ViewerSession.FT_CURRENT_OUTFIT),
+            )
+            extraFolderItems[clothingId] = listOf(
+                MockGrid.MockInventoryItemSpec(outsideShirtId, clothingId, "Outside Shirt", assetType = 5, invType = 18, assetId = UUID(11, 731)),
+            )
+            extraFolderItems[unlockedRlvOutfitId] = listOf(
+                MockGrid.MockInventoryItemSpec(rlvHatId, unlockedRlvOutfitId, "RLV Hat", assetType = 6, invType = 6, assetId = UUID(11, 732)),
+                MockGrid.MockInventoryItemSpec(staleUnlockedLinkId, unlockedRlvOutfitId, "Stale Link", assetType = ViewerSession.AT_LINK, invType = 18, assetId = rlvHatId),
+            )
+            extraFolderItems[lockedOutfitId] = listOf(
+                MockGrid.MockInventoryItemSpec(staleLockedLinkId, lockedOutfitId, "Old Shirt", assetType = ViewerSession.AT_LINK, invType = 18, assetId = outsideShirtId),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(cofShirtLinkId, cofId, "Outside Shirt", assetType = ViewerSession.AT_LINK, invType = 18, assetId = outsideShirtId),
+            )
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-update-outfit-test"),
+                )
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(clothingId, force = true)
+                session.fetchInventoryFolder(cofId, force = true)
+                session.fetchInventoryFolder(unlockedRlvOutfitId, force = true)
+                // Intentionally leave lockedOutfitId unloaded first to verify pre-fetch block.
+
+                val sender = RecordingUdpSender()
+                session.setInventoryRepositoryForTest(
+                    InventoryRepository(
+                        aisClient = null,
+                        udpDataSource = UdpInventoryDataSource(packetSender = sender),
+                        mutationGate = InventoryMutationGate.AllowAll,
+                    ),
+                )
+
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@detach:LockedOutfit=n")
+
+                // 1. Locked #RLV outfit folder is blocked before fetching or mutating.
+                val lockedRes = session.updateCurrentOutfitInPlace(lockedOutfitId)
+                assertTrue("Expected Failed result for locked #RLV outfit, got $lockedRes", lockedRes is OutfitActionResult.Failed)
+                assertFalse("Locked outfit folder should not have been fetched", lockedOutfitId in session.inventory.value.loaded)
+                assertTrue("Expected zero UDP mutation calls: ${sender.calls}", sender.calls.isEmpty())
+
+                // 2. Unlocked #RLV outfit folder with @unsharedwear=n blocks cross-boundary link from outside #RLV.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedwear=n")
+                val crossBoundaryWearRes = session.updateCurrentOutfitInPlace(unlockedRlvOutfitId)
+                assertTrue(
+                    "Expected Failed result under @unsharedwear=n, got $crossBoundaryWearRes",
+                    crossBoundaryWearRes is OutfitActionResult.Failed,
+                )
+                assertTrue("Expected zero UDP mutation calls under @unsharedwear=n: ${sender.calls}", sender.calls.isEmpty())
+
+                // 3. Same check under @unsharedunwear=n.
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedwear=y,unsharedunwear=n")
+                val crossBoundaryUnwearRes = session.updateCurrentOutfitInPlace(unlockedRlvOutfitId)
+                assertTrue(
+                    "Expected Failed result under @unsharedunwear=n, got $crossBoundaryUnwearRes",
+                    crossBoundaryUnwearRes is OutfitActionResult.Failed,
+                )
+                assertTrue("Expected zero UDP mutation calls under @unsharedunwear=n: ${sender.calls}", sender.calls.isEmpty())
+
+                yield()
+                assertTrue(
+                    "Expected RlvaInventoryRestricted notice, got ${notices.value}",
+                    notices.value.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaInventoryRestricted },
+                )
+
+                // 4. Disabling RLVa makes the guard a strict no-op and allows the update.
+                session.setRlvaEnabled(false)
+                session.fetchInventoryFolder(lockedOutfitId, force = true)
+                val disabledRes = session.updateCurrentOutfitInPlace(lockedOutfitId)
+                assertTrue(
+                    "Expected updateCurrentOutfitInPlace to proceed when RLVa is disabled, got $disabledRes",
+                    disabledRes is OutfitActionResult.Success,
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `createInventoryLinksBatched and saveCurrentOutfitResult block locked RLV targets and cross-boundary links before repository calls`() = runBlocking {
+        val rlvRootId = UUID(0, 741)
+        val lockedId = UUID(0, 742)
+        val unlockedRlvId = UUID(0, 743)
+        val outsideFolderId = UUID(0, 744)
+        val myOutfitsId = UUID(0, 745)
+        val cofId = UUID(0, 746)
+
+        val rlvItemId = UUID(10, 741)
+        val outsideItemId = UUID(10, 742)
+        val cofRlvLinkId = UUID(10, 743)
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(lockedId, rlvRootId, "Locked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(unlockedRlvId, rlvRootId, "Unlocked", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(outsideFolderId, MockGrid.INV_ROOT, "Outside", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(myOutfitsId, MockGrid.INV_ROOT, "My Outfits", typeDefault = 48),
+                MockGrid.MockInventoryFolderSpec(cofId, MockGrid.INV_ROOT, "Current Outfit", typeDefault = ViewerSession.FT_CURRENT_OUTFIT),
+            )
+            extraFolderItems[unlockedRlvId] = listOf(
+                MockGrid.MockInventoryItemSpec(rlvItemId, unlockedRlvId, "RLV Collar", assetType = 6, invType = 6, assetId = UUID(11, 741)),
+            )
+            extraFolderItems[outsideFolderId] = listOf(
+                MockGrid.MockInventoryItemSpec(outsideItemId, outsideFolderId, "Outside Hat", assetType = 6, invType = 6, assetId = UUID(11, 742)),
+            )
+            extraFolderItems[cofId] = listOf(
+                MockGrid.MockInventoryItemSpec(cofRlvLinkId, cofId, "RLV Collar", assetType = ViewerSession.AT_LINK, invType = 6, assetId = rlvItemId),
+            )
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-batched-links-test"),
+                )
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(unlockedRlvId, force = true)
+                session.fetchInventoryFolder(outsideFolderId, force = true)
+                session.fetchInventoryFolder(cofId, force = true)
+
+                val sender = RecordingUdpSender()
+                session.setInventoryRepositoryForTest(
+                    InventoryRepository(
+                        aisClient = null,
+                        udpDataSource = UdpInventoryDataSource(packetSender = sender),
+                        mutationGate = InventoryMutationGate.AllowAll,
+                    ),
+                )
+
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@detach:Locked=n,unsharedwear=n")
+
+                // 1. Locked #RLV destination folder is blocked before repo.createLinksWithVersions.
+                assertGuardBlocks("createInventoryLinksBatched into locked #RLV folder") {
+                    val _ = session.createInventoryLinksBatched(
+                        folderId = lockedId,
+                        links = listOf(AisLinkRequest(targetId = rlvItemId.toString(), name = "RLV Collar")),
+                    )
+                }
+
+                // 2. Multi-chunk batch where a later link crosses the #RLV boundary is blocked before ANY chunk executes.
+                val multiChunkLinks = buildList {
+                    repeat(AisClient.MAX_LINKS_PER_BATCH) { idx ->
+                        add(AisLinkRequest(targetId = rlvItemId.toString(), name = "RLV Collar $idx"))
+                    }
+                    add(AisLinkRequest(targetId = outsideItemId.toString(), name = "Outside Hat"))
+                }
+                assertGuardBlocks("createInventoryLinksBatched multi-chunk cross-boundary batch") {
+                    val _ = session.createInventoryLinksBatched(
+                        folderId = unlockedRlvId,
+                        links = multiChunkLinks,
+                    )
+                }
+                assertTrue("No link creation packets should have been sent: ${sender.calls}", sender.calls.isEmpty())
+
+                // 3. saveCurrentOutfitResult linking a worn #RLV item into My Outfits (outside #RLV) under @unsharedwear=n fails and rolls back.
+                val saveRes = session.saveCurrentOutfitResult("Cross Boundary Save")
+                assertTrue("Expected SaveOutfitResult.Failed, got $saveRes", saveRes is SaveOutfitResult.Failed)
+                val failedSave = saveRes as SaveOutfitResult.Failed
+                assertEquals(SessionNoticeReason.RlvaInventoryRestricted, failedSave.failureReason)
+                assertTrue("Expected empty outfit folder to be rolled back", failedSave.rolledBack)
+                assertFalse("No linkItem packets should have been sent: ${sender.calls}", sender.calls.any { it.startsWith("linkItem:") })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `bulk link replace skips cross-boundary RLV links under unsharedwear while replacing unlocked links`() = runBlocking {
+        val rlvRootId = UUID(0, 751)
+        val unlockedRlvId = UUID(0, 752)
+        val unlockedOutsideId = UUID(0, 753)
+        val targetsId = UUID(0, 754)
+
+        val oldTargetId = UUID(10, 751)
+        val newOutsideTargetId = UUID(10, 752)
+        val rlvLinkId = UUID(10, 753)
+        val outsideLinkId = UUID(10, 754)
+
+        MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(rlvRootId, MockGrid.INV_ROOT, "#RLV", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(unlockedRlvId, rlvRootId, "UnlockedRlv", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(unlockedOutsideId, MockGrid.INV_ROOT, "OutsideOutfit", typeDefault = -1),
+                MockGrid.MockInventoryFolderSpec(targetsId, MockGrid.INV_ROOT, "Targets", typeDefault = -1),
+            )
+            extraFolderItems[targetsId] = listOf(
+                MockGrid.MockInventoryItemSpec(oldTargetId, targetsId, "Old Shirt", assetType = 5, invType = 18, assetId = UUID(11, 751)),
+                MockGrid.MockInventoryItemSpec(newOutsideTargetId, targetsId, "New Outside Shirt", assetType = 5, invType = 18, assetId = UUID(11, 752)),
+            )
+            extraFolderItems[unlockedRlvId] = listOf(
+                MockGrid.MockInventoryItemSpec(rlvLinkId, unlockedRlvId, "Old Shirt", assetType = ViewerSession.AT_LINK, invType = 18, assetId = oldTargetId),
+            )
+            extraFolderItems[unlockedOutsideId] = listOf(
+                MockGrid.MockInventoryItemSpec(outsideLinkId, unlockedOutsideId, "Old Shirt", assetType = ViewerSession.AT_LINK, invType = 18, assetId = oldTargetId),
+            )
+        }.start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "rlva-link-cross-boundary-test"),
+                )
+                session.connect(login)
+                session.setRlvaEnabled(true)
+                session.fetchInventoryFolder(targetsId, force = true)
+                session.fetchInventoryFolder(unlockedRlvId, force = true)
+                session.fetchInventoryFolder(unlockedOutsideId, force = true)
+
+                val sender = RecordingUdpSender()
+                session.setInventoryRepositoryForTest(
+                    InventoryRepository(
+                        aisClient = null,
+                        udpDataSource = UdpInventoryDataSource(packetSender = sender),
+                        mutationGate = session.createInventoryMutationGate(),
+                    ),
+                )
+
+                val controllerId = UUID.randomUUID()
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@unsharedwear=n")
+
+                val rlvLink = session.inventory.value.findItem(rlvLinkId)!!
+                val outsideLink = session.inventory.value.findItem(outsideLinkId)!!
+                val newOutsideTarget = session.inventory.value.findItem(newOutsideTargetId)!!
+
+                val result = session.replaceInventoryLinksAsync(
+                    links = listOf(rlvLink, outsideLink),
+                    replacementTarget = newOutsideTarget,
+                )
+                assertEquals(1, result.succeededCount)
+                assertEquals(1, result.skippedCount)
+                assertEquals(0, result.failedCount)
+                assertEquals(setOf(unlockedOutsideId), result.affectedFolderIds)
+                assertFalse("RLV folder must not be touched", sender.calls.any { it.contains(unlockedRlvId.toString()) })
+                assertFalse("RLV link must not be deleted", sender.calls.any { it == "removeItem:$rlvLinkId" })
+                assertTrue("Outside folder should receive replacement link", sender.calls.any { it == "linkItem:$unlockedOutsideId->$newOutsideTargetId" })
+                assertTrue("Outside link should be deleted", sender.calls.any { it == "removeItem:$outsideLinkId" })
             } finally {
                 session.logout()
                 scope.cancel()

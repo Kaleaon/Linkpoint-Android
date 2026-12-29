@@ -66,6 +66,10 @@ internal fun BuildStudioPbrScannerCard(
     val pbrCameraPermissionRequester = rememberCameraPermissionRequester(
         host = host,
         reason = CameraPermissionReason.TEXTURE_CAPTURE,
+        onGranted = { showPbrScannerDialog = true },
+        onDenied = {
+            onStatus(pbrContext.getString(R.string.upload_camera_permission_denied), true)
+        },
     )
     val activeLocalPbrBinding =
         remember(localPbrBindings, liveObject.localId, faceIdx, inspectionFaceIdx) {
@@ -132,12 +136,7 @@ internal fun BuildStudioPbrScannerCard(
                         if (!hasCameraHardware(pbrContext)) {
                             onStatus(pbrContext.getString(R.string.upload_camera_unavailable), true)
                         } else {
-                            pbrCameraPermissionRequester.request(
-                                onGranted = { showPbrScannerDialog = true },
-                                onDenied = {
-                                    onStatus(pbrContext.getString(R.string.upload_camera_permission_denied), true)
-                                },
-                            )
+                            pbrCameraPermissionRequester.request()
                         }
                     },
                     variant = ThemedButtonVariant.TONAL,

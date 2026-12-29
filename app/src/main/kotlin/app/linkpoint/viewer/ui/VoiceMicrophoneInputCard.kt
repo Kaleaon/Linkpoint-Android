@@ -81,6 +81,7 @@ internal fun VoiceMicrophoneInputCard(
     val micPermRequester = rememberMicrophonePermissionRequester(
         host = host,
         reason = MicrophonePermissionReason.VOICE,
+        onGranted = { val _ = voice.startMicCheck() },
     )
     val hasMicPermission = micPermRequester.hasPermission()
 
@@ -155,10 +156,7 @@ internal fun VoiceMicrophoneInputCard(
                                 } else if (micPermRequester.hasPermission()) {
                                     val _ = voice.startMicCheck()
                                 } else {
-                                    micPermRequester.request(
-                                        onGranted = { val _ = voice.startMicCheck() },
-                                        onDenied = {},
-                                    )
+                                    micPermRequester.request()
                                 }
                             },
                             variant = if (checkActive) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,

@@ -3207,6 +3207,11 @@
     <string name="settings_theme_palette_winamp_classic_note">winamp-classic, brushed gunmetal bevels with iconic neon green LED readout and EQ peaks</string>
     <string name="settings_theme_palette_xmb_wave_name">XMB Midnight Wave</string>
     <string name="settings_theme_palette_xmb_wave_note">xmb-wave, serene PlayStation obsidian-indigo silk waves with ice-cyan and violet luminance</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Wayfinding Intensity</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Scales the strength of bearing-lock detents, proximity pulses, and arrival cues</string>
+    <string name="settings_wayfinding_haptics_summary_off">Off — beacons, tracked friends, and tour stops will not trigger compass haptics</string>
+    <string name="settings_wayfinding_haptics_summary_on">Bearing-lock detent, proximity pulses, and arrival cue for beacons, friends, and tour stops</string>
+    <string name="settings_wayfinding_haptics_title">Haptic Spatial Compass</string>
     <string name="settings_world_haptics_intensity_label">World Haptics Intensity</string>
     <string name="settings_world_haptics_intensity_summary">Scales the strength of phone waveforms and Bluetooth gamepad rumble for world events</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Off — world event vibrations follow your intensity slider and Do Not Disturb status</string>

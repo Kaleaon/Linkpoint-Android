@@ -55,7 +55,9 @@ import java.nio.file.Files
 import java.util.Collections
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class StudioPlanRezzerTest {
@@ -8430,6 +8432,286 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun quoteAndRezTranscodeTexturesOnInjectedTranscodeDispatcher() = runTest {
+        val workerName = "studio-transcode-test-worker"
+        val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, workerName).apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        try {
+            val uploadedBytes = Collections.synchronizedList(ArrayList<ByteArray>())
+            val session = FakeStudioPlanRezSession().apply {
+                onUploadTexture = { _, bytes -> val _ = uploadedBytes.add(bytes) }
+            }
+            val decodeThreads = Collections.synchronizedList(ArrayList<String>())
+            val threadTrackingCodec = object : LocalTexturePngCodec {
+                override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+                override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                    val _ = decodeThreads.add(Thread.currentThread().name)
+                    return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+                }
+            }
+            val coordinator = StudioPlanRezCoordinator(
+                session = session,
+                pngCodec = threadTrackingCodec,
+                transcodeDispatcher = dispatcher,
+            )
+            val texId = UUID.fromString("eeeeeeee-0007-4000-8000-000000000007")
+            val project = PrimforgeProject(
+                manifest = PfsManifest(projectId = "proj-transcode-dispatcher", projectName = "Transcode Dispatcher"),
+                prims = listOf(
+                    LocalScenePrim(
+                        localId = 1L,
+                        name = "OffloadedBox",
+                        x = 0f,
+                        y = 0f,
+                        z = 0f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 1f,
+                        textures = TextureEntry(
+                            default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = emptyMap(),
+                        ),
+                    ),
+                ),
+                assets = mapOf(
+                    texId to PfsBundledAsset(texId, "png", validTestPng(17), PfsAssetKind.TEXTURE),
+                ),
+            )
+
+            assertNotEquals(workerName, Thread.currentThread().name)
+
+            val quote = coordinator.quoteAssetUploads(project)
+            assertEquals(setOf(texId), quote.quotesByLocalId.keys)
+            assertEquals(listOf(workerName), decodeThreads.toList())
+
+            coordinator.clearTranscodedCache()
+
+            val outcome = coordinator.rezOrReconcileProject(
+                project = project,
+                uploadBundledAssets = true,
+                prequotedTextureUploads = quote.quotesByLocalId,
+                approvedUploadFeeLinden = quote.totalUploadPrice,
+            )
+            assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+            assertEquals(listOf(workerName, workerName), decodeThreads.toList())
+            assertEquals(1, uploadedBytes.size)
+            assertNotNull(J2kHeader.probe(uploadedBytes.single()))
+        } finally {
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun cancelingQuoteStopsSubsequentTextureTranscodes() = runTest {
+        val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "studio-cancel-quote-worker").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val firstDecodeEntered = CompletableDeferred<Unit>()
+        val allowFirstDecodeFinish = CountDownLatch(1)
+        try {
+            val session = FakeStudioPlanRezSession()
+            val decodeCount = AtomicInteger(0)
+            val blockingCodec = object : LocalTexturePngCodec {
+                override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+                override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                    if (decodeCount.incrementAndGet() == 1) {
+                        val _ = firstDecodeEntered.complete(Unit)
+                        val _ = allowFirstDecodeFinish.await(5L, TimeUnit.SECONDS)
+                    }
+                    return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+                }
+            }
+            val coordinator = StudioPlanRezCoordinator(
+                session = session,
+                pngCodec = blockingCodec,
+                transcodeDispatcher = dispatcher,
+            )
+            val tex1 = UUID.fromString("eeeeeeee-0008-4000-8000-000000000001")
+            val tex2 = UUID.fromString("eeeeeeee-0008-4000-8000-000000000002")
+            val tex3 = UUID.fromString("eeeeeeee-0008-4000-8000-000000000003")
+            val project = PrimforgeProject(
+                manifest = PfsManifest(projectId = "proj-cancel-quote", projectName = "Cancel Quote"),
+                prims = listOf(
+                    LocalScenePrim(
+                        localId = 1L,
+                        name = "MultiTexBox",
+                        x = 0f,
+                        y = 0f,
+                        z = 0f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 1f,
+                        textures = TextureEntry(
+                            default = FaceAppearance(tex1, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = mapOf(
+                                1 to FaceAppearance(tex2, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                                2 to FaceAppearance(tex3, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            ),
+                        ),
+                    ),
+                ),
+                assets = mapOf(
+                    tex1 to PfsBundledAsset(tex1, "png", validTestPng(21), PfsAssetKind.TEXTURE),
+                    tex2 to PfsBundledAsset(tex2, "png", validTestPng(22), PfsAssetKind.TEXTURE),
+                    tex3 to PfsBundledAsset(tex3, "png", validTestPng(23), PfsAssetKind.TEXTURE),
+                ),
+            )
+
+            val job = launch {
+                val _ = coordinator.quoteAssetUploads(project)
+            }
+            firstDecodeEntered.await()
+            job.cancel()
+            allowFirstDecodeFinish.countDown()
+            job.join()
+
+            assertTrue("Quote job should be cancelled", job.isCancelled)
+            assertEquals("Remaining textures must not be transcoded after cancellation", 1, decodeCount.get())
+            assertTrue("No quote RPC should have run after cancellation", session.callLog.isEmpty())
+        } finally {
+            allowFirstDecodeFinish.countDown()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun cancelingRezStopsSubsequentTextureTranscodes() = runTest {
+        val dispatcher = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "studio-cancel-rez-worker").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val firstDecodeEntered = CompletableDeferred<Unit>()
+        val allowFirstDecodeFinish = CountDownLatch(1)
+        try {
+            val session = FakeStudioPlanRezSession()
+            val decodeCount = AtomicInteger(0)
+            val blockingCodec = object : LocalTexturePngCodec {
+                override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+                override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                    if (decodeCount.incrementAndGet() == 1) {
+                        val _ = firstDecodeEntered.complete(Unit)
+                        val _ = allowFirstDecodeFinish.await(5L, TimeUnit.SECONDS)
+                    }
+                    return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+                }
+            }
+            val coordinator = StudioPlanRezCoordinator(
+                session = session,
+                pngCodec = blockingCodec,
+                transcodeDispatcher = dispatcher,
+            )
+            val tex1 = UUID.fromString("eeeeeeee-0009-4000-8000-000000000001")
+            val tex2 = UUID.fromString("eeeeeeee-0009-4000-8000-000000000002")
+            val tex3 = UUID.fromString("eeeeeeee-0009-4000-8000-000000000003")
+            val project = PrimforgeProject(
+                manifest = PfsManifest(projectId = "proj-cancel-rez", projectName = "Cancel Rez"),
+                prims = listOf(
+                    LocalScenePrim(
+                        localId = 1L,
+                        name = "MultiTexRezBox",
+                        x = 0f,
+                        y = 0f,
+                        z = 0f,
+                        sx = 1f,
+                        sy = 1f,
+                        sz = 1f,
+                        textures = TextureEntry(
+                            default = FaceAppearance(tex1, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            faces = mapOf(
+                                1 to FaceAppearance(tex2, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                                2 to FaceAppearance(tex3, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                            ),
+                        ),
+                    ),
+                ),
+                assets = mapOf(
+                    tex1 to PfsBundledAsset(tex1, "png", validTestPng(31), PfsAssetKind.TEXTURE),
+                    tex2 to PfsBundledAsset(tex2, "png", validTestPng(32), PfsAssetKind.TEXTURE),
+                    tex3 to PfsBundledAsset(tex3, "png", validTestPng(33), PfsAssetKind.TEXTURE),
+                ),
+            )
+
+            val job = launch {
+                val _ = coordinator.rezOrReconcileProject(
+                    project = project,
+                    uploadBundledAssets = true,
+                )
+            }
+            firstDecodeEntered.await()
+            job.cancel()
+            allowFirstDecodeFinish.countDown()
+            job.join()
+
+            assertTrue("Rez job should be cancelled", job.isCancelled)
+            assertEquals("Remaining textures must not be transcoded after cancellation", 1, decodeCount.get())
+            assertTrue("No upload RPC should have run after cancellation", session.callLog.isEmpty())
+        } finally {
+            allowFirstDecodeFinish.countDown()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun clearTranscodedCacheEvictsCachedTextureAndSubsequentRezRetranscodesCleanly() = runTest {
+        val uploadedBytes = Collections.synchronizedList(ArrayList<ByteArray>())
+        val session = FakeStudioPlanRezSession().apply {
+            onUploadTexture = { _, bytes -> val _ = uploadedBytes.add(bytes) }
+        }
+        val decodeCount = AtomicInteger(0)
+        val countingCodec = object : LocalTexturePngCodec {
+            override fun encodePng(rgbaBottomUp: ByteArray, width: Int, height: Int): ByteArray = MinimalRgbaPngCodec.encodePng(rgbaBottomUp, width, height)
+
+            override fun decodePng(pngBytes: ByteArray, maxDimension: Int): DecodedLocalTextureRgba? {
+                val _ = decodeCount.incrementAndGet()
+                return MinimalRgbaPngCodec.decodePng(pngBytes, maxDimension)
+            }
+        }
+        val coordinator = StudioPlanRezCoordinator(session = session, pngCodec = countingCodec)
+        val texId = UUID.fromString("eeeeeeee-000a-4000-8000-00000000000a")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-clear-cache", projectName = "Clear Cache"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "EvictableBox",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+            assets = mapOf(
+                texId to PfsBundledAsset(texId, "png", validTestPng(41), PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val quote = coordinator.quoteAssetUploads(project)
+        assertEquals(1, decodeCount.get())
+
+        coordinator.clearTranscodedCache()
+
+        val outcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = quote.quotesByLocalId,
+            approvedUploadFeeLinden = quote.totalUploadPrice,
+        )
+        assertTrue("Expected Completed, got $outcome", outcome is StudioPlanRezOutcome.Completed)
+        assertEquals("Expected re-transcoding after clearTranscodedCache()", 2, decodeCount.get())
+        assertEquals(1, uploadedBytes.size)
+        assertNotNull(J2kHeader.probe(uploadedBytes.single()))
+    }
+
+    @Test
     fun offlineRootMoveCompensatesUnchangedChildWithoutDelinkingAndRefreshesPhase5Hash() = runTest {
         val session = FakeStudioPlanRezSession()
         val manifestStore = InMemoryStudioBuildSyncManifestStore()
@@ -9558,6 +9840,7 @@ class StudioPlanRezzerTest {
             mixedSummary.warnings.single().affectedPrimNames,
         )
     }
+
 
     companion object {
         private val SELF_ID: UUID = UUID.fromString("11111111-1111-4111-8111-111111111111")

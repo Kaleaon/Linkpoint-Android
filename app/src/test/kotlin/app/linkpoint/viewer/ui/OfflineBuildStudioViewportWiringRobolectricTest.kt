@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
@@ -359,6 +361,14 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, createdRenderers.size)
         val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
+        val toggleMode = composeRule.onNodeWithTag("offline_build_viewport_toggle_mode")
+        val _ = toggleMode.assertIsSelected()
+        val _ = toggleMode.assertTextContains("3D")
+        val initial3dHeight = composeRule.onNodeWithTag("offline_build_studio_viewport").getUnclippedBoundsInRoot().height
+        assertTrue(
+            "Compact 3D viewport height ($initial3dHeight) must be at least 188.dp",
+            initial3dHeight >= 188.dp,
+        )
 
         composeRule.runOnUiThread {
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
@@ -369,6 +379,89 @@ class OfflineBuildStudioViewportWiringRobolectricTest {
         val _ = composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("offline_build_viewport_fallback_card").assertIsDisplayed()
         composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
+        val _ = toggleMode.assertIsNotSelected()
+        val _ = toggleMode.assertTextContains("2D")
+        val fallbackHeight = composeRule.onNodeWithTag("offline_build_studio_viewport").getUnclippedBoundsInRoot().height
+        assertTrue(
+            "Compact 2D fallback viewport height ($fallbackHeight) must shrink to 96.dp..160.dp",
+            fallbackHeight in 96.dp..160.dp,
+        )
+
+        // A single tap on the 2D/3D toggle must restore 3D mode immediately.
+        val _ = toggleMode.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(2, createdRenderers.size)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
+        val _ = toggleMode.assertIsSelected()
+        val _ = toggleMode.assertTextContains("3D")
+        val restored3dHeight = composeRule.onNodeWithTag("offline_build_studio_viewport").getUnclippedBoundsInRoot().height
+        assertTrue(
+            "Restored compact 3D viewport height ($restored3dHeight) must return to at least 188.dp",
+            restored3dHeight >= 188.dp,
+        )
+    }
+
+    @Test
+    fun rendererSetupFailureSyncsDockedViewportTo2DFallbackAndRecoversOnSingleTap() {
+        val state = OfflineBuildStudioState()
+        val createdRenderers = ArrayList<RecordingBuildStudioRenderer>()
+        var factoryAttempts = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(
+                    state = state,
+                    host = host,
+                    preFlightEvaluator = filamentSupportedPreFlight,
+                    rendererFactory = { _, _ ->
+                        factoryAttempts++
+                        if (factoryAttempts <= 2) {
+                            throw IllegalStateException("Simulated Filament init failure #$factoryAttempts")
+                        }
+                        RecordingBuildStudioRenderer().also { val _ = createdRenderers.add(it) }
+                    },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Initial setup failure must not trigger a recomposition retry loop", 1, factoryAttempts)
+        assertEquals(0, createdRenderers.size)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("offline_build_viewport_fallback_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertDoesNotExist()
+        val toggleMode = composeRule.onNodeWithTag("offline_build_viewport_toggle_mode")
+        val _ = toggleMode.assertIsNotSelected()
+        val _ = toggleMode.assertTextContains("2D")
+        val fallbackHeight = composeRule.onNodeWithTag("offline_build_studio_viewport").getUnclippedBoundsInRoot().height
+        assertTrue(
+            "Compact 2D fallback viewport height ($fallbackHeight) must shrink to 96.dp..160.dp",
+            fallbackHeight in 96.dp..160.dp,
+        )
+
+        // First retry throws again: stays synced in 2D without looping.
+        val _ = toggleMode.performClick()
+        composeRule.waitForIdle()
+        assertEquals("Repeated setup failure must not trigger a recomposition retry loop", 2, factoryAttempts)
+        assertEquals(0, createdRenderers.size)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_fallback").assertIsDisplayed()
+        val _ = toggleMode.assertIsNotSelected()
+        val _ = toggleMode.assertTextContains("2D")
+
+        // Second retry succeeds on a single tap and restores 3D mode and height.
+        val _ = toggleMode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(3, factoryAttempts)
+        assertEquals(1, createdRenderers.size)
+        val _ = composeRule.onNodeWithTag("offline_build_studio_3d_surface").assertIsDisplayed()
+        val _ = toggleMode.assertIsSelected()
+        val _ = toggleMode.assertTextContains("3D")
+        val restored3dHeight = composeRule.onNodeWithTag("offline_build_studio_viewport").getUnclippedBoundsInRoot().height
+        assertTrue(
+            "Restored compact 3D viewport height ($restored3dHeight) must return to at least 188.dp",
+            restored3dHeight >= 188.dp,
+        )
     }
 
     @Test

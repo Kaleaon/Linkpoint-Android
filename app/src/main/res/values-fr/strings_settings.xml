@@ -3207,6 +3207,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp classique, biseaux acier brossé avec afficheur LED vert néon et égaliseur</string>
     <string name="settings_theme_palette_xmb_wave_name">Onde XMB Minuit</string>
     <string name="settings_theme_palette_xmb_wave_note">Onde XMB, ondes de soie PlayStation indigo obsidienne aux reflets cyan glacé et violet</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Intensité du guidage</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Règle la puissance des crans de cap, impulsions de proximité et signaux d’arrivée</string>
+    <string name="settings_wayfinding_haptics_summary_off">Désactivée — les balises, amis suivis et étapes de visite ne déclenchent pas l’haptique</string>
+    <string name="settings_wayfinding_haptics_summary_on">Crantage de cap, impulsions de proximité et signal d’arrivée pour balises, amis et étapes</string>
+    <string name="settings_wayfinding_haptics_title">Boussole spatiale haptique</string>
     <string name="settings_world_haptics_intensity_label">Intensité haptique du monde</string>
     <string name="settings_world_haptics_intensity_summary">Ajuste la puissance des ondes du téléphone et des vibrations de la manette Bluetooth</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Inactif — les vibrations du monde suivent le curseur d\'intensité et Ne pas déranger</string>

@@ -2830,6 +2830,11 @@
     <string name="world_command_palette_voice_state_idle">대기 중</string>
     <string name="world_command_palette_voice_state_listening">듣는 중</string>
     <string name="world_command_palette_voice_stop_cd">듣기 중지</string>
+    <string name="world_compass_guidance_chip_cd_locked">목표 방향에 고정됨. 탭하여 공간 햅틱을 일시 중지하세요</string>
+    <string name="world_compass_guidance_chip_cd_off">나침반 안내 꺼짐. 탭하여 공간 햅틱을 켜세요</string>
+    <string name="world_compass_guidance_chip_cd_on">나침반 안내 켜짐. 탭하여 공간 햅틱을 일시 중지하세요</string>
+    <string name="world_compass_guidance_chip_label">나침반</string>
+    <string name="world_compass_guidance_chip_locked">나침반 · 고정됨</string>
     <string name="world_confirm_delete_action">삭제</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\"은(는) 실수로 변경되는 것을 방지하기 위해 잠겨 있습니다. 지역에서 삭제하시겠습니까?</string>
     <string name="world_confirm_delete_locked_object_title">잠긴 오브젝트를 삭제할까요?</string>

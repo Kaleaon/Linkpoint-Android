@@ -51,6 +51,7 @@ class StudioPlanRezCoordinator(
     private val manifestIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val assetBatchConcurrency: Int = DEFAULT_ASSET_BATCH_CONCURRENCY,
     private val pngCodec: LocalTexturePngCodec = MinimalRgbaPngCodec,
+    private val transcodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val primCorrelator = RezzedPrimCorrelator(
         session = session,
@@ -60,6 +61,7 @@ class StudioPlanRezCoordinator(
         session = session,
         assetBatchConcurrency = assetBatchConcurrency,
         pngCodec = pngCodec,
+        transcodeDispatcher = transcodeDispatcher,
     )
     private val propertyApplier = StudioPlanPrimPropertyApplier(session = session)
     private val linksetReconciler = StudioPlanLinksetReconciler(
@@ -71,6 +73,11 @@ class StudioPlanRezCoordinator(
         require(assetBatchConcurrency >= 1) {
             "assetBatchConcurrency must be >= 1 (was $assetBatchConcurrency)"
         }
+    }
+
+    /** Evict all cached transcoded `.j2c` texture payloads held by this coordinator. */
+    fun clearTranscodedCache() {
+        assetUploader.clearTranscodedCache()
     }
 
     /** Inspect whether a local sync manifest exists for [project] on the current region without binding. */

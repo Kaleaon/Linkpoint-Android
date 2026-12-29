@@ -1594,7 +1594,11 @@ internal fun PressEditorialShell(
                             ShellTabBadge(count = badgeCount, destination = dest, active = active)
                         }
                         ThemedHorizontalDivider(
-                            thickness = (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp),
+                            thickness = if (state.look.highContrast) {
+                                chromeRuleWidth
+                            } else {
+                                (chromeRuleWidth * 0.5f).coerceAtLeast(0.5.dp)
+                            },
                             style = ThemedDividerStyle.SUBTLE,
                         )
                     }

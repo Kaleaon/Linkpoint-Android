@@ -3282,6 +3282,11 @@
     <string name="settings_theme_palette_winamp_classic_note">Winamp классик, шлифованные фаски с культовым неоново-зелёным LED-дисплеем и эквалайзером</string>
     <string name="settings_theme_palette_xmb_wave_name">Полуночная волна XMB</string>
     <string name="settings_theme_palette_xmb_wave_note">Волна XMB, спокойные шёлковые волны PlayStation индиго-обсидиан с ледяным цианом и фиолетом</string>
+    <string name="settings_wayfinding_haptics_intensity_label">Интенсивность навигации</string>
+    <string name="settings_wayfinding_haptics_intensity_summary">Регулирует силу щелчков захвата курса, импульсов сближения и сигналов прибытия</string>
+    <string name="settings_wayfinding_haptics_summary_off">Выключено — маяки, отслеживаемые друзья и точки маршрута не вызывают вибрацию компаса</string>
+    <string name="settings_wayfinding_haptics_summary_on">Щелчок захвата курса, импульсы сближения и сигнал прибытия для маяков, друзей и точек маршрута</string>
+    <string name="settings_wayfinding_haptics_title">Тактильный пространственный компас</string>
     <string name="settings_world_haptics_intensity_label">Интенсивность тактильного отклика мира</string>
     <string name="settings_world_haptics_intensity_summary">Регулирует силу вибрации телефона и Bluetooth-геймпада для событий мира</string>
     <string name="settings_world_haptics_quiet_mode_summary_off">Выключен — вибрация событий мира следует ползунку интенсивности и режиму «Не беспокоить»</string>
