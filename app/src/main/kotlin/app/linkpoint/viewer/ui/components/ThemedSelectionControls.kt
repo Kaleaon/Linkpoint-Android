@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -1377,7 +1376,12 @@ fun ThemedTab(
                                 .background(activeAeroTintColor, look.navIndicatorShape)
                                 .then(
                                     tabColors.selectedAeroRimColor?.let { rimColor ->
-                                        Modifier.border(look.controlBorderWidth, rimColor, look.navIndicatorShape)
+                                        Modifier.themedBorder(
+                                            color = rimColor,
+                                            width = look.controlBorderWidth,
+                                            shape = look.navIndicatorShape,
+                                            enforceContrast = false,
+                                        )
                                     } ?: Modifier,
                                 )
 
