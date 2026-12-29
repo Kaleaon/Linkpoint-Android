@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +85,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -834,18 +835,19 @@ private fun AddContactDialog(
                     for (candidate in candidates.take(8)) {
                         val isSelected = uuidInput.trim().equals(candidate.id.toString(), ignoreCase = true)
                         ThemedSurface(
+                            onClick = {
+                                nameInput = candidate.name
+                                uuidInput = candidate.id.toString()
+                                nameError = null
+                                uuidError = null
+                            },
                             role = ThemedSurfaceRole.CARD,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
                             borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) {
-                                    nameInput = candidate.name
-                                    uuidInput = candidate.id.toString()
-                                    nameError = null
-                                    uuidError = null
-                                }
+                                .semantics { role = Role.Button }
                                 .testTagForPersonId("add_contact_candidate", candidate.id),
                         ) {
                             Row(

@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -588,6 +589,7 @@ private fun AutoReplaceListCard(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     ThemedSurface(
+        onClick = onSelect,
         role = ThemedSurfaceRole.CARD,
         border = if (isSelected) {
             look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth(1.5.dp))
@@ -596,8 +598,10 @@ private fun AutoReplaceListCard(
         },
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { selected = isSelected }
-            .audioClickable(role = Role.Button, onClick = onSelect)
+            .semantics {
+                role = Role.Button
+                selected = isSelected
+            }
             .testTag("auto_replace_list_card_${list.name}"),
     ) {
         Row(

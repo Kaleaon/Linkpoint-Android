@@ -47,6 +47,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
@@ -221,22 +223,25 @@ internal fun ContactSetFilterBar(
             } else {
                 null
             }
+            val performUiAudio = rememberUiAudioPerformer()
             ThemedSurface(
+                onClick = {
+                    performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    onSelectSet(if (selected) null else set.id)
+                },
                 shape = look.badgeShape,
                 containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
                 border = look.borderStroke(
                     color = chipColors?.borderColor ?: cs.outlineVariant,
                     width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
                 ),
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.badgeShape)
-                    .semantics { this.selected = selected }
-                    .audioClickable(
-                        role = Role.Button,
-                        sound = UiInteractionSound.SELECTION_TICK,
-                    ) {
-                        onSelectSet(if (selected) null else set.id)
+                    .semantics {
+                        role = Role.Button
+                        this.selected = selected
                     }
                     .testTag("contact_sets_filter_${set.id}"),
             ) {

@@ -439,11 +439,6 @@ class UiRatchetedTokenAllowlists:
     legacy_fixed_height_container_allowlist: Mapping[str, int]
     legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
     inline_spacing_override_allowlist: Mapping[str, int]
-    legacy_raw_clickable_surface_allowlist: Mapping[str, int] = None  # type: ignore[assignment]
-
-    def __post_init__(self) -> None:
-        if self.legacy_raw_clickable_surface_allowlist is None:
-            object.__setattr__(self, "legacy_raw_clickable_surface_allowlist", {})
 
 
 _RATCHETED_ALLOWLIST_MAP_KEYS = (
@@ -455,7 +450,6 @@ _RATCHETED_ALLOWLIST_MAP_KEYS = (
     "legacy_fixed_height_container_allowlist",
     "legacy_ungated_multi_button_row_allowlist",
     "inline_spacing_override_allowlist",
-    "legacy_raw_clickable_surface_allowlist",
 )
 
 
@@ -471,7 +465,6 @@ def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
         legacy_fixed_height_container_allowlist={},
         legacy_ungated_multi_button_row_allowlist={},
         inline_spacing_override_allowlist={},
-        legacy_raw_clickable_surface_allowlist={},
     )
 
 
@@ -535,7 +528,6 @@ def load_ui_ratcheted_token_allowlists(
             legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
             legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
             inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
-            legacy_raw_clickable_surface_allowlist=parsed_maps["legacy_raw_clickable_surface_allowlist"],
         ),
         errors,
     )
@@ -3567,7 +3559,6 @@ def check_ui_semantic_token_invariants(
     observed_fixed_height: dict[str, list[str]] = {}
     observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
-    observed_raw_clickable_surfaces: dict[str, list[str]] = {}
 
     for ui_key, source in ui_sources.items():
         display = _resolve_ui_display_path(
@@ -3928,12 +3919,9 @@ def check_ui_semantic_token_invariants(
                 source, display, rel_ui=rel_ui
             )
         )
-        raw_surface_hits = find_raw_clickable_themed_surface_or_card_violations(source, display)
-        if raw_surface_hits:
-            if rel_ui.startswith("components/"):
-                violations.extend(raw_surface_hits)
-            else:
-                observed_raw_clickable_surfaces[rel_ui] = raw_surface_hits
+        violations.extend(
+            find_raw_clickable_themed_surface_or_card_violations(source, display)
+        )
 
     # --- Widgets directory: raw Color.White / Color.Black / Color(0x...) & PresenceGlanceWidget density ---
     widgets_dir = repo_root / WIDGETS_KOTLIN_REL_PATH
@@ -4060,16 +4048,6 @@ def check_ui_semantic_token_invariants(
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
             enforce_count_ceiling=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_raw_clickable_surfaces,
-            ratcheted_allowlists.legacy_raw_clickable_surface_allowlist,
-            allowlist_name="legacy_raw_clickable_surface_allowlist",
-            label="raw clickable ThemedSurface/ThemedCard without themedInteractiveState",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
         )
     )
 
