@@ -818,20 +818,10 @@ private fun ProceduralArrayPreflightBlocker.toLocalizedMessage(): String = when 
         stringResource(R.string.world_build_array_blocker_invalid_count)
 
     is ProceduralArrayPreflightBlocker.LinksetPrimLimitExceeded ->
-        pluralStringResource(
-            R.plurals.world_build_array_blocker_too_many_prims,
-            primCount,
-            primCount,
-            maxPrims,
-        )
+        pluralStringResource(R.plurals.world_build_array_blocker_too_many_prims, primCount, primCount, maxPrims)
 
     is ProceduralArrayPreflightBlocker.InsufficientParcelCapacity ->
-        pluralStringResource(
-            R.plurals.world_build_array_blocker_parcel_capacity,
-            required,
-            required,
-            available,
-        )
+        pluralStringResource(R.plurals.world_build_array_blocker_parcel_capacity, required, required, available)
 
     ProceduralArrayPreflightBlocker.ParcelCreateDenied ->
         stringResource(R.string.world_build_array_blocker_parcel_forbids)
