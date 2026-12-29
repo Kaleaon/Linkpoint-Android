@@ -30,7 +30,6 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.lens.NormalizedCropRect
-import app.linkpoint.viewer.ui.components.AudioBackHandler
 import app.linkpoint.viewer.ui.components.AudioPredictiveBackHandler
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
@@ -314,20 +313,21 @@ class PredictiveBackComposeRobolectricTest {
     }
 
     @Test
-    fun audioBackHandlerEmitsDrawerCloseByDefaultAndStaysQuietWhenSoundIsNull() {
+    fun audioPredictiveBackHandlerStaysQuietWhenSoundIsNull() {
         val owner = TestBackOwner()
         val emitted = mutableListOf<UiInteractionSound>()
         var sound: UiInteractionSound? by mutableStateOf(UiInteractionSound.DRAWER_CLOSE)
-        var backCount = 0
+        var commitCount = 0
 
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalOnBackPressedDispatcherOwner provides owner,
                 LocalUiAudioFeedback provides { emitted += it },
             ) {
-                AudioBackHandler(sound = sound) {
-                    backCount++
-                }
+                AudioPredictiveBackHandler(
+                    sound = sound,
+                    onCommit = { commitCount++ },
+                )
             }
         }
 
@@ -335,7 +335,7 @@ class PredictiveBackComposeRobolectricTest {
             owner.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
-        assertEquals(1, backCount)
+        assertEquals(1, commitCount)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), emitted)
 
         sound = null
@@ -344,8 +344,54 @@ class PredictiveBackComposeRobolectricTest {
             owner.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
-        assertEquals(2, backCount)
+        assertEquals(2, commitCount)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), emitted)
+    }
+
+    @Test
+    fun backHandlerWithSoftKeyIgnoresCancelledPredictiveBackAndHandlesCommitAndSoftKey() {
+        val owner = TestBackOwner()
+        val softKeyHost = SoftKeyHost()
+        var backCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                BackHandlerWithSoftKey(onBack = { backCount++ })
+            }
+        }
+
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(40f, 100f, 0.5f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackCancelled()
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, backCount)
+
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(80f, 100f, 0.9f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, backCount)
+
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN))
+        }
+        composeRule.waitForIdle()
+        assertEquals(2, backCount)
     }
 
     @Test
@@ -540,10 +586,74 @@ class PredictiveBackComposeRobolectricTest {
         }
 
         composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(40f, 100f, 0.45f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackCancelled()
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, closeCount)
+        assertTrue("Cancelled predictive back must not emit DRAWER_CLOSE", emitted.isEmpty())
+
+        composeRule.runOnUiThread {
             owner.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
         assertEquals(1, closeCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), emitted)
+    }
+
+    @Test
+    fun visualLensCropOverlayStaysQuietAndOpenOnCancelledPredictiveBack() {
+        val owner = TestBackOwner()
+        val emitted = mutableListOf<UiInteractionSound>()
+        var cancelCount = 0
+        val snapshotBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).asImageBitmap()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalOnBackPressedDispatcherOwner provides owner,
+                LocalUiAudioFeedback provides { emitted += it },
+            ) {
+                VisualLensCropOverlay(
+                    snapshotImage = snapshotBitmap,
+                    cropRect = NormalizedCropRect.DEFAULT,
+                    onCropChange = {},
+                    onConfirmScan = {},
+                    onRecapture = {},
+                    onCancel = { cancelCount++ },
+                    playCancelInteractionSound = true,
+                )
+            }
+        }
+
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(40f, 100f, 0.5f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackCancelled()
+        }
+        composeRule.waitForIdle()
+        assertEquals(0, cancelCount)
+        assertTrue("Cancelled predictive back must not emit DRAWER_CLOSE", emitted.isEmpty())
+
+        composeRule.runOnUiThread {
+            owner.onBackPressedDispatcher.dispatchOnBackStarted(
+                BackEventCompat(0f, 0f, 0f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.dispatchOnBackProgressed(
+                BackEventCompat(80f, 100f, 0.85f, BackEventCompat.EDGE_LEFT),
+            )
+            owner.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, cancelCount)
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), emitted)
     }
 }

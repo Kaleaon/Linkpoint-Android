@@ -5,8 +5,14 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
+import app.linkpoint.viewer.theme.resolveSegmentedTextActiveUnderlineWidth
+import app.linkpoint.viewer.theme.resolveSegmentedTextHairlineWidth
+import app.linkpoint.viewer.ui.components.resolveSwissControlBorderWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -171,5 +177,104 @@ class SwissGridShellContrastAndLayoutTest {
         assertEquals(8.dp, spacing.wordmarkBottomSpacing)
         assertEquals(swissGeometry.panelGapDp.dp, spacing.headerHorizontalPadding)
         assertEquals(8.dp, spacing.headerVerticalPadding)
+    }
+
+    @Test
+    fun highContrastStrokeTokensScaleSwissShellRulesAndControlsTo2dpAndPreserveStandard1dp() {
+        val palette = Palettes.byKey("bauhaus")
+        val stdScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS, stdScheme, highContrast = false)
+        val stdLook = LookResolver.resolve(
+            layout = LayoutPacks.SWISS,
+            colorScheme = stdScheme,
+            extra = stdExtra,
+            paletteEffects = palette.effects,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+            highContrast = false,
+        )
+
+        val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.SWISS, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.SWISS, hcScheme, highContrast = true)
+        val hcLook = LookResolver.resolve(
+            layout = LayoutPacks.SWISS,
+            colorScheme = hcScheme,
+            extra = hcExtra,
+            paletteEffects = palette.effects,
+            paletteDesktopAdaptation = palette.desktopAdaptation,
+            highContrast = true,
+        )
+
+        assertEquals(1.dp, resolveHighContrastHairlineWidth(highContrast = false))
+        assertEquals(2.dp, resolveHighContrastHairlineWidth(highContrast = true))
+        assertEquals(1.dp, stdLook.cardTopRuleWidth)
+        assertEquals(2.dp, hcLook.cardTopRuleWidth)
+        assertEquals(
+            1.dp,
+            resolveHighContrastShellRuleWidth(LayoutPacks.SWISS.borderWidth, stdLook.controlBorderWidth),
+        )
+        assertEquals(
+            2.dp,
+            resolveHighContrastShellRuleWidth(LayoutPacks.SWISS.borderWidth, hcLook.controlBorderWidth),
+        )
+        assertEquals(1.dp, resolveSwissControlBorderWidth(stdLook))
+        assertEquals(2.dp, resolveSwissControlBorderWidth(hcLook))
+        assertEquals(1.dp, resolveSegmentedTextHairlineWidth(stdLook))
+        assertEquals(2.dp, resolveSegmentedTextHairlineWidth(hcLook))
+        assertEquals(2.dp, resolveSegmentedTextActiveUnderlineWidth(stdLook))
+        assertEquals(3.dp, resolveSegmentedTextActiveUnderlineWidth(hcLook))
+    }
+
+    @Test
+    fun highContrast2dpDividersPreserveCompactLandscapeRailChromeBudget() {
+        val swissGeometry = LpLayoutModel.geometryFor("swiss")
+        val spacing = resolveSwissGridSpacing(
+            spacingUnit = LayoutPacks.SWISS.spacingUnit,
+            panelGap = swissGeometry.panelGapDp.dp,
+        )
+        val standardBudget = resolveSwissGridRailChromeBudget(
+            baseGap = spacing.railItemSpacing,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 1.dp,
+        )
+        val highContrastBudget = resolveSwissGridRailChromeBudget(
+            baseGap = spacing.railItemSpacing,
+            mergeHeaderIntoRail = true,
+            dividerThickness = 2.dp,
+        )
+
+        assertEquals(standardBudget.baseHeaderHeight, highContrastBudget.baseHeaderHeight)
+        assertEquals(standardBudget.minHeaderHeight, highContrastBudget.minHeaderHeight)
+        assertEquals(
+            standardBudget.extraFixedHeight + 1.dp,
+            highContrastBudget.extraFixedHeight,
+        )
+    }
+
+    @Test
+    fun highContrastTabsAndWordmarkMeetContrastAcrossAll64CanonicalPalettes() {
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SWISS, highContrast = true)
+            val active = resolveSwissGridTabColors(cs, active = true)
+            val inactive = resolveSwissGridTabColors(cs, active = false)
+            val wordmark = resolveSwissGridWordmarkColor(cs)
+
+            if (ColorContrast.contrastRatio(active.content, active.container) < ColorContrast.WCAG_AA_TEXT) {
+                failures += "${palette.key}: HC active tab content < 4.5:1"
+            }
+            if (ColorContrast.contrastRatio(inactive.content, cs.surfaceContainerLow) < ColorContrast.WCAG_AA_TEXT) {
+                failures += "${palette.key}: HC inactive tab content < 4.5:1"
+            }
+            if (ColorContrast.contrastRatio(wordmark, cs.surfaceContainerLow) < ColorContrast.WCAG_AA_TEXT) {
+                failures += "${palette.key}: HC wordmark < 4.5:1"
+            }
+        }
+
+        assertTrue(
+            "SwissGridShell High Contrast failed WCAG AA across canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }

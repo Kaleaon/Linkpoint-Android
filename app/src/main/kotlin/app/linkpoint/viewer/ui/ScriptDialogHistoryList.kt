@@ -25,9 +25,9 @@ import app.linkpoint.core.model.ScriptDialogHistoryEntry
 import app.linkpoint.core.model.ScriptDialogHistoryOutcome
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -61,7 +61,7 @@ internal fun ScriptDialogHistoryList(
                 message = stringResource(R.string.script_dialog_history_empty),
                 tone = StatusBadgeTone.NEUTRAL,
                 textStyle = MaterialTheme.typography.bodyMedium,
-                liveRegionMode = LiveRegionMode.Off,
+                liveRegionMode = null,
                 modifier = Modifier
                     .padding(vertical = look.densityTokens.listSpacing)
                     .testTag("script_dialog_history_empty"),

@@ -204,6 +204,9 @@ class AvatarPose internal constructor(
     fun jointRotY(jointIndex: Int): Float = worldRot[jointIndex * 4 + 1]
     fun jointRotZ(jointIndex: Int): Float = worldRot[jointIndex * 4 + 2]
     fun jointRotW(jointIndex: Int): Float = worldRot[jointIndex * 4 + 3]
+    fun jointScaleX(jointIndex: Int): Float = worldScale[jointIndex * 3]
+    fun jointScaleY(jointIndex: Int): Float = worldScale[jointIndex * 3 + 1]
+    fun jointScaleZ(jointIndex: Int): Float = worldScale[jointIndex * 3 + 2]
 
     /**
      * Local (avatar-root space) position and rotation of a body attachment point

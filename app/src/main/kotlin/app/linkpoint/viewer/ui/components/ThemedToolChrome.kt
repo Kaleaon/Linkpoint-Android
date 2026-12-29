@@ -93,6 +93,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -106,6 +107,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
@@ -1372,19 +1374,23 @@ fun ThemedToolPanel(
             applySurfaceTreatment = false,
             allowSurfaceTreatment = false,
         ) {
-            FrostedBackdropScope(
-                active = isFrostedHost,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
-                glassAlpha = 0.82f,
-                refractionStrength = 0.95f,
+            CompositionLocalProvider(
+                LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, cs, LocalTonalContainerTier.current),
             ) {
-                PanelSpineContainer(
-                    spine = style.spine,
-                    accentColor = accentColor,
-                    fillHeight = fillHeight,
-                    content = panelColumn,
-                )
+                FrostedBackdropScope(
+                    active = isFrostedHost,
+                    containerTint = cs.surfaceContainerHigh,
+                    rawContentColor = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
+                    glassAlpha = 0.82f,
+                    refractionStrength = 0.95f,
+                ) {
+                    PanelSpineContainer(
+                        spine = style.spine,
+                        accentColor = accentColor,
+                        fillHeight = fillHeight,
+                        content = panelColumn,
+                    )
+                }
             }
         }
     }

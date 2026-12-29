@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,6 +134,7 @@ internal fun BuildStudioTextureTab(
     onBufferedMediaDirtyChange: ((Boolean) -> Unit)? = null,
     onGuardAction: ((() -> Unit) -> Unit) = { it() },
     resetRevision: Int = 0,
+    onOpenSlottedAssetPicker: ((Int, String, OfflineAssetPickerSlot, (UUID, String) -> Unit) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
@@ -168,7 +170,7 @@ internal fun BuildStudioTextureTab(
         for (entry in localTextureEntriesOverride) merged.putIfAbsent(entry.id, entry)
         merged.values.toList()
     }
-    var showLocalTexturePicker by remember { mutableStateOf(false) }
+    var showLocalTexturePicker by rememberSaveable { mutableStateOf(false) }
     var sceneVersion by remember(selectedObject.localId) { mutableLongStateOf(backend.sceneVersion) }
     LaunchedEffect(selectedObject.localId, isTextureTabActive) {
         while (isTextureTabActive) {
@@ -203,7 +205,7 @@ internal fun BuildStudioTextureTab(
         extendedFields.textureSnapshot.toTextureEntry()
     }
     val currentOnFaceIndexChange by rememberUpdatedState(onFaceIndexChange)
-    var faceIdx by remember(
+    var faceIdx by rememberSaveable(
         liveObject.localId,
         initialFaceIndex,
     ) { mutableIntStateOf(initialFaceIndex) }
@@ -881,14 +883,17 @@ internal fun BuildStudioTextureTab(
                             legacyTexUuidError = null
                         },
                         onBrowseInventory = {
-                            onOpenAssetPicker(
-                                InventoryActionLogic.ASSET_TEXTURE,
-                                pickTextureTitle,
-                            ) { assetId, itemName ->
+                            val onPicked: (UUID, String) -> Unit = { assetId, itemName ->
                                 texUuidStr = assetId.toString()
                                 pickedLegacyTexName = itemName
                                 legacyTexUuidError = null
                             }
+                            onOpenSlottedAssetPicker?.invoke(
+                                InventoryActionLogic.ASSET_TEXTURE,
+                                pickTextureTitle,
+                                OfflineAssetPickerSlot.LEGACY_DIFFUSE,
+                                onPicked,
+                            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickTextureTitle, onPicked)
                         },
                         onOpenLocalTexturePicker = { showLocalTexturePicker = true },
                         onPromoteLocalTexture = { localId ->
@@ -1109,14 +1114,17 @@ internal fun BuildStudioTextureTab(
                             normMapUuidError = null
                         },
                         onBrowseInventory = {
-                            onOpenAssetPicker(
-                                InventoryActionLogic.ASSET_TEXTURE,
-                                pickNormalMapTitle,
-                            ) { assetId, itemName ->
+                            val onPicked: (UUID, String) -> Unit = { assetId, itemName ->
                                 normMapUuidStr = assetId.toString()
                                 pickedNormMapName = itemName
                                 normMapUuidError = null
                             }
+                            onOpenSlottedAssetPicker?.invoke(
+                                InventoryActionLogic.ASSET_TEXTURE,
+                                pickNormalMapTitle,
+                                OfflineAssetPickerSlot.LEGACY_NORMAL,
+                                onPicked,
+                            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickNormalMapTitle, onPicked)
                         },
                         onClear = {
                             normMapUuidStr = ""
@@ -1188,14 +1196,17 @@ internal fun BuildStudioTextureTab(
                             specMapUuidError = null
                         },
                         onBrowseInventory = {
-                            onOpenAssetPicker(
-                                InventoryActionLogic.ASSET_TEXTURE,
-                                pickSpecularMapTitle,
-                            ) { assetId, itemName ->
+                            val onPicked: (UUID, String) -> Unit = { assetId, itemName ->
                                 specMapUuidStr = assetId.toString()
                                 pickedSpecMapName = itemName
                                 specMapUuidError = null
                             }
+                            onOpenSlottedAssetPicker?.invoke(
+                                InventoryActionLogic.ASSET_TEXTURE,
+                                pickSpecularMapTitle,
+                                OfflineAssetPickerSlot.LEGACY_SPECULAR,
+                                onPicked,
+                            ) ?: onOpenAssetPicker(InventoryActionLogic.ASSET_TEXTURE, pickSpecularMapTitle, onPicked)
                         },
                         onClear = {
                             specMapUuidStr = ""
@@ -1485,6 +1496,7 @@ internal fun BuildStudioTextureTab(
                 assetDisplayNames = assetDisplayNames,
                 isConnected = canEditTexture,
                 onOpenAssetPicker = onOpenAssetPicker,
+                onOpenSlottedAssetPicker = onOpenSlottedAssetPicker,
                 onRecordPbrMaterialEdit = { prevPbr, nextPbr ->
                     extendedFields.pbrMaterialSnapshot = nextPbr
                     onRecordPbrMaterialEdit(

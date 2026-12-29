@@ -50,6 +50,7 @@ class LitShaderContractTest {
         LitShaderSpec("prim_lit_blend.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_blend_2pass.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_refract.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
+        LitShaderSpec("prim_lit_refract_thin.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
     )
 
     private val primMaterials = listOf(
@@ -72,6 +73,7 @@ class LitShaderContractTest {
         "prim_lit_ext_proj_mask_instanced",
         "prim_lit_ext_proj_blend",
         "prim_lit_refract",
+        "prim_lit_refract_thin",
         "prim",
         "prim_mask",
         "prim_blend",
@@ -732,6 +734,7 @@ class LitShaderContractTest {
             "prim_lit_ext_fl2_blend",
             "prim_lit_ext_fl2_blend_2pass",
             "prim_lit_refract",
+            "prim_lit_refract_thin",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
             "prim_mirror",
@@ -786,6 +789,7 @@ class LitShaderContractTest {
             "prim_lit_ext_proj_blend",
             "prim_lit_ext_proj_blend_2pass",
             "prim_lit_refract",
+            "prim_lit_refract_thin",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
         )
@@ -1106,7 +1110,7 @@ class LitShaderContractTest {
 
         for (spec in litShaders) {
             val src = mat(spec.fileName)
-            if (spec.fileName == "prim_lit_refract.mat") {
+            if (spec.fileName == "prim_lit_refract.mat" || spec.fileName == "prim_lit_refract_thin.mat") {
                 val parsed = MatFileParser.parse(src)
                 val parameterNames = parsed.parameters.map { it.name }.toSet()
                 assertTrue(
@@ -1185,16 +1189,17 @@ class LitShaderContractTest {
                     src.contains("name : uKhrSpecularRotation") &&
                     src.contains("name : uSpecularMap"),
             )
-            if (matName == "prim_lit_refract") {
+            if (matName == "prim_lit_refract" || matName == "prim_lit_refract_thin") {
+                val expectedRefractionType = if (matName == "prim_lit_refract_thin") "thin" else "solid"
                 val refractSamplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count()
                 assertTrue(
-                    "prim_lit_refract.mat must stay within 9 user samplers (got $refractSamplerCount)",
+                    "${spec.fileName} must stay within 9 user samplers (got $refractSamplerCount)",
                     refractSamplerCount == 9,
                 )
                 assertTrue(
-                    "prim_lit_refract.mat must declare refractionMode : screenspace, refractionType : solid, and transmission/volume uniforms",
+                    "${spec.fileName} must declare refractionMode : screenspace, refractionType : $expectedRefractionType, and transmission/volume uniforms",
                     Regex("""refractionMode\s*:\s*screenspace\b""").containsMatchIn(src) &&
-                        Regex("""refractionType\s*:\s*solid\b""").containsMatchIn(src) &&
+                        Regex("""refractionType\s*:\s*$expectedRefractionType\b""").containsMatchIn(src) &&
                         src.contains("name : uTransmission") &&
                         src.contains("name : uThickness") &&
                         src.contains("name : uAbsorption") &&
@@ -1263,7 +1268,7 @@ class LitShaderContractTest {
             "uProjLightSpaceMatrix1",
             "uProjShadowMap",
         )
-        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "terrain")) {
+        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim_lit_blend_2pass", "prim_lit_refract", "prim_lit_refract_thin", "terrain")) {
             val raw = File(materialsDir(), "$name.mat").readText()
             val header = extractMaterialHeaderBlock(raw)
             assertFalse(

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,7 +149,7 @@ fun AssetUploadScreen(
     val bulkController = remember(host, ctx, scope, audioTranscoder) {
         BulkUploadController(host = host, ctx = ctx, scope = scope, audioTranscoder = audioTranscoder)
     }
-    var bulkPickerAutoLaunched by remember { mutableStateOf(false) }
+    var bulkPickerAutoLaunched by rememberSaveable { mutableStateOf(false) }
 
     // Next-owner permission toggles & target folder option seeded from persisted Uploads defaults
     val initialUploadPerms = remember { host.defaultCreationPermissions.value.uploads }

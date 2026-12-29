@@ -355,6 +355,12 @@ internal suspend fun ViewerSession.inviteToConferenceSessionImpl(
             errorDetail = "No eligible participants to invite",
         )
     }
+    if (!RlvaImGate.checkStartConferenceOrNotice(this, filteredIds)) {
+        return ChatSessionRequestResult(
+            ok = false,
+            errorDetail = "Instant messages are restricted by RLVa",
+        )
+    }
     return postChatSessionRequest(
         capUrl = capUrl,
         method = "invite",

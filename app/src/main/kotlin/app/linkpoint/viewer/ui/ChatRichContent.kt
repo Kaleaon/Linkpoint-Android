@@ -77,6 +77,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -106,7 +107,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioToggleable
-import app.linkpoint.viewer.ui.components.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -380,7 +380,7 @@ private fun LandmarkMapFallbackPanel(
                     offset += step
                 }
             }
-            .padding(horizontal = 6.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
+            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("landmark_card_fallback_panel"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -438,11 +438,11 @@ internal fun LandmarkCard(
     }
 
     val fontScale = currentEffectiveFontScale()
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed left map preview panel with padded right column
     ) {
         Layout(
             modifier = Modifier.fillMaxWidth(),
@@ -502,7 +502,7 @@ internal fun LandmarkCard(
                                         .clip(MaterialTheme.shapes.extraSmall)
                                         .background(cs.surfaceContainerLow)
                                         .themedBorder(width = 1.dp, color = cs.outlineVariant, shape = MaterialTheme.shapes.extraSmall)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .padding(horizontal = look.densityTokens.compactSpacing, vertical = 2.dp)
                                         .testTag("landmark_card_maturity_badge"),
                                 )
                             }
@@ -536,7 +536,7 @@ internal fun LandmarkCard(
                         ThemedButton(
                             onClick = onTeleport,
                             enabled = isConnected,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("landmark_card_teleport"),
@@ -546,7 +546,7 @@ internal fun LandmarkCard(
                         ThemedButton(
                             onClick = onViewOnMap,
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("landmark_card_view_map"),
@@ -568,7 +568,7 @@ internal fun LandmarkCard(
                                 null
                             },
                             border = if (isSaved) look.borderStroke(color = cs.primary, width = 1.dp, enforceContrast = false) else null,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("landmark_card_save"),
@@ -579,7 +579,7 @@ internal fun LandmarkCard(
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(look.densityTokens.microSpacing))
                             }
                             Text(
                                 text = stringResource(
@@ -1448,7 +1448,7 @@ private fun ImComposeResidentCard(
             .testTagForPersonId("im_compose_resident_row", item.agentId),
     ) {
         AdaptiveContentActionRow(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = look.densityTokens.cardPadding, vertical = look.densityTokens.rowVerticalPadding),
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
             verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
             content = {
@@ -1534,8 +1534,7 @@ private fun ImComposeResidentCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         containerColor = cs.surfaceContainer,
-                        // guardrail-allow-literal-content-padding: compact distance badge pill
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.microSpacing),
                         modifier = Modifier.testTagForPersonId("im_compose_distance_pill", item.agentId),
                     ) {
                         Text(
@@ -1563,7 +1562,7 @@ private fun ImComposeResidentCard(
                             modifier = Modifier
                                 .clip(look.badgeShape)
                                 .background(cs.surfaceContainerHigh)
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = look.densityTokens.textButtonHorizontalPadding, vertical = look.densityTokens.microSpacing)
                                 .semantics { contentDescription = pendingCd }
                                 .testTagForPersonId("im_compose_pending_badge", item.agentId),
                         ) {
@@ -1590,7 +1589,7 @@ private fun ImComposeResidentCard(
                         ThemedButton(
                             onClick = onAddFriend,
                             variant = ThemedButtonVariant.OUTLINED,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = look.densityTokens.listSpacing, vertical = 0.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { contentDescription = addActionCd }
@@ -1615,7 +1614,7 @@ private fun ImComposeResidentCard(
                     } else {
                         ThemedButtonVariant.OUTLINED
                     },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    contentPadding = PaddingValues(horizontal = look.densityTokens.cardPadding, vertical = 0.dp),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics { contentDescription = imActionCd }
@@ -1883,7 +1882,6 @@ internal fun ConferenceParticipantPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 60.dp)
-                                .linkpointFocusRingIndicator(rowInteractionSource, shape = tileShape)
                                 .themedInteractiveState(
                                     interactionSource = rowInteractionSource,
                                     enabled = !isSubmitting,

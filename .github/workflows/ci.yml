@@ -13,17 +13,39 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: >-
-    ${{
-      github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) ||
-      format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)
-    }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}  # Superseded PR and merge-group runs cancel immediately; main pushes and manual dispatches finish without cancellation.
-
 jobs:
+  # Fast static guardrails on main pushes run in their own per-run concurrency
+  # group so rapid merges never queue or cancel invariant reporting behind
+  # long-running APK builds in verify.
+  main-static-guardrails:
+    name: Main Static Guardrails
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ci-main-static-guardrails-${{ github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Verify repository guardrails
+        run: |
+          test -x tools/ci/check_repo_guardrails.sh
+          ./tools/ci/check_repo_guardrails.sh
+
   verify:
     if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)
+    concurrency:
+      group: >-
+        ${{
+          github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) ||
+          format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)
+        }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}  # Superseded PR and merge-group runs cancel immediately; main pushes and manual dispatches finish without cancellation.
     uses: ./.github/workflows/reusable-verify.yml
     with:
       assemble_apks: ${{ github.event_name != 'pull_request' }}

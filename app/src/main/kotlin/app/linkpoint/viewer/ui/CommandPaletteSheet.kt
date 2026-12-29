@@ -578,7 +578,7 @@ internal fun CommandPaletteSheetContent(
             // Active listening subtitle
             val listeningState = dictationState as? DictationState.Listening
             if (listeningState != null) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(density.compactSpacing))
                 Text(
                     text = if (listeningState.voiceMicTemporarilyMuted) {
                         stringResource(R.string.world_command_palette_listening_muted_voice)
@@ -588,7 +588,7 @@ internal fun CommandPaletteSheetContent(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
                     modifier = Modifier
-                        .padding(horizontal = 4.dp)
+                        .padding(horizontal = density.microSpacing)
                         .linkpointPoliteStatus(
                             if (listeningState.voiceMicTemporarilyMuted) {
                                 stringResource(R.string.world_command_palette_listening_muted_voice)
@@ -756,7 +756,7 @@ internal fun CommandPaletteSheetContent(
                                         )
                                     },
                                     variant = ThemedButtonVariant.OUTLINED,
-                                    contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = 4.dp),
+                                    contentPadding = PaddingValues(horizontal = density.screenPadding, vertical = density.microSpacing),
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("command_palette_undo_button"),
@@ -766,7 +766,7 @@ internal fun CommandPaletteSheetContent(
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(density.microSpacing))
                                     Text(
                                         text = stringResource(R.string.world_command_palette_undo),
                                         style = MaterialTheme.typography.labelMedium,
@@ -1001,7 +1001,10 @@ private fun CommandPaletteSearchBar(
             colorScheme = cs,
             isListening = isListening,
         ),
-        contentPadding = PaddingValues(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp),
+        contentPadding = PaddingValues(
+            start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+            end = LocalLinkpointDensity.current.microSpacing,
+        ),
         minHeight = 52.dp,
         leadingContent = {
             Icon(
@@ -1178,7 +1181,7 @@ private fun BestMatchCard(
                             color = cs.onSurfaceVariant,
                         )
                         if (permission == McpToolPermission.OFF || entry.requireConfirmationFloor) {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                             GuardBadge(
                                 entryId = entry.id,
                                 isOff = permission == McpToolPermission.OFF,
@@ -1281,7 +1284,10 @@ private fun SlotEditorRow(
                                 text = chipText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 7.dp),
+                                modifier = Modifier.padding(
+                                    horizontal = LocalLinkpointDensity.current.screenPadding,
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                                ),
                             )
                         }
                     }
@@ -1334,7 +1340,7 @@ private fun CommandRoutineRow(
             .semantics(mergeDescendants = false) { contentDescription = runCd }
             .padding(
                 start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                end = 6.dp,
+                end = LocalLinkpointDensity.current.compactSpacing,
                 top = LocalLinkpointDensity.current.menuItemVerticalPadding,
                 bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
             )
@@ -1459,7 +1465,7 @@ private fun CommandActionRow(
                         text = shortcutLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                     )
                 }
             }
@@ -1493,7 +1499,10 @@ private fun GuardBadge(
             modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
@@ -1520,7 +1529,10 @@ private fun GuardBadge(
             modifier = Modifier.testTag("command_palette_badge_confirm_$entryId"),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.listSpacing,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.spacingUnit),
             ) {
