@@ -410,6 +410,13 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = densityTokens,
         topStripHeightDp = topStripHeightDp,
+        movementPadScale = hudOverlayLayout.movementPadScale,
+        actionClusterScale = hudOverlayLayout.actionClusterScale,
+        isSeated = isSeated,
+        isGroundSitting = isGroundSitting,
+        isFlying = isFlying,
+        hasWornHud = hasWornHud,
+        hudAdjustActive = hudEditLayoutMode,
     )
     val minimapBounds = if (
         !showArPassthroughHud &&
