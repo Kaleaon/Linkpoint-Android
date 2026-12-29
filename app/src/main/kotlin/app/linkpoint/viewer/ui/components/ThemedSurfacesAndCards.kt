@@ -114,7 +114,7 @@ internal fun resolveThemedSurfaceRuleStyle(
     val tintColor = routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
     val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
+        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,
@@ -169,7 +169,7 @@ internal fun resolveThemedCardRuleStyle(
         ?: routedBorderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
         ?: borderColor?.takeIf { it != Color.Transparent && it != Color.Unspecified }
     val resolvedRuleColor = tintColor
-        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, ColorContrast.WCAG_AA_CHROME) }
+        ?.let { ColorContrast.ensureMinContrast(it, contrastBg, look.chromeFloor) }
         ?: look.headerDividerColor
     return ThemedCardRuleStyle(
         topRuleWidth = topWidth,

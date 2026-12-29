@@ -68,7 +68,8 @@ fun resolveThemedDividerStyle(
     surfaceColor: Color = look.cardSurface,
     highContrast: Boolean = false,
 ): ResolvedThemedDividerStyle {
-    val chromeFloor = if (highContrast) HIGH_CONTRAST_DIVIDER_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+    val effectiveHighContrast = highContrast || look.highContrast
+    val chromeFloor = if (effectiveHighContrast) HIGH_CONTRAST_DIVIDER_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
     val bgRef = when {
         surfaceColor == Color.Transparent || surfaceColor == Color.Unspecified || surfaceColor.alpha <= 0f ->
             look.cardContrastSurface.copy(alpha = 1f)
@@ -83,7 +84,11 @@ fun resolveThemedDividerStyle(
         bgRef,
         chromeFloor,
     )
-    val baseThickness = look.controlBorderWidth
+    val baseThickness = if (effectiveHighContrast) {
+        look.controlBorderWidth.coerceAtLeast(2.dp)
+    } else {
+        look.controlBorderWidth
+    }
     return when (style) {
         ThemedDividerStyle.SINGLE -> ResolvedThemedDividerStyle(
             color = verifiedColor,
@@ -103,13 +108,17 @@ fun resolveThemedDividerStyle(
                 color = primaryColor,
                 thickness = (baseThickness * 1.5f).coerceAtLeast(1.5.dp),
                 secondaryColor = verifiedColor,
-                secondaryThickness = 0.5.dp,
+                secondaryThickness = if (effectiveHighContrast) baseThickness else 0.5.dp,
                 doubleRuleGap = 2.dp,
             )
         }
 
         ThemedDividerStyle.SUBTLE -> {
-            val subtleThickness = (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
+            val subtleThickness = if (effectiveHighContrast) {
+                baseThickness
+            } else {
+                (baseThickness * 0.5f).coerceAtLeast(0.5.dp)
+            }
             ResolvedThemedDividerStyle(
                 color = verifiedColor,
                 thickness = subtleThickness,
