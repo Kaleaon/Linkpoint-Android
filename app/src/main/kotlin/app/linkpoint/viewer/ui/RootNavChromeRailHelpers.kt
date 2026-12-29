@@ -35,6 +35,7 @@ internal fun DesktopMoreModalContent(
     visibleNavDestinations: List<NavDestination>,
     onDismiss: () -> Unit,
     onSelectNavDestination: (NavDestination) -> Unit,
+    destinationBadges: Map<NavDestination, Int> = emptyMap(),
 ) {
     MoreScreen(
         host = host,
@@ -45,6 +46,7 @@ internal fun DesktopMoreModalContent(
             onDismiss()
             onSelectNavDestination(target)
         },
+        destinationBadges = destinationBadges,
     )
 }
 

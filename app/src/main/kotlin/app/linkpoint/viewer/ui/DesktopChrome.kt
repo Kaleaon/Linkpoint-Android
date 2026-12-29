@@ -186,6 +186,7 @@ internal fun resolveDesktopTaskbarLeadingControlReserve(
     isWin95Classic: Boolean,
     fontScale: Float = 1f,
     itemSpacing: Dp = 0.dp,
+    hasWin95StartBadge: Boolean = false,
 ): Dp {
     val gap = itemSpacing.coerceAtLeast(0.dp)
     return when {
@@ -196,6 +197,7 @@ internal fun resolveDesktopTaskbarLeadingControlReserve(
         isWin95Classic ->
             DESKTOP_WIN95_START_BASE_WIDTH +
                 ((fontScale - 1f).coerceAtLeast(0f) * DESKTOP_WIN95_START_TEXT_GROWTH_PER_SCALE.value).dp +
+                (if (hasWin95StartBadge) 28.dp else 0.dp) +
                 gap
 
         else -> 0.dp
@@ -1643,6 +1645,7 @@ internal fun DesktopTaskbar(
                         isWin95Classic = isWin95Classic,
                         fontScale = fontScale,
                         itemSpacing = density.listSpacing,
+                        hasWin95StartBadge = state.badgeCount(NavDestination.MORE) > 0,
                     )
                     val widthCaps = resolveDesktopTaskbarWidthCaps(
                         taskbarWidth = maxWidth,
@@ -1682,6 +1685,7 @@ internal fun DesktopTaskbar(
                                 rimWidth = resolveShellRuleWidth(state.layout.borderWidth),
                                 onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 size = DESKTOP_MIN_TARGET_SIZE,
+                                badgeCount = state.badgeCount(NavDestination.MORE),
                                 highContrast = state.look.highContrast,
                                 minRimRatio = state.look.chromeFloor,
                             )
@@ -1720,7 +1724,7 @@ internal fun DesktopTaskbar(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.hudChipIconGap),
                             ) {
-                                Icon(LinkpointIcons.Nav.TilesGrid, stringResource(R.string.shell_classic_start_menu), Modifier.size(14.dp), tint = cs.primary)
+                                Icon(LinkpointIcons.Nav.TilesGrid, null, Modifier.size(14.dp), tint = cs.primary)
                                 Text(
                                     text = stringResource(R.string.shell_classic_start),
                                     style = MaterialTheme.typography.labelSmall,
@@ -1729,6 +1733,7 @@ internal fun DesktopTaskbar(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                ShellTabBadge(count = state.badgeCount(NavDestination.MORE), destination = NavDestination.MORE, active = startSelected)
                             }
                         }
 

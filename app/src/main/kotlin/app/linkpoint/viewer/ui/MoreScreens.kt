@@ -469,6 +469,7 @@ fun MoreScreen(
     onReturnToDestination: (NavDestination) -> Unit = {},
     visibleNavDestinations: List<NavDestination>? = null,
     onSelectNavDestination: (NavDestination) -> Unit = {},
+    destinationBadges: Map<NavDestination, Int>? = null,
 ) {
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
@@ -580,6 +581,7 @@ fun MoreScreen(
         val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
         val unreadNotifications by host.session.unreadNotificationCount.collectAsStateWithLifecycle()
         val unreadGroupNotices by host.session.unreadNoticeCount.collectAsStateWithLifecycle()
+        val effectiveDestinationBadges = destinationBadges ?: rememberShellDestinationBadges(session = host.session)
         val pendingOutbox by host.pendingOutboxItems.collectAsStateWithLifecycle()
         val region by host.session.region.collectAsStateWithLifecycle()
         val balance by host.session.balance.collectAsStateWithLifecycle()
@@ -734,7 +736,15 @@ fun MoreScreen(
                                     }
                                     if (sectionExpanded) {
                                         hiddenPrimaryItems.forEach { dest ->
-                                            add(buildHiddenPrimaryMetroTileModel(dest) { onSelectNavDestination(dest) })
+                                            val badgeCount = (effectiveDestinationBadges[dest] ?: 0).coerceAtLeast(0)
+                                            val badgeTag = if (badgeCount > 0) "more_item_nav_${dest.testTagKey}_badge" else null
+                                            add(
+                                                buildHiddenPrimaryMetroTileModel(
+                                                    destination = dest,
+                                                    badgeCount = badgeCount,
+                                                    badgeTag = badgeTag,
+                                                ) { onSelectNavDestination(dest) },
+                                            )
                                         }
                                         sectionItems.forEach { m ->
                                             add(
@@ -786,7 +796,16 @@ fun MoreScreen(
                                     }
                                     if (sectionExpanded) {
                                         hiddenPrimaryItems.forEach { dest ->
-                                            add(buildHiddenPrimaryHubTileModel(dest, layout) { onSelectNavDestination(dest) })
+                                            val badgeCount = (effectiveDestinationBadges[dest] ?: 0).coerceAtLeast(0)
+                                            val badgeTag = if (badgeCount > 0) "more_item_nav_${dest.testTagKey}_badge" else null
+                                            add(
+                                                buildHiddenPrimaryHubTileModel(
+                                                    destination = dest,
+                                                    layout = layout,
+                                                    badgeCount = badgeCount,
+                                                    badgeTag = badgeTag,
+                                                ) { onSelectNavDestination(dest) },
+                                            )
                                         }
                                         sectionItems.forEach { m ->
                                             add(
