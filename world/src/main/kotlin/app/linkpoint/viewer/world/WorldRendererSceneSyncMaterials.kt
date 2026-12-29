@@ -695,10 +695,8 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             isBom = isBom,
             bomSlot = effectiveResolvedBase.bomSlot,
             pbr = resolved,
-            legacyMaterial = legacyMat,
             hud = hud,
             fullbright = app.fullbright,
-            shininess = app.shininess,
         )
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
