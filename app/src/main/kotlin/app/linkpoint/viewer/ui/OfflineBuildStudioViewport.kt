@@ -179,6 +179,7 @@ internal fun OfflineBuildStudioViewport(
     onSubObjectPick: (Int?) -> Unit = {},
     paused: Boolean = false,
     forceFallback: Boolean = false,
+    onFallbackActivated: () -> Unit = {},
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     renderSettings: StudioRenderSettings = StudioRenderSettings(),
@@ -256,6 +257,14 @@ internal fun OfflineBuildStudioViewport(
         }
     }
     val activeRenderer = rendererHolder.first
+    val rendererInitFailed = rendererHolder.second
+    val currentOnFallbackActivated by rememberUpdatedState(onFallbackActivated)
+
+    LaunchedEffect(rendererInitFailed, forceFallback) {
+        if (rendererInitFailed && !forceFallback) {
+            currentOnFallbackActivated()
+        }
+    }
 
     DisposableEffect(activeRenderer) {
         onDispose {
@@ -291,6 +300,7 @@ internal fun OfflineBuildStudioViewport(
                 onAggressiveTrim = {
                     currentRenderer?.destroy()
                     trimmedToFallback = true
+                    currentOnFallbackActivated()
                 },
             )
         }

@@ -483,7 +483,7 @@ internal fun OxpImportWizardDialog(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
         ) {
             if (isRunning && progress != null) {
                 OxpImportProgressCard(progress = progress!!)
@@ -597,9 +597,7 @@ private fun OxpImportArchiveSummarySection(
             .testTag("oxp_import_archive_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (archive == null) {
@@ -799,9 +797,7 @@ private fun OxpImportPreflightSection(preflight: StudioPlanPreflightResult) {
             .testTag("oxp_import_preflight_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(
@@ -906,9 +902,7 @@ private fun OxpImportLegacyCoordinatesSection(
             .testTag("oxp_import_legacy_coords_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSwitchRow(
@@ -945,9 +939,7 @@ private fun OxpImportCrossGridAssetsSection(
             .testTag("oxp_import_cross_grid_card"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSwitchRow(
@@ -1091,9 +1083,7 @@ private fun OxpImportProgressCard(progress: OxpImportProgress) {
             .testTag("oxp_import_progress_card"),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {

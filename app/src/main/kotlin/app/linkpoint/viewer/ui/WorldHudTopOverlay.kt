@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -561,6 +562,13 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 if (!pinReleaseKeys) releaseKeysControl(false)
             }
             val beacon = activeBeacon
+            val hideWayfindingLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield) {
+                privacyShield.effectiveHideLocation(
+                    rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation(),
+                )
+            }
+            val wayfindingHapticsEnabled by host.haptics.wayfindingHapticsEnabled.collectAsStateWithLifecycle()
+            val wayfindingGuidanceState by host.haptics.wayfindingGuidanceState.collectAsStateWithLifecycle()
             if (beacon != null) {
                 val agentPositionState = host.session.agentPosition.collectAsStateWithLifecycle()
                 val beaconDistanceMeters by remember(beacon.position) {
@@ -572,18 +580,13 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
                 }
                 val redactBeaconName = privacyShield.isActive || (rlvaEnabled && !allowAvatarNames)
-                val hideBeaconLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield) {
-                    privacyShield.effectiveHideLocation(
-                        rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation(),
-                    )
-                }
                 val beaconFallbackLabel = stringResource(R.string.world_world_action_beacon)
                 val beaconDisplay = formatActiveBeaconChipDisplay(
                     beacon = beacon,
                     distanceMeters = beaconDistanceMeters,
                     fallbackLabel = beaconFallbackLabel,
                     redactName = redactBeaconName,
-                    hideLocation = hideBeaconLocation,
+                    hideLocation = hideWayfindingLocation,
                 )
                 val distanceSuffix = beaconDisplay.distanceMeters?.let { meters ->
                     stringResource(R.string.world_beacon_chip_distance_suffix, meters)
@@ -633,6 +636,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 ),
                                 color = LocalContentColor.current,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 softWrap = false,
                                 modifier = Modifier.clearAndSetSemantics {
                                     semanticsTestTag = "world_clear_beacon_distance"
@@ -645,6 +649,41 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                         .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
                         .widthIn(max = beaconChipMaxWidth)
                         .testTag("world_clear_beacon_chip"),
+                )
+            }
+            if (!hideWayfindingLocation && (beacon != null || wayfindingGuidanceState.activeTarget != null)) {
+                val compassLocked = wayfindingHapticsEnabled && wayfindingGuidanceState.isBearingLocked
+                val compassLabel = stringResource(
+                    if (compassLocked) {
+                        R.string.world_compass_guidance_chip_locked
+                    } else {
+                        R.string.world_compass_guidance_chip_label
+                    },
+                )
+                val compassCd = stringResource(
+                    when {
+                        compassLocked -> R.string.world_compass_guidance_chip_cd_locked
+                        wayfindingHapticsEnabled -> R.string.world_compass_guidance_chip_cd_on
+                        else -> R.string.world_compass_guidance_chip_cd_off
+                    },
+                )
+                ThemedHudChip(
+                    label = compassLabel,
+                    icon = if (wayfindingHapticsEnabled) {
+                        LinkpointIcons.World.Navigation
+                    } else {
+                        LinkpointIcons.World.Compass
+                    },
+                    checked = wayfindingHapticsEnabled,
+                    accent = cs.secondary,
+                    accessibilityLabel = compassCd,
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        host.haptics.setWayfindingHapticsEnabled(!wayfindingHapticsEnabled)
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                        .testTag("world_compass_guidance_chip"),
                 )
             }
             if (renderDebugFilter.hasActiveDiagnosticOverlays) {

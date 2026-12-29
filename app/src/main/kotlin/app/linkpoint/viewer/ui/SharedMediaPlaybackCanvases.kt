@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -36,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -62,16 +62,15 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import okhttp3.Dns
 
@@ -129,68 +128,41 @@ internal fun SharedMediaStatusBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
     val isError = status.isError
-    val containerColor = if (isError) cs.errorContainer else cs.secondaryContainer
-    val contentColor = if (isError) cs.onErrorContainer else cs.onSecondaryContainer
-    val liveRegionModifier = if (isError) {
-        Modifier.linkpointAssertiveAlert()
-    } else {
-        Modifier.linkpointPoliteStatus()
-    }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .then(liveRegionModifier)
-            .testTag("shared_media_status_banner"),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = LocalLinkpointDensity.current.screenPadding, top = 4.dp, bottom = 4.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = status.message.resolve(),
-                style = MaterialTheme.typography.labelMedium,
-                color = contentColor,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-            )
-            if (status.isRetryable) {
-                ThemedButton(
-                    onClick = onRetry,
-                    variant = ThemedButtonVariant.TEXT,
+    ThemedInlineStatusBanner(
+        message = status.message.resolve(),
+        tone = if (isError) StatusBadgeTone.ERROR else StatusBadgeTone.NEUTRAL,
+        icon = null,
+        textStyle = MaterialTheme.typography.labelMedium,
+        liveRegionMode = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite,
+        modifier = modifier.testTag("shared_media_status_banner"),
+        trailingAction = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (status.isRetryable) {
+                    ThemedButton(
+                        onClick = onRetry,
+                        variant = ThemedButtonVariant.TEXT,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("shared_media_banner_retry"),
+                    ) {
+                        Text(text = stringResource(R.string.world_shared_media_action_retry))
+                    }
+                }
+                ThemedIconButton(
+                    onClick = onDismiss,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("shared_media_banner_retry"),
+                        .testTag("shared_media_banner_dismiss"),
                 ) {
-                    Text(
-                        text = stringResource(R.string.world_shared_media_action_retry),
-                        color = contentColor,
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.world_shared_media_dismiss_banner_cd),
                     )
                 }
             }
-            ThemedIconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("shared_media_banner_dismiss"),
-            ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.world_shared_media_dismiss_banner_cd),
-                    tint = contentColor,
-                )
-            }
-        }
-    }
+        },
+    )
 }
 
 @Composable

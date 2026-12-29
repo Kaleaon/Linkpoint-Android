@@ -81,7 +81,6 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -644,14 +643,17 @@ private fun RecentPersonRow(
 
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
+        onClick = onSelect,
         containerColor = rowBg,
         useDefaultBorder = false,
         applySurfaceTreatment = false,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 68.dp)
-            .audioClickable(role = Role.Button, onClick = onSelect)
-            .semantics { selected = isSelected }
+            .semantics {
+                role = Role.Button
+                selected = isSelected
+            }
             .testTagForPersonId("recent_person_row", person.id),
     ) {
         Row(

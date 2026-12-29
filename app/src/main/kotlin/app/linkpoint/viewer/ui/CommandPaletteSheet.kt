@@ -95,12 +95,14 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LinkpointInlineTextField
 import app.linkpoint.viewer.ui.components.LocalWorldInputController
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -165,7 +167,7 @@ internal fun WorldCommandPaletteSheet(
         ChatVoiceDictationController(
             context = context,
             voiceController = host.session.voice,
-            onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+            onListeningStateChanged = host::onDictationStateChanged,
             audioFocusCoordinator = host.audioFocusCoordinator,
             systemAudioPolicyGate = host.systemAudioPolicyGate,
         )
@@ -193,13 +195,16 @@ internal fun WorldCommandPaletteSheet(
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val commandPaletteTitle = stringResource(R.string.world_command_palette_title)
     ThemedBottomSheet(
         onDismissRequest = {
             dictationController.cancel()
             onDismiss()
         },
-        paneTitleText = stringResource(R.string.world_command_palette_title),
+        title = commandPaletteTitle,
+        paneTitleText = commandPaletteTitle,
         sheetState = sheetState,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         playTransitionSound = playTransitionSound,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
@@ -613,33 +618,15 @@ internal fun CommandPaletteSheetContent(
 
             // Emergency Kill Switch status banner
             if (killSwitchEngaged) {
+                val killSwitchText = stringResource(R.string.world_command_palette_kill_switch_banner)
                 Spacer(Modifier.height(density.listSpacing))
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.errorContainer,
-                    contentColor = cs.onErrorContainer,
-                    shape = look.cardShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointAssertiveAlert(stringResource(R.string.world_command_palette_kill_switch_banner))
-                        .testTag("command_palette_kill_switch_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.Warning,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.world_command_palette_kill_switch_banner),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+                ThemedInlineStatusBanner(
+                    message = killSwitchText,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = LinkpointIcons.Status.Warning,
+                    liveRegionAnnouncement = killSwitchText,
+                    modifier = Modifier.testTag("command_palette_kill_switch_banner"),
+                )
             }
 
             // Active Quick Routine status banner
@@ -661,32 +648,13 @@ internal fun CommandPaletteSheetContent(
                     ),
                 )
                 Spacer(Modifier.height(density.listSpacing))
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.primaryContainer,
-                    contentColor = cs.onPrimaryContainer,
-                    shape = look.cardShape,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(activeRoutineBannerText)
-                        .testTag("command_palette_active_routine_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = density.screenPadding, vertical = density.rowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Media.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = activeRoutineBannerText,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+                ThemedInlineStatusBanner(
+                    message = activeRoutineBannerText,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = LinkpointIcons.Media.Play,
+                    liveRegionAnnouncement = activeRoutineBannerText,
+                    modifier = Modifier.testTag("command_palette_active_routine_banner"),
+                )
             }
 
             // Inline McpPolicyController confirmation prompt (for WORLD_BUILD tools)
@@ -1273,7 +1241,7 @@ private fun SlotEditorRow(
                             .testTag("command_palette_slot_${entryId}_${slot.key}_${opt.value}"),
                     ) {
                         ThemedSurface(
-                            role = ThemedSurfaceRole.TILE,
+                            role = ThemedSurfaceRole.CARD,
                             shape = look.chipShape,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
                             border = look.borderStroke(

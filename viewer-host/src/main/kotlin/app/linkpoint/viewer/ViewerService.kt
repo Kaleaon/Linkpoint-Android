@@ -599,6 +599,10 @@ open class ViewerService : Service() {
         resolveHost()?.parcelAudio?.stopFromMediaControls()
     }
 
+    open fun invokeMediaSleepTimerExtend() {
+        val _ = resolveHost()?.extendSleepTimer()
+    }
+
     open fun invokeSpokenReadoutSkip() {
         resolveHost()?.spokenReadout?.skipCurrent()
     }
@@ -815,6 +819,7 @@ open class ViewerService : Service() {
         const val ACTION_DISCONNECT = "app.linkpoint.viewer.action.DISCONNECT"
         const val ACTION_MEDIA_PLAY_PAUSE = "app.linkpoint.viewer.action.MEDIA_PLAY_PAUSE"
         const val ACTION_MEDIA_STOP = "app.linkpoint.viewer.action.MEDIA_STOP"
+        const val ACTION_MEDIA_SLEEP_TIMER_EXTEND = "app.linkpoint.viewer.action.MEDIA_SLEEP_TIMER_EXTEND"
         const val ACTION_SPOKEN_READOUT_SKIP = "app.linkpoint.viewer.action.SPOKEN_READOUT_SKIP"
         const val ACTION_SPOKEN_READOUT_TOGGLE_MUTE = "app.linkpoint.viewer.action.SPOKEN_READOUT_TOGGLE_MUTE"
         const val ACTION_OPEN_REGION_RESTART_EVACUATION = "app.linkpoint.viewer.action.OPEN_REGION_RESTART_EVACUATION"
@@ -847,6 +852,7 @@ open class ViewerService : Service() {
         internal const val REQUEST_CODE_SPOKEN_READOUT_SKIP = 1004
         internal const val REQUEST_CODE_SPOKEN_READOUT_TOGGLE_MUTE = 1005
         internal const val REQUEST_CODE_EVACUATE = 1006
+        internal const val REQUEST_CODE_MEDIA_SLEEP_TIMER_EXTEND = 1007
         internal const val CHANNEL = "connection"
         const val LIVE_UPDATES_CHANNEL = "live_updates"
         const val MEDIA_CHANNEL = "parcel_media"
@@ -1062,11 +1068,13 @@ open class ViewerService : Service() {
             mediaSession: MediaSession,
             metadata: ParcelMediaDisplayMetadata,
             isPlaying: Boolean,
+            sleepTimerRemainingText: String? = null,
         ): Notification = createMediaNotificationImpl(
             context = context,
             mediaSession = mediaSession,
             metadata = metadata,
             isPlaying = isPlaying,
+            sleepTimerRemainingText = sleepTimerRemainingText,
         )
 
         /**
@@ -1079,6 +1087,7 @@ open class ViewerService : Service() {
             metadata: ParcelMediaDisplayMetadata?,
             isPlaying: Boolean,
             masterMuted: Boolean,
+            sleepTimerRemainingText: String? = null,
         ) {
             syncMediaNotificationImpl(
                 context = context,
@@ -1086,6 +1095,7 @@ open class ViewerService : Service() {
                 metadata = metadata,
                 isPlaying = isPlaying,
                 masterMuted = masterMuted,
+                sleepTimerRemainingText = sleepTimerRemainingText,
             )
         }
 

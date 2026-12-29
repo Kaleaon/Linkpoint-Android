@@ -547,6 +547,12 @@ internal fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): L
     is SessionNoticeReason.UserFolderProtected ->
         LocalizedStringSpec(R.string.core_notice_user_folder_protected, listOf(folderName))
 
+    is SessionNoticeReason.FolderInsideProtectedAncestor ->
+        LocalizedStringSpec(R.string.core_notice_folder_inside_protected_ancestor, listOf(folderName, protectedAncestorName))
+
+    is SessionNoticeReason.ItemInsideProtectedFolder ->
+        LocalizedStringSpec(R.string.core_notice_item_inside_protected_folder, listOf(itemName, protectedFolderName))
+
     is SessionNoticeReason.AncestorContainsProtectedFolder ->
         LocalizedStringSpec(
             R.string.core_notice_ancestor_contains_protected_folder,

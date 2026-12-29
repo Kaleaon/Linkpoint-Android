@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +44,6 @@ import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
@@ -86,6 +84,7 @@ internal fun LinkManagerItemPickerSheet(
         val q = query.trim().lowercase()
         scanResult = withContext(scanDispatcher) {
             val matched = ArrayList<InventoryItem>()
+            val seenItemIds = HashSet<UUID>()
             for ((_, items) in inv.items) {
                 for (item in items) {
                     if (!allowLibraryItems) {
@@ -97,6 +96,7 @@ internal fun LinkManagerItemPickerSheet(
                     }
                     if (excludeItemId != null && item.id == excludeItemId) continue
                     if (q.isNotEmpty() && !item.name.lowercase().contains(q)) continue
+                    if (!seenItemIds.add(item.id)) continue
                     matched += item
                 }
             }
@@ -222,10 +222,10 @@ internal fun LinkManagerItemPickerSheet(
                     }
                     items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
                         ThemedCard(
+                            onClick = { onSelect(item) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
-                                .audioClickable(role = Role.Button) { onSelect(item) }
                                 .testTag("link_manager_picker_item_${item.id}"),
                         ) {
                             Row(

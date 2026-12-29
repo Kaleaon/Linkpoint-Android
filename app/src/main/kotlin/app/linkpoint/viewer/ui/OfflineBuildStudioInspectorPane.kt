@@ -35,6 +35,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimMesh
@@ -120,6 +121,8 @@ internal fun OfflineBuildStudioInspectorPane(
     onRequestRecoverPfs: (Boolean) -> Unit,
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
+    onEditScript: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
+    onViewNotecard: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean> = { null to false },
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1325,6 +1328,8 @@ internal fun OfflineBuildStudioInspectorPane(
                     items = offlineItems,
                     loadState = TaskInventoryLoadState.Loaded(offlineItems),
                     scriptStatusMap = emptyMap(),
+                    onEditScript = { item -> onEditScript(selectedPrim, item) },
+                    onViewNotecard = { item -> onViewNotecard(selectedPrim, item) },
                     onRequestDeleteItem = { item ->
                         val objId = selectedPrim.fullId ?: return@BuildStudioContentsTab
                         if (backend.removeTaskInventoryItem(selectedPrim.localId, objId, item.itemId) {

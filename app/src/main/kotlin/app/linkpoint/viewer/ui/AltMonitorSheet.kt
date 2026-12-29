@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -84,7 +85,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -301,6 +301,7 @@ fun AltMonitorSheetContent(
                         }
                     } else {
                         ThemedSurface(
+                            onClick = { onSelectAlt(alt.accountScope) },
                             shape = MaterialTheme.shapes.medium,
                             containerColor = if (isSelected) {
                                 cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
@@ -314,8 +315,10 @@ fun AltMonitorSheetContent(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 52.dp)
                                 .clip(MaterialTheme.shapes.medium)
-                                .audioClickable(role = Role.Tab) { onSelectAlt(alt.accountScope) }
-                                .semantics { selected = isSelected }
+                                .semantics {
+                                    role = Role.Tab
+                                    selected = isSelected
+                                }
                                 .testTag("alt_monitor_tab_${alt.accountScope}"),
                         ) {
                             Column(
@@ -1053,6 +1056,8 @@ private fun InstantMessageInboxCard(
     val density = look.densityTokens
 
     ThemedSurface(
+        onClick = onSelectReply,
+        enabled = !item.isOutgoing,
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.large,
         containerColor = when {
@@ -1066,7 +1071,7 @@ private fun InstantMessageInboxCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .audioClickable(enabled = !item.isOutgoing, role = Role.Button, onClick = onSelectReply)
+            .semantics { role = Role.Button }
             .testTag("alt_monitor_im_${item.id}"),
     ) {
         Row(

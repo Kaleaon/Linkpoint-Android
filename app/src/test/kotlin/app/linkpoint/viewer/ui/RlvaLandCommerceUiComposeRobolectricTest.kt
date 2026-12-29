@@ -97,7 +97,7 @@ class RlvaLandCommerceUiComposeRobolectricTest {
                 covenantId = Messages.NULL_UUID,
                 timestamp = 0L,
                 estateName = "Emerald Estate",
-                estateOwnerId = requireNotNull(parcel.ownerId),
+                estateOwnerId = parcel.ownerId ?: Messages.NULL_UUID,
             ),
         )
         host.setRlvaEnabled(true)
@@ -155,7 +155,7 @@ class RlvaLandCommerceUiComposeRobolectricTest {
                 covenantId = Messages.NULL_UUID,
                 timestamp = 0L,
                 estateName = "Emerald Estate",
-                estateOwnerId = requireNotNull(parcel.ownerId),
+                estateOwnerId = parcel.ownerId ?: Messages.NULL_UUID,
             ),
         )
         host.setRlvaEnabled(true)

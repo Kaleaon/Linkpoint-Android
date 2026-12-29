@@ -71,7 +71,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -104,6 +103,7 @@ import app.linkpoint.viewer.theme.SectionTitleLeadingIndicator
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.ToolPanelLeadingBadge
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -301,9 +301,17 @@ internal fun panelChromeStyle(
         chromeProfile == ChromeProfile.TERMINAL_CRT -> PanelSubtitlePlacement.BELOW_HEADER
         else -> PanelSubtitlePlacement.IN_HEADER
     }
-    val orbitalPanelEnvelope = if (pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled) {
+    val isOrbitalFrosted = pack.navChrome == NavChrome.ORBITAL_HUD &&
+        resolved.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        glassEnabled
+    val orbitalBaseSurface = if (isOrbitalFrosted) {
+        colorScheme.surfaceContainerHigh
+    } else {
+        resolved.panelSurface.copy(alpha = 1f)
+    }
+    val orbitalPanelEnvelope = if (isOrbitalFrosted) {
         frostedPanelCompositeEnvelope(
-            baseSurface = colorScheme.surfaceContainerHigh,
+            baseSurface = orbitalBaseSurface,
             colorScheme = colorScheme,
             extra = extra,
             minTextContrast = resolved.textFloor,
@@ -325,17 +333,13 @@ internal fun panelChromeStyle(
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainerHighest
 
-        pack.navChrome == NavChrome.ORBITAL_HUD -> if (glassEnabled) {
-            clampFrostedHeaderTintAlpha(
-                accentColor = accentColor,
-                requestedAlpha = 0.10f,
-                panelEnvelope = orbitalPanelEnvelope,
-                isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35),
-                minTextContrast = resolved.textFloor,
-            )
-        } else {
-            accentColor.copy(alpha = 0.10f)
-        }
+        pack.navChrome == NavChrome.ORBITAL_HUD -> clampFrostedHeaderTintAlpha(
+            accentColor = accentColor,
+            requestedAlpha = 0.10f,
+            panelEnvelope = if (isOrbitalFrosted) orbitalPanelEnvelope else listOf(orbitalBaseSurface),
+            isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(orbitalBaseSurface) >= 0.35),
+            minTextContrast = resolved.textFloor,
+        )
 
         else -> Color.Transparent
     }
@@ -400,11 +404,11 @@ internal fun panelChromeStyle(
         else -> headerBackground
     }
     val orbitalHeaderBg = if (pack.navChrome == NavChrome.ORBITAL_HUD) {
-        ColorContrast.compositeOver(headerBackground, colorScheme.surfaceContainerHigh)
+        ColorContrast.compositeOver(headerBackground, orbitalBaseSurface)
     } else {
-        ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
+        ColorContrast.blend(orbitalBaseSurface, accentColor, 0.10f)
     }
-    val orbitalHeaderEnvelope = if (pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled) {
+    val orbitalHeaderEnvelope = if (isOrbitalFrosted) {
         listOf(orbitalHeaderBg) + orbitalPanelEnvelope + orbitalPanelEnvelope.map { bg ->
             ColorContrast.compositeOver(headerBackground, bg)
         }
@@ -412,7 +416,7 @@ internal fun panelChromeStyle(
         emptyList()
     }
     val titleColor = when {
-        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
             resolved.textFloor,
@@ -427,15 +431,15 @@ internal fun panelChromeStyle(
         else -> headerFg
     }
     val bodyContentColor = when {
-        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
-            listOf(colorScheme.surfaceContainerHigh) + orbitalPanelEnvelope,
+            listOf(orbitalBaseSurface) + orbitalPanelEnvelope,
             resolved.textFloor,
         )
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
-            colorScheme.surfaceContainerHigh,
+            orbitalBaseSurface,
             resolved.textFloor,
         )
 
@@ -463,7 +467,7 @@ internal fun panelChromeStyle(
 
         look.head == HeadStyle.TITLEBAR -> headerFg
 
-        pack.navChrome == NavChrome.ORBITAL_HUD -> if (glassEnabled) {
+        pack.navChrome == NavChrome.ORBITAL_HUD -> if (isOrbitalFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
                 accentColor,
                 orbitalHeaderEnvelope,
@@ -502,7 +506,7 @@ internal fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val leadingBadgeColor = when {
-        pack.navChrome == NavChrome.ORBITAL_HUD && glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
+        isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             accentColor,
             orbitalHeaderEnvelope,
             resolved.chromeFloor,
@@ -922,6 +926,7 @@ fun ThemedToolPanel(
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
     collapseToggleTestTag: String? = null,
+    leadingHeaderContent: (@Composable () -> Unit)? = null,
     headerActions: (@Composable () -> Unit)? = null,
     enableReaderTypographyToggle: Boolean = false,
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
@@ -960,14 +965,23 @@ fun ThemedToolPanel(
     val effectiveEmbeddedInFloater = embeddedInFloater && !embeddedInSheet
     val effectiveShowBody = showBody && (!collapsible || expanded)
     val inheritedLargeType = LocalLargeTypeEnabled.current
+    val inheritedDyslexiaMode = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
     var readerLargeText by rememberSaveable(enableReaderTypographyToggle) {
         mutableStateOf(inheritedLargeType)
+    }
+    var readerDyslexiaMode by rememberSaveable(enableReaderTypographyToggle, inheritedDyslexiaMode) {
+        mutableStateOf(inheritedDyslexiaMode)
     }
     val effectiveHeaderActions: (@Composable () -> Unit)? = if (enableReaderTypographyToggle) {
         {
             ReaderTypographyToggle(
                 largeText = readerLargeText,
                 onToggle = { readerLargeText = it },
+                playInteractionSound = playToggleSound,
+            )
+            ReaderDyslexiaToggle(
+                dyslexiaEnabled = readerDyslexiaMode,
+                onToggle = { readerDyslexiaMode = it },
                 playInteractionSound = playToggleSound,
             )
             headerActions?.invoke()
@@ -1090,7 +1104,9 @@ fun ThemedToolPanel(
                     expanded = expanded,
                     onToggleExpanded = onToggleExpanded,
                     collapseToggleTestTag = collapseToggleTestTag,
+                    leadingHeaderContent = leadingHeaderContent,
                     headerActions = effectiveHeaderActions,
+                    maxMeasure = maxMeasure,
                 )
             }
         }
@@ -1107,6 +1123,7 @@ fun ThemedToolPanel(
                     ReaderTypographyScopedBody(
                         enabled = enableReaderTypographyToggle,
                         largeText = readerLargeText,
+                        dyslexiaReadingModeEnabled = readerDyslexiaMode,
                     ) {
                         content()
                     }
@@ -1422,6 +1439,7 @@ internal fun PanelChromeHeader(
     topStripHeightOverride: Dp? = null,
     topStripTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
+    maxMeasure: Dp? = null,
 ) {
     val isCollapsible = collapsible && onToggleExpanded != null
     val toggleLabel = if (isCollapsible) {
@@ -1483,22 +1501,20 @@ internal fun PanelChromeHeader(
         style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
             (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
         )
+    val clampedMaxMeasure = maxMeasure?.takeIf { it != Dp.Unspecified && it > 0.dp }
+    val measureModifier = clampedMaxMeasure?.let { Modifier.widthIn(max = it) } ?: Modifier
     val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .then(headerBgModifier)
-            .then(
-                if (reportHeaderHeight != null) {
-                    Modifier.onSizeChanged { size -> reportHeaderHeight(size.height) }
-                } else {
-                    Modifier
-                },
-            ),
+            .then(if (reportHeaderHeight != null) Modifier.onSizeChanged { reportHeaderHeight(it.height) } else Modifier),
+        contentAlignment = Alignment.TopCenter,
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
+        val effectiveHeaderWidth = clampedMaxMeasure?.let { maxWidth.coerceAtMost(it) } ?: maxWidth
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
-            maxWidth = maxWidth,
+            maxWidth = effectiveHeaderWidth,
             hasHeaderActions = headerActions != null,
             fontScale = effectiveFontScale,
         )
@@ -1511,23 +1527,11 @@ internal fun PanelChromeHeader(
                     accentColor = style.leadingBadgeColor,
                 )
             }
-            val horizontalBleed = if (hasFocusableHeaderPadding) {
-                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING
-            } else {
-                0.dp
-            }
+            val horizontalBleed = if (hasFocusableHeaderPadding) AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING else 0.dp
             val hasLeadingHeaderControl = leadingHeaderContent != null || style.leadingBadge != PanelLeadingBadge.NONE
             val hasTrailingHeaderControl = onClose != null || isCollapsible || (includeInlineActions && headerActions != null)
-            val startBleed = if (hasLeadingHeaderControl) {
-                horizontalBleed.coerceAtMost(style.headerSpacing)
-            } else {
-                horizontalBleed
-            }
-            val endBleed = if (hasTrailingHeaderControl) {
-                horizontalBleed.coerceAtMost(style.headerSpacing)
-            } else {
-                horizontalBleed
-            }
+            val startBleed = if (hasLeadingHeaderControl) horizontalBleed.coerceAtMost(style.headerSpacing) else horizontalBleed
+            val endBleed = if (hasTrailingHeaderControl) horizontalBleed.coerceAtMost(style.headerSpacing) else horizontalBleed
             val effectiveTitleModifier = if (startBleed > 0.dp || endBleed > 0.dp) {
                 Modifier
                     .bleedHeaderFocusPadding(startBleed = startBleed, endBleed = endBleed)
@@ -1593,9 +1597,7 @@ internal fun PanelChromeHeader(
         }
         if (useCompactTwoRowHeader && headerActions != null) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(style.headerPadding),
+                modifier = measureModifier.fillMaxWidth().testTag("tool_panel_chrome_header_content").padding(style.headerPadding),
                 verticalArrangement = if (style.headerSpacing > 0.dp) {
                     Arrangement.spacedBy(style.headerSpacing)
                 } else {
@@ -1630,8 +1632,9 @@ internal fun PanelChromeHeader(
             }
         } else {
             Row(
-                modifier = Modifier
+                modifier = measureModifier
                     .fillMaxWidth()
+                    .testTag("tool_panel_chrome_header_content")
                     .then(interactiveHeaderModifier)
                     .padding(style.headerPadding),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1645,15 +1648,18 @@ internal fun PanelChromeHeader(
         PanelDividerRule(style)
         if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
             val formattedSubtitle = style.formatSubtitle(subtitle)
-            Text(
-                text = formattedSubtitle,
-                style = style.subtitleStyle,
-                color = style.subtitleColor,
-                modifier = Modifier
-                    .padding(style.subtitleBelowPadding)
-                    .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
-                    .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
-            )
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                Text(
+                    text = formattedSubtitle,
+                    style = style.subtitleStyle,
+                    color = style.subtitleColor,
+                    modifier = measureModifier
+                        .fillMaxWidth()
+                        .padding(style.subtitleBelowPadding)
+                        .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier)
+                        .then(if (formattedSubtitle != subtitle) Modifier.semantics { contentDescription = subtitle } else Modifier),
+                )
+            }
         }
     }
 }
@@ -1894,7 +1900,10 @@ fun ThemedSectionTitle(
 
             SectionTitleDividerKind.DOUBLE_EDITORIAL -> {
                 Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
-                ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
+                ThemedHorizontalDivider(
+                    modifier = Modifier.testTag("section_title_double_editorial_divider"),
+                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                )
             }
 
             SectionTitleDividerKind.SINGLE -> {
@@ -1904,92 +1913,5 @@ fun ThemedSectionTitle(
 
             SectionTitleDividerKind.NONE -> Unit
         }
-    }
-}
-
-internal data class ArtDecoRuleHeaderColors(
-    val eyebrow: Color,
-    val subtitle: Color,
-)
-
-internal fun resolveArtDecoRuleHeaderColors(
-    colorScheme: ColorScheme,
-    surfaceBackground: Color,
-): ArtDecoRuleHeaderColors = ArtDecoRuleHeaderColors(
-    eyebrow = ColorContrast.ensureMinContrast(
-        fg = colorScheme.primary,
-        bg = surfaceBackground,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    ),
-    subtitle = ColorContrast.ensureMinContrast(
-        fg = colorScheme.onSurfaceVariant,
-        bg = surfaceBackground,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    ),
-)
-
-/** Art Deco double-rule header banner matching canonical RuleHead framing. */
-@Composable
-fun ThemedArtDecoRuleHeader(
-    eyebrow: String,
-    subtitle: String,
-    headerLetterSpacing: Float,
-    modifier: Modifier = Modifier,
-    surfaceBackground: Color = MaterialTheme.colorScheme.surface,
-) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
-    val metallic = LocalLinkpoint.current.metallic
-    val eyebrowTracking = headerLetterSpacing.coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING).sp
-    val colors = resolveArtDecoRuleHeaderColors(
-        colorScheme = cs,
-        surfaceBackground = surfaceBackground,
-    )
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-    ) {
-        ArtDecoRuleHeaderDivider(
-            modifier = Modifier.testTag("art_deco_rule_header_top_divider"),
-            metallic = metallic,
-            fallbackAccent = cs.primary,
-            showSteppedTicks = true,
-            surfaceBackground = surfaceBackground,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = density.screenPadding),
-            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-        ) {
-            Text(
-                text = eyebrow,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
-                fontWeight = FontWeight.Bold,
-                color = colors.eyebrow,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("art_deco_rule_header_eyebrow"),
-            )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = eyebrowTracking),
-                    color = colors.subtitle,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("art_deco_rule_header_subtitle"),
-                )
-            }
-        }
-        ThemedHorizontalDivider(
-            modifier = Modifier.testTag("art_deco_rule_header_bottom_divider"),
-            style = ThemedDividerStyle.SINGLE,
-        )
     }
 }

@@ -220,8 +220,8 @@ class CatalogVisualSnapshotCompletenessTest {
             registeredIds.size,
         )
         assertEquals(
-            "Expected 1200 catalog screen golden PNGs (48 screens x 25 buckets)",
-            1200,
+            "Expected 1344 catalog screen golden PNGs (48 screens x 28 buckets)",
+            1344,
             CatalogVisualSnapshotSpec.expectedSnapshotFileNames.size,
         )
 
@@ -302,8 +302,8 @@ class CatalogVisualSnapshotCompletenessTest {
             packKeys.size,
         )
         assertEquals(
-            "Expected 273 layout-pack golden PNGs (21 packs x 13 buckets)",
-            273,
+            "Expected 672 layout-pack golden PNGs (21 packs x 32 buckets)",
+            672,
             LayoutPackVisualSnapshotSpec.expectedSnapshotFileNames.size,
         )
 
@@ -378,7 +378,8 @@ class CatalogVisualSnapshotCompletenessTest {
         assertEquals(
             "Expected $expectedCount overlay golden PNGs " +
                 "(${CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS.size} primary x 12 buckets + " +
-                "${CatalogOverlayVisualSnapshotSpec.CORE_CONCRETE_OVERLAY_SURFACE_IDS.size} core concrete x 2 buckets)",
+                "${CatalogOverlayVisualSnapshotSpec.CORE_CONCRETE_OVERLAY_SURFACE_IDS.size} core concrete x " +
+                "${CatalogOverlayVisualSnapshotSpec.CORE_CONCRETE_OVERLAY_BUCKETS.size} buckets)",
             expectedCount,
             CatalogOverlayVisualSnapshotSpec.ALL_EXPECTED_SNAPSHOTS.size,
         )
@@ -893,7 +894,9 @@ class CatalogVisualSnapshotCompletenessTest {
     ): List<String> = concreteEntries
         .filter { entry ->
             entry.shellPolicy != OverlayShellPolicy.PRODUCTION_SHELL ||
-                entry.archetype == OverlayArchetype.COMMERCE_CONFIRMATION_MODAL
+                entry.archetype == OverlayArchetype.COMMERCE_CONFIRMATION_MODAL ||
+                entry.archetype == OverlayArchetype.CREATIVE_STUDIO_SHEET ||
+                entry.archetype == OverlayArchetype.WORLD_HUD_DRAWER
         }
         .filter { it.surfaceId !in snapshottedSurfaceIds }
         .map { entry ->

@@ -233,6 +233,8 @@ object LocalGridRuntime {
             PfsAssetKind.TEXTURE, PfsAssetKind.SCULPT -> LocalGridOarCodec.ASSET_TYPE_TEXTURE
             PfsAssetKind.MESH -> LocalGridOarCodec.ASSET_TYPE_MESH
             PfsAssetKind.GLTF_MATERIAL -> LocalGridOarCodec.ASSET_TYPE_MATERIAL
+            PfsAssetKind.SCRIPT -> LocalGridOarCodec.ASSET_TYPE_LSL
+            PfsAssetKind.NOTECARD -> LocalGridOarCodec.ASSET_TYPE_NOTECARD
             PfsAssetKind.BINARY -> fallbackAssetType
         }
         val suffix = when {
@@ -240,6 +242,8 @@ object LocalGridRuntime {
             extension.equals("png", ignoreCase = true) -> "texture.png"
             extension.equals("llmesh", ignoreCase = true) -> "mesh.llmesh"
             extension.equals("gltf", ignoreCase = true) -> "prmat.dat"
+            extension.equals("lsl", ignoreCase = true) || extension.equals("slua", ignoreCase = true) -> "lsltext.lsl"
+            extension.equals("txt", ignoreCase = true) || extension.equals("notecard", ignoreCase = true) -> "notecard.txt"
             extension.isNotBlank() -> extension
             else -> LocalGridOarCodec.assetFileSuffixForType(assetType)
         }

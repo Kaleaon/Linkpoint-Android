@@ -46,6 +46,7 @@ internal fun InventoryActionSheetHeader(
     isHighlighted: Boolean,
     wornWearableType: WearableType?,
     onDismiss: () -> Unit,
+    showTitleAndClose: Boolean = true,
 ) {
     Row(
         modifier = Modifier
@@ -65,18 +66,20 @@ internal fun InventoryActionSheetHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
-            val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
-            Text(
-                text = target.name,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = if (actionHeaderFocusRequester != null) {
-                    Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
-                } else {
-                    Modifier.linkpointHeading()
-                },
-            )
+            if (showTitleAndClose) {
+                val actionHeaderFocusRequester = LocalPanelHeaderFocusRequester.current
+                Text(
+                    text = target.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (actionHeaderFocusRequester != null) {
+                        Modifier.linkpointFocusableHeader(actionHeaderFocusRequester)
+                    } else {
+                        Modifier.linkpointHeading()
+                    },
+                )
+            }
             val context = LocalContext.current
             val meta = when (target) {
                 is InventoryTarget.Folder -> {
@@ -133,19 +136,45 @@ internal fun InventoryActionSheetHeader(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
+            } else if (caps.hasProtectedAncestor) {
+                val protectingAncestorName = when (target) {
+                    is InventoryTarget.Folder -> inv.firstProtectedAncestor(target.folder.id)?.name
+                    is InventoryTarget.Item -> inv.protectingUserFolder(target.item.parentId)?.name
+                }
+                if (!protectingAncestorName.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        modifier = Modifier.testTag("inventory_sheet_protected_ancestor_badge"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.System.Locked,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.inventory_protected_by_ancestor_badge, protectingAncestorName),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
         }
-        ThemedIconButton(
-            onClick = onDismiss,
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .testTag("inventory_action_sheet_close"),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Action.Close,
-                contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (showTitleAndClose) {
+            ThemedIconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("inventory_action_sheet_close"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Close,
+                    contentDescription = stringResource(R.string.inventory_action_sheet_close_cd, LocaleFormatters.isolateBidi(target.name)),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

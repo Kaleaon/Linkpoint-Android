@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -100,6 +101,7 @@ import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.GateDecision
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -175,6 +177,7 @@ fun PresenceStatusChip(
     val presence by host.session.presenceConfig.collectAsStateWithLifecycle()
     val onlineAutoResponseActive =
         presence.status == PresenceStatus.ONLINE && presence.hasActiveOnlineAutoResponse()
+    val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.small
     val (container, content, border) = when (presence.status) {
@@ -203,25 +206,75 @@ fun PresenceStatusChip(
     } else {
         stringResource(R.string.social_presence_status_chip_action, statusLabel)
     }
+    val interactiveModifier = modifier
+        .defaultMinSize(minHeight = 48.dp)
+        .clip(shape)
+        .semantics {
+            if (onlineAutoResponseActive) {
+                stateDescription = autoResponseActiveState
+            }
+        }
+        .audioClickable(
+            role = Role.Button,
+            onClickLabel = clickLabel,
+            onClick = onClick,
+        )
+        .testTag("presence_status_chip")
+    if (!look.chipsEnabled) {
+        val editorialFg = ColorContrast.ensureMinContrast(border, cs.surface, look.textFloor)
+        Row(
+            modifier = interactiveModifier.padding(
+                horizontal = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+        ) {
+            Icon(
+                imageVector = presence.status.icon(),
+                contentDescription = null,
+                tint = editorialFg,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = statusLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = editorialFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onlineAutoResponseActive) {
+                Icon(
+                    imageVector = LinkpointIcons.Comms.Reply,
+                    contentDescription = null,
+                    tint = editorialFg,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .testTag("presence_status_auto_response_badge"),
+                )
+            }
+        }
+        return
+    }
     ThemedSurface(
+        onClick = onClick,
         shape = shape,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border),
+        border = look.borderStroke(color = border),
         useDefaultBorder = false,
         modifier =
         modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
             .semantics {
+                role = Role.Button
+                onClick(label = clickLabel, action = null)
                 if (onlineAutoResponseActive) {
                     stateDescription = autoResponseActiveState
                 }
             }
-            .audioClickable(
-                role = Role.Button,
-                onClickLabel = clickLabel,
-                onClick = onClick,
-            ).testTag("presence_status_chip"),
+            .testTag("presence_status_chip"),
     ) {
         Row(
             modifier = Modifier.padding(
@@ -476,7 +529,7 @@ fun PresenceSettingsDialog(
         onDismissRequest = onDismiss,
         canDismiss = !isDirty,
         onDismissBlocked = { showDiscardConfirm = true },
-        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        archetype = AdaptiveDialogArchetype.STANDARD,
         modifier = Modifier.testTag("presence_settings_dialog"),
         scrollableBody = false,
         confirmButton = {
@@ -536,7 +589,13 @@ fun PresenceSettingsDialog(
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
+            val awayBusyToggleLabel = if (awayBusyMessagesExpanded) {
+                stringResource(R.string.social_presence_collapse_away_busy_messages)
+            } else {
+                stringResource(R.string.social_presence_expand_away_busy_messages)
+            }
             ThemedSurface(
+                onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
                 shape = MaterialTheme.shapes.small,
                 containerColor = cs.surfaceContainerLow,
                 useDefaultBorder = false,
@@ -544,15 +603,10 @@ fun PresenceSettingsDialog(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(MaterialTheme.shapes.small)
-                    .audioClickable(
-                        role = Role.Button,
-                        onClickLabel = if (awayBusyMessagesExpanded) {
-                            stringResource(R.string.social_presence_collapse_away_busy_messages)
-                        } else {
-                            stringResource(R.string.social_presence_expand_away_busy_messages)
-                        },
-                        onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
-                    )
+                    .semantics {
+                        role = Role.Button
+                        onClick(label = awayBusyToggleLabel, action = null)
+                    }
                     .linkpointExpandableState(
                         expanded = awayBusyMessagesExpanded,
                         expandedStateLabel = stringResource(R.string.a11y_state_expanded),
@@ -1299,23 +1353,31 @@ fun ChatLogHistorySheet(
                                     }
                                 val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
                                 ThemedCard(
+                                    onClick = if (canNavigate) {
+                                        {
+                                            when (val target = navTarget) {
+                                                is ChatLogNavigationTarget.Local -> onOpenLocal?.invoke()
+                                                is ChatLogNavigationTarget.Im -> onOpenIm?.invoke(target.peerId, target.peerName)
+                                                is ChatLogNavigationTarget.Group -> onOpenGroup?.invoke(target.groupId, target.groupName)
+                                                null -> Unit
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
                                         .themedEnabledState(canNavigate)
                                         .clip(look.cardShape)
-                                        .audioClickable(
-                                            enabled = canNavigate,
-                                            role = Role.Button,
-                                            onClickLabel = openLabel,
-                                            onClick = {
-                                                when (val target = navTarget) {
-                                                    is ChatLogNavigationTarget.Local -> onOpenLocal?.invoke()
-                                                    is ChatLogNavigationTarget.Im -> onOpenIm?.invoke(target.peerId, target.peerName)
-                                                    is ChatLogNavigationTarget.Group -> onOpenGroup?.invoke(target.groupId, target.groupName)
-                                                    null -> Unit
+                                        .then(
+                                            if (canNavigate) {
+                                                Modifier.semantics {
+                                                    onClick(label = openLabel, action = null)
                                                 }
+                                            } else {
+                                                Modifier
                                             },
                                         )
                                         .testTag("chat_log_card_${entry.channelKey}"),

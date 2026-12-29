@@ -490,7 +490,6 @@ fun InventoryScreen(
             ResponsiveScreenContainer(
                 modifier = Modifier.fillMaxSize(),
                 maxWidth = 840.dp,
-                respectLookMeasure = false,
                 contentModifier = Modifier.testTag("inventory_screen_content"),
             ) {
                 LinkpointStateBlock(

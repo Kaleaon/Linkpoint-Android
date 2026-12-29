@@ -10,6 +10,11 @@
             android:action="app.linkpoint.viewer.action.SHORTCUT_TELEPORT_HOME"
             android:targetPackage="app.linkpoint.viewer"
             android:targetClass="app.linkpoint.viewer.LauncherShortcutActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="Teleport Home" />
+        </capability-binding>
     </shortcut>
 
     <shortcut
@@ -22,7 +27,34 @@
             android:action="app.linkpoint.viewer.action.SHORTCUT_UPLOAD_TEXTURE"
             android:targetPackage="app.linkpoint.viewer"
             android:targetClass="app.linkpoint.viewer.LauncherShortcutActivity" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="Upload Texture" />
+        </capability-binding>
     </shortcut>
+
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="app.linkpoint.viewer.action.SHORTCUT_OPEN_APP_FEATURE"
+            android:targetPackage="app.linkpoint.viewer"
+            android:targetClass="app.linkpoint.viewer.LauncherShortcutActivity">
+            <parameter
+                android:name="feature"
+                android:key="app.linkpoint.extra.SHORTCUT_FEATURE" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.GET_THING">
+        <intent
+            android:action="app.linkpoint.viewer.action.SHORTCUT_GET_THING"
+            android:targetPackage="app.linkpoint.viewer"
+            android:targetClass="app.linkpoint.viewer.LauncherShortcutActivity">
+            <parameter
+                android:name="thing.name"
+                android:key="app.linkpoint.extra.SHORTCUT_THING_NAME" />
+        </intent>
+    </capability>
 
     <share-target android:targetClass="app.linkpoint.viewer.MainActivity">
         <data android:mimeType="text/plain" />
