@@ -397,7 +397,18 @@
     </plurals>
     <string name="inventory_action_new_notecard">新建记事卡</string>
     <string name="inventory_action_sheet_close_cd">关闭 %1$s</string>
+    <string name="inventory_action_tags_and_label">标签与颜色标记</string>
+    <string name="inventory_action_tags_and_label_subtitle">添加本地标签或颜色标记</string>
     <string name="inventory_action_upload_local_asset">上传本地资产</string>
+    <string name="inventory_color_label_blue">蓝色</string>
+    <string name="inventory_color_label_gray">灰色</string>
+    <string name="inventory_color_label_green">绿色</string>
+    <string name="inventory_color_label_none">无</string>
+    <string name="inventory_color_label_orange">橙色</string>
+    <string name="inventory_color_label_pink">粉色</string>
+    <string name="inventory_color_label_purple">紫色</string>
+    <string name="inventory_color_label_red">红色</string>
+    <string name="inventory_color_label_yellow">黄色</string>
     <string name="inventory_create_bulk_upload_assets">批量上传资源</string>
     <string name="inventory_create_menu">创建</string>
     <string name="inventory_create_menu_title">在 %1$s 中创建</string>
@@ -447,6 +458,7 @@
     <string name="inventory_filter_section_more_types">更多类型（多选）</string>
     <string name="inventory_filter_section_permissions">权限（多选）</string>
     <string name="inventory_filter_section_scope">范围</string>
+    <string name="inventory_filter_section_tags_and_labels">标签与标记</string>
     <string name="inventory_filter_since_logoff">自上次注销以来</string>
     <string name="inventory_filter_since_logoff_fallback_summary">尚无上次注销记录；使用当前登录时间。</string>
     <string name="inventory_filter_since_logoff_summary">自上次会话结束以来</string>
@@ -517,6 +529,38 @@
     <string name="inventory_sheet_edit_script">编辑脚本</string>
     <string name="inventory_sheet_view_material">查看材质</string>
     <string name="inventory_sheet_view_script">查看脚本</string>
+    <string name="inventory_smart_collection_apply_action">应用或清除智能收藏</string>
+    <string name="inventory_smart_collection_delete_button">删除预设</string>
+    <string name="inventory_smart_collection_deleted_notice">已删除智能收藏“%1$s”。</string>
+    <string name="inventory_smart_collection_limit_reached">每个账号最多可保存 %1$d 个智能收藏。</string>
+    <string name="inventory_smart_collection_manage_action">重命名或删除预设</string>
+    <string name="inventory_smart_collection_manage_title">管理智能收藏</string>
+    <string name="inventory_smart_collection_name_label">预设名称</string>
+    <string name="inventory_smart_collection_name_placeholder">例如：角色扮演服装</string>
+    <string name="inventory_smart_collection_rename_button">重命名</string>
+    <string name="inventory_smart_collection_renamed_notice">已将智能收藏重命名为“%1$s”。</string>
+    <string name="inventory_smart_collection_save_button">保存</string>
+    <string name="inventory_smart_collection_save_helper">将当前筛选条件和排序方式本地保存到此账号。</string>
+    <string name="inventory_smart_collection_save_preset_button">保存预设</string>
+    <string name="inventory_smart_collection_save_title">保存智能收藏</string>
+    <string name="inventory_smart_collection_saved_notice">已保存智能收藏“%1$s”。</string>
+    <string name="inventory_smart_collection_starter_demos">待清理试用版</string>
+    <string name="inventory_smart_collection_starter_gifts">可转移礼物</string>
+    <string name="inventory_smart_collection_starter_unpacked">最近解包</string>
+    <string name="inventory_smart_collections_helper">轻点以应用或清除。长按自定义预设可重命名或删除。</string>
+    <string name="inventory_smart_collections_section_title">智能收藏</string>
+    <string name="inventory_tags_add_button">添加</string>
+    <plurals name="inventory_tags_count_summary">
+        <item quantity="other">已添加 %1$d / %2$d 个标签</item>
+    </plurals>
+    <string name="inventory_tags_editor_title">标签与标记：%1$s</string>
+    <string name="inventory_tags_input_label">新标签</string>
+    <string name="inventory_tags_input_placeholder">例如：formal, cyber, mesh</string>
+    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_remove_cd">移除标签 %1$s</string>
+    <string name="inventory_tags_section_color_label">颜色标记</string>
+    <string name="inventory_tags_section_tags">标签</string>
+    <string name="inventory_tags_suggestions_label">已有标签</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="other">永久删除回收站中的 %1$d 个项目？此操作无法撤销。</item>
     </plurals>
@@ -1334,6 +1378,10 @@
     <string name="social_people_detail_section_social">社交</string>
     <string name="social_people_detail_section_utilities">实用工具</string>
     <string name="social_people_follow">跟随</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="other">%1$d 天后诞生日</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">今天是诞生日</string>
     <string name="social_people_friends_list_empty">网格未发送好友列表。</string>
     <string name="social_people_friends_offline_empty">没有离线好友。</string>
     <string name="social_people_friends_online_empty">目前没有在线好友。</string>
@@ -1508,6 +1556,12 @@
     <string name="social_profile_edit_classified_listing">编辑分类广告</string>
     <string name="social_profile_edit_display_name">编辑显示名称</string>
     <string name="social_profile_edit_pick">编辑精选地点</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="other">相遇 %1$d 次 · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="other">相遇 %1$d 次 · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">请输入有效的现实照片 UUID 或留空。</string>
     <string name="social_profile_err_sl_portrait_uuid">请输入有效的 SL 头像 UUID 或留空。</string>
     <string name="social_profile_error_delete_classified">无法删除分类广告。</string>
@@ -1579,6 +1633,7 @@
     <plurals name="social_profile_group_roles">
         <item quantity="other">%1$d 角色</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">共同</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">%1$s 无法使用组配置文件 。</string>
     <string name="social_profile_groups_empty">没有列出任何公共团体。</string>
@@ -1621,8 +1676,23 @@
     <string name="social_profile_request_tp_sent">已向 %1$s 发送传送请求。</string>
     <string name="social_profile_resident_profile">驻地简介</string>
     <string name="social_profile_resident_uuid_clip_label">居民 UUID</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="other">距下次诞生日还有 %1$d 天</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">诞生日提醒</string>
+    <string name="social_profile_rez_day_remind_active">已设诞生日提醒</string>
+    <string name="social_profile_rez_day_remind_state_off">诞生日提醒已关闭</string>
+    <string name="social_profile_rez_day_remind_state_on">已安排诞生日提醒</string>
+    <string name="social_profile_rez_day_reminder_canceled">已取消 %1$s 的诞生日提醒</string>
+    <string name="social_profile_rez_day_reminder_description">向 %1$s 送上诞生日祝福吧。</string>
+    <string name="social_profile_rez_day_reminder_scheduled">已为 %1$s 设置每年诞生日提醒</string>
+    <string name="social_profile_rez_day_reminder_title">%1$s 的诞生日</string>
+    <string name="social_profile_rez_day_today">今天就是诞生日！</string>
     <string name="social_profile_save_pick">保存精选地点</string>
     <string name="social_profile_share_profile">分享资料</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="other">%1$d 个共同群组</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">已屏蔽 %1$s。</string>
     <string name="social_profile_status_clipboard_unavailable">无法访问剪贴板。</string>
     <string name="social_profile_status_copied_uuid">已将居民 UUID 复制到剪贴板。</string>

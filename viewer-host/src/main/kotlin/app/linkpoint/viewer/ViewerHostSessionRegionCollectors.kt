@@ -874,6 +874,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     lindenLedger.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
+                    hypergridPassportController.bindAccount(accountKey)
                     shoppingWishlistController.bindAccount(accountKey)
                     landWatchdog.bindAccount(accountKey, gridScope = activeGridCacheKey.value)
                     landWatchdog.scheduleLocaleReconciliation()

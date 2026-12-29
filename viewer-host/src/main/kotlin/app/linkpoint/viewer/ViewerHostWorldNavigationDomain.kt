@@ -6,6 +6,7 @@ import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.HypergridPassportEntry
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
@@ -68,6 +69,10 @@ interface ViewerHostWorldNavigationDomain {
     val hopItineraryStore: app.linkpoint.viewer.data.HopItineraryStore
     val shoppingWishlistStore: app.linkpoint.viewer.data.ShoppingWishlistStore
     val hopItineraryController: HopItineraryController
+    val hypergridPassportStore: app.linkpoint.viewer.data.HypergridPassportStore
+    val hypergridPassportController: HypergridPassportController
+    val pendingCrossGridTeleportTarget: MutableStateFlow<SlurlDestination?>
+    fun requestHypergridPassportHopBack(entry: HypergridPassportEntry)
     val preTeleportReadinessCoordinator: PreTeleportReadinessCoordinator
     val preTeleportReadinessPrompt: StateFlow<PreTeleportReadinessPrompt?>
     val spatialPinStore: app.linkpoint.viewer.data.SpatialPinStore
@@ -523,6 +528,20 @@ internal class ViewerHostWorldNavigationDomainImpl(
         scope = scope,
         ioDispatcher = persistenceIoDispatcher,
     )
+
+    override val hypergridPassportStore = HypergridPassportStore(app)
+
+    override val hypergridPassportController = HypergridPassportController(
+        store = hypergridPassportStore,
+        scope = scope,
+        ioDispatcher = persistenceIoDispatcher,
+    )
+
+    override val pendingCrossGridTeleportTarget = MutableStateFlow<SlurlDestination?>(null)
+
+    override fun requestHypergridPassportHopBack(entry: HypergridPassportEntry) {
+        pendingTeleportPrompt.value = entry.toSlurlDestination()
+    }
 
     /** Shared pre-teleport crowd readiness coordinator intercepting all teleport entry points. */
     override val preTeleportReadinessCoordinator: PreTeleportReadinessCoordinator = createViewerHostPreTeleportReadinessCoordinator(runtime, this)

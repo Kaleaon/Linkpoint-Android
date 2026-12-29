@@ -32,19 +32,6 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 
 /**
- * Id-derived test tag for a group row, or null for the nil UUID.
- *
- * A nil-id group has no identity to tag: emitting
- * `group_name_00000000-0000-0000-0000-000000000000` would collide
- * across every nil-id group and identify nothing (the Android
- * analogue of iOS omitting the identifier for a blank group id).
- */
-internal fun groupIdTestTag(prefix: String, id: UUID): String? = uuidIdTestTag(prefix, id)
-
-/** Applies [groupIdTestTag] as a test tag, or no tag for a nil-UUID group. */
-internal fun Modifier.testTagForGroupId(prefix: String, id: UUID): Modifier = groupIdTestTag(prefix, id)?.let { testTag(it) } ?: this
-
-/**
  * Id-derived test tag for a person/participant row, or null for the nil UUID.
  *
  * Same policy as [groupIdTestTag]: a nil-id participant has no identity to

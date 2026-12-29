@@ -11,14 +11,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -38,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
@@ -68,10 +71,12 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -223,541 +228,498 @@ internal fun ContactsScreen(
                 )
             } else {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val windowLayoutClass = LocalWindowLayoutClass.current
-                    val imeVisible = rememberImeVisible()
-                    val scrollHeaderWithList = windowLayoutClass.isCompactHeight ||
-                        maxHeight < 360.dp ||
-                        imeVisible
-                    val headerContent: @Composable () -> Unit = {
-                        if (showSubViewFilterBar) {
-                            PeopleSubScreenFilterStrip(
-                                host = host,
-                                screenKey = ScreenSubViewRegistry.SCREEN_CONTACTS,
+                    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+                    val foldHeaderIntoList = LocalWindowLayoutClass.current.isCompactHeight ||
+                        imeBottomPx > 0 ||
+                        shouldFoldSearchFilterHeaderIntoList(
+                            availableHeight = maxHeight,
+                            effectiveFontScale = currentEffectiveFontScale(),
+                        )
+                    val friendsListState = rememberLazyListState()
+                    val groupsListState = rememberLazyListState()
+                    val blockedListState = rememberLazyListState()
+                    val activeListState = when (activeSubView) {
+                        "groups" -> groupsListState
+                        "blocked" -> blockedListState
+                        else -> friendsListState
+                    }
+                    val activeListTestTag = when (activeSubView) {
+                        "groups" -> "contacts_groups_list"
+                        "blocked" -> "contacts_blocked_list"
+                        else -> "contacts_friends_list"
+                    }
+                    val activeContentPadding = when (activeSubView) {
+                        "groups", "blocked" -> PaddingValues(
+                            bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
+                        )
+
+                        else -> PaddingValues(
+                            bottom = LocalShellOverlayInsets.current.calculateBottomPadding(),
+                        )
+                    }
+                    val activeVerticalArrangement = when (activeSubView) {
+                        "groups", "blocked" -> Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing)
+                        else -> Arrangement.Top
+                    }
+
+                    val filteredGroups = if (activeSubView == "groups") {
+                        remember(
+                            groups,
+                            searchQuery,
+                            activeGroupId,
+                            activeGroupSessions,
+                            groupChat,
+                            groupNotices,
+                            chatUnread.groupCounts,
+                            unreadGroupNotices,
+                            activeLocaleTags,
+                            activeLocale,
+                        ) {
+                            GroupListSortFilter.filterAndSort(
+                                groups = groups,
+                                query = searchQuery,
+                                sortMode = GroupListSortMode.ALPHABETICAL,
+                                activeGroupId = activeGroupId,
+                                pinActiveGroup = true,
+                                activeSessions = activeGroupSessions,
+                                groupChat = groupChat,
+                                groupNotices = groupNotices,
+                                unreadChatCounts = chatUnread.groupCounts,
+                                unreadNoticeCounts = unreadGroupNotices,
+                                locale = activeLocale,
                             )
                         }
-                        ContactsDirectoryHeader(
-                            host = host,
-                            searchQuery = searchQuery,
-                            onSearchQueryChange = { searchQuery = it },
-                            onAddContactClick = { showAddDialog = true },
-                        )
-                        ThemedHorizontalDivider()
+                    } else {
+                        emptyList()
                     }
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        if (!scrollHeaderWithList) {
-                            headerContent()
+                    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+                    val canSetGroup = if (activeSubView == "groups") rememberRlvaCanSetGroup(host) else true
+
+                    val filteredMutes = if (activeSubView == "blocked") {
+                        remember(muteList, knownNames, searchQuery, activeLocaleTags, activeLocale) {
+                            val comparator = LocaleFormatters.stringComparator(locale = activeLocale)
+                            muteList
+                                .filter { entry ->
+                                    val displayName = entry.name.ifBlank { knownNames[entry.id] ?: "—" }
+                                    val typeLabel = ctx.getString(entry.type.labelRes())
+                                    matchesMuteEntryQuery(entry, displayName, typeLabel, searchQuery)
+                                }
+                                .sortedWith(
+                                    compareBy<MuteEntry, String>(comparator) { entry ->
+                                        entry.name.ifBlank { knownNames[entry.id] ?: "—" }
+                                    }.thenBy { it.id.toString() },
+                                )
                         }
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            when (activeSubView) {
-                                "groups" -> {
-                                    val filteredGroups = remember(
-                                        groups,
-                                        searchQuery,
-                                        activeGroupId,
-                                        activeGroupSessions,
-                                        groupChat,
-                                        groupNotices,
-                                        chatUnread.groupCounts,
-                                        unreadGroupNotices,
-                                        activeLocaleTags,
-                                        activeLocale,
-                                    ) {
-                                        GroupListSortFilter.filterAndSort(
-                                            groups = groups,
-                                            query = searchQuery,
-                                            sortMode = GroupListSortMode.ALPHABETICAL,
-                                            activeGroupId = activeGroupId,
-                                            pinActiveGroup = true,
-                                            activeSessions = activeGroupSessions,
-                                            groupChat = groupChat,
-                                            groupNotices = groupNotices,
-                                            unreadChatCounts = chatUnread.groupCounts,
-                                            unreadNoticeCounts = unreadGroupNotices,
-                                            locale = activeLocale,
-                                        )
+                    } else {
+                        emptyList()
+                    }
+                    val onCopyUuid: (UUID) -> Unit = { uuid ->
+                        val uuidText = uuid.toString()
+                        val copiedLabel = ctx.getString(R.string.commerce_upload_notice_copied_uuid).format(uuidText)
+                        val _ = scope.launch {
+                            clipboard.setClipEntry(
+                                ClipData.newPlainText("uuid", uuidText).toClipEntry(),
+                            )
+                            val _ = snack.showSnackbar(copiedLabel)
+                        }
+                    }
+
+                    val sortedContacts = if (activeSubView != "groups" && activeSubView != "blocked") {
+                        remember(contacts, activeLocaleTags, activeLocale) {
+                            contacts.sortedWith(
+                                compareBy<Contact, String>(
+                                    LocaleFormatters.stringComparator(locale = activeLocale),
+                                ) { it.name }.thenBy { it.id },
+                            )
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val filteredContacts = if (activeSubView != "groups" && activeSubView != "blocked") {
+                        remember(sortedContacts, contactSetState, mutedIds, searchQuery) {
+                            sortedContacts.filter { c ->
+                                val contactUuid = contactIdentityUuid(c.id)
+                                val blocked = contactUuid != null && contactUuid in mutedIds
+                                val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
+                                val displayName = resolvedSet.displayName(c.name)
+                                matchesContactQuery(
+                                    contact = c,
+                                    displayName = displayName,
+                                    setNames = if (blocked) emptyList() else resolvedSet.sets.map { it.name },
+                                    query = searchQuery,
+                                )
+                            }
+                        }
+                    } else {
+                        emptyList()
+                    }
+
+                    MovableFoldableHeaderList(
+                        foldHeaderIntoList = foldHeaderIntoList,
+                        modifier = Modifier.fillMaxSize(),
+                        headerKey = "contacts_directory_header",
+                        listState = activeListState,
+                        listModifier = {
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .testTag(activeListTestTag)
+                        },
+                        contentPadding = activeContentPadding,
+                        verticalArrangement = activeVerticalArrangement,
+                        headerContent = {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                if (showSubViewFilterBar) {
+                                    PeopleSubScreenFilterStrip(
+                                        host = host,
+                                        screenKey = ScreenSubViewRegistry.SCREEN_CONTACTS,
+                                    )
+                                }
+                                ContactsDirectoryHeader(
+                                    host = host,
+                                    searchQuery = searchQuery,
+                                    onSearchQueryChange = { searchQuery = it },
+                                    onAddContactClick = { showAddDialog = true },
+                                )
+                                ThemedHorizontalDivider()
+                            }
+                        },
+                    ) {
+                        when (activeSubView) {
+                            "groups" -> {
+                                when {
+                                    groups.isEmpty() -> {
+                                        item(key = "contacts_groups_empty") {
+                                            LinkpointStateBlock(
+                                                message = stringResource(R.string.social_contacts_groups_empty),
+                                                modifier = if (foldHeaderIntoList) {
+                                                    Modifier.fillMaxWidth()
+                                                } else {
+                                                    Modifier.fillParentMaxSize()
+                                                },
+                                            )
+                                        }
                                     }
-                                    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-                                    val canSetGroup = rememberRlvaCanSetGroup(host)
-                                    if (!scrollHeaderWithList && groups.isEmpty()) {
-                                        LinkpointStateBlock(
-                                            message = stringResource(R.string.social_contacts_groups_empty),
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else if (!scrollHeaderWithList && filteredGroups.isEmpty()) {
-                                        LinkpointStateBlock(
-                                            message = stringResource(
-                                                R.string.social_contacts_groups_filter_empty,
-                                                searchQuery.trim(),
-                                            ),
-                                            actionLabel = stringResource(R.string.social_contacts_clear_search),
-                                            onAction = { searchQuery = "" },
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        val itemHorizontalPadding = if (scrollHeaderWithList) density.screenPadding else 0.dp
-                                        LazyColumn(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("contacts_groups_list"),
-                                            contentPadding = PaddingValues(
-                                                start = if (scrollHeaderWithList) 0.dp else density.screenPadding,
-                                                top = if (scrollHeaderWithList) 0.dp else density.listSpacing,
-                                                end = if (scrollHeaderWithList) 0.dp else density.screenPadding,
-                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
-                                            ),
-                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-                                        ) {
-                                            if (scrollHeaderWithList) {
-                                                item(key = "contacts_groups_header") {
-                                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                                        headerContent()
-                                                    }
-                                                }
-                                            }
-                                            when {
-                                                groups.isEmpty() -> {
-                                                    item(key = "contacts_groups_empty") {
-                                                        LinkpointStateBlock(
-                                                            message = stringResource(R.string.social_contacts_groups_empty),
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = itemHorizontalPadding),
-                                                        )
-                                                    }
-                                                }
 
-                                                filteredGroups.isEmpty() -> {
-                                                    item(key = "contacts_groups_filter_empty") {
-                                                        LinkpointStateBlock(
-                                                            message = stringResource(
-                                                                R.string.social_contacts_groups_filter_empty,
-                                                                searchQuery.trim(),
-                                                            ),
-                                                            actionLabel = stringResource(R.string.social_contacts_clear_search),
-                                                            onAction = { searchQuery = "" },
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = itemHorizontalPadding),
-                                                        )
-                                                    }
-                                                }
+                                    filteredGroups.isEmpty() -> {
+                                        item(key = "contacts_groups_filter_empty") {
+                                            LinkpointStateBlock(
+                                                message = stringResource(
+                                                    R.string.social_contacts_groups_filter_empty,
+                                                    searchQuery.trim(),
+                                                ),
+                                                actionLabel = stringResource(R.string.social_contacts_clear_search),
+                                                onAction = { searchQuery = "" },
+                                                modifier = if (foldHeaderIntoList) {
+                                                    Modifier.fillMaxWidth()
+                                                } else {
+                                                    Modifier.fillParentMaxSize()
+                                                },
+                                            )
+                                        }
+                                    }
 
-                                                else -> {
-                                                    items(filteredGroups, key = { "contacts_group_${it.id}" }) { g ->
-                                                        val isTagActive = g.id == activeGroupId
-                                                        val isChatActive = g.id in activeGroupSessions
-                                                        val groupNoticeCount = groupNotices.count { it.groupId == g.id }
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = itemHorizontalPadding),
+                                    else -> {
+                                        item(key = "contacts_groups_top_spacer") {
+                                            Spacer(modifier = Modifier.size(density.listSpacing))
+                                        }
+                                        items(filteredGroups, key = { "contacts_group_${it.id}" }) { g ->
+                                            val isTagActive = g.id == activeGroupId
+                                            val isChatActive = g.id in activeGroupSessions
+                                            val groupNoticeCount = groupNotices.count { it.groupId == g.id }
+                                            Box(modifier = Modifier.padding(horizontal = density.screenPadding)) {
+                                                GroupListCard(
+                                                    group = g,
+                                                    isTagActive = isTagActive,
+                                                    isChatActive = isChatActive,
+                                                    groupNoticeCount = groupNoticeCount,
+                                                    memberCount = groupProfiles[g.id]?.memberCount,
+                                                    canSetGroup = canSetGroup,
+                                                    onSelectGroup = {
+                                                        host.peopleHubTab.value = PeopleHubTab.GROUPS
+                                                    },
+                                                    onOpenChat = { host.groupTarget.value = g.id to g.name },
+                                                    onToggleActiveTag = {
+                                                        val _ = host.session.activateGroup(if (isTagActive) null else g.id)
+                                                    },
+                                                    onOpenRoles = {
+                                                        host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
+                                                        host.peopleHubTab.value = PeopleHubTab.GROUPS
+                                                    },
+                                                    onToggleNotices = {
+                                                        val _ = runConnectedSessionAction(
+                                                            session = host.session,
+                                                            disconnectedMessage = disconnectedMsg,
+                                                            onDisconnected = { msg ->
+                                                                val _ = scope.launch { val _ = snack.showSnackbar(msg) }
+                                                            },
                                                         ) {
-                                                            GroupListCard(
-                                                                group = g,
-                                                                isTagActive = isTagActive,
-                                                                isChatActive = isChatActive,
-                                                                groupNoticeCount = groupNoticeCount,
-                                                                memberCount = groupProfiles[g.id]?.memberCount,
-                                                                canSetGroup = canSetGroup,
-                                                                onSelectGroup = {
-                                                                    host.peopleHubTab.value = PeopleHubTab.GROUPS
-                                                                },
-                                                                onOpenChat = { host.groupTarget.value = g.id to g.name },
-                                                                onToggleActiveTag = {
-                                                                    val _ = host.session.activateGroup(if (isTagActive) null else g.id)
-                                                                },
-                                                                onOpenRoles = {
-                                                                    host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
-                                                                    host.peopleHubTab.value = PeopleHubTab.GROUPS
-                                                                },
-                                                                onToggleNotices = {
-                                                                    val _ = runConnectedSessionAction(
-                                                                        session = host.session,
-                                                                        disconnectedMessage = disconnectedMsg,
-                                                                        onDisconnected = { msg ->
-                                                                            val _ = scope.launch { val _ = snack.showSnackbar(msg) }
-                                                                        },
-                                                                    ) {
-                                                                        host.session.setGroupAcceptNotices(
-                                                                            groupId = g.id,
-                                                                            acceptNotices = !g.acceptNotices,
-                                                                            listInProfile = g.listInProfile,
-                                                                        )
-                                                                    }
-                                                                },
+                                                            host.session.setGroupAcceptNotices(
+                                                                groupId = g.id,
+                                                                acceptNotices = !g.acceptNotices,
+                                                                listInProfile = g.listInProfile,
                                                             )
                                                         }
-                                                    }
-                                                }
+                                                    },
+                                                )
                                             }
                                         }
                                     }
                                 }
+                            }
 
-                                "blocked" -> {
-                                    val filteredMutes = remember(muteList, knownNames, searchQuery, activeLocaleTags, activeLocale) {
-                                        val comparator = LocaleFormatters.stringComparator(locale = activeLocale)
-                                        muteList
-                                            .filter { entry ->
-                                                val displayName = entry.name.ifBlank { knownNames[entry.id] ?: "—" }
-                                                val typeLabel = ctx.getString(entry.type.labelRes())
-                                                matchesMuteEntryQuery(entry, displayName, typeLabel, searchQuery)
-                                            }
-                                            .sortedWith(
-                                                compareBy<MuteEntry, String>(comparator) { entry ->
-                                                    entry.name.ifBlank { knownNames[entry.id] ?: "—" }
-                                                }.thenBy { it.id.toString() },
+                            "blocked" -> {
+                                when {
+                                    muteList.isEmpty() -> {
+                                        item(key = "contacts_blocked_empty") {
+                                            LinkpointStateBlock(
+                                                message = stringResource(R.string.social_contacts_blocked_empty),
+                                                modifier = if (foldHeaderIntoList) {
+                                                    Modifier.fillMaxWidth()
+                                                } else {
+                                                    Modifier.fillParentMaxSize()
+                                                },
                                             )
-                                    }
-                                    val onCopyUuid: (UUID) -> Unit = { uuid ->
-                                        val uuidText = uuid.toString()
-                                        val copiedLabel = ctx.getString(R.string.commerce_upload_notice_copied_uuid).format(uuidText)
-                                        val _ = scope.launch {
-                                            clipboard.setClipEntry(
-                                                ClipData.newPlainText("uuid", uuidText).toClipEntry(),
-                                            )
-                                            val _ = snack.showSnackbar(copiedLabel)
                                         }
                                     }
-                                    if (!scrollHeaderWithList && muteList.isEmpty()) {
-                                        LinkpointStateBlock(
-                                            message = stringResource(R.string.social_contacts_blocked_empty),
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else if (!scrollHeaderWithList && filteredMutes.isEmpty()) {
-                                        LinkpointStateBlock(
-                                            message = stringResource(
-                                                R.string.social_contacts_blocked_filter_empty,
-                                                searchQuery.trim(),
-                                            ),
-                                            actionLabel = stringResource(R.string.social_contacts_clear_search),
-                                            onAction = { searchQuery = "" },
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        val itemHorizontalPadding = if (scrollHeaderWithList) density.screenPadding else 0.dp
-                                        LazyColumn(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("contacts_blocked_list"),
-                                            contentPadding = PaddingValues(
-                                                start = if (scrollHeaderWithList) 0.dp else density.screenPadding,
-                                                top = if (scrollHeaderWithList) 0.dp else density.listSpacing,
-                                                end = if (scrollHeaderWithList) 0.dp else density.screenPadding,
-                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding() + density.sectionSpacing,
-                                            ),
-                                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-                                        ) {
-                                            if (scrollHeaderWithList) {
-                                                item(key = "contacts_blocked_header") {
-                                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                                        headerContent()
-                                                    }
-                                                }
-                                            }
-                                            when {
-                                                muteList.isEmpty() -> {
-                                                    item(key = "contacts_blocked_empty") {
-                                                        LinkpointStateBlock(
-                                                            message = stringResource(R.string.social_contacts_blocked_empty),
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = itemHorizontalPadding),
-                                                        )
-                                                    }
-                                                }
 
-                                                filteredMutes.isEmpty() -> {
-                                                    item(key = "contacts_blocked_filter_empty") {
-                                                        LinkpointStateBlock(
-                                                            message = stringResource(
-                                                                R.string.social_contacts_blocked_filter_empty,
-                                                                searchQuery.trim(),
-                                                            ),
-                                                            actionLabel = stringResource(R.string.social_contacts_clear_search),
-                                                            onAction = { searchQuery = "" },
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = itemHorizontalPadding),
-                                                        )
-                                                    }
-                                                }
+                                    filteredMutes.isEmpty() -> {
+                                        item(key = "contacts_blocked_filter_empty") {
+                                            LinkpointStateBlock(
+                                                message = stringResource(
+                                                    R.string.social_contacts_blocked_filter_empty,
+                                                    searchQuery.trim(),
+                                                ),
+                                                actionLabel = stringResource(R.string.social_contacts_clear_search),
+                                                onAction = { searchQuery = "" },
+                                                modifier = if (foldHeaderIntoList) {
+                                                    Modifier.fillMaxWidth()
+                                                } else {
+                                                    Modifier.fillParentMaxSize()
+                                                },
+                                            )
+                                        }
+                                    }
 
-                                                else -> {
-                                                    items(
-                                                        filteredMutes,
-                                                        key = { entry -> "contacts_mute_${entry.type.code}_${entry.id}_${entry.name}" },
-                                                    ) { entry ->
-                                                        val displayName = entry.name.ifBlank { knownNames[entry.id] ?: "—" }
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .padding(horizontal = itemHorizontalPadding),
-                                                        ) {
-                                                            MuteEntryCard(
-                                                                entry = entry,
-                                                                displayName = displayName,
-                                                                onCopyUuid = onCopyUuid,
-                                                                onUnblock = { host.session.unmuteEntry(entry) },
-                                                                onToggleFlag = { flag ->
-                                                                    host.session.muteEntity(
-                                                                        id = entry.id,
-                                                                        name = entry.name,
-                                                                        isObject = entry.type == MuteType.OBJECT,
-                                                                        flags = toggleMutePropertyFlag(entry.flags, flag),
-                                                                        muteType = entry.type,
-                                                                    )
-                                                                },
-                                                            )
-                                                        }
-                                                    }
-                                                }
+                                    else -> {
+                                        item(key = "contacts_blocked_top_spacer") {
+                                            Spacer(modifier = Modifier.size(density.listSpacing))
+                                        }
+                                        items(
+                                            filteredMutes,
+                                            key = { entry -> "contacts_mute_${entry.type.code}_${entry.id}_${entry.name}" },
+                                        ) { entry ->
+                                            val displayName = entry.name.ifBlank { knownNames[entry.id] ?: "—" }
+                                            Box(modifier = Modifier.padding(horizontal = density.screenPadding)) {
+                                                MuteEntryCard(
+                                                    entry = entry,
+                                                    displayName = displayName,
+                                                    onCopyUuid = onCopyUuid,
+                                                    onUnblock = { host.session.unmuteEntry(entry) },
+                                                    onToggleFlag = { flag ->
+                                                        host.session.muteEntity(
+                                                            id = entry.id,
+                                                            name = entry.name,
+                                                            isObject = entry.type == MuteType.OBJECT,
+                                                            flags = toggleMutePropertyFlag(entry.flags, flag),
+                                                            muteType = entry.type,
+                                                        )
+                                                    },
+                                                )
                                             }
                                         }
                                     }
                                 }
+                            }
 
-                                else -> {
-                                    val sortedContacts = remember(contacts, activeLocaleTags, activeLocale) {
-                                        contacts.sortedWith(
-                                            compareBy<Contact, String>(
-                                                LocaleFormatters.stringComparator(locale = activeLocale),
-                                            ) { it.name }.thenBy { it.id },
-                                        )
+                            else -> {
+                                when {
+                                    contacts.isEmpty() -> {
+                                        item(key = "contacts_friends_empty") {
+                                            LinkpointStateBlock(
+                                                message = stringResource(R.string.social_contacts_empty_hint),
+                                                actionLabel = stringResource(R.string.social_contacts_add_contact),
+                                                onAction = { showAddDialog = true },
+                                                modifier = if (foldHeaderIntoList) {
+                                                    Modifier.fillMaxWidth()
+                                                } else {
+                                                    Modifier.fillParentMaxSize()
+                                                },
+                                            )
+                                        }
                                     }
-                                    val filteredContacts = remember(sortedContacts, contactSetState, mutedIds, searchQuery) {
-                                        sortedContacts.filter { c ->
-                                            val contactUuid = contactIdentityUuid(c.id)
+
+                                    filteredContacts.isEmpty() -> {
+                                        item(key = "contacts_friends_filter_empty") {
+                                            LinkpointStateBlock(
+                                                message = stringResource(
+                                                    R.string.social_contacts_filter_empty,
+                                                    searchQuery.trim(),
+                                                ),
+                                                actionLabel = stringResource(R.string.social_contacts_clear_search),
+                                                onAction = { searchQuery = "" },
+                                                modifier = if (foldHeaderIntoList) {
+                                                    Modifier.fillMaxWidth()
+                                                } else {
+                                                    Modifier.fillParentMaxSize()
+                                                },
+                                            )
+                                        }
+                                    }
+
+                                    else -> {
+                                        items(filteredContacts, key = { it.id }) { c ->
+                                            val contactUuid = remember(c.id) { contactIdentityUuid(c.id) }
                                             val blocked = contactUuid != null && contactUuid in mutedIds
                                             val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
                                             val displayName = resolvedSet.displayName(c.name)
-                                            matchesContactQuery(
-                                                contact = c,
-                                                displayName = displayName,
-                                                setNames = if (blocked) emptyList() else resolvedSet.sets.map { it.name },
-                                                query = searchQuery,
-                                            )
-                                        }
-                                    }
-                                    if (!scrollHeaderWithList && contacts.isEmpty()) {
-                                        LinkpointStateBlock(
-                                            message = stringResource(R.string.social_contacts_empty_hint),
-                                            actionLabel = stringResource(R.string.social_contacts_add_contact),
-                                            onAction = { showAddDialog = true },
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(rememberScrollState()),
-                                        )
-                                    } else if (!scrollHeaderWithList && filteredContacts.isEmpty()) {
-                                        LinkpointStateBlock(
-                                            message = stringResource(
-                                                R.string.social_contacts_filter_empty,
-                                                searchQuery.trim(),
-                                            ),
-                                            actionLabel = stringResource(R.string.social_contacts_clear_search),
-                                            onAction = { searchQuery = "" },
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .verticalScroll(rememberScrollState()),
-                                        )
-                                    } else {
-                                        LazyColumn(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .testTag("contacts_friends_list"),
-                                            contentPadding = PaddingValues(
-                                                bottom = LocalShellOverlayInsets.current.calculateBottomPadding(),
-                                            ),
-                                        ) {
-                                            if (scrollHeaderWithList) {
-                                                item(key = "contacts_friends_header") {
-                                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                                        headerContent()
-                                                    }
-                                                }
-                                            }
-                                            when {
-                                                contacts.isEmpty() -> {
-                                                    item(key = "contacts_friends_empty") {
-                                                        LinkpointStateBlock(
-                                                            message = stringResource(R.string.social_contacts_empty_hint),
-                                                            actionLabel = stringResource(R.string.social_contacts_add_contact),
-                                                            onAction = { showAddDialog = true },
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                        )
-                                                    }
-                                                }
-
-                                                filteredContacts.isEmpty() -> {
-                                                    item(key = "contacts_friends_filter_empty") {
-                                                        LinkpointStateBlock(
-                                                            message = stringResource(
-                                                                R.string.social_contacts_filter_empty,
-                                                                searchQuery.trim(),
-                                                            ),
-                                                            actionLabel = stringResource(R.string.social_contacts_clear_search),
-                                                            onAction = { searchQuery = "" },
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                        )
-                                                    }
-                                                }
-
-                                                else -> {
-                                                    items(filteredContacts, key = { it.id }) { c ->
-                                                        val contactUuid = remember(c.id) { contactIdentityUuid(c.id) }
-                                                        val blocked = contactUuid != null && contactUuid in mutedIds
-                                                        val resolvedSet = ContactSets.resolve(contactSetState, contactUuid, isBlocked = blocked)
-                                                        val displayName = resolvedSet.displayName(c.name)
-                                                        SafeListItem(
-                                                            headlineContent = {
-                                                                Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            SafeListItem(
+                                                headlineContent = {
+                                                    Text(displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                },
+                                                supportingContent = {
+                                                    Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
+                                                        Text(
+                                                            text = listOf(
+                                                                if (resolvedSet.hasAlias) c.name else null,
+                                                                c.note.takeIf { it.isNotBlank() },
+                                                                c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
+                                                            ).filterNotNull().joinToString(" · ").ifBlank {
+                                                                stringResource(R.string.social_contacts_no_note_or_links)
                                                             },
-                                                            supportingContent = {
-                                                                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
-                                                                    Text(
-                                                                        text = listOf(
-                                                                            if (resolvedSet.hasAlias) c.name else null,
-                                                                            c.note.takeIf { it.isNotBlank() },
-                                                                            c.links.joinToString(", ") { it.label }.takeIf { it.isNotBlank() },
-                                                                        ).filterNotNull().joinToString(" · ").ifBlank {
-                                                                            stringResource(R.string.social_contacts_no_note_or_links)
-                                                                        },
-                                                                        maxLines = 2,
-                                                                        overflow = TextOverflow.Ellipsis,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        if (!blocked && resolvedSet.sets.isNotEmpty()) {
+                                                            FlowRow(
+                                                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                                                                verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
+                                                            ) {
+                                                                for (set in resolvedSet.sets.take(3)) {
+                                                                    ContactSetBadge(
+                                                                        set = set,
+                                                                        modifier = Modifier.testTagForContactId("contact_set_badge", c.id, set.id),
                                                                     )
-                                                                    if (!blocked && resolvedSet.sets.isNotEmpty()) {
-                                                                        FlowRow(
-                                                                            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                                                                            verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
-                                                                        ) {
-                                                                            for (set in resolvedSet.sets.take(3)) {
-                                                                                ContactSetBadge(
-                                                                                    set = set,
-                                                                                    modifier = Modifier.testTagForContactId("contact_set_badge", c.id, set.id),
-                                                                                )
-                                                                            }
-                                                                        }
-                                                                    }
                                                                 }
-                                                            },
-                                                            trailingContent = {
-                                                                ThemedFlowActionRow(
-                                                                    fillMaxWidth = false,
-                                                                    horizontalSpacing = 0.dp,
-                                                                    verticalSpacing = 2.dp,
-                                                                    itemVerticalAlignment = Alignment.CenterVertically,
-                                                                ) {
-                                                                    if (contactUuid != null) {
-                                                                        ThemedIconButton(
-                                                                            onClick = { host.imTarget.value = contactUuid to c.name },
-                                                                            modifier = Modifier
-                                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                                .testTagForContactId("contact_im", c.id),
-                                                                        ) {
-                                                                            Icon(
-                                                                                LinkpointIcons.Comms.Chat,
-                                                                                contentDescription = stringResource(
-                                                                                    R.string.social_contacts_send_im_cd,
-                                                                                    c.name,
-                                                                                ),
-                                                                            )
-                                                                        }
-                                                                        ThemedIconButton(
-                                                                            onClick = { host.openProfile(contactUuid, c.name) },
-                                                                            modifier = Modifier
-                                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                                .testTagForContactId("contact_open_profile", c.id),
-                                                                        ) {
-                                                                            Icon(
-                                                                                LinkpointIcons.Avatar.Profile,
-                                                                                contentDescription = stringResource(
-                                                                                    R.string.social_contacts_open_profile_cd,
-                                                                                    c.name,
-                                                                                ),
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                    ThemedIconButton(
-                                                                        onClick = { editing = c },
-                                                                        modifier = Modifier
-                                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                            .testTagForContactId("contact_edit", c.id),
-                                                                    ) {
-                                                                        Icon(
-                                                                            LinkpointIcons.Action.Edit,
-                                                                            contentDescription = stringResource(
-                                                                                R.string.social_contacts_edit_cd,
-                                                                                c.name,
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                    ThemedIconButton(
-                                                                        onClick = {
-                                                                            val removed = c
-                                                                            host.deleteContact(removed.id)
-                                                                            val msg = ctx.getString(
-                                                                                R.string.shell_more_contact_deleted_undo,
-                                                                                removed.name,
-                                                                            )
-                                                                            val undoLabel = ctx.getString(R.string.shell_undo_action)
-                                                                            val _ = scope.launch {
-                                                                                showUndoSnackbar(snack, msg, undoLabel) {
-                                                                                    host.saveContact(removed)
-                                                                                }
-                                                                            }
-                                                                        },
-                                                                        modifier = Modifier
-                                                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                            .testTagForContactId("contact_delete", c.id),
-                                                                    ) {
-                                                                        Icon(
-                                                                            LinkpointIcons.Action.Trash,
-                                                                            contentDescription = stringResource(
-                                                                                R.string.social_contacts_delete_cd,
-                                                                                c.name,
-                                                                            ),
-                                                                        )
-                                                                    }
-                                                                }
-                                                            },
-                                                            role = Role.Button,
-                                                            onClick = { editing = c },
-                                                        )
-                                                        ThemedFlowActionRow(
-                                                            modifier = Modifier.padding(
-                                                                start = density.screenPadding,
-                                                                end = density.screenPadding,
-                                                                bottom = density.listSpacing,
-                                                            ),
-                                                            horizontalSpacing = density.listSpacing,
-                                                            verticalSpacing = density.listSpacing,
-                                                        ) {
-                                                            for (l in c.links.filter { it.url != null }) {
-                                                                ThemedChip(
-                                                                    onClick = {
-                                                                        // Only validated http(s) links are ever stored, so this cannot open anything else.
-                                                                        val intent = Intent(
-                                                                            Intent.ACTION_VIEW,
-                                                                            checkNotNull(l.url).toUri(),
-                                                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                                        try {
-                                                                            ctx.startActivity(intent)
-                                                                        } catch (_: ActivityNotFoundException) {
-                                                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
-                                                                            val _ = scope.launch { val _ = snack.showSnackbar(msg) }
-                                                                        } catch (_: SecurityException) {
-                                                                            val msg = ctx.getString(R.string.contacts_open_link_failed)
-                                                                            val _ = scope.launch { val _ = snack.showSnackbar(msg) }
-                                                                        }
-                                                                    },
-                                                                    label = { Text(l.label) },
-                                                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                trailingContent = {
+                                                    ThemedFlowActionRow(
+                                                        fillMaxWidth = false,
+                                                        horizontalSpacing = 0.dp,
+                                                        verticalSpacing = 2.dp,
+                                                        itemVerticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        if (contactUuid != null) {
+                                                            ThemedIconButton(
+                                                                onClick = { host.imTarget.value = contactUuid to c.name },
+                                                                modifier = Modifier
+                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                    .testTagForContactId("contact_im", c.id),
+                                                            ) {
+                                                                Icon(
+                                                                    LinkpointIcons.Comms.Chat,
+                                                                    contentDescription = stringResource(
+                                                                        R.string.social_contacts_send_im_cd,
+                                                                        c.name,
+                                                                    ),
+                                                                )
+                                                            }
+                                                            ThemedIconButton(
+                                                                onClick = { host.openProfile(contactUuid, c.name) },
+                                                                modifier = Modifier
+                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                    .testTagForContactId("contact_open_profile", c.id),
+                                                            ) {
+                                                                Icon(
+                                                                    LinkpointIcons.Avatar.Profile,
+                                                                    contentDescription = stringResource(
+                                                                        R.string.social_contacts_open_profile_cd,
+                                                                        c.name,
+                                                                    ),
                                                                 )
                                                             }
                                                         }
-                                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                                        ThemedIconButton(
+                                                            onClick = { editing = c },
+                                                            modifier = Modifier
+                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                .testTagForContactId("contact_edit", c.id),
+                                                        ) {
+                                                            Icon(
+                                                                LinkpointIcons.Action.Edit,
+                                                                contentDescription = stringResource(
+                                                                    R.string.social_contacts_edit_cd,
+                                                                    c.name,
+                                                                ),
+                                                            )
+                                                        }
+                                                        ThemedIconButton(
+                                                            onClick = {
+                                                                val removed = c
+                                                                host.deleteContact(removed.id)
+                                                                val msg = ctx.getString(
+                                                                    R.string.shell_more_contact_deleted_undo,
+                                                                    removed.name,
+                                                                )
+                                                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                                                val _ = scope.launch {
+                                                                    showUndoSnackbar(snack, msg, undoLabel) {
+                                                                        host.saveContact(removed)
+                                                                    }
+                                                                }
+                                                            },
+                                                            modifier = Modifier
+                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                                .testTagForContactId("contact_delete", c.id),
+                                                        ) {
+                                                            Icon(
+                                                                LinkpointIcons.Action.Trash,
+                                                                contentDescription = stringResource(
+                                                                    R.string.social_contacts_delete_cd,
+                                                                    c.name,
+                                                                ),
+                                                            )
+                                                        }
                                                     }
+                                                },
+                                                role = Role.Button,
+                                                onClick = { editing = c },
+                                            )
+                                            ThemedFlowActionRow(
+                                                modifier = Modifier.padding(
+                                                    start = density.screenPadding,
+                                                    end = density.screenPadding,
+                                                    bottom = density.listSpacing,
+                                                ),
+                                                horizontalSpacing = density.listSpacing,
+                                                verticalSpacing = density.listSpacing,
+                                            ) {
+                                                for (l in c.links.filter { it.url != null }) {
+                                                    ThemedChip(
+                                                        onClick = {
+                                                            // Only validated http(s) links are ever stored, so this cannot open anything else.
+                                                            val intent = Intent(
+                                                                Intent.ACTION_VIEW,
+                                                                checkNotNull(l.url).toUri(),
+                                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            try {
+                                                                ctx.startActivity(intent)
+                                                            } catch (_: ActivityNotFoundException) {
+                                                                val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                                                val _ = scope.launch { val _ = snack.showSnackbar(msg) }
+                                                            } catch (_: SecurityException) {
+                                                                val msg = ctx.getString(R.string.contacts_open_link_failed)
+                                                                val _ = scope.launch { val _ = snack.showSnackbar(msg) }
+                                                            }
+                                                        },
+                                                        label = { Text(l.label) },
+                                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                                    )
                                                 }
+                                                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                             }
                                         }
                                     }

@@ -453,7 +453,18 @@
     </plurals>
     <string name="inventory_action_new_notecard">Nouvelle note</string>
     <string name="inventory_action_sheet_close_cd">Fermer %1$s</string>
+    <string name="inventory_action_tags_and_label">Tags et étiquette</string>
+    <string name="inventory_action_tags_and_label_subtitle">Ajouter des tags locaux ou une étiquette couleur</string>
     <string name="inventory_action_upload_local_asset">Téléverser une ressource locale</string>
+    <string name="inventory_color_label_blue">Bleu</string>
+    <string name="inventory_color_label_gray">Gris</string>
+    <string name="inventory_color_label_green">Vert</string>
+    <string name="inventory_color_label_none">Aucun</string>
+    <string name="inventory_color_label_orange">Orangé</string>
+    <string name="inventory_color_label_pink">Rose</string>
+    <string name="inventory_color_label_purple">Violet</string>
+    <string name="inventory_color_label_red">Rouge</string>
+    <string name="inventory_color_label_yellow">Jaune</string>
     <string name="inventory_create_bulk_upload_assets">Téléverser des ressources en lot</string>
     <string name="inventory_create_menu">Créer</string>
     <string name="inventory_create_menu_title">Créer dans %1$s</string>
@@ -507,6 +518,7 @@
     <string name="inventory_filter_section_more_types">Autres types (sélection multiple)</string>
     <string name="inventory_filter_section_permissions">Permissions (sélection multiple)</string>
     <string name="inventory_filter_section_scope">Portée</string>
+    <string name="inventory_filter_section_tags_and_labels">Tags et étiquettes</string>
     <string name="inventory_filter_since_logoff">Depuis la déconnexion</string>
     <string name="inventory_filter_since_logoff_fallback_summary">Aucune déconnexion précédente ; heure de connexion actuelle utilisée.</string>
     <string name="inventory_filter_since_logoff_summary">Depuis la fin de la session précédente</string>
@@ -579,6 +591,40 @@
     <string name="inventory_sheet_edit_script">Modifier le script</string>
     <string name="inventory_sheet_view_material">Afficher le matériau</string>
     <string name="inventory_sheet_view_script">Afficher le script</string>
+    <string name="inventory_smart_collection_apply_action">Appliquer ou effacer la collection intelligente</string>
+    <string name="inventory_smart_collection_delete_button">Supprimer le préréglage</string>
+    <string name="inventory_smart_collection_deleted_notice">Collection intelligente « %1$s » supprimée.</string>
+    <string name="inventory_smart_collection_limit_reached">Vous pouvez enregistrer jusqu’à %1$d collections intelligentes par compte.</string>
+    <string name="inventory_smart_collection_manage_action">Renommer ou supprimer le préréglage</string>
+    <string name="inventory_smart_collection_manage_title">Gérer la collection intelligente</string>
+    <string name="inventory_smart_collection_name_label">Nom du préréglage</string>
+    <string name="inventory_smart_collection_name_placeholder">ex. Tenues de jeu de rôle</string>
+    <string name="inventory_smart_collection_rename_button">Renommer</string>
+    <string name="inventory_smart_collection_renamed_notice">Collection intelligente renommée en « %1$s ».</string>
+    <string name="inventory_smart_collection_save_button">Enregistrer</string>
+    <string name="inventory_smart_collection_save_helper">Enregistre localement vos filtres et votre tri actuels pour ce compte.</string>
+    <string name="inventory_smart_collection_save_preset_button">Enregistrer le préréglage</string>
+    <string name="inventory_smart_collection_save_title">Enregistrer la collection intelligente</string>
+    <string name="inventory_smart_collection_saved_notice">Collection intelligente « %1$s » enregistrée.</string>
+    <string name="inventory_smart_collection_starter_demos">Démos à nettoyer</string>
+    <string name="inventory_smart_collection_starter_gifts">Cadeaux transférables</string>
+    <string name="inventory_smart_collection_starter_unpacked">Déballés récemment</string>
+    <string name="inventory_smart_collections_helper">Touchez pour appliquer ou effacer. Appuyez longuement sur un préréglage personnalisé pour le renommer ou le supprimer.</string>
+    <string name="inventory_smart_collections_section_title">Collections intelligentes</string>
+    <string name="inventory_tags_add_button">Ajouter</string>
+    <plurals name="inventory_tags_count_summary">
+        <item quantity="one">%1$d sur %2$d tag</item>
+        <item quantity="many">%1$d sur %2$d tags</item>
+        <item quantity="other">%1$d sur %2$d tags</item>
+    </plurals>
+    <string name="inventory_tags_editor_title">Tags et étiquette : %1$s</string>
+    <string name="inventory_tags_input_label">Nouveau tag</string>
+    <string name="inventory_tags_input_placeholder">ex. formel, cyber, mesh</string>
+    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_remove_cd">Retirer le tag %1$s</string>
+    <string name="inventory_tags_section_color_label">Étiquette couleur</string>
+    <string name="inventory_tags_section_tags">Mots-clés</string>
+    <string name="inventory_tags_suggestions_label">Tags existants</string>
     <plurals name="inventory_trash_empty_confirm_count">
         <item quantity="one">Supprimer définitivement %1$d élément dans la corbeille ? Cette action est irréversible.</item>
         <item quantity="many">Supprimer définitivement %1$d éléments dans la corbeille ? Cette action est irréversible.</item>
@@ -1478,6 +1524,12 @@
     <string name="social_people_detail_section_social">Social</string>
     <string name="social_people_detail_section_utilities">Utilitaires</string>
     <string name="social_people_follow">Suivre</string>
+    <plurals name="social_people_friend_rez_day_in_days">
+        <item quantity="one">Anniversaire dans %1$d jour</item>
+        <item quantity="many">Anniversaire dans %1$d jours</item>
+        <item quantity="other">Anniversaire dans %1$d jours</item>
+    </plurals>
+    <string name="social_people_friend_rez_day_today">Anniversaire aujourd’hui</string>
     <string name="social_people_friends_list_empty">La grille n\'a envoyé aucune liste d\'amis.</string>
     <string name="social_people_friends_offline_empty">Aucun ami hors ligne.</string>
     <string name="social_people_friends_online_empty">Aucun ami en ligne pour le moment.</string>
@@ -1656,6 +1708,16 @@
     <string name="social_profile_edit_classified_listing">Modifier la petite annonce</string>
     <string name="social_profile_edit_display_name">Modifier le nom de l\'affichage</string>
     <string name="social_profile_edit_pick">Modifier le favori</string>
+    <plurals name="social_profile_encounter_with_region_time">
+        <item quantity="one">Croisé %1$d fois · %2$s · %3$s</item>
+        <item quantity="many">Croisé %1$d fois · %2$s · %3$s</item>
+        <item quantity="other">Croisé %1$d fois · %2$s · %3$s</item>
+    </plurals>
+    <plurals name="social_profile_encounter_with_time">
+        <item quantity="one">Croisé %1$d fois · %2$s</item>
+        <item quantity="many">Croisé %1$d fois · %2$s</item>
+        <item quantity="other">Croisé %1$d fois · %2$s</item>
+    </plurals>
     <string name="social_profile_err_fl_photo_uuid">Saisissez un UUID de photo vie réelle valide ou laissez vide.</string>
     <string name="social_profile_err_sl_portrait_uuid">Saisissez un UUID de portrait SL valide ou laissez vide.</string>
     <string name="social_profile_error_delete_classified">Impossible de supprimer la petite annonce.</string>
@@ -1731,6 +1793,7 @@
         <item quantity="many">Rôles %1$d</item>
         <item quantity="other">Rôles %1$d</item>
     </plurals>
+    <string name="social_profile_group_shared_badge">Commun</string>
     <string name="social_profile_group_stats">%1$s · %2$s · %3$s · %4$s</string>
     <string name="social_profile_group_unavailable">Profil de groupe non disponible pour %1$s.</string>
     <string name="social_profile_groups_empty">Aucun groupe public n\'est inscrit sur la liste.</string>
@@ -1773,8 +1836,27 @@
     <string name="social_profile_request_tp_sent">Demande de téléportation envoyée à %1$s.</string>
     <string name="social_profile_resident_profile">Profil des résidents</string>
     <string name="social_profile_resident_uuid_clip_label">UUID du résident</string>
+    <plurals name="social_profile_rez_day_in_days">
+        <item quantity="one">Prochain anniversaire dans %1$d jour</item>
+        <item quantity="many">Prochain anniversaire dans %1$d jours</item>
+        <item quantity="other">Prochain anniversaire dans %1$d jours</item>
+    </plurals>
+    <string name="social_profile_rez_day_remind_action">Rappeler l’anniversaire</string>
+    <string name="social_profile_rez_day_remind_active">Rappel programmé</string>
+    <string name="social_profile_rez_day_remind_state_off">Rappel d’anniversaire désactivé</string>
+    <string name="social_profile_rez_day_remind_state_on">Rappel d’anniversaire programmé</string>
+    <string name="social_profile_rez_day_reminder_canceled">Rappel d’anniversaire annulé pour %1$s</string>
+    <string name="social_profile_rez_day_reminder_description">Souhaitez un joyeux anniversaire de rez à %1$s.</string>
+    <string name="social_profile_rez_day_reminder_scheduled">Rappel annuel d’anniversaire programmé pour %1$s</string>
+    <string name="social_profile_rez_day_reminder_title">Anniversaire de rez de %1$s</string>
+    <string name="social_profile_rez_day_today">Anniversaire de rez aujourd’hui !</string>
     <string name="social_profile_save_pick">Enregistrer le favori</string>
     <string name="social_profile_share_profile">Partager le profil</string>
+    <plurals name="social_profile_shared_groups_count">
+        <item quantity="one">%1$d groupe en commun</item>
+        <item quantity="many">%1$d groupes en commun</item>
+        <item quantity="other">%1$d groupes en commun</item>
+    </plurals>
     <string name="social_profile_status_blocked_resident">%1$s bloqué.</string>
     <string name="social_profile_status_clipboard_unavailable">Impossible d\'accéder au presse-papiers.</string>
     <string name="social_profile_status_copied_uuid">UUID du résident copié dans le presse-papiers.</string>

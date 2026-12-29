@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,10 +27,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -125,6 +129,7 @@ internal fun OfflineInventoryTab(
     var currentFolderId by rememberSaveable(account.canonicalScope) { mutableStateOf<String?>(null) }
     var statusMessage by remember(account.canonicalScope) { mutableStateOf<OfflineInventoryStatusMessage?>(null) }
     var openedNotecard by remember(account.canonicalScope) { mutableStateOf<OpenedOfflineNotecard?>(null) }
+    val listState = key(account.canonicalScope) { rememberLazyListState() }
 
     LaunchedEffect(account.canonicalScope, searchQuery) {
         if (searchQuery.isEmpty()) {
@@ -239,10 +244,11 @@ internal fun OfflineInventoryTab(
         }
     }
 
-    val scrollChromeWithList = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
     val look = LocalLinkpointLook.current
-    val headerExtraBottomSpace = (density.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
-    val tabControlsContent: @Composable () -> Unit = {
+    val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+
+    val controlsContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -295,7 +301,7 @@ internal fun OfflineInventoryTab(
                     .horizontalScroll(rememberScrollState())
                     .selectableGroup()
                     .testTag("offline_hub_inventory_filters"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (filter in OfflineInventoryAssetFilter.entries) {
@@ -343,13 +349,19 @@ internal fun OfflineInventoryTab(
         }
     }
 
-    if (scrollChromeWithList) {
+    val latestControlsContent by rememberUpdatedState(controlsContent)
+    val movableControlsContent = remember {
+        movableContentOf { latestControlsContent() }
+    }
+
+    if (useUnifiedScroll) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("offline_hub_inventory_tab"),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("offline_hub_inventory_list"),
@@ -373,13 +385,17 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .padding(bottom = headerExtraBottomSpace),
                     ) {
-                        tabControlsContent()
+                        movableControlsContent()
                     }
                 }
                 when {
                     loadedIndex == null -> {
                         item(key = "offline_hub_inventory_loading") {
-                            SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                            SkeletonCardList(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = LocalLinkpointDensity.current.listSpacing),
+                            )
                         }
                     }
 
@@ -388,7 +404,9 @@ internal fun OfflineInventoryTab(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                    .padding(
+                                        vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                    )
                                     .testTag("offline_hub_inventory_empty"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -407,7 +425,9 @@ internal fun OfflineInventoryTab(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        )
                                         .testTag("offline_hub_inventory_empty_search"),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -454,10 +474,10 @@ internal fun OfflineInventoryTab(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(bottom = headerExtraBottomSpace)
                                         .horizontalScroll(rememberScrollState())
+                                        .padding(bottom = headerExtraBottomSpace)
                                         .testTag("offline_hub_inventory_breadcrumbs"),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
@@ -481,12 +501,15 @@ internal fun OfflineInventoryTab(
                                     }
                                 }
                             }
+
                             if (activeFolder.subfolders.isEmpty() && activeFolder.items.isEmpty()) {
                                 item(key = "offline_hub_inventory_folder_empty") {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                            .padding(
+                                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            )
                                             .testTag("offline_hub_inventory_folder_empty"),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -528,7 +551,7 @@ internal fun OfflineInventoryTab(
                 .testTag("offline_hub_inventory_tab"),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            tabControlsContent()
+            movableControlsContent()
 
             when {
                 loadedIndex == null -> {
@@ -585,11 +608,12 @@ internal fun OfflineInventoryTab(
                             modifier = Modifier.testTag("offline_hub_inventory_result_count"),
                         )
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                                 .testTag("offline_hub_inventory_list"),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+                            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                             contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                         ) {
                             itemsIndexed(
@@ -614,7 +638,7 @@ internal fun OfflineInventoryTab(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                             .testTag("offline_hub_inventory_breadcrumbs"),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         activeFolder.breadcrumbs.forEachIndexed { idx, crumb ->
@@ -654,11 +678,12 @@ internal fun OfflineInventoryTab(
                         }
                     } else {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                                 .testTag("offline_hub_inventory_list"),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+                            verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                             contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                         ) {
                             items(activeFolder.subfolders, key = { "folder_${it.id}" }) { folder ->

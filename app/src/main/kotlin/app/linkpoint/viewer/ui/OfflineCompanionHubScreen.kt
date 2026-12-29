@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -35,11 +36,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -234,7 +237,7 @@ internal fun OfflineCompanionHubScreen(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useCompactUnifiedHubScroll =
-                LocalWindowLayoutClass.current.isCompactHeight &&
+                (LocalWindowLayoutClass.current.isCompactHeight || maxHeight < COMPACT_HEIGHT_MIN_DP.dp) &&
                     selectedTab != OfflineHubTab.BUILD_STUDIO
             val hubHeader: @Composable () -> Unit = {
                 Column(
@@ -355,7 +358,9 @@ internal fun OfflineCompanionHubScreen(
                     OfflineLandmarksTab(
                         host = host,
                         account = account,
-                        onConnectAndTeleport = { item -> onConnectAndTeleport(account, item) },
+                        onConnectAndTeleport = { item ->
+                            onConnectAndTeleport(account, item)
+                        },
                         hubHeaderContent = headerContent,
                     )
                 }
@@ -374,7 +379,9 @@ internal fun OfflineCompanionHubScreen(
                     OfflineInventoryTab(
                         host = host,
                         account = account,
-                        onConnectAndTeleport = { item -> onConnectAndTeleport(account, item) },
+                        onConnectAndTeleport = { item ->
+                            onConnectAndTeleport(account, item)
+                        },
                         hubHeaderContent = headerContent,
                     )
                 }
@@ -384,7 +391,9 @@ internal fun OfflineCompanionHubScreen(
                     OfflineTravelJournalTab(
                         host = host,
                         account = account,
-                        onConnectAndTeleport = { item -> onConnectAndTeleport(account, item) },
+                        onConnectAndTeleport = { item ->
+                            onConnectAndTeleport(account, item)
+                        },
                         hubHeaderContent = headerContent,
                     )
                 }
@@ -1066,6 +1075,7 @@ private fun OfflineLandmarksTab(
 
     var searchQuery by rememberSaveable(account.canonicalScope) { mutableStateOf("") }
     var statusMessage by remember(account.canonicalScope) { mutableStateOf<String?>(null) }
+    val listState = key(account.canonicalScope) { rememberLazyListState() }
 
     val loadedData by produceState<Pair<List<OfflineLandmarkItem>, List<OfflineLandmarkItem>>?>(
         initialValue = null,
@@ -1091,11 +1101,11 @@ private fun OfflineLandmarksTab(
         OfflineCompanionHubLogic.filterLandmarks(loadedData?.second.orEmpty(), searchQuery)
     }
     val totalUnfiltered = (loadedData?.first?.size ?: 0) + (loadedData?.second?.size ?: 0)
-
-    val scrollChromeWithList = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
     val look = LocalLinkpointLook.current
     val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
-    val tabControlsContent: @Composable () -> Unit = {
+    val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+
+    val controlsContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -1142,7 +1152,7 @@ private fun OfflineLandmarksTab(
         }
     }
 
-    val landmarkListItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+    val landmarkItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         if (favorites.isNotEmpty()) {
             item(key = "favorites_header") {
                 ThemedSectionTitle(
@@ -1207,13 +1217,19 @@ private fun OfflineLandmarksTab(
         }
     }
 
-    if (scrollChromeWithList) {
+    val latestControlsContent by rememberUpdatedState(controlsContent)
+    val movableControlsContent = remember {
+        movableContentOf { latestControlsContent() }
+    }
+
+    if (useUnifiedScroll) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("offline_hub_landmarks_tab"),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("offline_hub_landmarks_list"),
@@ -1237,41 +1253,43 @@ private fun OfflineLandmarksTab(
                             .fillMaxWidth()
                             .padding(bottom = headerExtraBottomSpace),
                     ) {
-                        tabControlsContent()
+                        movableControlsContent()
                     }
                 }
-                when {
-                    loadedData == null -> {
-                        item(key = "offline_hub_landmarks_loading") {
-                            SkeletonCardList(modifier = Modifier.fillMaxWidth())
-                        }
+                if (loadedData == null) {
+                    item(key = "offline_hub_landmarks_loading") {
+                        SkeletonCardList(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = LocalLinkpointDensity.current.listSpacing),
+                        )
                     }
-
-                    favorites.isEmpty() && recents.isEmpty() -> {
-                        item(key = "offline_hub_landmarks_empty") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
-                                    .testTag("offline_hub_landmarks_empty"),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(
-                                        if (totalUnfiltered == 0) {
-                                            R.string.offline_hub_landmarks_empty
-                                        } else {
-                                            R.string.offline_hub_landmarks_empty_search
-                                        },
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = cs.onSurfaceVariant,
+                } else if (favorites.isEmpty() && recents.isEmpty()) {
+                    item(key = "offline_hub_landmarks_empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
                                 )
-                            }
+                                .testTag("offline_hub_landmarks_empty"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (totalUnfiltered == 0) {
+                                        R.string.offline_hub_landmarks_empty
+                                    } else {
+                                        R.string.offline_hub_landmarks_empty_search
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                            )
                         }
                     }
-
-                    else -> landmarkListItems()
+                } else {
+                    landmarkItems()
                 }
             }
         }
@@ -1282,7 +1300,7 @@ private fun OfflineLandmarksTab(
                 .testTag("offline_hub_landmarks_tab"),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            tabControlsContent()
+            movableControlsContent()
 
             if (loadedData == null) {
                 Box(
@@ -1315,15 +1333,15 @@ private fun OfflineLandmarksTab(
                 }
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .testTag("offline_hub_landmarks_list"),
                     verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                     contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-                ) {
-                    landmarkListItems()
-                }
+                    content = landmarkItems,
+                )
             }
         }
     }
@@ -1417,6 +1435,7 @@ private fun OfflineOutfitsTab(
     var outfitStatus by remember(account.canonicalScope) { mutableStateOf<OfflineChatStatus?>(null) }
     var selectedDressingRoomOutfit by remember(account.canonicalScope) { mutableStateOf<OfflineOutfitEntry?>(null) }
     var lookbookRefreshRevision by remember(account.canonicalScope) { mutableIntStateOf(0) }
+    val gridState = key(account.canonicalScope) { rememberLazyGridState() }
 
     val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val queuedOutfitFolderIds by produceState<Set<java.util.UUID>>(
@@ -1470,9 +1489,9 @@ private fun OfflineOutfitsTab(
         )
     }
 
-    val scrollChromeWithList = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
     val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-    val tabControlsContent: @Composable () -> Unit = {
+    val outfitsControls: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(listSpacing),
@@ -1569,7 +1588,15 @@ private fun OfflineOutfitsTab(
         }
     }
 
-    val outfitGridItems: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
+    val emptyOutfitsTextRes = when {
+        allOutfits.isEmpty() -> R.string.offline_hub_outfits_empty
+        selectedColorArgb != null -> R.string.outfits_color_filter_empty
+        searchQuery.isNotBlank() -> R.string.offline_hub_outfits_empty_search
+        pinnedOnly -> R.string.offline_hub_outfits_empty_pinned
+        else -> R.string.offline_hub_outfits_empty
+    }
+
+    val renderOutfitGridItems: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
         items(filteredOutfits, key = { it.folderId }) { entry ->
             val outfitTitle = entry.name?.takeIf { it.isNotBlank() } ?: fallbackTitle
             OfflineOutfitCard(
@@ -1611,15 +1638,12 @@ private fun OfflineOutfitsTab(
         }
     }
 
-    val emptyOutfitsTextRes = when {
-        allOutfits.isEmpty() -> R.string.offline_hub_outfits_empty
-        selectedColorArgb != null -> R.string.outfits_color_filter_empty
-        searchQuery.isNotBlank() -> R.string.offline_hub_outfits_empty_search
-        pinnedOnly -> R.string.offline_hub_outfits_empty_pinned
-        else -> R.string.offline_hub_outfits_empty
+    val latestOutfitsControls by rememberUpdatedState(outfitsControls)
+    val movableOutfitsControls = remember {
+        movableContentOf { latestOutfitsControls() }
     }
 
-    if (scrollChromeWithList) {
+    if (useUnifiedScroll) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1628,6 +1652,7 @@ private fun OfflineOutfitsTab(
             ResponsiveLazyTileGrid(
                 minColumnWidth = adaptiveGridMinCellSize(156.dp),
                 maxColumns = 4,
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 gridModifier = Modifier.testTag("offline_hub_outfits_grid"),
                 horizontalArrangement = Arrangement.spacedBy(listSpacing),
@@ -1635,26 +1660,44 @@ private fun OfflineOutfitsTab(
                 contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
             ) {
                 if (hubHeaderContent != null) {
-                    item(key = "offline_hub_header", span = { GridItemSpan(maxLineSpan) }) {
+                    item(
+                        key = "offline_hub_header",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
                         hubHeaderContent()
                     }
                 }
-                item(key = "offline_hub_outfits_controls", span = { GridItemSpan(maxLineSpan) }) {
-                    tabControlsContent()
+                item(
+                    key = "offline_hub_outfits_controls",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    movableOutfitsControls()
                 }
                 when {
                     outfits == null -> {
-                        item(key = "offline_hub_outfits_loading", span = { GridItemSpan(maxLineSpan) }) {
-                            SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                        item(
+                            key = "offline_hub_outfits_loading",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            SkeletonCardList(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = LocalLinkpointDensity.current.listSpacing),
+                            )
                         }
                     }
 
                     filteredOutfits.isEmpty() -> {
-                        item(key = "offline_hub_outfits_empty", span = { GridItemSpan(maxLineSpan) }) {
+                        item(
+                            key = "offline_hub_outfits_empty",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                    .padding(
+                                        vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                    )
                                     .testTag("offline_hub_outfits_empty"),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1667,7 +1710,7 @@ private fun OfflineOutfitsTab(
                         }
                     }
 
-                    else -> outfitGridItems()
+                    else -> renderOutfitGridItems()
                 }
             }
         }
@@ -1678,7 +1721,7 @@ private fun OfflineOutfitsTab(
                 .testTag("offline_hub_outfits_tab"),
             verticalArrangement = Arrangement.spacedBy(listSpacing),
         ) {
-            tabControlsContent()
+            movableOutfitsControls()
 
             when {
                 outfits == null -> {
@@ -1712,6 +1755,7 @@ private fun OfflineOutfitsTab(
                     ResponsiveLazyTileGrid(
                         minColumnWidth = adaptiveGridMinCellSize(156.dp),
                         maxColumns = 4,
+                        state = gridState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
@@ -1719,7 +1763,7 @@ private fun OfflineOutfitsTab(
                         horizontalArrangement = Arrangement.spacedBy(listSpacing),
                         verticalArrangement = Arrangement.spacedBy(listSpacing),
                         contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-                        content = outfitGridItems,
+                        content = renderOutfitGridItems,
                     )
                 }
             }

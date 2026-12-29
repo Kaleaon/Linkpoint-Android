@@ -34,6 +34,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeLeft
@@ -196,6 +197,7 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w412dp-h915dp-port")
     fun lcarsCompactBottomBar_assignsBlockColorsByActiveVisibleIndex() {
         val reorderedCompact = listOf(
             NavDestination.MAP,
@@ -238,6 +240,10 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        // Initial scroll-snap to selected CHAT scrolls slot-0 MAP under the start-edge overflow fade;
+        // scroll MAP back into view before rasterizing its pill interior.
+        val _ = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").performScrollTo()
+        composeRule.waitForIdle()
 
         val view = requireNotNull(rootView)
         val bitmap = createBitmap(view.width.coerceAtLeast(1), view.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
@@ -245,15 +251,36 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
 
         val mapNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").fetchSemanticsNode()
         val boundsPx = mapNode.boundsInRoot
-        // Sample inside the left margin of the first pill away from the centered label text.
-        val sampleX = (boundsPx.left + 4f).roundToInt().coerceIn(0, bitmap.width - 1)
-        val sampleY = ((boundsPx.top + boundsPx.bottom) * 0.5f).roundToInt().coerceIn(0, bitmap.height - 1)
-        val actualPixel = bitmap.getPixel(sampleX, sampleY)
-
+        // Scan the pill interior instead of trusting one pixel: a single sample can land on
+        // the centered icon/label, a border, or a decorative overlay and read darkened
+        // (observed 0xff316846 vs the slot-0 0xff6cff9a). The contract under test is which
+        // band color fills the pill, so require the slot-0 color to fill a solid share of
+        // the interior and the old static-slot color to be absent from it.
+        val left = boundsPx.left.roundToInt().coerceIn(0, bitmap.width - 1)
+        val right = boundsPx.right.roundToInt().coerceIn(left + 1, bitmap.width)
+        val top = boundsPx.top.roundToInt().coerceIn(0, bitmap.height - 1)
+        val bottom = boundsPx.bottom.roundToInt().coerceIn(top + 1, bitmap.height)
+        var slot0Pixels = 0
+        var staticPixels = 0
+        var interiorPixels = 0
+        for (y in top until bottom) {
+            for (x in left until right) {
+                interiorPixels++
+                when (bitmap.getPixel(x, y)) {
+                    expectedSlot0InactiveBg -> slot0Pixels++
+                    oldStaticMapBg -> staticPixels++
+                }
+            }
+        }
+        assertTrue(
+            "Reordered MAP at visible compact slot 0 must be filled with primaryBlockFor(0) " +
+                "color (slot0=$slot0Pixels of $interiorPixels interior pixels)",
+            slot0Pixels > interiorPixels / 4,
+        )
         assertEquals(
-            "Reordered MAP at visible compact slot 0 must use primaryBlockFor(0) color rather than static COMPACT_ITEMS index $oldStaticMapIndex",
-            expectedSlot0InactiveBg,
-            actualPixel,
+            "Reordered MAP must not use static COMPACT_ITEMS index $oldStaticMapIndex color",
+            0,
+            staticPixels,
         )
     }
 
@@ -300,7 +327,8 @@ class ThemedShellsTalkBackAndFocusRegressionRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.WORLD.testTagKey}").assertExists()
         val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.FRIENDS.testTagKey}").assertExists()
-        val _ = composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertExists()
+        // RADAR lives under People Nearby and is excluded from ALL_ITEMS, so it never enters metro overflow.
+        composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.RADAR.testTagKey}").assertDoesNotExist()
         composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.MAP.testTagKey}").assertDoesNotExist()
         composeRule.onNodeWithTag("metro_appbar_dest_${NavDestination.OUTFITS.testTagKey}").assertDoesNotExist()
 

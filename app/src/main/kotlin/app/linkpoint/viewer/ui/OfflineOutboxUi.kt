@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -25,10 +26,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,7 +53,6 @@ import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.OfflineOutboxError
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxItemStatus
 import app.linkpoint.viewer.data.OfflineOutboxLoadResult
@@ -97,32 +100,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
-
-internal fun formatOfflineOutboxError(
-    context: Context,
-    code: OfflineOutboxError,
-    detail: String? = null,
-): String = when (code) {
-    OfflineOutboxError.ENCRYPTION_UNAVAILABLE ->
-        context.getString(R.string.offline_outbox_encryption_unavailable)
-
-    OfflineOutboxError.QUEUE_FULL ->
-        context.resources.getQuantityString(
-            R.plurals.offline_outbox_queue_full,
-            OfflineOutboxStore.MAX_ITEMS_PER_ACCOUNT,
-            OfflineOutboxStore.MAX_ITEMS_PER_ACCOUNT,
-        )
-
-    OfflineOutboxError.EMPTY_CONTENT ->
-        context.getString(R.string.offline_outbox_empty_content)
-
-    OfflineOutboxError.NOTECARD_TOO_LARGE ->
-        context.getString(R.string.offline_outbox_notecard_too_large, NotecardParser.MAX_NOTECARD_BODY_BYTES)
-
-    OfflineOutboxError.INVALID_TARGET,
-    OfflineOutboxError.ITEM_NOT_FOUND,
-    -> detail?.takeIf { it.isNotBlank() } ?: context.getString(R.string.offline_outbox_empty_content)
-}
 
 internal fun formatOfflineOutboxSyncFailure(
     context: Context,
@@ -218,6 +195,7 @@ internal fun OfflineOutboxTab(
     var editingItem by remember(account.canonicalScope) { mutableStateOf<OfflineOutboxItem?>(null) }
     var statusError by remember(account.canonicalScope) { mutableStateOf<String?>(null) }
     var undoJob by remember(account.canonicalScope) { mutableStateOf<Job?>(null) }
+    val listState = key(account.canonicalScope) { rememberLazyListState() }
 
     LaunchedEffect(account.canonicalScope) {
         undoJob?.cancel()
@@ -238,10 +216,11 @@ internal fun OfflineOutboxTab(
     val items = (loadResult as? OfflineOutboxLoadResult.Ok)?.items.orEmpty()
     val encryptionUnavailable = loadResult is OfflineOutboxLoadResult.EncryptionUnavailable
 
-    val scrollChromeWithList = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
     val look = LocalLinkpointLook.current
     val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
-    val tabControlsContent: @Composable () -> Unit = {
+    val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+
+    val controlsContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -249,7 +228,7 @@ internal fun OfflineOutboxTab(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = {
@@ -306,7 +285,7 @@ internal fun OfflineOutboxTab(
         }
     }
 
-    val outboxListItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+    val outboxItemsContent: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
         items(items, key = { it.id }) { item ->
             OfflineOutboxItemCard(
                 item = item,
@@ -378,14 +357,20 @@ internal fun OfflineOutboxTab(
         }
     }
 
+    val latestControlsContent by rememberUpdatedState(controlsContent)
+    val movableControlsContent = remember {
+        movableContentOf { latestControlsContent() }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
-        if (scrollChromeWithList) {
+        if (useUnifiedScroll) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("offline_hub_outbox_tab"),
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
                         .testTag("offline_outbox_list"),
@@ -409,13 +394,17 @@ internal fun OfflineOutboxTab(
                                 .fillMaxWidth()
                                 .padding(bottom = headerExtraBottomSpace),
                         ) {
-                            tabControlsContent()
+                            movableControlsContent()
                         }
                     }
                     when {
                         loadResult == null -> {
                             item(key = "offline_outbox_loading") {
-                                SkeletonCardList(modifier = Modifier.fillMaxWidth())
+                                SkeletonCardList(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = LocalLinkpointDensity.current.listSpacing),
+                                )
                             }
                         }
 
@@ -424,7 +413,9 @@ internal fun OfflineOutboxTab(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = LocalLinkpointDensity.current.sectionSpacing)
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        )
                                         .testTag("offline_outbox_empty"),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -437,7 +428,7 @@ internal fun OfflineOutboxTab(
                             }
                         }
 
-                        else -> outboxListItems()
+                        else -> outboxItemsContent()
                     }
                 }
             }
@@ -448,7 +439,7 @@ internal fun OfflineOutboxTab(
                     .testTag("offline_hub_outbox_tab"),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
-                tabControlsContent()
+                movableControlsContent()
 
                 when {
                     loadResult == null -> {
@@ -480,15 +471,15 @@ internal fun OfflineOutboxTab(
 
                     else -> {
                         LazyColumn(
+                            state = listState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
                                 .testTag("offline_outbox_list"),
                             verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                             contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-                        ) {
-                            outboxListItems()
-                        }
+                            content = outboxItemsContent,
+                        )
                     }
                 }
             }

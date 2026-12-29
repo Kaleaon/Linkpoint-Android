@@ -666,7 +666,7 @@ private fun DressingRoomViewport(
         aspectRatio = 4f / 5f,
         compactHeightFraction = 0.55f,
         minHeight = 140.dp,
-        modifier = Modifier
+        previewModifier = Modifier
             .clip(MaterialTheme.shapes.medium)
             .background(cs.surfaceContainerHigh)
             .testTag("offline_dressing_room_viewport"),

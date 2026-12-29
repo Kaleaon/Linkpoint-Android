@@ -99,10 +99,14 @@ class SessionTeardownAndWorldLifecycleTest {
             )
         }
 
+        assertTrue(
+            "logoutImpl must delegate to performLogoutImpl(includeCompanions = false)",
+            hostSrc.contains("internal fun ViewerHost.logoutImpl() = performLogoutImpl(includeCompanions = false)"),
+        )
         val logoutBody = KotlinPackageSourceLookup.readDeclarationBlock(
             "viewer-host",
             "app.linkpoint.viewer",
-            "logoutImpl",
+            "performLogoutImpl",
         )
         assertTrue(
             "logout() must invoke clearSessionTransientStateImpl(userInitiated = true)",
@@ -329,8 +333,8 @@ class SessionTeardownAndWorldLifecycleTest {
 
         val enterWorldBody = sliceBetween(
             hostSrc,
-            "fun enterWorld(grid: Grid, displayName: String)",
-            "fun leaveWorld()",
+            "override fun enterWorld(grid: Grid, displayName: String)",
+            "override fun leaveWorld()",
         )
 
         for (requiredWorldTeardown in listOf(
@@ -361,8 +365,8 @@ class SessionTeardownAndWorldLifecycleTest {
         // extension in ViewerHostCacheTopologyExtensions.kt.
         val wrapperBody = sliceBetween(
             hostSrc,
-            "suspend fun switchActiveGridCache(",
-            "fun reloadAutomationPrefs(",
+            "internal suspend fun switchActiveGridCache(",
+            "internal fun reloadGridScopedPrefs(",
         )
         assertTrue(
             "switchActiveGridCache must serialize with gridCacheMutex.withLock and delegate to switchActiveGridCacheLocked",

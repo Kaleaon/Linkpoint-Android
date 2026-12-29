@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -12,7 +11,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.put
 import java.util.Locale
 import kotlin.io.encoding.Base64
 import kotlin.math.roundToInt
@@ -182,14 +183,6 @@ object CustomThemeJsonCodec {
         prettyPrintIndent = "  "
         encodeDefaults = true
     }
-
-    @Serializable
-    private data class CustomThemeDto(
-        val version: Int,
-        val active: Boolean,
-        val name: String,
-        val colors: Map<String, String>,
-    )
 
     private fun rootTypeName(element: JsonElement): String = when (element) {
         is JsonNull -> "null"
@@ -368,20 +361,23 @@ object CustomThemeJsonCodec {
         pretty: Boolean = true,
         localizedDefaultName: String = DEFAULT_THEME_NAME,
     ): String {
-        val colorsMap = LinkedHashMap<String, String>(EDITABLE_THEME_TOKENS.size)
-        for (token in EDITABLE_THEME_TOKENS) {
-            val hex = theme.colors[token.key] ?: continue
-            if (isValidHexColor(hex)) {
-                colorsMap[token.key] = normalizeHexColor(hex)
-            }
+        val payload = buildJsonObject {
+            put("version", SCHEMA_VERSION)
+            put("active", theme.active)
+            put("name", normalizeThemeName(theme.name, localizedDefaultName))
+            put(
+                "colors",
+                buildJsonObject {
+                    for (token in EDITABLE_THEME_TOKENS) {
+                        val hex = theme.colors[token.key] ?: continue
+                        if (isValidHexColor(hex)) {
+                            put(token.key, normalizeHexColor(hex))
+                        }
+                    }
+                },
+            )
         }
-        val dto = CustomThemeDto(
-            version = SCHEMA_VERSION,
-            active = theme.active,
-            name = normalizeThemeName(theme.name, localizedDefaultName),
-            colors = colorsMap,
-        )
-        return (if (pretty) themePrettyJson else themeCompactJson).encodeToString(CustomThemeDto.serializer(), dto)
+        return (if (pretty) themePrettyJson else themeCompactJson).encodeToString(JsonObject.serializer(), payload)
     }
 
     /** Safely parses a persisted JSON string from [app.linkpoint.viewer.data.Prefs], returning null if absent or invalid. */

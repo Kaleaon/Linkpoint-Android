@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -36,6 +37,8 @@ import app.linkpoint.core.tools.ResolvedContactSetInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.EventReminderStore
+import app.linkpoint.viewer.calendar.RezDayReminderSupport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -91,6 +94,17 @@ fun FriendsScreen(
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
+    val activeGridScope by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scheduledReminders by remember(context, activeGridScope) {
+        EventReminderStore.observe(context, gridScope = activeGridScope)
+    }.collectAsStateWithLifecycle()
+    val upcomingRezDayByFriendId = remember(scheduledReminders) {
+        RezDayReminderSupport.upcomingRezDayDaysByResidentId(
+            reminders = scheduledReminders,
+            maxDaysAhead = RezDayReminderSupport.UPCOMING_BADGE_WINDOW_DAYS,
+        )
+    }
     val activeRally by host.activeTeleportRally.collectAsStateWithLifecycle()
     var showRallySheet by remember { mutableStateOf(false) }
     var selectedFriendId by remember { mutableStateOf<UUID?>(null) }
@@ -472,6 +486,7 @@ fun FriendsScreen(
                                             FriendListCard(
                                                 friend = f, selfId = host.session.selfId, isConnected = isConnected, blocked = blocked,
                                                 resolvedSet = resolvedSet, contactSetState = contactSetState, knownNames = knownNames, onlineLocation = onlineLocation,
+                                                upcomingRezDayDays = upcomingRezDayByFriendId[f.id],
                                                 conferenceSelectMode = conferenceSelectMode, isConferenceSelected = isConferenceSelected, isSelected = isSelected,
                                                 onRowClick = {
                                                     if (conferenceSelectMode) {
@@ -916,6 +931,7 @@ private fun FriendListCard(
     contactSetState: ContactSetState,
     knownNames: Map<UUID, String>,
     onlineLocation: FriendOnlineLocation?,
+    upcomingRezDayDays: Int? = null,
     conferenceSelectMode: Boolean,
     isConferenceSelected: Boolean,
     isSelected: Boolean,
@@ -1002,6 +1018,16 @@ private fun FriendListCard(
                                         modifier = Modifier.testTagForPersonId("friend_set_badge", friend.id, set.id),
                                     )
                                 }
+                            }
+                            if (upcomingRezDayDays != null) {
+                                val rezDayLabel = formatUpcomingFriendRezDayBadge(upcomingRezDayDays)
+                                ThemedStatusBadge(
+                                    label = rezDayLabel,
+                                    icon = LinkpointIcons.World.Calendar,
+                                    tone = StatusBadgeTone.NEUTRAL,
+                                    stateDescriptionText = rezDayLabel,
+                                    modifier = Modifier.testTagForPersonId("friend_rez_day_badge", friend.id),
+                                )
                             }
                         }
                         if (onlineLocation != null) {

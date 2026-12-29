@@ -1138,7 +1138,11 @@ private fun MaterialStudioPreviewCard(
     val metallic = draft.metallicFactor.coerceIn(0f, 1f)
     val roughness = draft.roughnessFactor.coerceIn(0.05f, 1f)
 
-    ViewportBoundedPreviewContainer(aspectRatio = 16f / 10f, compactHeightFraction = 0.55f, minHeight = 140.dp) {
+    ViewportBoundedPreviewContainer(
+        aspectRatio = 16f / 10f,
+        compactHeightFraction = 0.50f,
+        minHeight = 140.dp,
+    ) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             shape = look.cardShape,

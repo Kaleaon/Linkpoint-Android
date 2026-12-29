@@ -137,6 +137,93 @@ class CheckTestShardTimingsManifestTest(unittest.TestCase):
             self.assertIn("classCount", joined)
             self.assertIn("totalSeconds", joined)
 
+    def test_rejects_roborazzi_entries_and_ignores_roborazzi_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _create_test_files(root, ["AlphaTest", "PhoneCatalogVisualSnapshotTest"])
+            _write_manifest(
+                root,
+                {
+                    "app/linkpoint/viewer/AlphaTest": 1.234,
+                    "app/linkpoint/viewer/PhoneCatalogVisualSnapshotTest": 12.345,
+                },
+            )
+            errors, stats = checker.check_manifest_drift(root)
+            joined = "\n".join(errors)
+            self.assertIn("excluded Roborazzi snapshot", joined)
+            self.assertEqual(stats.get("roborazzi"), 1)
+
+            # Removing the Roborazzi entry passes cleanly even though the snapshot test file exists.
+            _write_manifest(root, {"app/linkpoint/viewer/AlphaTest": 1.234})
+            errors_clean, stats_clean = checker.check_manifest_drift(root)
+            self.assertEqual(errors_clean, [])
+            self.assertEqual(stats_clean.get("discovered"), 1)
+
+    def test_require_provenance_and_rejects_synthetic_grid_or_flat_fallbacks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = [f"Sample{i:02d}Test" for i in range(20)]
+            _create_test_files(root, names)
+
+            # Realistic measured JUnit durations (millisecond variance, non-grid) with valid provenance pass.
+            measured_timings = {
+                f"app/linkpoint/viewer/{name}": round(0.113 + (idx * 0.179) + ((idx % 5) * 0.017), 3)
+                for idx, name in enumerate(names)
+            }
+            manifest_path = root / checker.DEFAULT_MANIFEST_REL
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            valid_doc = {
+                "schemaVersion": 1,
+                "source": "ci-main",
+                "provenance": {
+                    "workflow": "CI",
+                    "runId": "52564711599",
+                    "commitSha": "a" * 40,
+                },
+                "classCount": len(measured_timings),
+                "totalSeconds": round(sum(measured_timings.values()), 3),
+                "classTimingsSeconds": dict(sorted(measured_timings.items())),
+            }
+            manifest_path.write_text(json.dumps(valid_doc, indent=2) + "\n", encoding="utf-8")
+            errors, stats = checker.check_manifest_drift(root, require_provenance=True)
+            self.assertEqual(errors, [], f"Unexpected errors for measured manifest: {errors}")
+            self.assertTrue(stats.get("has_provenance"))
+
+            # Missing provenance fails when require_provenance=True.
+            no_prov = dict(valid_doc)
+            no_prov.pop("provenance")
+            manifest_path.write_text(json.dumps(no_prov, indent=2) + "\n", encoding="utf-8")
+            errors_no_prov, _ = checker.check_manifest_drift(root, require_provenance=True)
+            self.assertTrue(any("provenance" in e for e in errors_no_prov), errors_no_prov)
+
+            # Synthetic linear step grid (0.2 + 0.3 * N) fails closed under provenance / reject_synthetic.
+            synthetic_timings = {
+                f"app/linkpoint/viewer/{name}": round(0.2 + 0.3 * idx, 3)
+                for idx, name in enumerate(names)
+            }
+            synthetic_doc = {
+                **valid_doc,
+                "totalSeconds": round(sum(synthetic_timings.values()), 3),
+                "classTimingsSeconds": dict(sorted(synthetic_timings.items())),
+            }
+            manifest_path.write_text(json.dumps(synthetic_doc, indent=2) + "\n", encoding="utf-8")
+            errors_syn, _ = checker.check_manifest_drift(root, require_provenance=True)
+            self.assertTrue(any("synthetic linear step grids" in e for e in errors_syn), errors_syn)
+
+            # Flat fallback dominance (0.5s / 3.0s) also fails closed.
+            flat_timings = {
+                f"app/linkpoint/viewer/{name}": 3.0 if idx % 2 == 0 else 0.5
+                for idx, name in enumerate(names)
+            }
+            flat_doc = {
+                **valid_doc,
+                "totalSeconds": round(sum(flat_timings.values()), 3),
+                "classTimingsSeconds": dict(sorted(flat_timings.items())),
+            }
+            manifest_path.write_text(json.dumps(flat_doc, indent=2) + "\n", encoding="utf-8")
+            errors_flat, _ = checker.check_manifest_drift(root, reject_synthetic=True)
+            self.assertTrue(any("synthetic linear step grids" in e for e in errors_flat), errors_flat)
+
 
 if __name__ == "__main__":
     unittest.main()

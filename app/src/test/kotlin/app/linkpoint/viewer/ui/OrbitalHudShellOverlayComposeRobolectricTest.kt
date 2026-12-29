@@ -58,6 +58,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
@@ -3150,6 +3151,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val snackbarHostState = SnackbarHostState()
         lateinit var hostView: View
         var reportedTopInsetDp by mutableStateOf(0.dp)
+        var expectedMicroSpacingDp by mutableStateOf(0.dp)
 
         composeRule.setContent {
             hostView = LocalView.current
@@ -3158,6 +3160,7 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
                 LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
             ) {
                 LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    expectedMicroSpacingDp = LocalLinkpointDensity.current.microSpacing
                     Box(Modifier.fillMaxSize()) {
                         CompositionLocalProvider(
                             LocalShellTopOverlayInsetReporter provides { reportedTopInsetDp = it },
@@ -3212,9 +3215,14 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
 
         val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner").getUnclippedBoundsInRoot()
         val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val soundButtonBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
         val topOverlayBounds = composeRule.onNodeWithTag("top_overlay_stack").getUnclippedBoundsInRoot()
         val parcelAudioBounds = composeRule.onNodeWithTag("parcel_audio_bar").getUnclippedBoundsInRoot()
 
+        assertTrue(
+            "Orbital microSpacing ($expectedMicroSpacingDp) must be positive at fontScale=$fontScale",
+            expectedMicroSpacingDp.value > 0f,
+        )
         assertTrue(
             "ErrorRecoveryBanner ($bannerBounds) must clear status bar ($statusTopDp dp) at fontScale=$fontScale",
             bannerBounds.top.value >= statusTopDp - 1f,
@@ -3224,8 +3232,17 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             intersects(bannerBounds, canopyBounds),
         )
         assertTrue(
-            "ErrorRecoveryBanner ($bannerBounds) must sit strictly above shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
-            bannerBounds.bottom.value <= canopyBounds.top.value + 1f,
+            "shell_orbital_canopy top (${canopyBounds.top}) must sit below ErrorRecoveryBanner bottom (${bannerBounds.bottom}) by at least $expectedMicroSpacingDp at fontScale=$fontScale",
+            canopyBounds.top.value - bannerBounds.bottom.value >= expectedMicroSpacingDp.value - 0.5f,
+        )
+        assertTrue(
+            "topbar_sound_button ($soundButtonBounds) must retain >= 48dp height at fontScale=$fontScale",
+            soundButtonBounds.height.value >= 48f - 0.5f,
+        )
+        assertTrue(
+            "topbar_sound_button ($soundButtonBounds) must clear shell_orbital_canopy ($canopyBounds) top and bottom borders at fontScale=$fontScale",
+            soundButtonBounds.top.value > canopyBounds.top.value + 1f &&
+                soundButtonBounds.bottom.value < canopyBounds.bottom.value - 1f,
         )
         assertTrue(
             "Reported top overlay inset ($reportedTopInsetDp) must cover both banner and canopy bottom (${canopyBounds.bottom}) at fontScale=$fontScale",
@@ -3239,6 +3256,18 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             "ParcelAudioBar ($parcelAudioBounds) must clear shell_orbital_canopy ($canopyBounds) at fontScale=$fontScale",
             !intersects(parcelAudioBounds, canopyBounds) && parcelAudioBounds.top.value >= canopyBounds.bottom.value - 1f,
         )
+
+        // When ErrorRecoveryBanner becomes inactive, ShellTopBarFrame adds 0dp banner gap above shell_orbital_canopy.
+        runBlocking { app.host.errorRecoveryManager.setOnlineStatus(true) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+        val canopyBoundsWhenOnline = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertEquals(
+            "When ErrorRecoveryBanner is inactive, shell_orbital_canopy top must sit where the banner started with 0dp leftover gap at fontScale=$fontScale",
+            bannerBounds.top.value,
+            canopyBoundsWhenOnline.top.value,
+            0.5f,
+        )
     }
 
     @Test
@@ -3249,11 +3278,13 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         val snackbarHostState = SnackbarHostState()
         lateinit var hostView: View
         var uppercaseHeaders by mutableStateOf(true)
+        var expectedMicroSpacingDp by mutableStateOf(0.dp)
 
         composeRule.setContent {
             hostView = LocalView.current
             val layout = orbitalLayout().copy(uppercaseHeaders = uppercaseHeaders)
             LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                expectedMicroSpacingDp = LocalLinkpointDensity.current.microSpacing
                 LinkpointNavChromeShell(
                     navChrome = NavChrome.ORBITAL_HUD,
                     state = ShellChromeState(
@@ -3290,7 +3321,12 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         composeRule.onNodeWithText("NEARBY CHAT").assertIsDisplayed()
         val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner").getUnclippedBoundsInRoot()
         val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        val soundButtonBounds = composeRule.onNodeWithTag("topbar_sound_button").getUnclippedBoundsInRoot()
 
+        assertTrue(
+            "Non-World Orbital microSpacing ($expectedMicroSpacingDp) must be positive",
+            expectedMicroSpacingDp.value > 0f,
+        )
         assertTrue(
             "Non-World ErrorRecoveryBanner ($bannerBounds) must clear status bar ($statusTopDp dp)",
             bannerBounds.top.value >= statusTopDp - 1f,
@@ -3300,8 +3336,17 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
             intersects(bannerBounds, canopyBounds),
         )
         assertTrue(
-            "Non-World ErrorRecoveryBanner ($bannerBounds) must sit strictly above shell_orbital_canopy ($canopyBounds)",
-            bannerBounds.bottom.value <= canopyBounds.top.value + 1f,
+            "Non-World shell_orbital_canopy top (${canopyBounds.top}) must sit below ErrorRecoveryBanner bottom (${bannerBounds.bottom}) by at least $expectedMicroSpacingDp",
+            canopyBounds.top.value - bannerBounds.bottom.value >= expectedMicroSpacingDp.value - 0.5f,
+        )
+        assertTrue(
+            "Non-World topbar_sound_button ($soundButtonBounds) must retain >= 48dp height",
+            soundButtonBounds.height.value >= 48f - 0.5f,
+        )
+        assertTrue(
+            "Non-World topbar_sound_button ($soundButtonBounds) must clear shell_orbital_canopy ($canopyBounds) top and bottom borders",
+            soundButtonBounds.top.value > canopyBounds.top.value + 1f &&
+                soundButtonBounds.bottom.value < canopyBounds.bottom.value - 1f,
         )
 
         uppercaseHeaders = false

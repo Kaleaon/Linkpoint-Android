@@ -19,17 +19,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -155,76 +159,74 @@ internal fun OfflineTravelJournalTab(
         OfflineCompanionHubLogic.groupSpatialPinsByRegion(filteredPins)
     }
 
-    val scrollChromeWithList = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    val useUnifiedScroll = hubHeaderContent != null || LocalWindowLayoutClass.current.isCompactHeight
+    val fieldNotesListState = rememberLazyListState()
+    val snapshotsListState = rememberLazyListState()
     val look = LocalLinkpointLook.current
     val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
-    val tabControlsContent: @Composable () -> Unit = {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+
+    val controlsContent: @Composable () -> Unit = {
+        ThemedFlowActionRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("offline_hub_journal_section_filter"),
         ) {
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("offline_hub_journal_section_filter"),
-            ) {
-                ThemedChip(
-                    label = { Text(stringResource(R.string.offline_hub_journal_filter_snapshots)) },
-                    selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
-                    onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
-                    modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
-                )
-                ThemedChip(
-                    label = { Text(stringResource(R.string.offline_hub_journal_filter_field_notes)) },
-                    selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
-                    onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
-                    modifier = Modifier.testTag("offline_hub_journal_filter_field_notes"),
-                )
-            }
-
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
-                placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
-                leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("offline_hub_journal_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.ClearInput,
-                                contentDescription = stringResource(R.string.offline_hub_journal_clear_search_cd),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("offline_hub_journal_search_input"),
+            ThemedChip(
+                label = { Text(stringResource(R.string.offline_hub_journal_filter_snapshots)) },
+                selected = selectedSection == OfflineTravelJournalSection.SNAPSHOTS,
+                onClick = { selectedSection = OfflineTravelJournalSection.SNAPSHOTS },
+                modifier = Modifier.testTag("offline_hub_journal_filter_snapshots"),
             )
+            ThemedChip(
+                label = { Text(stringResource(R.string.offline_hub_journal_filter_field_notes)) },
+                selected = selectedSection == OfflineTravelJournalSection.FIELD_NOTES,
+                onClick = { selectedSection = OfflineTravelJournalSection.FIELD_NOTES },
+                modifier = Modifier.testTag("offline_hub_journal_filter_field_notes"),
+            )
+        }
 
-            statusMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (statusIsError) cs.error else cs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus(msg)
-                        .testTag("offline_hub_journal_status"),
-                )
-            }
+        ThemedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            label = { Text(stringResource(R.string.offline_hub_journal_search_label)) },
+            placeholder = { Text(stringResource(R.string.offline_hub_journal_search_placeholder)) },
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+            trailingIcon = if (searchQuery.isNotEmpty()) {
+                {
+                    ThemedIconButton(
+                        onClick = { searchQuery = "" },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("offline_hub_journal_search_clear"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.ClearInput,
+                            contentDescription = stringResource(R.string.offline_hub_journal_clear_search_cd),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("offline_hub_journal_search_input"),
+        )
+
+        statusMessage?.let { msg ->
+            Text(
+                text = msg,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (statusIsError) cs.error else cs.primary,
+                modifier = Modifier
+                    .linkpointPoliteStatus(msg)
+                    .testTag("offline_hub_journal_status"),
+            )
         }
     }
 
-    val fieldNotesListItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+    val fieldNotesItems: LazyListScope.() -> Unit = {
         for (group in groupedPinRegions) {
             item(key = "pin_header_${group.regionName}") {
                 Row(
@@ -312,7 +314,7 @@ internal fun OfflineTravelJournalTab(
         }
     }
 
-    val snapshotListItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+    val snapshotItems: LazyListScope.() -> Unit = {
         for (group in groupedRegions) {
             val headerKey = group.regionName.orEmpty()
             item(key = "header_$headerKey") {
@@ -388,45 +390,39 @@ internal fun OfflineTravelJournalTab(
         }
     }
 
-    if (scrollChromeWithList) {
-        val listTag = if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
-            "offline_hub_field_notes_list"
-        } else {
-            "offline_hub_journal_list"
-        }
+    val latestControlsContent by rememberUpdatedState(controlsContent)
+    val movableControlsContent = remember {
+        movableContentOf { latestControlsContent() }
+    }
+
+    if (useUnifiedScroll) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("offline_hub_journal_tab"),
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag(listTag),
-                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
-            ) {
-                if (hubHeaderContent != null) {
-                    item(key = "offline_hub_header") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = headerExtraBottomSpace),
-                        ) {
-                            hubHeaderContent()
+            if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
+                LazyColumn(
+                    state = fieldNotesListState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("offline_hub_field_notes_list"),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                ) {
+                    hubHeaderContent?.let { header ->
+                        item(key = "offline_hub_journal_hub_header") {
+                            header()
                         }
                     }
-                }
-                item(key = "offline_hub_journal_controls") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = headerExtraBottomSpace),
-                    ) {
-                        tabControlsContent()
+                    item(key = "offline_hub_journal_controls") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            movableControlsContent()
+                        }
                     }
-                }
-                if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
                     when {
                         spatialPins == null -> {
                             item(key = "offline_hub_field_notes_loading") {
@@ -435,12 +431,12 @@ internal fun OfflineTravelJournalTab(
                         }
 
                         groupedPinRegions.isEmpty() -> {
+                            val emptyTextRes = if (allPins.isEmpty()) {
+                                R.string.offline_hub_field_notes_empty
+                            } else {
+                                R.string.offline_hub_field_notes_empty_search
+                            }
                             item(key = "offline_hub_field_notes_empty") {
-                                val emptyTextRes = if (allPins.isEmpty()) {
-                                    R.string.offline_hub_field_notes_empty
-                                } else {
-                                    R.string.offline_hub_field_notes_empty_search
-                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -457,9 +453,31 @@ internal fun OfflineTravelJournalTab(
                             }
                         }
 
-                        else -> fieldNotesListItems()
+                        else -> fieldNotesItems()
                     }
-                } else {
+                }
+            } else {
+                LazyColumn(
+                    state = snapshotsListState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("offline_hub_journal_list"),
+                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
+                ) {
+                    hubHeaderContent?.let { header ->
+                        item(key = "offline_hub_journal_hub_header") {
+                            header()
+                        }
+                    }
+                    item(key = "offline_hub_journal_controls") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            movableControlsContent()
+                        }
+                    }
                     when {
                         entries == null -> {
                             item(key = "offline_hub_journal_loading") {
@@ -468,12 +486,12 @@ internal fun OfflineTravelJournalTab(
                         }
 
                         groupedRegions.isEmpty() -> {
+                            val emptyTextRes = if (allEntries.isEmpty()) {
+                                R.string.offline_hub_journal_empty
+                            } else {
+                                R.string.offline_hub_journal_empty_search
+                            }
                             item(key = "offline_hub_journal_empty") {
-                                val emptyTextRes = if (allEntries.isEmpty()) {
-                                    R.string.offline_hub_journal_empty
-                                } else {
-                                    R.string.offline_hub_journal_empty_search
-                                }
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -490,7 +508,7 @@ internal fun OfflineTravelJournalTab(
                             }
                         }
 
-                        else -> snapshotListItems()
+                        else -> snapshotItems()
                     }
                 }
             }
@@ -502,7 +520,7 @@ internal fun OfflineTravelJournalTab(
                 .testTag("offline_hub_journal_tab"),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            tabControlsContent()
+            movableControlsContent()
 
             if (selectedSection == OfflineTravelJournalSection.FIELD_NOTES) {
                 when {
@@ -540,6 +558,7 @@ internal fun OfflineTravelJournalTab(
 
                     else -> {
                         LazyColumn(
+                            state = fieldNotesListState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
@@ -547,7 +566,7 @@ internal fun OfflineTravelJournalTab(
                             verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                             contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                         ) {
-                            fieldNotesListItems()
+                            fieldNotesItems()
                         }
                     }
                 }
@@ -587,6 +606,7 @@ internal fun OfflineTravelJournalTab(
 
                     else -> {
                         LazyColumn(
+                            state = snapshotsListState,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
@@ -594,7 +614,7 @@ internal fun OfflineTravelJournalTab(
                             verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                             contentPadding = PaddingValues(bottom = LocalLinkpointDensity.current.cardPadding),
                         ) {
-                            snapshotListItems()
+                            snapshotItems()
                         }
                     }
                 }

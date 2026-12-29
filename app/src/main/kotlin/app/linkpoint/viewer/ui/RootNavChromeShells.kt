@@ -50,6 +50,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -515,11 +517,15 @@ internal fun TerminalWireframeShell(
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = terminalChrome.railDividerColor)
                 }
+                val navLabel = stringResource(R.string.shell_root_nav)
+                val cleanNavLabel = navLabel.removePrefix("//").trimStart()
                 Text(
-                    stringResource(R.string.shell_root_nav),
+                    navLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.primary,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
+                    modifier = Modifier
+                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
+                        .semantics { if (cleanNavLabel != navLabel) contentDescription = cleanNavLabel },
                 )
                 val isCompressed = fitMetrics.compressionPass > 0
                 for (dest in state.navLayout.wideItems) {

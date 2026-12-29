@@ -71,7 +71,7 @@ class ForegroundLifecycleWiringTest {
         )
         assertTrue(
             "ViewerHost.onAppForegroundChanged must forward to session.setForeground",
-            viewerHostSrc.contains("private fun onAppForegroundChanged(inForeground: Boolean)") &&
+            viewerHostSrc.contains("internal fun onAppForegroundChanged(inForeground: Boolean)") &&
                 viewerHostSrc.contains("session.setForeground(inForeground)"),
         )
         assertTrue(

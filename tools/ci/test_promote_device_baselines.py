@@ -2266,7 +2266,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'SCOPES+=("opensim-live-latency")',
             'has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"',
             'SCOPES+=("opensim-workload")',
-            'jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim|all)',
+            'jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical-profile|physical|physical-and-profile|opensim-live-latency|opensim-workload|opensim|app-test-shard-timings|all)',
             'if [ "${SCOPE}" = "macrobenchmark" ] || [ "${SCOPE}" = "emulator-macrobenchmark" ]',
             'if [ "${SCOPE}" = "pss-soak" ]',
             'if [ "${SCOPE}" = "thermal-stability" ]',
@@ -2575,6 +2575,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         ("physical-profile", "physical-device-lab.yml", "physical-lab-baseline-profile-candidate-"),
         ("opensim-live-latency", "opensim-live-latency-baseline-refresh.yml", "opensim-live-latency-baseline-candidate-"),
         ("opensim-workload", "opensim-workload-baseline-refresh.yml", "opensim-workload-baseline-candidate-"),
+        ("app-test-shard-timings", "ci.yml", "app-unit-tests-shard-timings-"),
     )
 
     def setUp(self) -> None:
@@ -2631,7 +2632,7 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
                     "head_branch": "main",
                     "status": "completed",
                     "conclusion": "success",
-                    "event": "schedule",
+                    "event": "push" if workflow_file == "ci.yml" else "schedule",
                     "head_sha": VALID_COMMIT_SHA,
                     "run_attempt": 1,
                 }
@@ -2642,18 +2643,33 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
 
             run_id = workflow_run_ids[workflow_file]
             run_record = runs[run_id]
-            artifact_record = {
-                "name": f"{artifact_prefix}{run_record['run_attempt']}",
-                "expired": False,
-                "digest": self.VALID_DIGEST,
-                "workflow_run": {
-                    "id": int(run_id),
-                    "head_sha": run_record["head_sha"],
-                },
-            }
-            if scope in artifact_overrides:
-                artifact_record.update(artifact_overrides[scope])
-            artifacts_by_run[run_id].append(artifact_record)
+            if scope == "app-test-shard-timings":
+                for shard_idx in range(4):
+                    artifact_record = {
+                        "name": f"{artifact_prefix}{shard_idx}-of-4-{run_record['run_attempt']}",
+                        "expired": False,
+                        "digest": self.VALID_DIGEST,
+                        "workflow_run": {
+                            "id": int(run_id),
+                            "head_sha": run_record["head_sha"],
+                        },
+                    }
+                    if scope in artifact_overrides:
+                        artifact_record.update(artifact_overrides[scope])
+                    artifacts_by_run[run_id].append(artifact_record)
+            else:
+                artifact_record = {
+                    "name": f"{artifact_prefix}{run_record['run_attempt']}",
+                    "expired": False,
+                    "digest": self.VALID_DIGEST,
+                    "workflow_run": {
+                        "id": int(run_id),
+                        "head_sha": run_record["head_sha"],
+                    },
+                }
+                if scope in artifact_overrides:
+                    artifact_record.update(artifact_overrides[scope])
+                artifacts_by_run[run_id].append(artifact_record)
 
         return {
             "workflow_ids": workflow_ids,
@@ -3783,6 +3799,138 @@ sys.exit(1)
         )
         self.assertEqual(proc.returncode, 1)
         self.assertIn("does not have a passing 'Verify Gate'", proc.stdout + proc.stderr)
+
+
+class PromoteAppTestShardTimingsTests(unittest.TestCase):
+    def _create_repo_and_candidate(
+        self,
+        tmp_dir: str,
+        timings: dict[str, float],
+        *,
+        include_provenance: bool = True,
+    ) -> tuple[Path, Path]:
+        repo_root = Path(tmp_dir) / "repo"
+        src_dir = repo_root / "app/src/test/kotlin/app/linkpoint/viewer"
+        src_dir.mkdir(parents=True, exist_ok=True)
+        for key in timings:
+            simple = key.rsplit("/", 1)[-1]
+            (src_dir / f"{simple}.kt").write_text(f"class {simple}\n", encoding="utf-8")
+
+        artifacts_dir = Path(tmp_dir) / "artifacts" / "app-test-shard-timings"
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        ordered = {k: timings[k] for k in sorted(timings)}
+        doc: dict = {
+            "schemaVersion": 1,
+            "source": "ci-main-4-shards",
+            "classCount": len(ordered),
+            "totalSeconds": round(sum(ordered.values()), 3),
+            "classTimingsSeconds": ordered,
+        }
+        if include_provenance:
+            doc["provenance"] = {
+                "workflow": "CI",
+                "runId": "52564711599",
+                "commitSha": VALID_COMMIT_SHA,
+                "shardCount": 4,
+            }
+        candidate_path = artifacts_dir / "app_test_shard_timings_candidate.json"
+        candidate_path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+        return repo_root, Path(tmp_dir) / "artifacts"
+
+    def test_promotes_valid_measured_manifest_and_writes_target(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            timings = {
+                f"app/linkpoint/viewer/Measured{idx:02d}Test": round(
+                    0.417 + (idx % 7) * 0.313 + (idx * 0.019), 3
+                )
+                for idx in range(24)
+            }
+            repo_root, artifacts_dir = self._create_repo_and_candidate(tmp, timings)
+            validated, ratchets, summary = promote_device_baselines.promote_baselines(
+                repo_root=repo_root,
+                scope="app-test-shard-timings",
+                artifacts_dir=artifacts_dir,
+                dry_run=False,
+            )
+            self.assertEqual(len(validated), 1)
+            self.assertEqual(validated[0].artifact_key, "app_test_shard_timings")
+            self.assertEqual(ratchets, [])
+            self.assertIn("tools/ci/app_test_shard_timings.json", summary)
+            target = repo_root / "tools/ci/app_test_shard_timings.json"
+            self.assertTrue(target.is_file())
+            written = json.loads(target.read_text(encoding="utf-8"))
+            self.assertEqual(written["classCount"], 24)
+            self.assertEqual(written["provenance"]["runId"], "52564711599")
+
+    def test_rejects_synthetic_grid_and_missing_provenance_and_imbalanced_shards(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            synthetic = {
+                f"app/linkpoint/viewer/Synth{idx:02d}Test": round(0.2 + 0.3 * idx, 3)
+                for idx in range(20)
+            }
+            repo_root, artifacts_dir = self._create_repo_and_candidate(tmp, synthetic)
+            with self.assertRaisesRegex(
+                promote_device_baselines.PromotionValidationError,
+                "synthetic linear step grids",
+            ):
+                promote_device_baselines.promote_baselines(
+                    repo_root=repo_root,
+                    scope="app-test-shard-timings",
+                    artifacts_dir=artifacts_dir,
+                    dry_run=True,
+                )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            measured = {
+                f"app/linkpoint/viewer/Measured{idx:02d}Test": round(
+                    0.417 + (idx % 7) * 0.313 + (idx * 0.019), 3
+                )
+                for idx in range(20)
+            }
+            repo_root, artifacts_dir = self._create_repo_and_candidate(
+                tmp, measured, include_provenance=False
+            )
+            with self.assertRaisesRegex(
+                promote_device_baselines.PromotionValidationError,
+                "provenance",
+            ):
+                promote_device_baselines.promote_baselines(
+                    repo_root=repo_root,
+                    scope="app-test-shard-timings",
+                    artifacts_dir=artifacts_dir,
+                    dry_run=True,
+                )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            imbalanced = {
+                f"app/linkpoint/viewer/Fast{idx:02d}Test": round(0.113 + idx * 0.017, 3)
+                for idx in range(19)
+            }
+            imbalanced["app/linkpoint/viewer/GiantMonolithTest"] = 500.123
+            repo_root, artifacts_dir = self._create_repo_and_candidate(tmp, imbalanced)
+            with self.assertRaisesRegex(
+                promote_device_baselines.PromotionValidationError,
+                "4-shard LPT spread",
+            ):
+                promote_device_baselines.promote_baselines(
+                    repo_root=repo_root,
+                    scope="app-test-shard-timings",
+                    artifacts_dir=artifacts_dir,
+                    dry_run=True,
+                )
+
+    def test_workflow_exposes_app_test_shard_timings_scope_and_git_add(self) -> None:
+        workflow = _load_promote_workflow()
+        triggers = workflow.get("on") or workflow.get("true") or {}
+        inputs = triggers["workflow_dispatch"]["inputs"]
+        self.assertIn("app-test-shard-timings", inputs["scope"]["options"])
+        self.assertIn("app_unit_tests_run_id", inputs)
+        workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("has_verified_shard_timings_candidate", workflow_text)
+        self.assertIn("app-unit-tests-shard-timings-", workflow_text)
+        self.assertIn("tools/ci/app_test_shard_timings.json", workflow_text)
 
 
 if __name__ == "__main__":

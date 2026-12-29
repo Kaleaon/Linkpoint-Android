@@ -173,6 +173,85 @@ private fun listSortedObjectFiles(dir: File): List<File> {
     return objects
 }
 
+private fun compileCxxObject(
+    execOperations: ExecOperations,
+    ccacheExecutable: String,
+    cxxCompiler: String,
+    compileFlags: List<String>,
+    sourceFile: File,
+    objectFile: File,
+    targetLabel: String,
+) {
+    objectFile.parentFile?.mkdirs()
+    objectFile.delete()
+    val cmd = mutableListOf<String>()
+    if (ccacheExecutable.isNotEmpty()) {
+        cmd.add(ccacheExecutable)
+    }
+    cmd.add(cxxCompiler)
+    cmd.addAll(compileFlags)
+    cmd.add("-c")
+    cmd.add(sourceFile.absolutePath)
+    cmd.add("-o")
+    cmd.add(objectFile.absolutePath)
+
+    val result =
+        try {
+            execOperations.exec { spec ->
+                spec.commandLine(cmd)
+                spec.isIgnoreExitValue = true
+            }
+        } catch (e: Exception) {
+            throw GradleException(
+                "C++ compiler '$cxxCompiler' was not found on PATH or could not be executed. " +
+                    "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                e,
+            )
+        }
+    if (result.exitValue != 0) {
+        throw GradleException(
+            "Failed to compile ${sourceFile.name} for $targetLabel with '$cxxCompiler' (exit code ${result.exitValue}).",
+        )
+    }
+}
+
+private fun linkCxxBinary(
+    execOperations: ExecOperations,
+    cxxCompiler: String,
+    objectFiles: List<File>,
+    outputBinary: File,
+    extraLinkFlags: List<String>,
+    targetLabel: String,
+) {
+    outputBinary.parentFile?.mkdirs()
+    outputBinary.delete()
+    val cmd = mutableListOf<String>()
+    cmd.add(cxxCompiler)
+    objectFiles.forEach { cmd.add(it.absolutePath) }
+    cmd.add("-o")
+    cmd.add(outputBinary.absolutePath)
+    cmd.addAll(extraLinkFlags)
+
+    val result =
+        try {
+            execOperations.exec { spec ->
+                spec.commandLine(cmd)
+                spec.isIgnoreExitValue = true
+            }
+        } catch (e: Exception) {
+            throw GradleException(
+                "C++ compiler '$cxxCompiler' was not found on PATH or could not be executed. " +
+                    "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                e,
+            )
+        }
+    if (result.exitValue != 0) {
+        throw GradleException(
+            "Failed to link $targetLabel with '$cxxCompiler' (exit code ${result.exitValue}).",
+        )
+    }
+}
+
 @CacheableTask
 abstract class CompileNativeOpenJpegHostTask
 @Inject
@@ -328,6 +407,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val testSourceFile: RegularFileProperty
 
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
+
     @get:Input
     abstract val compilerExecutable: Property<String>
 
@@ -351,6 +433,7 @@ constructor(
         val header = headerFile.get().asFile
         val source = sourceFile.get().asFile
         val testSource = testSourceFile.get().asFile
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val compiler = compilerExecutable.get()
         val outDir = outputDir.get().asFile
         val marker = resultFile.get().asFile
@@ -364,37 +447,43 @@ constructor(
                 "linkpoint_texcomp_test"
             }
         val binary = outDir.resolve(binaryName)
-        binary.delete()
-
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(
-                        compiler,
-                        "-std=c++17",
-                        "-O2",
-                        "-Wall",
-                        "-Wextra",
-                        "-I${header.parentFile.absolutePath}",
-                        source.absolutePath,
-                        testSource.absolutePath,
-                        "-o",
-                        binary.absolutePath,
-                    )
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$compiler' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_texcomp_test with '$compiler' (exit code ${compileResult.exitValue}).",
+        val sourceObj = outDir.resolve("${source.nameWithoutExtension}.o")
+        val testObj = outDir.resolve("${testSource.nameWithoutExtension}.o")
+        val compileFlags =
+            listOf(
+                "-std=c++17",
+                "-O2",
+                "-Wall",
+                "-Wextra",
+                "-I${header.parentFile.absolutePath}",
             )
-        }
+
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = compiler,
+            compileFlags = compileFlags,
+            sourceFile = source,
+            objectFile = sourceObj,
+            targetLabel = "linkpoint_texcomp_test",
+        )
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = compiler,
+            compileFlags = compileFlags,
+            sourceFile = testSource,
+            objectFile = testObj,
+            targetLabel = "linkpoint_texcomp_test",
+        )
+        linkCxxBinary(
+            execOperations = execOperations,
+            cxxCompiler = compiler,
+            objectFiles = listOf(sourceObj, testObj),
+            outputBinary = binary,
+            extraLinkFlags = emptyList(),
+            targetLabel = "linkpoint_texcomp_test",
+        )
 
         val testResult =
             execOperations.exec { spec ->
@@ -433,6 +522,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val testSourceFile: RegularFileProperty
 
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
+
     @get:Input
     abstract val compilerExecutable: Property<String>
 
@@ -456,6 +548,7 @@ constructor(
         val header = headerFile.get().asFile
         val source = sourceFile.get().asFile
         val testSource = testSourceFile.get().asFile
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val compiler = compilerExecutable.get()
         val outDir = outputDir.get().asFile
         val marker = resultFile.get().asFile
@@ -470,43 +563,43 @@ constructor(
                 "linkpoint_occlusion_test"
             }
         val binary = outDir.resolve(binaryName)
-        binary.delete()
-
-        val cmd =
-            mutableListOf(
-                compiler,
+        val sourceObj = outDir.resolve("${source.nameWithoutExtension}.o")
+        val testObj = outDir.resolve("${testSource.nameWithoutExtension}.o")
+        val compileFlags =
+            listOf(
                 "-std=c++17",
                 "-O2",
                 "-Wall",
                 "-Wextra",
                 "-I${header.parentFile.absolutePath}",
-                source.absolutePath,
-                testSource.absolutePath,
-                "-o",
-                binary.absolutePath,
             )
-        if (!isWindows) {
-            cmd.add("-lm")
-        }
 
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(cmd)
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$compiler' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_occlusion_test with '$compiler' (exit code ${compileResult.exitValue}).",
-            )
-        }
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = compiler,
+            compileFlags = compileFlags,
+            sourceFile = source,
+            objectFile = sourceObj,
+            targetLabel = "linkpoint_occlusion_test",
+        )
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = compiler,
+            compileFlags = compileFlags,
+            sourceFile = testSource,
+            objectFile = testObj,
+            targetLabel = "linkpoint_occlusion_test",
+        )
+        linkCxxBinary(
+            execOperations = execOperations,
+            cxxCompiler = compiler,
+            objectFiles = listOf(sourceObj, testObj),
+            outputBinary = binary,
+            extraLinkFlags = if (isWindows) emptyList() else listOf("-lm"),
+            targetLabel = "linkpoint_occlusion_test",
+        )
 
         val testResult =
             execOperations.exec { spec ->
@@ -557,6 +650,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val corpusDir: DirectoryProperty
 
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
+
     @get:Input
     abstract val cxxCompilerExecutable: Property<String>
 
@@ -583,6 +679,7 @@ constructor(
         val opjDir = openjpegDir.get().asFile
         val opjObjs = listSortedObjectFiles(openjpegObjectFilesDir.get().asFile)
         val corpus = corpusDir.get().asFile
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
         val marker = resultFile.get().asFile
@@ -591,11 +688,10 @@ constructor(
 
         val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_j2k_test.exe" else "linkpoint_j2k_test")
-        binary.delete()
-
-        val linkCmd =
-            mutableListOf(
-                cxx,
+        val sourceObj = outDir.resolve("${source.nameWithoutExtension}.o")
+        val testObj = outDir.resolve("${testSource.nameWithoutExtension}.o")
+        val compileFlags =
+            listOf(
                 "-std=c++17",
                 "-O2",
                 "-Wall",
@@ -603,34 +699,34 @@ constructor(
                 "-DOPJ_STATIC",
                 "-I${header.parentFile.absolutePath}",
                 "-I${opjDir.absolutePath}",
-                source.absolutePath,
-                testSource.absolutePath,
             )
-        opjObjs.forEach { linkCmd.add(it.absolutePath) }
-        linkCmd.add("-o")
-        linkCmd.add(binary.absolutePath)
-        if (!isWindows) {
-            linkCmd.add("-lm")
-        }
 
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(linkCmd)
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_j2k_test with '$cxx' (exit code ${compileResult.exitValue}).",
-            )
-        }
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = source,
+            objectFile = sourceObj,
+            targetLabel = "linkpoint_j2k_test",
+        )
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = testSource,
+            objectFile = testObj,
+            targetLabel = "linkpoint_j2k_test",
+        )
+        linkCxxBinary(
+            execOperations = execOperations,
+            cxxCompiler = cxx,
+            objectFiles = listOf(sourceObj, testObj) + opjObjs,
+            outputBinary = binary,
+            extraLinkFlags = if (isWindows) emptyList() else listOf("-lm"),
+            targetLabel = "linkpoint_j2k_test",
+        )
 
         val testResult =
             execOperations.exec { spec ->
@@ -686,6 +782,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val vorbisObjectFilesDir: DirectoryProperty
 
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
+
     @get:Input
     abstract val cxxCompilerExecutable: Property<String>
 
@@ -713,6 +812,7 @@ constructor(
         val vorbis = vorbisDir.get().asFile
         val oggObj = oggObjectFile.get().asFile
         val vorbisObjs = listSortedObjectFiles(vorbisObjectFilesDir.get().asFile)
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
         val marker = resultFile.get().asFile
@@ -721,11 +821,10 @@ constructor(
 
         val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_vorbis_test.exe" else "linkpoint_vorbis_test")
-        binary.delete()
-
-        val linkCmd =
-            mutableListOf(
-                cxx,
+        val sourceObj = outDir.resolve("${source.nameWithoutExtension}.o")
+        val testObj = outDir.resolve("${testSource.nameWithoutExtension}.o")
+        val compileFlags =
+            listOf(
                 "-std=c++17",
                 "-O2",
                 "-Wall",
@@ -733,35 +832,34 @@ constructor(
                 "-I${header.parentFile.absolutePath}",
                 "-I${ogg.absolutePath}",
                 "-I${vorbis.absolutePath}",
-                source.absolutePath,
-                testSource.absolutePath,
-                oggObj.absolutePath,
             )
-        vorbisObjs.forEach { linkCmd.add(it.absolutePath) }
-        linkCmd.add("-o")
-        linkCmd.add(binary.absolutePath)
-        if (!isWindows) {
-            linkCmd.add("-lm")
-        }
 
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(linkCmd)
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_vorbis_test with '$cxx' (exit code ${compileResult.exitValue}).",
-            )
-        }
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = source,
+            objectFile = sourceObj,
+            targetLabel = "linkpoint_vorbis_test",
+        )
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = testSource,
+            objectFile = testObj,
+            targetLabel = "linkpoint_vorbis_test",
+        )
+        linkCxxBinary(
+            execOperations = execOperations,
+            cxxCompiler = cxx,
+            objectFiles = listOf(sourceObj, testObj, oggObj) + vorbisObjs,
+            outputBinary = binary,
+            extraLinkFlags = if (isWindows) emptyList() else listOf("-lm"),
+            targetLabel = "linkpoint_vorbis_test",
+        )
 
         val testResult =
             execOperations.exec { spec ->
@@ -805,6 +903,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val benchmarkSourceFile: RegularFileProperty
 
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
+
     @get:Input
     abstract val compilerExecutable: Property<String>
 
@@ -829,6 +930,7 @@ constructor(
         val source = sourceFile.get().asFile
         val benchHeader = benchmarkHeaderFile.get().asFile
         val benchSource = benchmarkSourceFile.get().asFile
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val cxx = compilerExecutable.get()
         val outDir = outputDir.get().asFile
         val report = reportFile.get().asFile
@@ -838,44 +940,44 @@ constructor(
 
         val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_texcomp_benchmark.exe" else "linkpoint_texcomp_benchmark")
-        binary.delete()
-
-        val cmd =
-            mutableListOf(
-                cxx,
+        val sourceObj = outDir.resolve("${source.nameWithoutExtension}.o")
+        val benchObj = outDir.resolve("${benchSource.nameWithoutExtension}.o")
+        val compileFlags =
+            listOf(
                 "-std=c++17",
                 "-O3",
                 "-Wall",
                 "-Wextra",
                 "-I${header.parentFile.absolutePath}",
                 "-I${benchHeader.parentFile.absolutePath}",
-                source.absolutePath,
-                benchSource.absolutePath,
-                "-o",
-                binary.absolutePath,
             )
-        if (!isWindows) {
-            cmd.add("-lm")
-        }
 
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(cmd)
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_texcomp_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
-            )
-        }
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = source,
+            objectFile = sourceObj,
+            targetLabel = "linkpoint_texcomp_benchmark",
+        )
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = benchSource,
+            objectFile = benchObj,
+            targetLabel = "linkpoint_texcomp_benchmark",
+        )
+        linkCxxBinary(
+            execOperations = execOperations,
+            cxxCompiler = cxx,
+            objectFiles = listOf(sourceObj, benchObj),
+            outputBinary = binary,
+            extraLinkFlags = if (isWindows) emptyList() else listOf("-lm"),
+            targetLabel = "linkpoint_texcomp_benchmark",
+        )
 
         val runResult =
             execOperations.exec { spec ->
@@ -915,6 +1017,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val benchmarkSourceFile: RegularFileProperty
 
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
+
     @get:Input
     abstract val compilerExecutable: Property<String>
 
@@ -939,6 +1044,7 @@ constructor(
         val source = sourceFile.get().asFile
         val benchHeader = benchmarkHeaderFile.get().asFile
         val benchSource = benchmarkSourceFile.get().asFile
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val cxx = compilerExecutable.get()
         val outDir = outputDir.get().asFile
         val report = reportFile.get().asFile
@@ -948,44 +1054,44 @@ constructor(
 
         val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_occlusion_benchmark.exe" else "linkpoint_occlusion_benchmark")
-        binary.delete()
-
-        val cmd =
-            mutableListOf(
-                cxx,
+        val sourceObj = outDir.resolve("${source.nameWithoutExtension}.o")
+        val benchObj = outDir.resolve("${benchSource.nameWithoutExtension}.o")
+        val compileFlags =
+            listOf(
                 "-std=c++17",
                 "-O3",
                 "-Wall",
                 "-Wextra",
                 "-I${header.parentFile.absolutePath}",
                 "-I${benchHeader.parentFile.absolutePath}",
-                source.absolutePath,
-                benchSource.absolutePath,
-                "-o",
-                binary.absolutePath,
             )
-        if (!isWindows) {
-            cmd.add("-lm")
-        }
 
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(cmd)
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_occlusion_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
-            )
-        }
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = source,
+            objectFile = sourceObj,
+            targetLabel = "linkpoint_occlusion_benchmark",
+        )
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = benchSource,
+            objectFile = benchObj,
+            targetLabel = "linkpoint_occlusion_benchmark",
+        )
+        linkCxxBinary(
+            execOperations = execOperations,
+            cxxCompiler = cxx,
+            objectFiles = listOf(sourceObj, benchObj),
+            outputBinary = binary,
+            extraLinkFlags = if (isWindows) emptyList() else listOf("-lm"),
+            targetLabel = "linkpoint_occlusion_benchmark",
+        )
 
         val runResult =
             execOperations.exec { spec ->
@@ -1037,6 +1143,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val corpusDir: DirectoryProperty
 
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
+
     @get:Input
     abstract val cxxCompilerExecutable: Property<String>
 
@@ -1064,6 +1173,7 @@ constructor(
         val opjDir = openjpegDir.get().asFile
         val opjObjs = listSortedObjectFiles(openjpegObjectFilesDir.get().asFile)
         val corpus = corpusDir.get().asFile
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
         val report = reportFile.get().asFile
@@ -1073,11 +1183,10 @@ constructor(
 
         val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_j2k_benchmark.exe" else "linkpoint_j2k_benchmark")
-        binary.delete()
-
-        val cmd =
-            mutableListOf(
-                cxx,
+        val sourceObj = outDir.resolve("${source.nameWithoutExtension}.o")
+        val benchObj = outDir.resolve("${benchSource.nameWithoutExtension}.o")
+        val compileFlags =
+            listOf(
                 "-std=c++17",
                 "-O3",
                 "-Wall",
@@ -1086,34 +1195,34 @@ constructor(
                 "-I${header.parentFile.absolutePath}",
                 "-I${benchHeader.parentFile.absolutePath}",
                 "-I${opjDir.absolutePath}",
-                source.absolutePath,
-                benchSource.absolutePath,
             )
-        opjObjs.forEach { cmd.add(it.absolutePath) }
-        cmd.add("-o")
-        cmd.add(binary.absolutePath)
-        if (!isWindows) {
-            cmd.add("-lm")
-        }
 
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(cmd)
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_j2k_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
-            )
-        }
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = source,
+            objectFile = sourceObj,
+            targetLabel = "linkpoint_j2k_benchmark",
+        )
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = benchSource,
+            objectFile = benchObj,
+            targetLabel = "linkpoint_j2k_benchmark",
+        )
+        linkCxxBinary(
+            execOperations = execOperations,
+            cxxCompiler = cxx,
+            objectFiles = listOf(sourceObj, benchObj) + opjObjs,
+            outputBinary = binary,
+            extraLinkFlags = if (isWindows) emptyList() else listOf("-lm"),
+            targetLabel = "linkpoint_j2k_benchmark",
+        )
 
         val runResult =
             execOperations.exec { spec ->
@@ -1169,6 +1278,9 @@ constructor(
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val vorbisObjectFilesDir: DirectoryProperty
 
+    @get:Internal
+    abstract val ccacheExecutable: Property<String>
+
     @get:Input
     abstract val cxxCompilerExecutable: Property<String>
 
@@ -1197,6 +1309,7 @@ constructor(
         val vorbis = vorbisDir.get().asFile
         val oggObj = oggObjectFile.get().asFile
         val vorbisObjs = listSortedObjectFiles(vorbisObjectFilesDir.get().asFile)
+        val ccache = ccacheExecutable.orNull?.trim().orEmpty()
         val cxx = cxxCompilerExecutable.get()
         val outDir = outputDir.get().asFile
         val report = reportFile.get().asFile
@@ -1206,11 +1319,10 @@ constructor(
 
         val isWindows = hostOsName.get().lowercase().contains("win")
         val binary = outDir.resolve(if (isWindows) "linkpoint_vorbis_benchmark.exe" else "linkpoint_vorbis_benchmark")
-        binary.delete()
-
-        val cmd =
-            mutableListOf(
-                cxx,
+        val sourceObj = outDir.resolve("${source.nameWithoutExtension}.o")
+        val benchObj = outDir.resolve("${benchSource.nameWithoutExtension}.o")
+        val compileFlags =
+            listOf(
                 "-std=c++17",
                 "-O3",
                 "-Wall",
@@ -1219,35 +1331,34 @@ constructor(
                 "-I${benchHeader.parentFile.absolutePath}",
                 "-I${ogg.absolutePath}",
                 "-I${vorbis.absolutePath}",
-                source.absolutePath,
-                benchSource.absolutePath,
-                oggObj.absolutePath,
             )
-        vorbisObjs.forEach { cmd.add(it.absolutePath) }
-        cmd.add("-o")
-        cmd.add(binary.absolutePath)
-        if (!isWindows) {
-            cmd.add("-lm")
-        }
 
-        val compileResult =
-            try {
-                execOperations.exec { spec ->
-                    spec.commandLine(cmd)
-                    spec.isIgnoreExitValue = true
-                }
-            } catch (e: Exception) {
-                throw GradleException(
-                    "C++ compiler '$cxx' was not found on PATH or could not be executed. " +
-                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
-                    e,
-                )
-            }
-        if (compileResult.exitValue != 0) {
-            throw GradleException(
-                "Failed to compile linkpoint_vorbis_benchmark with '$cxx' (exit code ${compileResult.exitValue}).",
-            )
-        }
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = source,
+            objectFile = sourceObj,
+            targetLabel = "linkpoint_vorbis_benchmark",
+        )
+        compileCxxObject(
+            execOperations = execOperations,
+            ccacheExecutable = ccache,
+            cxxCompiler = cxx,
+            compileFlags = compileFlags,
+            sourceFile = benchSource,
+            objectFile = benchObj,
+            targetLabel = "linkpoint_vorbis_benchmark",
+        )
+        linkCxxBinary(
+            execOperations = execOperations,
+            cxxCompiler = cxx,
+            objectFiles = listOf(sourceObj, benchObj, oggObj) + vorbisObjs,
+            outputBinary = binary,
+            extraLinkFlags = if (isWindows) emptyList() else listOf("-lm"),
+            targetLabel = "linkpoint_vorbis_benchmark",
+        )
 
         val runResult =
             execOperations.exec { spec ->
