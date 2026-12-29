@@ -378,10 +378,22 @@ object WorldPicker {
 
                 else -> {
                     val pad = if (abs(obj.params.shearX) > 1e-4f || abs(obj.params.shearY) > 1e-4f || abs(obj.params.radiusOffset) > 1e-4f) 0.65f else 0.5f
+                    val flexPad = if (obj.pcode == PCode.PRIM && obj.sculpt == null) {
+                        obj.flexible?.let { flex ->
+                            PrimGeometryNormalizer.flexibleLocalBendPadding(
+                                flexible = flex,
+                                scale = obj.scale,
+                                worldRot = worldRot,
+                                includeWindEnvelope = true,
+                            )
+                        }
+                    } else {
+                        null
+                    }
                     Vec3(
-                        (abs(obj.scale.x) * pad).coerceAtLeast(0.025f),
-                        (abs(obj.scale.y) * pad).coerceAtLeast(0.025f),
-                        (abs(obj.scale.z) * pad).coerceAtLeast(0.025f),
+                        (abs(obj.scale.x) * pad + (flexPad?.x ?: 0f)).coerceAtLeast(0.025f),
+                        (abs(obj.scale.y) * pad + (flexPad?.y ?: 0f)).coerceAtLeast(0.025f),
+                        (abs(obj.scale.z) * pad + (flexPad?.z ?: 0f)).coerceAtLeast(0.025f),
                     )
                 }
             }
@@ -421,14 +433,29 @@ object WorldPicker {
             evaluated++
 
             val obj = cand.obj
-            val faces = if (!obj.isAvatar && geometryProvider != null) {
+            val isFlexiblePrim = !obj.isAvatar && obj.pcode == PCode.PRIM && obj.sculpt == null && obj.flexible != null
+            val rawFaces = if (!obj.isAvatar && geometryProvider != null) {
                 geometryProvider(obj, cand.entryT)
             } else {
                 null
             }
+            val faces = if (rawFaces != null && isFlexiblePrim && geometryProvider === defaultGeometryProvider) {
+                PrimGeometryNormalizer.prepareUnprojectedUnitSpaceFaces(
+                    faces = rawFaces,
+                    scale = obj.scale,
+                    flexible = obj.flexible,
+                    worldRot = cand.worldRot,
+                )
+            } else {
+                rawFaces
+            }
 
             if (faces != null) {
-                val triScale = if (isRiggedProvider?.invoke(obj) == true) Vec3(1f, 1f, 1f) else obj.scale
+                val triScale = when {
+                    isRiggedProvider?.invoke(obj) == true -> Vec3(1f, 1f, 1f)
+                    isFlexiblePrim -> PrimGeometryNormalizer.positiveScale(obj.scale)
+                    else -> obj.scale
+                }
                 val triHit = intersectMeshFaces(cand.localOrigin, cand.localDir, triScale, faces, bestDist)
                 if (triHit != null) {
                     bestDist = triHit.t

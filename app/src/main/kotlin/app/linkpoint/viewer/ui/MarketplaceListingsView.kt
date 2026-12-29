@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -416,7 +414,7 @@ private fun MarketplaceSearchAndFilterHeader(
             label = { Text(stringResource(stockSortLabelRes), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Filled.SwapVert,
+                    imageVector = LinkpointIcons.Action.SwapVertical,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )

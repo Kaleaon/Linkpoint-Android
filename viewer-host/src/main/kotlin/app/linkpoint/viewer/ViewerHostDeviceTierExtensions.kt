@@ -26,13 +26,20 @@ import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.world.FrameRateCap
+import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -354,32 +361,73 @@ internal fun ViewerHost.currentGraphicsSnapshotImpl(): GraphicsQualitySnapshot =
     pbrMaterialsEnabled = pbrMaterialsEnabled.value,
 )
 
-internal fun ViewerHost.applyGraphicsSnapshotImpl(snapshot: GraphicsQualitySnapshot) {
+internal fun ViewerHost.createGraphicsQualitySnapshotFlow(): StateFlow<GraphicsQualitySnapshot> = combine(
+    listOf(
+        drawDistanceMeters,
+        maxDrawnObjects,
+        lodFactor,
+        dynamicResolutionEnabled,
+        shadowDetail,
+        shadowResolutionScale,
+        glowOn,
+        bounceLightLevel,
+        adaptiveExposure,
+        dynamicSkyIbl,
+        gpuSkinningEnabled,
+        vramBudgetMb,
+        maxTextureDimension,
+        maxAvatarComplexity,
+        maxNonImpostorAvatars,
+        avatarPhysicsDetail,
+        antiAliasingMode,
+        ssaoQuality,
+        ssrEnabled,
+        keepWorldSceneInBackground,
+        predictiveTexturePreloading,
+        auroraSettings,
+        pbrMaterialsEnabled,
+    ),
+) {
+    currentGraphicsSnapshotImpl()
+}.distinctUntilChanged().stateIn(
+    scope = CoroutineScope(scope.coroutineContext + Dispatchers.Unconfined),
+    started = SharingStarted.Eagerly,
+    initialValue = currentGraphicsSnapshotImpl(),
+)
+
+internal fun ViewerHost.applyGraphicsSnapshotImpl(
+    snapshot: GraphicsQualitySnapshot,
+    scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
+) {
     val s = snapshot.clamped()
-    setDrawDistanceMeters(s.drawDistanceMeters)
-    setMaxDrawnObjects(s.maxDrawnObjects)
-    setLodFactor(s.lodFactor)
-    setDynamicResolutionEnabled(s.dynamicResolutionEnabled)
-    setShadowDetail(s.shadowDetail)
-    setShadowResolutionScale(s.shadowResolutionScale)
-    setGlowOn(s.glowOn)
-    setBounceLightLevel(s.bounceLightLevel)
-    setAdaptiveExposure(s.adaptiveExposure)
-    setDynamicSkyIbl(s.dynamicSkyIbl)
-    setGpuSkinningEnabled(s.gpuSkinningEnabled)
-    setVramBudgetMb(s.vramBudgetMb)
-    setMaxTextureDimension(s.maxTextureDimension)
-    setMaxAvatarComplexity(s.maxAvatarComplexity)
-    setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
-    setAvatarPhysicsDetail(s.avatarPhysicsDetail)
-    setAntiAliasingMode(s.antiAliasingMode)
-    setSsaoQuality(s.ssaoQuality)
-    setSsrEnabled(s.ssrEnabled)
-    setKeepWorldSceneInBackground(s.keepWorldSceneInBackground)
-    setPredictiveTexturePreloading(s.predictiveTexturePreloading)
-    setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
-    auroraWeather.setAuroraSkyEnabled(s.auroraSkyEnabled)
-    setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
+    if (scope != GraphicsPresetApplyScope.AVATAR_ONLY) {
+        setDrawDistanceMeters(s.drawDistanceMeters)
+        setMaxDrawnObjects(s.maxDrawnObjects)
+        setLodFactor(s.lodFactor)
+        setDynamicResolutionEnabled(s.dynamicResolutionEnabled)
+        setShadowDetail(s.shadowDetail)
+        setShadowResolutionScale(s.shadowResolutionScale)
+        setGlowOn(s.glowOn)
+        setBounceLightLevel(s.bounceLightLevel)
+        setAdaptiveExposure(s.adaptiveExposure)
+        setDynamicSkyIbl(s.dynamicSkyIbl)
+        setVramBudgetMb(s.vramBudgetMb)
+        setMaxTextureDimension(s.maxTextureDimension)
+        setAntiAliasingMode(s.antiAliasingMode)
+        setSsaoQuality(s.ssaoQuality)
+        setSsrEnabled(s.ssrEnabled)
+        setKeepWorldSceneInBackground(s.keepWorldSceneInBackground)
+        setPredictiveTexturePreloading(s.predictiveTexturePreloading)
+        setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
+        auroraWeather.setAuroraSkyEnabled(s.auroraSkyEnabled)
+        setPbrMaterialsEnabled(s.pbrMaterialsEnabled)
+    }
+    if (scope != GraphicsPresetApplyScope.WORLD_ONLY) {
+        setGpuSkinningEnabled(s.gpuSkinningEnabled)
+        setMaxAvatarComplexity(s.maxAvatarComplexity)
+        setMaxNonImpostorAvatars(s.maxNonImpostorAvatars)
+        setAvatarPhysicsDetail(s.avatarPhysicsDetail)
+    }
 }
 
 internal fun ViewerHost.saveGraphicsPresetImpl(rawName: String): Boolean {

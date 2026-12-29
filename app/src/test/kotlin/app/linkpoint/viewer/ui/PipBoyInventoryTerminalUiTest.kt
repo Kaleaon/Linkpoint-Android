@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AttachConflictPreview
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
@@ -59,6 +61,8 @@ import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.GridCapabilityProfile
 import app.linkpoint.core.net.GridPlatform
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
@@ -155,6 +159,11 @@ class PipBoyInventoryTerminalUiTest {
         val field = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
         (field.get(session) as MutableStateFlow<ConnectionState>).value =
             if (connected) ConnectionState.CONNECTED else ConnectionState.DISCONNECTED
+    }
+
+    private fun setSessionSelfId(session: ViewerSession, selfId: UUID?) {
+        val field = ViewerSession::class.java.getDeclaredField("agentIdBacking").apply { isAccessible = true }
+        field.set(session, selfId)
     }
 
     @Test
@@ -4207,6 +4216,313 @@ class PipBoyInventoryTerminalUiTest {
         } finally {
             host.setFolderProtected(outfitsFolderId, false)
             setSessionGridCapabilityProfile(host.session, originalProfile)
+        }
+    }
+
+    @Test
+    fun pipBoyInlineWearOpensConflictResolverSheetOnReplacementConflict() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val selfLocalId = 100L
+        val existingWeapon = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000051"),
+            parentId = outfitsFolderId,
+            name = "Plasma Rifle",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Occupied right-hand weapon",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            items = base.items + mapOf(
+                outfitsFolderId to listOf(jacketItem, rifleObject, existingWeapon, landmarkItem),
+            ),
+        )
+        val originalSelfId = host.session.selfId
+        val originalConnected = host.session.state.value == ConnectionState.CONNECTED
+        try {
+            setSessionSelfId(host.session, selfId)
+            host.session.scene.clear()
+            host.session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 201L,
+                    fullId = UUID.fromString("30000000-0000-4000-8000-000000000201"),
+                    parentId = selfLocalId,
+                    attachmentPoint = 6,
+                    attachItemId = existingWeapon.id,
+                ),
+            )
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 202L,
+                    fullId = UUID.fromString("30000000-0000-4000-8000-000000000202"),
+                    parentId = selfLocalId,
+                    attachmentPoint = 6,
+                    attachItemId = rifleObject.id,
+                ),
+            )
+            setSessionInventory(host.session, state)
+            setSessionConnected(host.session, true)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    InventoryScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Gear Locker").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Laser Pistol").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_pipboy_action_wear").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("conflict_displaced_items_box").assertIsDisplayed()
+            composeRule.onNode(
+                hasAnyAncestor(hasTestTag("conflict_displaced_items_box")) and hasText("Plasma Rifle"),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            composeRule.onNodeWithTag("conflict_action_add_stack").assertIsDisplayed()
+            composeRule.onNodeWithTag("conflict_action_pick_free_slot").assertIsDisplayed()
+            composeRule.onNodeWithTag("conflict_action_replace").assertIsDisplayed()
+        } finally {
+            host.session.scene.clear()
+            setSessionSelfId(host.session, originalSelfId)
+            setSessionConnected(host.session, originalConnected)
+        }
+    }
+
+    @Test
+    fun pipBoyInlineAddOpensConflictResolverSheetOn38ItemCapConflict() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("30000000-0000-4000-8000-000000000002")
+        val selfLocalId = 101L
+        val wornItems = (1..AttachmentOccupancySnapshot.MAX_ATTACHMENTS).map { idx ->
+            InventoryItem(
+                id = UUID.fromString("21000000-0000-4000-8000-%012d".format(idx)),
+                parentId = outfitsFolderId,
+                name = "Worn Gadget #$idx",
+                assetType = InventoryActionLogic.ASSET_OBJECT,
+                invType = 6,
+                description = "",
+                assetId = null,
+                ownerMask = InventoryItem.PERM_COPY,
+            )
+        }
+        val base = sampleState()
+        val state = base.copy(
+            items = base.items + mapOf(
+                outfitsFolderId to (listOf(rifleObject) + wornItems),
+            ),
+        )
+        val originalSelfId = host.session.selfId
+        val originalConnected = host.session.state.value == ConnectionState.CONNECTED
+        try {
+            setSessionSelfId(host.session, selfId)
+            host.session.scene.clear()
+            host.session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+            wornItems.forEachIndexed { idx, wornItem ->
+                host.session.scene.putForTest(
+                    SimObject(
+                        localId = 300L + idx,
+                        fullId = UUID.fromString("31000000-0000-4000-8000-%012d".format(idx + 1)),
+                        parentId = selfLocalId,
+                        attachmentPoint = idx + 1,
+                        attachItemId = wornItem.id,
+                    ),
+                )
+            }
+            setSessionInventory(host.session, state)
+            setSessionConnected(host.session, true)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    InventoryScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Gear Locker").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Laser Pistol").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_pipboy_action_add").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("conflict_action_retry_attach")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+        } finally {
+            host.session.scene.clear()
+            setSessionSelfId(host.session, originalSelfId)
+            setSessionConnected(host.session, originalConnected)
+        }
+    }
+
+    @Test
+    fun pipBoyInlineWearAndAddAttachImmediatelyWhenNoConflictExists() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val state = sampleState()
+        val originalSelfId = host.session.selfId
+        val originalConnected = host.session.state.value == ConnectionState.CONNECTED
+        val conflictPreviews = mutableListOf<AttachConflictPreview>()
+        val notices = mutableListOf<String>()
+        val errors = mutableListOf<String>()
+        try {
+            setSessionSelfId(host.session, UUID.fromString("30000000-0000-4000-8000-000000000003"))
+            host.session.scene.clear()
+            setSessionInventory(host.session, state)
+            setSessionConnected(host.session, true)
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    PipBoyInventoryInspectorPane(
+                        target = InventoryTarget.Item(rifleObject),
+                        inv = state,
+                        host = host,
+                        wornWearables = emptyMap(),
+                        wornAttachmentIds = emptySet(),
+                        isConnected = true,
+                        isOutfitSwapBusy = false,
+                        mutationBusy = false,
+                        isWidePane = true,
+                        expanded = true,
+                        onToggleExpanded = {},
+                        onOpenFolder = {},
+                        onOpenItem = {},
+                        onTeleportLandmark = {},
+                        onAttachPicker = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onRemoveFolderOutfit = {},
+                        onOpenMoreSheet = {},
+                        onOutfitNotice = { notices += it },
+                        onOutfitError = { errors += it },
+                        onAttachConflict = { conflictPreviews += it },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_pipboy_action_wear").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_pipboy_action_add").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue("Expected no conflict previews when no conflict exists, got $conflictPreviews", conflictPreviews.isEmpty())
+            assertEquals("Expected both Wear and Add to invoke direct attach path", 2, notices.size + errors.size)
+        } finally {
+            host.session.scene.clear()
+            setSessionSelfId(host.session, originalSelfId)
+            setSessionConnected(host.session, originalConnected)
+        }
+    }
+
+    @Test
+    fun pipBoyAttachAfterPickFreeSlotResetsPickerFilterToAll() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = UUID.fromString("30000000-0000-4000-8000-000000000004")
+        val selfLocalId = 102L
+        val existingWeapon = InventoryItem(
+            id = UUID.fromString("20000000-0000-4000-8000-000000000052"),
+            parentId = outfitsFolderId,
+            name = "Plasma Rifle",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "Occupied right-hand weapon",
+            assetId = null,
+            ownerMask = InventoryItem.PERM_COPY,
+        )
+        val base = sampleState()
+        val state = base.copy(
+            items = base.items + mapOf(
+                outfitsFolderId to listOf(jacketItem, rifleObject, existingWeapon, landmarkItem),
+            ),
+        )
+        val originalSelfId = host.session.selfId
+        val originalConnected = host.session.state.value == ConnectionState.CONNECTED
+        try {
+            setSessionSelfId(host.session, selfId)
+            host.session.scene.clear()
+            host.session.scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 211L,
+                    fullId = UUID.fromString("30000000-0000-4000-8000-000000000211"),
+                    parentId = selfLocalId,
+                    attachmentPoint = 1,
+                    attachItemId = existingWeapon.id,
+                ),
+            )
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 212L,
+                    fullId = UUID.fromString("30000000-0000-4000-8000-000000000212"),
+                    parentId = selfLocalId,
+                    attachmentPoint = 1,
+                    attachItemId = rifleObject.id,
+                ),
+            )
+            setSessionInventory(host.session, state)
+            setSessionConnected(host.session, true)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    InventoryScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithText("Gear Locker").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Laser Pistol").performClick()
+            composeRule.waitForIdle()
+
+            // Trigger replacement conflict via inline Wear -> Pick free slot opens picker in FREE_ONLY mode.
+            composeRule.onNodeWithTag("inventory_pipboy_action_wear").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("conflict_action_pick_free_slot").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("attach_picker_filter_free").assertIsSelected()
+            composeRule.onNodeWithTag("attach_picker_point_1").assertDoesNotExist()
+
+            // Dismiss picker and tap inline Attach -> picker must reset back to ALL and show occupied Chest (1).
+            composeRule.onNodeWithText(app.getString(R.string.settings_cache_settings_cancel)).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_pipboy_action_attach").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("attach_picker_filter_all").assertIsSelected()
+            composeRule.onNodeWithTag("attach_picker_point_1").assertIsDisplayed()
+        } finally {
+            host.session.scene.clear()
+            setSessionSelfId(host.session, originalSelfId)
+            setSessionConnected(host.session, originalConnected)
         }
     }
 

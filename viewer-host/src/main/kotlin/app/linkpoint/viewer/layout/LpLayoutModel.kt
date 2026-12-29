@@ -654,6 +654,7 @@ object LpLayoutModel {
         id: String,
         slot: LpDockSlot,
         stackIndex: Int,
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ): LpLayoutState {
         val panelDef = def(id) ?: return state
         val current = state.panels[id] ?: return state
@@ -661,8 +662,14 @@ object LpLayoutModel {
         val target = if (slot in panelDef.allowedSlots) slot else panelDef.defaultSlot
         val size = defaultSizeFor(panelDef.copy(defaultSlot = target), state.geometry())
         val rect = if (target == LpDockSlot.FLOATING) {
-            current.floatRectDp?.let { clampFloatRect(it, state.viewport) }
-                ?: centredFloatRect(size.first, size.second, state.viewport)
+            current.floatRectDp?.let { floatRect ->
+                val effectiveHeightDp = if (current.shaded) {
+                    headerHeightDp.coerceAtLeast(1)
+                } else {
+                    floatRect.heightDp
+                }
+                clampFloatRect(floatRect, state.viewport, effectiveHeightDp = effectiveHeightDp)
+            } ?: centredFloatRect(size.first, size.second, state.viewport)
         } else {
             null
         }
@@ -754,14 +761,27 @@ object LpLayoutModel {
      *  re-geometry primitive; the user-facing switcher is
      *  LpLayoutPackSwitcher.switchPack (O5), which loads the target
      *  pack's stored state and calls this as its repair pass. */
-    fun applyPack(state: LpLayoutState, packKey: String): LpLayoutState {
+    fun applyPack(
+        state: LpLayoutState,
+        packKey: String,
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
+    ): LpLayoutState {
         val key = resolvedPackKey(packKey)
         if (key == state.packKey) return state
         val geometry = geometryFor(key)
         val panels = state.panels.mapValues { (id, panelState) ->
             val panelDef = def(id) ?: return@mapValues panelState
             if (panelState.slot == LpDockSlot.FLOATING && panelState.floatRectDp != null) {
-                val rect = clampFloatRect(panelState.floatRectDp, state.viewport)
+                val effectiveHeightDp = if (panelState.shaded) {
+                    headerHeightDp.coerceAtLeast(1)
+                } else {
+                    panelState.floatRectDp.heightDp
+                }
+                val rect = clampFloatRect(
+                    panelState.floatRectDp,
+                    state.viewport,
+                    effectiveHeightDp = effectiveHeightDp,
+                )
                 panelState.copy(
                     widthDp = rect.widthDp,
                     heightDp = rect.heightDp,
@@ -1140,8 +1160,14 @@ object LpLayoutModel {
         map: Map<String, String>,
         viewport: LpViewport,
         currentPaletteKey: String = "ink",
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ): LpLayoutState = try {
-        fromPropertiesOrDefaults(map, viewport, currentPaletteKey)
+        fromPropertiesOrDefaults(
+            map = map,
+            viewport = viewport,
+            currentPaletteKey = currentPaletteKey,
+            headerHeightDp = headerHeightDp,
+        )
     } catch (_: Exception) {
         defaultState(DEFAULT_PACK_KEY, viewport)
     }
@@ -1161,8 +1187,15 @@ object LpLayoutModel {
         packKey: String,
         viewport: LpViewport,
         currentPaletteKey: String = "ink",
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ): LpLayoutState = try {
-        fromPropertiesOrDefaults(map, viewport, currentPaletteKey, packKeyOverride = packKey)
+        fromPropertiesOrDefaults(
+            map = map,
+            viewport = viewport,
+            currentPaletteKey = currentPaletteKey,
+            packKeyOverride = packKey,
+            headerHeightDp = headerHeightDp,
+        )
     } catch (_: Exception) {
         defaultState(resolvedPackKey(packKey), viewport)
     }
@@ -1193,6 +1226,7 @@ object LpLayoutModel {
         currentPaletteKey: String,
         packKeyOverride: String? = null,
         clampToViewport: Boolean = true,
+        headerHeightDp: Int = DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ): LpLayoutState {
         val version = map["layout.schemaVersion"]?.toIntOrNull() ?: 1
         // O5: the forced pack resolves first, so the > 1 fallback is
@@ -1251,7 +1285,9 @@ object LpLayoutModel {
                 val fh = map["$prefix.floatHeightDp"]?.toIntOrNull()
                 if (fx != null && fy != null && fw != null && fh != null) {
                     if (clampToViewport) {
-                        clampFloatRect(LpRect(fx, fy, fw, fh), viewport)
+                        val rect = LpRect(fx, fy, fw, fh)
+                        val effectiveHeightDp = if (shaded) headerHeightDp.coerceAtLeast(1) else rect.heightDp
+                        clampFloatRect(rect, viewport, effectiveHeightDp = effectiveHeightDp)
                     } else {
                         LpRect(fx, fy, fw.coerceAtLeast(1), fh.coerceAtLeast(1))
                     }

@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Outbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1295,7 +1293,7 @@ internal fun OfflineOutboxReadyBanner(
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Icon(
-                imageVector = Icons.Filled.Outbox,
+                imageVector = LinkpointIcons.Comms.Outbox,
                 contentDescription = null,
                 tint = cs.primary,
                 modifier = Modifier.size(22.dp),

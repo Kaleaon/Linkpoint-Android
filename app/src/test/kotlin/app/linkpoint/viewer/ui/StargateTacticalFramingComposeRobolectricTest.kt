@@ -1106,7 +1106,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     accentColor = cs.primary,
                     surfaceBackground = look.panelSurface.copy(alpha = pillAlpha),
                 )
-                NearbyChatOverlayStripForTest(
+                NearbyChatOverlayStrip(
                     toasts = listOf(sampleToast),
                     translationStates = emptyMap(),
                     privacyShieldActive = false,
@@ -1214,7 +1214,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                     surfaceBackground = cardColor,
                 )
                 Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                    LiveDesignPreviewCardForTest(
+                    LiveDesignPreviewCard(
                         activeLayout = LayoutPacks.STARGATE,
                         activePalette = palette,
                         crtEffectsEnabled = false,
