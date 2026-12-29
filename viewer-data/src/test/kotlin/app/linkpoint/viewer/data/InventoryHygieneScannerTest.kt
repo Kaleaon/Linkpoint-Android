@@ -449,4 +449,61 @@ class InventoryHygieneScannerTest {
         )
         assertEquals(2, surplusEntry.retargetableLinks.size)
     }
+
+    @Test
+    fun ancestorProtectionLocksNestedDemoFoldersAndExcludesNestedEmptyFolders() {
+        val folders = baseFolders()
+        val vaultId = UUID.randomUUID()
+        val nestedEmptyId = UUID.randomUUID()
+        val nestedDemoFolderId = UUID.randomUUID()
+        val nestedSubId = UUID.randomUUID()
+        val unprotectedEmptyId = UUID.randomUUID()
+        val unprotectedDemoFolderId = UUID.randomUUID()
+
+        folders[vaultId] = InventoryFolder(vaultId, clothingId, "Wardrobe Vault", typeDefault = -1, version = 1)
+        folders[nestedEmptyId] = InventoryFolder(nestedEmptyId, vaultId, "Empty Inside Vault", typeDefault = -1, version = 1)
+        folders[nestedDemoFolderId] = InventoryFolder(nestedDemoFolderId, vaultId, "Gown (DEMO)", typeDefault = -1, version = 1)
+        folders[nestedSubId] = InventoryFolder(nestedSubId, vaultId, "Shoes", typeDefault = -1, version = 1)
+        folders[unprotectedEmptyId] = InventoryFolder(unprotectedEmptyId, objectsId, "Empty Outside", typeDefault = -1, version = 1)
+        folders[unprotectedDemoFolderId] = InventoryFolder(unprotectedDemoFolderId, objectsId, "Jacket (DEMO)", typeDefault = -1, version = 1)
+
+        val nestedDemoItem = item(parentId = nestedSubId, name = "Heels DEMO")
+        val unprotectedDemoItem = item(parentId = receivedId, name = "Hat DEMO")
+
+        val state = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = folders,
+            items = mapOf(
+                nestedSubId to listOf(nestedDemoItem),
+                receivedId to listOf(unprotectedDemoItem),
+            ),
+            loaded = folders.keys.toSet(),
+            userProtectedFolderIds = setOf(vaultId),
+        )
+
+        val report = InventoryHygieneScanner.scan(state = state, isCrawlComplete = true)
+
+        val emptyIds = report.emptyFolders.map { it.folder.id }.toSet()
+        assertFalse(nestedEmptyId in emptyIds)
+        assertTrue(unprotectedEmptyId in emptyIds)
+
+        val demoById = report.demoEntries.associateBy { it.id }
+        val nestedDemoFolderEntry = demoById.getValue(nestedDemoFolderId)
+        assertTrue(nestedDemoFolderEntry.isFolder)
+        assertTrue(nestedDemoFolderEntry.isProtected)
+        assertTrue(nestedDemoFolderEntry.isLockedFromTrash)
+
+        val nestedDemoItemEntry = demoById.getValue(nestedDemoItem.id)
+        assertTrue(nestedDemoItemEntry.isProtected)
+        assertTrue(nestedDemoItemEntry.isLockedFromTrash)
+
+        val unprotectedDemoFolderEntry = demoById.getValue(unprotectedDemoFolderId)
+        assertFalse(unprotectedDemoFolderEntry.isProtected)
+        assertFalse(unprotectedDemoFolderEntry.isLockedFromTrash)
+
+        val unprotectedDemoItemEntry = demoById.getValue(unprotectedDemoItem.id)
+        assertFalse(unprotectedDemoItemEntry.isProtected)
+        assertFalse(unprotectedDemoItemEntry.isLockedFromTrash)
+    }
 }

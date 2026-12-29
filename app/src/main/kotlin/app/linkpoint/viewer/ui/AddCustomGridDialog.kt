@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -383,6 +384,7 @@ internal fun AddCustomGridDialog(
                                     errorMessage = null
                                 },
                                 enabled = !probing,
+                                role = ThemedSurfaceRole.CARD,
                                 shape = look.panelShape,
                                 color = cs.surface,
                                 border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),

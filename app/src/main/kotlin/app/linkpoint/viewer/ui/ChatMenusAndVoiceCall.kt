@@ -314,12 +314,25 @@ internal fun GroupMuteOptionsMenu(
     hasActiveRule: Boolean,
     onUnmute: () -> Unit,
     onSilence: (GroupSilenceDuration) -> Unit,
+    onOpenNotificationRules: (() -> Unit)? = null,
 ) {
     ThemedDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("group_mute_options_menu"),
     ) {
+        if (onOpenNotificationRules != null) {
+            ThemedDropdownMenuItem(
+                text = { Text(stringResource(R.string.group_notif_rules_title)) },
+                onClick = {
+                    onDismiss()
+                    onOpenNotificationRules()
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_mute_option_rules"),
+            )
+        }
         if (hasActiveRule) {
             ThemedDropdownMenuItem(
                 text = { Text(stringResource(R.string.group_mute_option_unmute)) },

@@ -38,21 +38,20 @@ import app.linkpoint.core.login.LoginClient
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.launch
 import java.net.URI
 
@@ -399,26 +398,13 @@ fun HelpAndGridStatusScreen(
                     }
 
                     copiedNotice?.let { notice ->
-                        val noticeColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-                        ThemedSurface(
-                            shape = MaterialTheme.shapes.small,
-                            containerColor = noticeColors.container,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus()
-                                .testTag("help_system_info_copied_notice"),
-                        ) {
-                            Text(
-                                text = notice,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = noticeColors.content,
-                                modifier = Modifier.padding(
-                                    horizontal = density.cardPadding,
-                                    vertical = density.rowVerticalPadding,
-                                ),
-                            )
-                        }
+                        ThemedInlineStatusBanner(
+                            message = notice,
+                            tone = StatusBadgeTone.PRIMARY,
+                            icon = null,
+                            textStyle = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.testTag("help_system_info_copied_notice"),
+                        )
                     }
 
                     ThemedButton(

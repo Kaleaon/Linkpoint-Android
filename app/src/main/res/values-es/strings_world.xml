@@ -864,6 +864,7 @@
     <string name="quick_routine_status_stopped_by_user">Detenido por el usuario</string>
     <string name="quick_routine_trigger_source_nfc">Etiqueta NFC</string>
     <string name="quick_routine_trigger_source_uri">Enlace URI</string>
+    <string name="quick_routine_trigger_source_voice_assistant">Asistente de Google</string>
     <string name="quick_routines_cancelled_banner">%1$s detenida (%2$s)</string>
     <string name="quick_routines_dismiss_button">Descartar</string>
     <string name="quick_routines_failed_banner">%1$s falló en el paso %2$d (%3$s): %4$s</string>
@@ -4835,11 +4836,29 @@
     <string name="world_phototools_sky_aurora">Aurora celeste</string>
     <string name="world_phototools_sky_env_locked_rlva">Edición de cielo y entorno bloqueada por RLVa (@setenv=n)</string>
     <string name="world_phototools_studio_light_color_temperature">Temperatura de color de la luz de estudio</string>
+    <string name="world_phototools_studio_light_distance">Distancia</string>
+    <string name="world_phototools_studio_light_gel_amber">Ámbar</string>
+    <string name="world_phototools_studio_light_gel_blend">Intensidad del filtro de color</string>
+    <string name="world_phototools_studio_light_gel_cyan">Cian</string>
+    <string name="world_phototools_studio_light_gel_hue">Tono del filtro de color</string>
+    <string name="world_phototools_studio_light_gel_label">Filtro de color</string>
+    <string name="world_phototools_studio_light_gel_magenta">Magenta vivo</string>
+    <string name="world_phototools_studio_light_gel_neutral">Neutro</string>
+    <string name="world_phototools_studio_light_gel_rose">Rosa</string>
+    <string name="world_phototools_studio_light_gel_violet">Violeta</string>
     <string name="world_phototools_studio_light_intensity">Intensidad de la luz de estudio</string>
+    <string name="world_phototools_studio_light_orbit_pad_cd">Panel de órbita 2D de luz de estudio</string>
+    <string name="world_phototools_studio_light_orbit_readout">Acimut %1$d° · Elevación %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Relleno</string>
     <string name="world_phototools_studio_light_placement_front">Frontal</string>
     <string name="world_phototools_studio_light_placement_key">Principal</string>
     <string name="world_phototools_studio_light_placement_overhead">Cenital</string>
+    <string name="world_phototools_studio_light_preset_butterfly">Mariposa</string>
+    <string name="world_phototools_studio_light_preset_neon_rim">Contorno neón</string>
+    <string name="world_phototools_studio_light_preset_rembrandt">Estilo Rembrandt</string>
+    <string name="world_phototools_studio_light_preset_soft_clamshell">Concha suave</string>
+    <string name="world_phototools_studio_light_slot_enabled">Activar luz %1$s</string>
+    <string name="world_phototools_studio_light_slot_rim">Contorno</string>
     <string name="world_phototools_studio_light_summary">Luz de retrato solo local: nunca se envía a la red</string>
     <string name="world_phototools_studio_light_thermal_cap">La protección térmica limita la luz de estudio a %1$d cd.</string>
     <string name="world_phototools_studio_light_title">Luz de estudio</string>

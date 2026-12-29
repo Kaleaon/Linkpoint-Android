@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -50,15 +49,13 @@ internal fun OfflineBuildViewportFallbackCard(
     fillHeight: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
     ThemedCard(
         modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
             .testTag("offline_build_viewport_fallback_card"),
     ) {
         Column(
             modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-                .verticalScroll(rememberScrollState())
-                .padding(density.cardPadding),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center,
         ) {
             Text(

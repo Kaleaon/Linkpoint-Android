@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -267,6 +268,8 @@ internal fun TerrainSculptTopStatusPill(
                 )
                 val undoInteractionSource = remember { MutableInteractionSource() }
                 ThemedSurface(
+                    onClick = onUndo,
+                    enabled = undoEnabled,
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.buttonShape,
                     containerColor = undoBg,
@@ -275,21 +278,14 @@ internal fun TerrainSculptTopStatusPill(
                         width = look.hudOverlayBorderWidth,
                         enforceContrast = undoEnabled,
                     ),
+                    interactionSource = undoInteractionSource,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(look.buttonShape)
-                        .linkpointFocusRingIndicator(
-                            interactionSource = undoInteractionSource,
-                            shape = look.buttonShape,
-                        )
-                        .audioClickable(
-                            interactionSource = undoInteractionSource,
-                            indication = LocalIndication.current,
-                            enabled = undoEnabled,
-                            role = Role.Button,
-                            onClick = onUndo,
-                        )
-                        .semantics { contentDescription = undoCd }
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = undoCd
+                        }
                         .testTag("terrain_sculpt_undo_button"),
                 ) {
                     Box(
@@ -699,6 +695,14 @@ internal fun TerrainSculptDockedPanel(
             }
             val sampleInteractionSource = remember { MutableInteractionSource() }
             ThemedSurface(
+                onClick = {
+                    if (lockedHeightMeters != null && !sampleMode) {
+                        onClearLockedHeight()
+                    } else {
+                        onToggleSampleMode()
+                    }
+                    onHaptic(HapticEffect.CHIP_TAP)
+                },
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.buttonShape,
                 containerColor = sampleBg,
@@ -707,27 +711,12 @@ internal fun TerrainSculptDockedPanel(
                     color = sampleBorderColor,
                     width = look.controlBorderWidth,
                 ),
+                interactionSource = sampleInteractionSource,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .clip(look.buttonShape)
-                    .linkpointFocusRingIndicator(
-                        interactionSource = sampleInteractionSource,
-                        shape = look.buttonShape,
-                    )
                     .linkpointBringIntoViewOnFocus()
-                    .audioClickable(
-                        interactionSource = sampleInteractionSource,
-                        indication = LocalIndication.current,
-                        role = Role.Button,
-                        onClick = {
-                            if (lockedHeightMeters != null && !sampleMode) {
-                                onClearLockedHeight()
-                            } else {
-                                onToggleSampleMode()
-                            }
-                            onHaptic(HapticEffect.CHIP_TAP)
-                        },
-                    )
+                    .semantics { role = Role.Button }
                     .testTag("terrain_sculpt_sample_z"),
             ) {
                 Box(

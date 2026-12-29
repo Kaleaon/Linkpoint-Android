@@ -642,11 +642,26 @@ object CinematicLookCodec {
         put("bloomAnamorphism", s.bloomAnamorphism)
         put("bloomLensFlare", s.bloomLensFlare)
         putJsonObject("studioLight") {
+            put("schemaVersion", STUDIO_LIGHT_SCHEMA_VERSION)
             put("enabled", s.studioLight.enabled)
-            put("placement", s.studioLight.placement.name)
-            put("intensityCandela", s.studioLight.intensityCandela)
-            put("colorTemperatureKelvin", s.studioLight.colorTemperatureKelvin)
+            s.studioLight.activePresetId?.let { put("activePresetId", it) }
+            put("key", studioLightSlotToJsonObject(s.studioLight.key))
+            put("fill", studioLightSlotToJsonObject(s.studioLight.fill))
+            put("rim", studioLightSlotToJsonObject(s.studioLight.rim))
         }
+    }
+
+    private fun studioLightSlotToJsonObject(slot: StudioLightSlotState): JsonObject = buildJsonObject {
+        put("enabled", slot.enabled)
+        put("azimuthDegrees", slot.azimuthDegrees)
+        put("elevationDegrees", slot.elevationDegrees)
+        put("distanceMeters", slot.distanceMeters)
+        put("intensityCandela", slot.intensityCandela)
+        put("colorTemperatureKelvin", slot.colorTemperatureKelvin)
+        put("gelR", slot.gelR)
+        put("gelG", slot.gelG)
+        put("gelB", slot.gelB)
+        put("gelBlend", slot.gelBlend)
     }
 
     private fun jsonObjectToSettings(obj: JsonObject): CinematicLookSettings {
@@ -684,17 +699,59 @@ object CinematicLookCodec {
 
     private fun jsonObjectToStudioLight(obj: JsonObject?): StudioLightState {
         if (obj == null) return StudioLightState.DEFAULT
+        val keyObj = obj["key"] as? JsonObject
+        val fillObj = obj["fill"] as? JsonObject
+        val rimObj = obj["rim"] as? JsonObject
+        if (keyObj != null || fillObj != null || rimObj != null) {
+            return StudioLightState(
+                enabled = obj.booleanOrNull("enabled") ?: false,
+                activePresetId = obj.stringOrNull("activePresetId"),
+                key = jsonObjectToStudioLightSlot(keyObj, StudioLightState.DEFAULT_KEY),
+                fill = jsonObjectToStudioLightSlot(fillObj, StudioLightState.DEFAULT_FILL),
+                rim = jsonObjectToStudioLightSlot(rimObj, StudioLightState.DEFAULT_RIM),
+            ).sanitized()
+        }
         val placementName = obj.stringOrNull("placement")
+        val hasLegacyFields = placementName != null ||
+            obj.floatOrNull("intensityCandela") != null ||
+            obj.floatOrNull("colorTemperatureKelvin") != null
+        if (hasLegacyFields) {
+            return StudioLightState.fromLegacyPlacement(
+                enabled = obj.booleanOrNull("enabled") ?: false,
+                placement = StudioLightPlacement.entries.firstOrNull { it.name == placementName }
+                    ?: StudioLightPlacement.KEY,
+                intensityCandela = obj.floatOrNull("intensityCandela")
+                    ?: StudioLightState.DEFAULT_INTENSITY_CANDELA,
+                colorTemperatureKelvin = obj.floatOrNull("colorTemperatureKelvin")
+                    ?: StudioLightState.DEFAULT_COLOR_TEMPERATURE_KELVIN,
+            )
+        }
         return StudioLightState(
             enabled = obj.booleanOrNull("enabled") ?: false,
-            placement = StudioLightPlacement.entries.firstOrNull { it.name == placementName }
-                ?: StudioLightPlacement.KEY,
-            intensityCandela = obj.floatOrNull("intensityCandela")
-                ?: StudioLightState.DEFAULT_INTENSITY_CANDELA,
-            colorTemperatureKelvin = obj.floatOrNull("colorTemperatureKelvin")
-                ?: StudioLightState.DEFAULT_COLOR_TEMPERATURE_KELVIN,
+            activePresetId = obj.stringOrNull("activePresetId"),
         ).sanitized()
     }
+
+    private fun jsonObjectToStudioLightSlot(
+        obj: JsonObject?,
+        fallback: StudioLightSlotState,
+    ): StudioLightSlotState {
+        if (obj == null) return fallback
+        return StudioLightSlotState(
+            enabled = obj.booleanOrNull("enabled") ?: fallback.enabled,
+            azimuthDegrees = obj.floatOrNull("azimuthDegrees") ?: fallback.azimuthDegrees,
+            elevationDegrees = obj.floatOrNull("elevationDegrees") ?: fallback.elevationDegrees,
+            distanceMeters = obj.floatOrNull("distanceMeters") ?: fallback.distanceMeters,
+            intensityCandela = obj.floatOrNull("intensityCandela") ?: fallback.intensityCandela,
+            colorTemperatureKelvin = obj.floatOrNull("colorTemperatureKelvin") ?: fallback.colorTemperatureKelvin,
+            gelR = obj.floatOrNull("gelR") ?: fallback.gelR,
+            gelG = obj.floatOrNull("gelG") ?: fallback.gelG,
+            gelB = obj.floatOrNull("gelB") ?: fallback.gelB,
+            gelBlend = obj.floatOrNull("gelBlend") ?: fallback.gelBlend,
+        ).sanitized()
+    }
+
+    private const val STUDIO_LIGHT_SCHEMA_VERSION = 2
 
     private fun JsonObject.stringOrNull(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 

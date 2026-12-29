@@ -438,6 +438,7 @@
     <string name="core_notice_editable_no_modify">ليس لديك إذن لتعديل هذا العنصر.</string>
     <string name="core_notice_event_queue_error">خطأ في قائمة الأحداث: %1$s</string>
     <string name="core_notice_event_queue_gone">قائمة أحداث المنطقة لم تعد متاحة</string>
+    <string name="core_notice_folder_inside_protected_ancestor">المجلد %1$s موجود داخل المجلد المحمي %2$s ولا يمكن تعديله.</string>
     <string name="core_notice_gestures_disabled">الإيماءات معطّلة حاليًا. فعّلها من قسم الإيماءات لتشغيلها.</string>
     <string name="core_notice_group_ban_failed">تعذر تحديث قائمة حظر المجموعة.</string>
     <string name="core_notice_group_ban_failed_detail">تعذر تحديث قائمة حظر المجموعة: %1$s</string>
@@ -477,6 +478,7 @@
     <string name="core_notice_item_in_trash_play_gesture">لا يمكن تشغيل الإيماءة %1$s أثناء وجودها في سلة المهملات.</string>
     <string name="core_notice_item_in_trash_rez">لا يمكن إظهار %1$s أثناء وجوده في سلة المهملات.</string>
     <string name="core_notice_item_in_trash_wear">لا يمكن ارتداء %1$s أثناء وجوده في سلة المهملات.</string>
+    <string name="core_notice_item_inside_protected_folder">العنصر %1$s موجود داخل المجلد المحمي %2$s ولا يمكن نقله أو حذفه.</string>
     <string name="core_notice_library_folder_cannot_empty">لا يمكن إفراغ مجلد المكتبة %1$s.</string>
     <string name="core_notice_library_folder_read_only">مجلدات المكتبة للقراءة فقط.</string>
     <string name="core_notice_library_folder_read_only_named">مجلد المكتبة %1$s للقراءة فقط.</string>
@@ -1974,6 +1976,7 @@
     <string name="inventory_properties_title">البند الممتلكات</string>
     <string name="inventory_protect_folder">حماية المجلد</string>
     <string name="inventory_protected_badge">مجلد محمي</string>
+    <string name="inventory_protected_by_ancestor_badge">محمي بواسطة %1$s</string>
     <string name="inventory_protected_folder_lock_cd">مجلد محمي</string>
     <string name="inventory_protected_folders_close_cd">إغلاق المجلدات المحمية</string>
     <plurals name="inventory_protected_folders_count">
@@ -3338,6 +3341,10 @@
     <string name="settings_local_region_entity_login_url">رابط تسجيل الدخول</string>
     <string name="shell_more_back_cd">رجوع</string>
     <string name="shortcut_fallback_favorite_landmark">معلم مفضل</string>
+    <string name="shortcut_mute_voice_long">كتم الصوت</string>
+    <string name="shortcut_mute_voice_short">كتم الصوت</string>
+    <string name="shortcut_online_friends_long">الأصدقاء المتصلون</string>
+    <string name="shortcut_online_friends_short">الأصدقاء المتصلون</string>
     <string name="shortcut_run_routine_long">تشغيل الروتين: %1$s</string>
     <string name="shortcut_switch_account_long">التبديل إلى %1$s (%2$s)</string>
     <string name="shortcut_teleport_home_long">الانتقال إلى المنزل</string>

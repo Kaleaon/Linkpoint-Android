@@ -114,7 +114,6 @@ internal fun DesktopSettingsFloaterRouter(
                 titleTestTag = "desktop_settings_subscreen_title",
                 modifier = Modifier.testTag("desktop_settings_subscreen_header"),
             )
-            ThemedHorizontalDivider()
             Box(
                 modifier = Modifier
                     .weight(1f)

@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -56,12 +57,12 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -460,28 +461,17 @@ internal fun BuildStudioMediaSection(
 }
 
 @Composable
-private fun MediaErrorBanner(
+internal fun MediaErrorBanner(
     message: String,
     testTag: String,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        containerColor = cs.errorContainer,
-        contentColor = cs.onErrorContainer,
-        shape = MaterialTheme.shapes.medium,
-        useDefaultBorder = false,
-        modifier = Modifier
-            .fillMaxWidth()
-            .linkpointAssertiveAlert(mergeDescendants = true)
-            .testTag(testTag),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onErrorContainer,
-            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-        )
-    }
+    ThemedInlineStatusBanner(
+        message = message,
+        tone = StatusBadgeTone.ERROR,
+        icon = null,
+        textStyle = MaterialTheme.typography.labelMedium,
+        modifier = Modifier.testTag(testTag),
+    )
 }
 
 @Composable

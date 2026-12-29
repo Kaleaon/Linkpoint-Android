@@ -1874,6 +1874,10 @@
     <string name="shell_pipboy_telemetry_unavailable">不可用</string>
     <string name="shell_rail_scroll_down">向下滚动导航栏</string>
     <string name="shell_rail_scroll_up">向上滚动导航栏</string>
+    <string name="shell_reader_dyslexia_label">高易读</string>
+    <string name="shell_reader_dyslexia_state_off">阅读障碍阅读模式已关闭</string>
+    <string name="shell_reader_dyslexia_state_on">阅读障碍阅读模式已开启</string>
+    <string name="shell_reader_dyslexia_toggle_cd">阅读障碍阅读模式</string>
     <string name="shell_reader_typography_large">Aa 大号</string>
     <string name="shell_reader_typography_normal">Aa 标准</string>
     <string name="shell_reader_typography_state_large">大号文本</string>

@@ -159,9 +159,15 @@ internal fun WorldActionAccordionSection(
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
-    is UnpackProgressState.Done -> progress.summary
+
+    is UnpackProgressState.Done -> progress.wearWarning?.let { warning ->
+        UiText.StringResource(R.string.unpack_done_with_wear_warning, progress.summary, warning)
+    } ?: progress.summary
+
     is UnpackProgressState.Unconfirmed -> progress.reason
+
     is UnpackProgressState.Error -> progress.reason
+
     UnpackProgressState.Idle -> null
 }
 

@@ -224,6 +224,8 @@ class ViewerHostSettingsBackupController(
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
+        host.colorVisionModeKey.value = prefs.colorVisionModeKey
+        host.dyslexiaReadingModeEnabled.value = prefs.dyslexiaReadingModeEnabled
         host.compactDensityEnabled.value = prefs.compactDensityEnabled
         host.navigationLayoutSettings.value = prefs.navigationLayoutSettings
         host.compactGroupsSlot.value = prefs.compactGroupsSlot

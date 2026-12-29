@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.coroutines.CancellationException
@@ -371,6 +372,7 @@ internal fun WornHudPanel(
     onDeleteMacro: (String) -> Unit = {},
     onDetachAllHuds: () -> Unit = {},
     macroNameFieldModifier: Modifier = Modifier,
+    includePanelChrome: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var pendingDropHud by remember { mutableStateOf<HudOption?>(null) }
@@ -383,18 +385,7 @@ internal fun WornHudPanel(
             pendingDeleteMacro = null
         }
     }
-    ThemedToolPanel(
-        title = stringResource(R.string.world_hud_panel_title),
-        accentColor = cs.primary,
-        onClose = onClose,
-        closeTestTag = "world_hud_panel_close",
-        closeContentDescription = stringResource(R.string.world_hud_panel_close_cd),
-        scrollableBody = true,
-        embeddedInSheet = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("world_worn_hud_panel"),
-    ) {
+    val panelBody: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
         if (!rlvaRestrictionNotice.isNullOrBlank()) {
             Text(
                 text = rlvaRestrictionNotice,
@@ -775,7 +766,13 @@ internal fun WornHudPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("world_hud_macro_row_${macro.id}"),
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
+                        contentPadding = PaddingValues(
+                            horizontal = resolveThemedCardHorizontalPadding(
+                                look = LocalLinkpointLook.current,
+                                defaultHorizontal = LocalLinkpointDensity.current.listSpacing,
+                            ),
+                            vertical = LocalLinkpointDensity.current.compactSpacing,
+                        ),
                     ) {
                         AdaptiveContentActionRow(
                             horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
@@ -948,6 +945,30 @@ internal fun WornHudPanel(
                 }
             }
         }
+    }
+
+    if (includePanelChrome) {
+        ThemedToolPanel(
+            title = stringResource(R.string.world_hud_panel_title),
+            accentColor = cs.primary,
+            onClose = onClose,
+            closeTestTag = "world_hud_panel_close",
+            closeContentDescription = stringResource(R.string.world_hud_panel_close_cd),
+            scrollableBody = true,
+            embeddedInSheet = true,
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("world_worn_hud_panel"),
+            content = panelBody,
+        )
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("world_worn_hud_panel"),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            content = panelBody,
+        )
     }
 
     if (pendingDetachAllHuds) {
