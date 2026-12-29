@@ -119,22 +119,25 @@ fun resolveFeedbackCardChrome(
     }
     val (iconBoxContainerColor, iconTint) = if (accentColor != Color.Transparent && accentColor != Color.Unspecified) {
         val rawSurface = containerColor ?: look.cardContrastSurface
-        val effectiveCardSurface = if (rawSurface.alpha < 1f) {
-            ColorContrast.compositeOver(rawSurface, look.cardContrastSurface)
-        } else {
-            rawSurface
-        }
+        val cardBackdrops = look.cardContrastBackdrops
         val backdrops = buildList {
-            add(effectiveCardSurface)
+            if (rawSurface.alpha < 1f) {
+                for (cardBg in cardBackdrops) {
+                    add(ColorContrast.compositeOver(rawSurface, cardBg))
+                }
+            } else {
+                add(rawSurface)
+            }
+            addAll(cardBackdrops)
             add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
             for (extraBg in extraBackgrounds) {
-                add(
-                    if (extraBg.alpha < 1f) {
-                        ColorContrast.compositeOver(extraBg, look.cardContrastSurface)
-                    } else {
-                        extraBg
-                    },
-                )
+                if (extraBg.alpha < 1f) {
+                    for (cardBg in cardBackdrops) {
+                        add(ColorContrast.compositeOver(extraBg, cardBg))
+                    }
+                } else {
+                    add(extraBg)
+                }
             }
         }
         val resolved = resolveTintedSurfaceText(
