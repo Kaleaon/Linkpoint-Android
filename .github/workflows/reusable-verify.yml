@@ -743,10 +743,8 @@ jobs:
       - name: Set up Android SDK 37
         if: needs.detect-changes.outputs.app == 'true'
         uses: ./.github/actions/setup-android-sdk
-
-      - name: Set up Filament matc
-        if: needs.detect-changes.outputs.filament_matc == 'true'
-        uses: ./.github/actions/setup-filament-matc
+        with:
+          include-ndk: false
 
       - name: Set up Gradle
         if: needs.detect-changes.outputs.app == 'true'
@@ -793,7 +791,7 @@ jobs:
           scope: app-checks
           key-version: v4
           key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
-          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false"
+          task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
           path: |
             .gradle/configuration-cache
             build-logic/build
@@ -809,7 +807,7 @@ jobs:
           path: .linkpoint-design
           persist-credentials: false
 
-      - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, androidTest Kotlin compilation, and debug AAR metadata check
+      - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, Project Isolation verification, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
         if: needs.detect-changes.outputs.app == 'true'
         run: |
@@ -836,10 +834,15 @@ jobs:
             :viewer-host:testDebugUnitTest \
             :viewer-theme:testDebugUnitTest \
             :viewer-ui-state:testDebugUnitTest \
+            :app:compileDebugKotlin \
+            :core:compileKotlin \
             :app:compileDebugAndroidTestKotlin \
             :app:checkDebugAarMetadata \
             :app:mergeDexBenchmark \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.maxConcurrentTestModules=2 \
+            -Dorg.gradle.unsafe.isolated-projects=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -910,30 +913,12 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:resolveVerificationDependencies \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
             -Dorg.gradle.unsafe.isolated-projects=false \
             --no-configuration-cache \
             --dependency-verification=strict \
             --no-daemon \
             --stacktrace
-
-      - name: Verify Gradle Project Isolation
-        if: needs.detect-changes.outputs.app == 'true'
-        run: |
-          set -euo pipefail
-          ISOLATED_CACHE_DIR="${RUNNER_TEMP}/gradle-isolated-projects-cache"
-          rm -rf "${ISOLATED_CACHE_DIR}"
-          ./gradlew \
-            --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
-            --project-cache-dir "${ISOLATED_CACHE_DIR}" \
-            :app:compileDebugKotlin \
-            :core:compileKotlin \
-            -Plinkpoint.enableSpotless=false \
-            -Dorg.gradle.unsafe.isolated-projects=true \
-            --dependency-verification=strict \
-            --build-cache \
-            --no-daemon \
-            --stacktrace
-          rm -rf "${ISOLATED_CACHE_DIR}"
 
   app-unit-tests:
     name: Android App Unit Tests (Shard ${{ matrix.shard_index }}/4)
