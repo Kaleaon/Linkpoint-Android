@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,8 +61,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
@@ -75,11 +80,11 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -822,27 +827,27 @@ private fun AddContactDialog(
                 color = cs.onSurfaceVariant,
             )
             if (candidates.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.social_contacts_add_pick_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.social_contacts_add_pick_section),
+                    fillMaxWidth = true,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
                     for (candidate in candidates.take(8)) {
                         val isSelected = uuidInput.trim().equals(candidate.id.toString(), ignoreCase = true)
                         ThemedSurface(
+                            onClick = {
+                                nameInput = candidate.name
+                                uuidInput = candidate.id.toString()
+                                nameError = null
+                                uuidError = null
+                            },
                             role = ThemedSurfaceRole.CARD,
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
                             borderColor = if (isSelected) cs.primary else cs.outlineVariant,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) {
-                                    nameInput = candidate.name
-                                    uuidInput = candidate.id.toString()
-                                    nameError = null
-                                    uuidError = null
-                                }
+                                .semantics { role = Role.Button }
                                 .testTagForPersonId("add_contact_candidate", candidate.id),
                         ) {
                             Row(
@@ -878,10 +883,9 @@ private fun AddContactDialog(
                         }
                     }
                 }
-                Text(
-                    text = stringResource(R.string.social_contacts_add_manual_section),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                ThemedSectionTitle(
+                    title = stringResource(R.string.social_contacts_add_manual_section),
+                    fillMaxWidth = true,
                 )
             }
             ThemedTextField(
@@ -950,14 +954,22 @@ private fun ContactEditor(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(density.screenPadding),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Text(c.name, style = MaterialTheme.typography.titleLarge)
+        val contactTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
+            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+        } else {
+            MaterialTheme.typography.titleLarge
+        }
+        Text(c.name, style = contactTitleStyle)
         ThemedTextField(
             value = note,
             onValueChange = { note = it.take(Contacts.MAX_NOTE) },
             label = { Text(stringResource(R.string.shell_more_note)) },
             modifier = Modifier.fillMaxWidth(),
         )
-        Text(stringResource(R.string.shell_more_links), style = MaterialTheme.typography.labelLarge)
+        ThemedSectionTitle(
+            title = stringResource(R.string.shell_more_links),
+            fillMaxWidth = true,
+        )
         for (l in links) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${stringResource(l.service.labelRes())}: ${l.label}", Modifier.weight(1f))

@@ -15,8 +15,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -352,15 +350,9 @@ internal fun LoginResponsiveLayout(
     val look = LocalLinkpointLook.current
     val crtEnabled = LocalCrtEffectsEnabled.current
     val cs = MaterialTheme.colorScheme
-    val density = LocalDensity.current
     val posture = LocalWindowPosture.current
     val windowLayoutClass = LocalWindowLayoutClass.current
-    val windowContainerHeightPx = LocalWindowInfo.current.containerSize.height
-    val windowHeightDp = if (windowContainerHeightPx > 0) {
-        with(density) { windowContainerHeightPx.toDp().value }
-    } else {
-        windowLayoutClass.heightDp
-    }
+    val windowHeightDp = windowLayoutClass.heightDp
     val imeVisible = rememberImeVisible()
     var containerOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     val savedCrashCount = savedReports.count {

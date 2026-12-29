@@ -47,6 +47,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -222,22 +224,25 @@ internal fun ContactSetFilterBar(
             } else {
                 null
             }
+            val performUiAudio = rememberUiAudioPerformer()
             ThemedSurface(
+                onClick = {
+                    performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    onSelectSet(if (selected) null else set.id)
+                },
                 shape = look.badgeShape,
                 containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
                 border = look.borderStroke(
                     color = chipColors?.borderColor ?: cs.outlineVariant,
                     width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
                 ),
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.badgeShape)
-                    .semantics { this.selected = selected }
-                    .audioClickable(
-                        role = Role.Button,
-                        sound = UiInteractionSound.SELECTION_TICK,
-                    ) {
-                        onSelectSet(if (selected) null else set.id)
+                    .semantics {
+                        role = Role.Button
+                        this.selected = selected
                     }
                     .testTag("contact_sets_filter_${set.id}"),
             ) {
@@ -721,8 +726,10 @@ internal fun ContactSetsManagerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
-        paneTitleText = stringResource(R.string.social_contact_sets_title),
+        title = stringResource(R.string.social_contact_sets_title),
         sheetState = sheetState,
+        onClose = onDismiss,
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -734,6 +741,7 @@ internal fun ContactSetsManagerSheet(
             onDeleteSet = onDeleteSet,
             onSetMembers = onSetMembers,
             onClose = onDismiss,
+            showTitleHeader = false,
         )
     }
 }
@@ -748,6 +756,7 @@ internal fun ContactSetsManagerContent(
     onSetMembers: (setId: String, memberIds: Collection<UUID>) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitleHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     var mode by remember { mutableStateOf<ContactSetManagerMode>(ContactSetManagerMode.ListSets) }
@@ -797,13 +806,15 @@ internal fun ContactSetsManagerContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = if (showTitleHeader) Arrangement.SpaceBetween else Arrangement.End,
                 ) {
-                    Text(
-                        text = stringResource(R.string.social_contact_sets_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (showTitleHeader) {
+                        Text(
+                            text = stringResource(R.string.social_contact_sets_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     ThemedButton(
                         onClick = { mode = ContactSetManagerMode.EditSet(existing = null) },
                         enabled = sets.size < ContactSets.MAX_SETS,
@@ -816,7 +827,9 @@ internal fun ContactSetsManagerContent(
                         Text(stringResource(R.string.social_contact_sets_new))
                     }
                 }
-                ThemedHorizontalDivider()
+                if (showTitleHeader) {
+                    ThemedHorizontalDivider()
+                }
                 if (sets.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_contact_sets_empty),
@@ -1685,10 +1698,14 @@ internal fun TeleportRallyDetailSheet(
     onCloseSheet: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val heading = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) }
     ThemedBottomSheet(
         onDismissRequest = onCloseSheet,
-        paneTitleText = rally.title.ifBlank { stringResource(R.string.social_rally_card_title) },
+        title = heading,
         sheetState = sheetState,
+        onClose = onCloseSheet,
+        closeTestTag = "teleport_rally_sheet_close_btn",
+        scrollableBody = false,
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1702,6 +1719,7 @@ internal fun TeleportRallyDetailSheet(
                 onCloseSheet()
             },
             onCloseSheet = onCloseSheet,
+            showTitleHeader = false,
             modifier = Modifier.weight(1f, fill = false),
         )
     }
@@ -1716,6 +1734,7 @@ internal fun TeleportRallyDetailContent(
     onDismissRally: () -> Unit,
     onCloseSheet: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitleHeader: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -1744,29 +1763,31 @@ internal fun TeleportRallyDetailContent(
             .testTag("teleport_rally_detail_sheet"),
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            Text(
-                text = heading,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            ThemedIconButton(
-                onClick = {
-                    emitModalCloseAudio?.invoke()
-                    onCloseSheet()
-                },
-                modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
-                playInteractionSound = false,
+        if (showTitleHeader) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Close,
-                    contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                Text(
+                    text = heading,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
+                ThemedIconButton(
+                    onClick = {
+                        emitModalCloseAudio?.invoke()
+                        onCloseSheet()
+                    },
+                    modifier = Modifier.testTag("teleport_rally_sheet_close_btn"),
+                    playInteractionSound = false,
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.social_rally_action_dismiss),
+                    )
+                }
             }
         }
 

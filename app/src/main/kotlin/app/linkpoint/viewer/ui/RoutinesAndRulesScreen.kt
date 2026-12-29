@@ -69,8 +69,11 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -418,10 +421,14 @@ fun RoutinesAndRulesContent(
                                 contentDescription = stringResource(R.string.automation_back_cd),
                             )
                         }
+                        val studioTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
+                            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+                        } else {
+                            MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                        }
                         Text(
                             text = stringResource(R.string.automation_studio_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = studioTitleStyle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

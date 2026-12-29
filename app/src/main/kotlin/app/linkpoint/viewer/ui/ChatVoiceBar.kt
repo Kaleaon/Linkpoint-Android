@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -426,6 +427,33 @@ fun ChatVoiceBar(
 
     val modeControl: @Composable () -> Unit = {
         ThemedSurface(
+            onClick = {
+                when {
+                    moderatorMuted -> Unit
+
+                    listenOnly -> {
+                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                        requestMicAndEnableSpeaking()
+                    }
+
+                    else -> {
+                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                        when (nextChatVoiceMode(mode)) {
+                            ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
+
+                            ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
+
+                            ChatVoiceMode.MUTED -> {
+                                host.setVoicePttEnabled(false)
+                                voice.setMicrophoneMuted(true)
+                            }
+                        }
+                    }
+                }
+            },
+            enabled = !moderatorMuted &&
+                (!channelBusy || !modeActionNeedsNetwork) &&
+                (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING),
             role = ThemedSurfaceRole.BADGE,
             containerColor = modeContainerColor,
             contentColor = modeContentColor,
@@ -434,44 +462,15 @@ fun ChatVoiceBar(
                 color = modeBorderColor,
                 width = look.controlBorderWidth.coerceAtLeast(0.75.dp),
             ),
+            playInteractionSound = false,
             modifier = Modifier
                 .defaultMinSize(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
                 .clip(look.chipShape)
-                .audioClickable(
-                    enabled = !moderatorMuted &&
-                        (!channelBusy || !modeActionNeedsNetwork) &&
-                        (isConnected || voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.CONNECTING),
-                    role = Role.Button,
-                    sound = null,
-                    onClick = {
-                        when {
-                            moderatorMuted -> Unit
-
-                            listenOnly -> {
-                                performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                requestMicAndEnableSpeaking()
-                            }
-
-                            else -> {
-                                performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                when (nextChatVoiceMode(mode)) {
-                                    ChatVoiceMode.SPEAKING -> requestMicAndEnableSpeaking()
-
-                                    ChatVoiceMode.PTT_READY -> host.setVoicePttEnabled(true)
-
-                                    ChatVoiceMode.MUTED -> {
-                                        host.setVoicePttEnabled(false)
-                                        voice.setMicrophoneMuted(true)
-                                    }
-                                }
-                            }
-                        }
-                    },
-                )
                 .semantics(mergeDescendants = true) {
+                    role = Role.Button
                     contentDescription = modeCd
                     stateDescription = rawModeLabel
                 }
@@ -606,35 +605,33 @@ fun ChatVoiceBar(
             }
             val muteActionNeedsNetwork = listenOnly || (voiceState != VoiceSessionState.CONNECTED && voiceState != VoiceSessionState.CONNECTING)
             ThemedSurface(
+                onClick = {
+                    if (!moderatorMuted) {
+                        val nextMuted = !effectiveMuted
+                        LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
+                        when {
+                            listenOnly -> requestMicAndEnableSpeaking()
+                            pttEnabled -> voice.toggleUserPttState()
+                            micMuted -> requestMicAndEnableSpeaking()
+                            else -> voice.setMicrophoneMuted(true)
+                        }
+                    }
+                },
+                enabled = !moderatorMuted && (!channelBusy || !muteActionNeedsNetwork),
                 role = ThemedSurfaceRole.BADGE,
                 useDefaultBorder = false,
                 containerColor = actionContainerColor,
                 contentColor = actionContentColor,
                 shape = look.chipShape,
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(
                         minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                         minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     )
                     .clip(look.chipShape)
-                    .audioClickable(
-                        enabled = !moderatorMuted && (!channelBusy || !muteActionNeedsNetwork),
-                        role = Role.Button,
-                        sound = null,
-                        onClick = {
-                            if (!moderatorMuted) {
-                                val nextMuted = !effectiveMuted
-                                LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
-                                when {
-                                    listenOnly -> requestMicAndEnableSpeaking()
-                                    pttEnabled -> voice.toggleUserPttState()
-                                    micMuted -> requestMicAndEnableSpeaking()
-                                    else -> voice.setMicrophoneMuted(true)
-                                }
-                            }
-                        },
-                    )
                     .semantics(mergeDescendants = true) {
+                        role = Role.Button
                         contentDescription = rawActionLabel
                         stateDescription = actionStateDesc
                     }

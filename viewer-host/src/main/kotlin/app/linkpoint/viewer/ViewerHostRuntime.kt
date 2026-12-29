@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ViewerHost.Companion.SHARED_HTTP_POOL_MAX_IDLE_STAND
 import app.linkpoint.viewer.audio.AndroidHeadsetRouteDetector
 import app.linkpoint.viewer.audio.AndroidSpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
+import app.linkpoint.viewer.audio.DocumentAudioReaderController
 import app.linkpoint.viewer.audio.HeadTrackingHub
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
@@ -151,6 +152,7 @@ interface ViewerHostRuntimeApi {
     val castCoordinator: CastSessionCoordinator
     val mcpPolicy: McpPolicyController
     val spokenReadout: SpokenReadoutCoordinator
+    val documentAudioReader: DocumentAudioReaderController
     val lastDisconnectNotice: MutableStateFlow<DisconnectNotice?>
     val rentLeaseStore: app.linkpoint.viewer.data.RentLeaseStore
     val roleplayController: RoleplaySessionController
@@ -686,6 +688,17 @@ internal class ViewerHostRuntime(
         redactedSpokenStringsProvider = { with(host) { PrivacyShieldRedactedSpokenStrings.fromContext(app) } },
         canShowRadarNames = { with(host) { !rlvaEnabled.value || session.rlva.canShowNames() } },
         canShowRadarLocation = { with(host) { !rlvaEnabled.value || session.rlva.canShowLocation() } },
+    )
+
+    /** Long-form document audio reader controller for notecards and group notices. */
+    override val documentAudioReader = DocumentAudioReaderController(
+        engine = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
+        audioFocusCoordinator = audioFocusCoordinator,
+        settingsProvider = { with(host) { audioSettings.value } },
+        scope = scope,
+        policyGate = systemAudioPolicyGate,
+        isVoiceOrRingingActive = { host.isVoiceOrRingingActive() },
+        contentTranslationStatesProvider = { with(host) { chatTranslationControllerRef?.contentStates?.value ?: emptyMap() } },
     )
 
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */

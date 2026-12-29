@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +83,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -1189,6 +1189,7 @@ private fun TerrainSurfaceSwatch(
 
             if (enabled) {
                 ThemedSurface(
+                    onClick = onEditClick,
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.hudOverlaySurface(look),
                     borderColor = if (isSelected) cs.primary else cs.outlineVariant,
@@ -1196,14 +1197,16 @@ private fun TerrainSurfaceSwatch(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp)
-                        .audioClickable(role = Role.Button, onClick = onEditClick),
+                        .semantics { role = Role.Button },
                 ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Edit,
-                        contentDescription = stringResource(R.string.settings_estate_admin_terrain_edit_slot_cd, slotLabel),
-                        tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Edit,
+                            contentDescription = stringResource(R.string.settings_estate_admin_terrain_edit_slot_cd, slotLabel),
+                            tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
 

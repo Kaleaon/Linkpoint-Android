@@ -986,8 +986,9 @@ fun WorldMinimapOverlay(
                     )
 
                     val haloColor = cs.background
+                    val colorVisionMode = app.linkpoint.viewer.theme.LocalColorVisionMode.current
                     val friendColor = lp.ok
-                    val blockedColor = cs.outlineVariant
+                    val blockedColor = if (colorVisionMode.isActive) cs.error else cs.outlineVariant
                     val residentColor = cs.secondary
                     val radarColors = rememberMinimapRadarContrastColors(cs, lp, mapPalette)
                     val pipBoyShoutRingColor = remember(radarColors, cs.background, highContrast) {
@@ -1310,6 +1311,7 @@ fun WorldMinimapOverlay(
                             haloColor = haloColor,
                             scratchPipHaloPath = scratchPipHaloPath,
                             scratchPipFillPath = scratchPipFillPath,
+                            colorVisionMode = colorVisionMode,
                         )
 
                         // Self dot at projected user avatar position

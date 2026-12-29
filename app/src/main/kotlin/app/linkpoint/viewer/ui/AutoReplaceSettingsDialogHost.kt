@@ -17,8 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.isTraversalGroup
@@ -41,10 +39,9 @@ internal fun AutoReplaceSettingsDialogHost(
     host: ViewerHost,
     onDismiss: () -> Unit,
 ) {
-    val density = LocalDensity.current
-    val containerSize = LocalWindowInfo.current.containerSize
-    val windowWidthDp = with(density) { containerSize.width.toDp() }
-    val windowHeightDp = with(density) { containerSize.height.toDp() }
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val windowWidthDp = windowLayoutClass.widthDp.dp
+    val windowHeightDp = windowLayoutClass.heightDp.dp
     val isTabletOrDesktop = resolveTabletModalBounds(
         windowWidthDp = windowWidthDp,
         windowHeightDp = windowHeightDp,
