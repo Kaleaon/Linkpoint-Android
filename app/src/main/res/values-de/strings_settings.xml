@@ -3207,8 +3207,10 @@
     <string name="sound_ui_copy_uuid_cd">Klang-UUID kopieren</string>
     <string name="sound_ui_event_alert">Welt-Hinweis</string>
     <string name="sound_ui_event_chat_message">Chat-Nachricht</string>
+    <string name="sound_ui_event_conference_chat_message">Konferenzchat</string>
     <string name="sound_ui_event_friend_offline">Freund offline</string>
     <string name="sound_ui_event_friend_online">Freund online</string>
+    <string name="sound_ui_event_group_chat_message">Gruppenchat</string>
     <string name="sound_ui_event_group_notice">Gruppenmitteilung</string>
     <string name="sound_ui_event_im_received">Sofortnachricht</string>
     <string name="sound_ui_event_inventory_unpacked">Inventar ausgepackt</string>
@@ -3219,6 +3221,7 @@
     <string name="sound_ui_event_preview_cd">%1$s vorhören</string>
     <string name="sound_ui_event_snapshot_shutter">Fotoauslöser</string>
     <string name="sound_ui_event_teleport">Teleportation</string>
+    <string name="sound_ui_event_vip_friend_im">VIP-Freundes-IM</string>
     <string name="sound_ui_filter_clear">Filter löschen</string>
     <string name="sound_ui_filter_empty">Keine UI-Klänge entsprechen Ihrem Filter.</string>
     <string name="sound_ui_filter_placeholder">UI-Klänge filtern</string>

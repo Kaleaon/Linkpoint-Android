@@ -665,6 +665,7 @@ class Prefs(
         const val KEY_PARCEL_VENUE_PROFILES_V1_PREFIX = "parcel_venue_profiles_v1_"
         const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
+        const val KEY_UI_SOUND_IM_SPLIT_MIGRATED = "ui_sound_im_split_migrated"
         internal const val KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED = "notify_radar_importance_migrated"
         internal const val KEY_SERVER_DM_HISTORY_SYNC_ENABLED = "server_dm_history_sync_enabled"
         const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"

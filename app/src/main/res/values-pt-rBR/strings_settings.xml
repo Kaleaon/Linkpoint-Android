@@ -3282,8 +3282,10 @@
     <string name="sound_ui_copy_uuid_cd">Copiar UUID do som</string>
     <string name="sound_ui_event_alert">Alerta do mundo</string>
     <string name="sound_ui_event_chat_message">Mensagem de chat</string>
+    <string name="sound_ui_event_conference_chat_message">Chat de conferência</string>
     <string name="sound_ui_event_friend_offline">Amigo offline</string>
     <string name="sound_ui_event_friend_online">Amigo online</string>
+    <string name="sound_ui_event_group_chat_message">Chat de grupo</string>
     <string name="sound_ui_event_group_notice">Aviso de grupo</string>
     <string name="sound_ui_event_im_received">Mensagem instantânea</string>
     <string name="sound_ui_event_inventory_unpacked">Inventário desempacotado</string>
@@ -3294,6 +3296,7 @@
     <string name="sound_ui_event_preview_cd">Prévia de %1$s</string>
     <string name="sound_ui_event_snapshot_shutter">Obturador de foto</string>
     <string name="sound_ui_event_teleport">Teleporte</string>
+    <string name="sound_ui_event_vip_friend_im">IM de amigo VIP</string>
     <string name="sound_ui_filter_clear">Limpar filtro</string>
     <string name="sound_ui_filter_empty">Nenhum som da interface corresponde ao filtro.</string>
     <string name="sound_ui_filter_placeholder">Filtrar sons da interface</string>

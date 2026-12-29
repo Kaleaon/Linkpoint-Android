@@ -3132,8 +3132,10 @@
     <string name="sound_ui_copy_uuid_cd">サウンドUUIDをコピー</string>
     <string name="sound_ui_event_alert">ワールドアラート</string>
     <string name="sound_ui_event_chat_message">チャットメッセージ</string>
+    <string name="sound_ui_event_conference_chat_message">カンファレンスチャット</string>
     <string name="sound_ui_event_friend_offline">フレンドがオフライン</string>
     <string name="sound_ui_event_friend_online">フレンドがオンライン</string>
+    <string name="sound_ui_event_group_chat_message">グループチャット</string>
     <string name="sound_ui_event_group_notice">グループ通知</string>
     <string name="sound_ui_event_im_received">IM受信</string>
     <string name="sound_ui_event_inventory_unpacked">インベントリ展開</string>
@@ -3144,6 +3146,7 @@
     <string name="sound_ui_event_preview_cd">%1$sをプレビュー</string>
     <string name="sound_ui_event_snapshot_shutter">スナップショットシャッター</string>
     <string name="sound_ui_event_teleport">テレポート</string>
+    <string name="sound_ui_event_vip_friend_im">VIPフレンドIM</string>
     <string name="sound_ui_filter_clear">絞り込みをクリア</string>
     <string name="sound_ui_filter_empty">条件に一致するUIサウンドがありません。</string>
     <string name="sound_ui_filter_placeholder">UIサウンドを絞り込み</string>

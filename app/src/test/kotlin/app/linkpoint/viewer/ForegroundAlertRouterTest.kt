@@ -304,7 +304,7 @@ class ForegroundAlertRouterTest {
 
         assertEquals(
             setOf(
-                SoundCall(UiSoundEffect.IM_RECEIVED, newConfSender, true),
+                SoundCall(UiSoundEffect.CONFERENCE_CHAT_MESSAGE, newConfSender, true),
                 SoundCall(UiSoundEffect.ALERT, newDialogObject, true),
                 SoundCall(UiSoundEffect.ALERT, newPermTask, true),
             ),
@@ -467,7 +467,7 @@ class ForegroundAlertRouterTest {
         assertEquals(
             listOf(
                 SoundCall(UiSoundEffect.IM_RECEIVED, senderId, true),
-                SoundCall(UiSoundEffect.IM_RECEIVED, senderId, true),
+                SoundCall(UiSoundEffect.GROUP_CHAT_MESSAGE, senderId, true),
                 SoundCall(UiSoundEffect.MONEY_INCREASE, senderId, true),
             ),
             fixture.played,
@@ -691,7 +691,7 @@ class ForegroundAlertRouterTest {
         runCurrent()
 
         assertEquals(1, fixture.played.size)
-        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played.single().effect)
+        assertEquals(UiSoundEffect.GROUP_CHAT_MESSAGE, fixture.played.single().effect)
         assertEquals(AlertBackgroundChannel.GROUP_CHAT, fixture.playedChannels.single())
 
         // Unmuting must not replay previously silenced messages, but subsequent messages must sound.
@@ -703,7 +703,7 @@ class ForegroundAlertRouterTest {
         runCurrent()
 
         assertEquals(2, fixture.played.size)
-        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played[1].effect)
+        assertEquals(UiSoundEffect.GROUP_CHAT_MESSAGE, fixture.played[1].effect)
     }
 
     private fun sampleMcpApproval(
@@ -1162,8 +1162,8 @@ class ForegroundAlertRouterTest {
         assertEquals(
             listOf(
                 SoundCall(UiSoundEffect.IM_RECEIVED, openPeerId, true),
-                SoundCall(UiSoundEffect.IM_RECEIVED, senderA, true),
-                SoundCall(UiSoundEffect.IM_RECEIVED, senderA, true),
+                SoundCall(UiSoundEffect.CONFERENCE_CHAT_MESSAGE, senderA, true),
+                SoundCall(UiSoundEffect.GROUP_CHAT_MESSAGE, senderA, true),
                 SoundCall(UiSoundEffect.GROUP_NOTICE, openGroupId, true),
             ),
             fixture.played,
@@ -1321,7 +1321,7 @@ class ForegroundAlertRouterTest {
         fixture.chat.value = fixture.chat.value + ChatEntry(4L, ChatKind.IM, vipId, "Partner VIP", "Are you there?", timestampMs = nowMs)
         runCurrent()
         assertEquals(1, fixture.played.size)
-        assertEquals(UiSoundEffect.IM_RECEIVED, fixture.played[0].effect)
+        assertEquals(UiSoundEffect.VIP_FRIEND_IM, fixture.played[0].effect)
         assertEquals(vipId, fixture.played[0].senderId)
         assertEquals(false, fixture.played[0].respectDoNotDisturb)
         assertEquals(listOf<AlertBackgroundChannel?>(AlertBackgroundChannel.VIP_FRIEND_IM), fixture.playedChannels)

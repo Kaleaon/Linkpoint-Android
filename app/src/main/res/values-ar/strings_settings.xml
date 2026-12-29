@@ -3507,8 +3507,10 @@
     <string name="sound_ui_copy_uuid_cd">نسخ معرّف الصوت</string>
     <string name="sound_ui_event_alert">تنبيه العالم</string>
     <string name="sound_ui_event_chat_message">رسالة دردشة</string>
+    <string name="sound_ui_event_conference_chat_message">دردشة المؤتمر</string>
     <string name="sound_ui_event_friend_offline">صديق غير متصل</string>
     <string name="sound_ui_event_friend_online">صديق متصل</string>
+    <string name="sound_ui_event_group_chat_message">دردشة المجموعة</string>
     <string name="sound_ui_event_group_notice">إشعار مجموعة</string>
     <string name="sound_ui_event_im_received">رسالة فورية</string>
     <string name="sound_ui_event_inventory_unpacked">فك حزمة المخزون</string>
@@ -3519,6 +3521,7 @@
     <string name="sound_ui_event_preview_cd">معاينة %1$s</string>
     <string name="sound_ui_event_snapshot_shutter">غالق اللقطة</string>
     <string name="sound_ui_event_teleport">انتقال فوري</string>
+    <string name="sound_ui_event_vip_friend_im">رسالة صديق VIP فورية</string>
     <string name="sound_ui_filter_clear">مسح التصفية</string>
     <string name="sound_ui_filter_empty">لا توجد أصوات واجهة تطابق التصفية.</string>
     <string name="sound_ui_filter_placeholder">تصفية أصوات الواجهة</string>

@@ -385,6 +385,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 textureCapabilityUrl = session.capabilities.value["GetTexture"],
                 pbrEnabled = terrainPbrEnabled,
                 nowNanos = now,
+                rlvaCameraTextureOverride = rlvaCameraTextureOverride,
             )
         }
         val enclosingProbe = enclosingLocalProbeObj
@@ -619,6 +620,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 maxAvatarComplexity = effectiveMaxAvatarComplexity(),
                 isRiggedProvider = pickingSupport::isRiggedMeshObject,
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
+                maxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
             )
             gizmoController.updateFrame(
                 pose = pose,
