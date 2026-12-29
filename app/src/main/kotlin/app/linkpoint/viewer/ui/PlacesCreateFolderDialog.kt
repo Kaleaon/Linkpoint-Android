@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -43,6 +44,7 @@ internal fun PlacesCreateFolderDialog(
     onStatus: (isError: Boolean, message: String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     val destinationFolders = landmarkTree.destinationFolders
     val effectiveParentId = newFolderParentId
         ?.takeIf { id -> destinationFolders.any { it.folderId == id } }
@@ -82,7 +84,10 @@ internal fun PlacesCreateFolderDialog(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                onStatus(true, e.message?.takeIf { it.isNotBlank() } ?: folderCreateFailedFallback)
+                                onStatus(
+                                    true,
+                                    e.toUserFacingError(ctx, fallbackMessage = folderCreateFailedFallback),
+                                )
                             } finally {
                                 isCreating = false
                             }

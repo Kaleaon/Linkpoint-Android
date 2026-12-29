@@ -43,7 +43,6 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1468,120 +1467,6 @@ private fun stereoPreviewSummaryText(
         R.string.settings_graphics_openxr_stereo_summary_off,
         xrRuntimeLabel,
     )
-}
-
-@Composable
-private fun ShadowDetailSettingsBlock(
-    backendCap: RenderBackendCapabilities,
-    controlCap: GraphicsControlCapabilities,
-    effectiveShadowDetail: Int,
-    shadowScale: Float,
-    onSelectShadowDetail: (Int) -> Unit,
-    onShadowScaleChange: (Float) -> Unit,
-) {
-    val layout = LocalLinkpointLayout.current
-    val sunMoonSummary = when (controlCap.sunMoonShadowSummaryKey) {
-        SunMoonShadowSummaryKey.UNSUPPORTED_ES2,
-        SunMoonShadowSummaryKey.AVAILABLE,
-        -> backendCap.sunMoonSummary
-
-        SunMoonShadowSummaryKey.BATTERY_SAVER -> stringResource(
-            R.string.settings_graphics_shadow_sun_moon_summary_battery_saver,
-        )
-
-        SunMoonShadowSummaryKey.THERMAL_THROTTLING -> stringResource(
-            R.string.settings_graphics_shadow_sun_moon_summary_thermal,
-        )
-
-        SunMoonShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
-            if (controlCap.sunMoonShadowEnabled) {
-                R.string.settings_graphics_shadow_sun_moon_summary_constrained_filament
-            } else {
-                R.string.settings_graphics_shadow_sun_moon_summary_constrained
-            },
-        )
-    }
-    val projectorsSummary = when (controlCap.projectorsShadowSummaryKey) {
-        ProjectorsShadowSummaryKey.UNSUPPORTED_ES2,
-        ProjectorsShadowSummaryKey.AVAILABLE,
-        -> backendCap.projectorsSummary
-
-        ProjectorsShadowSummaryKey.BATTERY_SAVER -> stringResource(
-            R.string.settings_graphics_shadow_projectors_summary_battery_saver,
-        )
-
-        ProjectorsShadowSummaryKey.THERMAL_THROTTLING -> stringResource(
-            R.string.settings_graphics_shadow_projectors_summary_thermal,
-        )
-
-        ProjectorsShadowSummaryKey.CONSTRAINED_TIER -> stringResource(
-            R.string.settings_graphics_shadow_projectors_summary_constrained,
-        )
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-        Text(
-            text = SettingsThemeStyle.formatTitle(
-                stringResource(R.string.settings_graphics_shadows_title),
-                layout,
-            ),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            val shadowOptions = listOf(
-                Triple(
-                    0,
-                    stringResource(R.string.settings_graphics_shadow_option_none),
-                    stringResource(R.string.settings_graphics_shadow_option_none_summary),
-                ),
-                Triple(1, stringResource(R.string.settings_graphics_shadow_option_sun_moon), sunMoonSummary),
-                Triple(
-                    2,
-                    stringResource(R.string.settings_graphics_shadow_option_sun_moon_projectors),
-                    projectorsSummary,
-                ),
-            )
-            for ((v, label, note) in shadowOptions) {
-                val optionEnabled = when (v) {
-                    0 -> true
-                    1 -> controlCap.sunMoonShadowEnabled
-                    else -> controlCap.projectorsShadowEnabled
-                }
-                val badge = when (v) {
-                    1 -> controlCap.sunMoonShadowBadgeKey?.localizedLabel()
-                    2 -> controlCap.projectorsShadowBadgeKey?.localizedLabel()
-                    else -> null
-                }
-                ThemedRadioRow(
-                    title = label,
-                    summary = note,
-                    selected = effectiveShadowDetail == v,
-                    enabled = optionEnabled,
-                    onClick = { onSelectShadowDetail(v) },
-                    titleAccessory = badge?.let { badgeLabel ->
-                        { BackendCapabilityBadge(badgeLabel) }
-                    },
-                    modifier = Modifier.testTag("settings_shadow_detail_$v"),
-                )
-            }
-        }
-        if (effectiveShadowDetail >= 1 && controlCap.sunMoonShadowEnabled) {
-            Spacer(Modifier.height(4.dp))
-            ThemedLabeledSlider(
-                label = stringResource(R.string.settings_graphics_shadow_scale_label),
-                value = shadowScale,
-                onValueChange = onShadowScaleChange,
-                valueRange = 0.5f..1.5f,
-                unit = SliderValueUnit.MULTIPLIER,
-                sliderModifier = Modifier.testTag("settings_shadow_scale_slider"),
-            )
-        }
-    }
 }
 
 @Composable
