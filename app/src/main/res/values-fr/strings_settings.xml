@@ -1013,6 +1013,9 @@
     <string name="settings_chat_behavior_subtitle_default">Saisie et bulles désactivées</string>
     <string name="settings_chat_behavior_subtitle_dictation">Envoi auto de la dictée</string>
     <string name="settings_chat_behavior_subtitle_font_size">Texte %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Miroir de groupe</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">Miroir de MI</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">Miroir de MI et de groupe</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Horodatages</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Horodatages (secondes)</string>
     <string name="settings_chat_behavior_subtitle_typing">Indicateurs de frappe</string>
@@ -3094,8 +3097,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Afficher les secondes dans les horodatages</string>
     <string name="settings_show_chat_timestamps_summary">Afficher les horaires des messages dans le chat local, les MI, les groupes et les conférences</string>
     <string name="settings_show_chat_timestamps_title">Afficher les horodatages du chat</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Afficher le chat de groupe actif dans le chat local</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Afficher le chat de groupe dans le chat local</string>
     <string name="settings_show_huds_in_mouselook_summary">Garder les HUD portés visibles et interactifs en vue subjective, sauf blocage par RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Afficher les HUD en vue subjective</string>
+    <string name="settings_show_ims_in_local_chat_summary">Afficher les MI individuels et de conférence entrants dans le chat local</string>
+    <string name="settings_show_ims_in_local_chat_title">Afficher les MI dans le chat local</string>
     <string name="settings_sound_3d_ambient">Sons d’objets 3D et d’ambiance</string>
     <string name="settings_sound_music_stream_summary">Moteur Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS et .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Flux musical</string>

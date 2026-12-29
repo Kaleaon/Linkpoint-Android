@@ -961,6 +961,9 @@
     <string name="settings_chat_behavior_subtitle_default">입력 표시 및 말풍선 꺼짐</string>
     <string name="settings_chat_behavior_subtitle_dictation">받아쓰기 자동 전송</string>
     <string name="settings_chat_behavior_subtitle_font_size">글자 크기: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">그룹 미러링</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IM 미러링</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IM 및 그룹 미러링</string>
     <string name="settings_chat_behavior_subtitle_timestamps">타임스탬프</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">타임스탬프(초 포함)</string>
     <string name="settings_chat_behavior_subtitle_typing">입력 표시기</string>
@@ -2940,8 +2943,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">타임스탬프에 초 표시</string>
     <string name="settings_show_chat_timestamps_summary">주변, IM, 그룹 및 회의 채팅에 메시지 시간을 표시합니다</string>
     <string name="settings_show_chat_timestamps_title">채팅 타임스탬프 표시</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">활성 그룹 채팅을 로컬 채팅에 함께 표시합니다</string>
+    <string name="settings_show_group_chat_in_local_chat_title">로컬 채팅에 그룹 채팅 표시</string>
     <string name="settings_show_huds_in_mouselook_summary">RLVa가 차단하지 않는 한 1인칭 마우스룩에서도 착용 중인 HUD를 표시하고 조작할 수 있습니다.</string>
     <string name="settings_show_huds_in_mouselook_title">마우스룩에서 HUD 표시</string>
+    <string name="settings_show_ims_in_local_chat_summary">수신된 1:1 및 회의 IM을 로컬 채팅에 함께 표시합니다</string>
+    <string name="settings_show_ims_in_local_chat_title">로컬 채팅에 IM 표시</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_music_stream_summary">Media3 엔진 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS 및 .pls/.m3u 지원</string>
     <string name="settings_sound_music_stream_title">음악 스트림</string>

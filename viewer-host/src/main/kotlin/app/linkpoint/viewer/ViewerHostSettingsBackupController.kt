@@ -154,6 +154,8 @@ import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
 import app.linkpoint.viewer.data.shadowResolutionScale
 import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
+import app.linkpoint.viewer.data.showGroupChatInLocalChat
+import app.linkpoint.viewer.data.showImsInLocalChat
 import app.linkpoint.viewer.data.showOwnNameplate
 import app.linkpoint.viewer.data.showRenderStats
 import app.linkpoint.viewer.data.stereoPreviewEnabled
@@ -309,6 +311,8 @@ class ViewerHostSettingsBackupController(
         host.chatFontSize.value = prefs.chatFontSize
         host.showChatTimestamps.value = prefs.showChatTimestamps
         host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
+        host.showImsInLocalChat.value = prefs.showImsInLocalChat
+        host.showGroupChatInLocalChat.value = prefs.showGroupChatInLocalChat
         host.showPropertyLines.value = prefs.showPropertyLines
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode

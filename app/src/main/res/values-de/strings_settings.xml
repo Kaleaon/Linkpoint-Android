@@ -987,6 +987,9 @@
     <string name="settings_chat_behavior_subtitle_default">Tippen &amp; Sprechblasen aus</string>
     <string name="settings_chat_behavior_subtitle_dictation">Diktat automatisch senden</string>
     <string name="settings_chat_behavior_subtitle_font_size">Text: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Gruppenspiegelung</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IM-Spiegelung</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IM- &amp; Gruppenspiegelung</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Zeitstempel</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Zeitstempel (Sekunden)</string>
     <string name="settings_chat_behavior_subtitle_typing">Tippanzeigen</string>
@@ -3017,8 +3020,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Sekunden in Zeitstempeln anzeigen</string>
     <string name="settings_show_chat_timestamps_summary">Nachrichtenzeiten im Nahbereichs-, IM-, Gruppen- und Konferenzchat anzeigen</string>
     <string name="settings_show_chat_timestamps_title">Chat-Zeitstempel anzeigen</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Aktiven Gruppenchat im lokalen Chat spiegeln</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Gruppenchat im lokalen Chat anzeigen</string>
     <string name="settings_show_huds_in_mouselook_summary">Getragene HUD-Anhänge im Mouselook sichtbar und interaktiv halten, sofern RLVa sie nicht blockiert.</string>
     <string name="settings_show_huds_in_mouselook_title">HUDs im Mouselook anzeigen</string>
+    <string name="settings_show_ims_in_local_chat_summary">Eingehende Einzel- und Konferenz-IMs im lokalen Chat spiegeln</string>
+    <string name="settings_show_ims_in_local_chat_title">IMs im lokalen Chat anzeigen</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_music_stream_summary">Media3-Engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Musik-Stream</string>

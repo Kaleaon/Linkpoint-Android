@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.setAntiSpamEnabled
 import app.linkpoint.viewer.setAntiSpamEventThreshold
 import app.linkpoint.viewer.setAntiSpamIncludeOwnObjects
@@ -55,11 +56,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Advanced-panel subtitle (RLVa state). Kept outside [SettingsScreen] so
@@ -67,7 +67,10 @@ import app.linkpoint.viewer.ui.components.viewerPluralStringResource
  */
 @Composable
 fun settingsAdvancedSubtitle(rlvaEnabled: Boolean, restrictionCount: Int): String = if (rlvaEnabled) {
-    viewerPluralStringResource("settings_advanced_subtitle_rlva_active", "RLVa active (%1\$d restriction)", "RLVa active (%1\$d restrictions)",
+    viewerPluralStringResource(
+        "settings_advanced_subtitle_rlva_active",
+        "RLVa active (%1\$d restriction)",
+        "RLVa active (%1\$d restrictions)",
         restrictionCount,
         restrictionCount,
     )
@@ -382,8 +385,17 @@ fun settingsChatBehaviorSubtitle(
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
     showChatTimestamps: Boolean = true,
     showChatTimestampSeconds: Boolean = false,
+    showImsInLocalChat: Boolean = false,
+    showGroupChatInLocalChat: Boolean = false,
 ): String {
     val activeLabels = buildList {
+        if (showImsInLocalChat && showGroupChatInLocalChat) {
+            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_im_and_group", "IM & group mirroring"))
+        } else if (showImsInLocalChat) {
+            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_im", "IM mirroring"))
+        } else if (showGroupChatInLocalChat) {
+            add(viewerStringResource("settings_chat_behavior_subtitle_mirror_group", "Group mirroring"))
+        }
         if (showChatTimestamps) {
             add(
                 stringResource(
@@ -437,6 +449,8 @@ fun SettingsChatBehaviorPanel(
             chatFontSize = chatDisplayPrefs.chatFontSize,
             showChatTimestamps = chatDisplayPrefs.showChatTimestamps,
             showChatTimestampSeconds = chatDisplayPrefs.showChatTimestampSeconds,
+            showImsInLocalChat = chatDisplayPrefs.showImsInLocalChat,
+            showGroupChatInLocalChat = chatDisplayPrefs.showGroupChatInLocalChat,
         ),
         accentColor = accentColor,
         collapsible = collapsible,

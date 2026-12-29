@@ -42,8 +42,12 @@ import app.linkpoint.viewer.setChatFontSize
 import app.linkpoint.viewer.setChatTextColor
 import app.linkpoint.viewer.setShowChatTimestampSeconds
 import app.linkpoint.viewer.setShowChatTimestamps
+import app.linkpoint.viewer.setShowGroupChatInLocalChat
+import app.linkpoint.viewer.setShowImsInLocalChat
 import app.linkpoint.viewer.showChatTimestampSeconds
 import app.linkpoint.viewer.showChatTimestamps
+import app.linkpoint.viewer.showGroupChatInLocalChat
+import app.linkpoint.viewer.showImsInLocalChat
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -62,9 +66,9 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun chatFontSizeLabel(size: ChatFontSize): String = when (size) {
@@ -101,6 +105,8 @@ fun SettingsChatDisplaySection(
     val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val showChatTimestamps by host.showChatTimestamps.collectAsStateWithLifecycle()
     val showChatTimestampSeconds by host.showChatTimestampSeconds.collectAsStateWithLifecycle()
+    val showImsInLocalChat by host.showImsInLocalChat.collectAsStateWithLifecycle()
+    val showGroupChatInLocalChat by host.showGroupChatInLocalChat.collectAsStateWithLifecycle()
     val chatTextColors by host.chatTextColors.collectAsStateWithLifecycle()
     var expandedSource by remember { mutableStateOf<ChatColorSource?>(null) }
     val cs = MaterialTheme.colorScheme
@@ -167,6 +173,20 @@ fun SettingsChatDisplaySection(
         onCheckedChange = { enabled -> host.setShowChatTimestampSeconds(enabled) },
         enabled = showChatTimestamps,
         modifier = Modifier.testTag("settings_show_chat_timestamp_seconds_toggle"),
+    )
+    ThemedSwitchRow(
+        title = viewerStringResource("settings_show_ims_in_local_chat_title", "Show IMs in Local Chat"),
+        summary = viewerStringResource("settings_show_ims_in_local_chat_summary", "Mirror incoming 1:1 and conference IMs into Local Chat"),
+        checked = showImsInLocalChat,
+        onCheckedChange = { enabled -> host.setShowImsInLocalChat(enabled) },
+        modifier = Modifier.testTag("settings_show_ims_in_local_chat_toggle"),
+    )
+    ThemedSwitchRow(
+        title = viewerStringResource("settings_show_group_chat_in_local_chat_title", "Show Group Chat in Local Chat"),
+        summary = viewerStringResource("settings_show_group_chat_in_local_chat_summary", "Mirror active group chat into Local Chat"),
+        checked = showGroupChatInLocalChat,
+        onCheckedChange = { enabled -> host.setShowGroupChatInLocalChat(enabled) },
+        modifier = Modifier.testTag("settings_show_group_chat_in_local_chat_toggle"),
     )
 
     Row(

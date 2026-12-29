@@ -217,6 +217,7 @@
         <item quantity="other">아래에 새 메시지 %1$d개가 있습니다. 최신으로 이동.</item>
     </plurals>
     <string name="chat_message_hint">메시지 %1$s</string>
+    <string name="chat_mirrored_reply_cd">%1$s에게 답장</string>
     <string name="chat_open_profile_cd">관련 상품</string>
     <string name="chat_previous_session_divider">이전 세션</string>
     <string name="chat_previous_session_full_log">전체 로그</string>

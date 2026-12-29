@@ -880,6 +880,9 @@ internal fun resolveStringResChunk11(name: String): Int = when (name) {
     "settings_chat_behavior_subtitle_default" -> R.string.settings_chat_behavior_subtitle_default
     "settings_chat_behavior_subtitle_dictation" -> R.string.settings_chat_behavior_subtitle_dictation
     "settings_chat_behavior_subtitle_font_size" -> R.string.settings_chat_behavior_subtitle_font_size
+    "settings_chat_behavior_subtitle_mirror_group" -> R.string.settings_chat_behavior_subtitle_mirror_group
+    "settings_chat_behavior_subtitle_mirror_im" -> R.string.settings_chat_behavior_subtitle_mirror_im
+    "settings_chat_behavior_subtitle_mirror_im_and_group" -> R.string.settings_chat_behavior_subtitle_mirror_im_and_group
     "settings_chat_behavior_subtitle_timestamps" -> R.string.settings_chat_behavior_subtitle_timestamps
     "settings_chat_behavior_subtitle_timestamps_seconds" -> R.string.settings_chat_behavior_subtitle_timestamps_seconds
     "settings_chat_behavior_subtitle_typing" -> R.string.settings_chat_behavior_subtitle_typing

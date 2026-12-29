@@ -990,6 +990,9 @@
     <string name="settings_chat_behavior_subtitle_default">Typing &amp; bubbles off</string>
     <string name="settings_chat_behavior_subtitle_dictation">Auto-send dictation</string>
     <string name="settings_chat_behavior_subtitle_font_size">%1$s text</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Group mirroring</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IM mirroring</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IM &amp; group mirroring</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Timestamps</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Timestamps (seconds)</string>
     <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
@@ -3030,8 +3033,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Show seconds in timestamps</string>
     <string name="settings_show_chat_timestamps_summary">Display message times in nearby, IM, group, and conference chat</string>
     <string name="settings_show_chat_timestamps_title">Show chat timestamps</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Mirror active group chat into Local Chat</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Show Group Chat in Local Chat</string>
     <string name="settings_show_huds_in_mouselook_summary">Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Show HUDs in mouselook</string>
+    <string name="settings_show_ims_in_local_chat_summary">Mirror incoming 1:1 and conference IMs into Local Chat</string>
+    <string name="settings_show_ims_in_local_chat_title">Show IMs in Local Chat</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
     <string name="settings_sound_music_stream_summary">Media3 engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Music stream</string>

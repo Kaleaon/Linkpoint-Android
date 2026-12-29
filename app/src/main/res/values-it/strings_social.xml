@@ -245,6 +245,7 @@
         <item quantity="other">%1$d nuovi messaggi sotto. Vai ai più recenti.</item>
     </plurals>
     <string name="chat_message_hint">Messaggio a %1$s</string>
+    <string name="chat_mirrored_reply_cd">Rispondi a %1$s</string>
     <string name="chat_open_profile_cd">Apri profilo</string>
     <string name="chat_previous_session_divider">Sessione precedente</string>
     <string name="chat_previous_session_full_log">Registro completo</string>

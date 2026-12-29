@@ -230,6 +230,7 @@
         <item quantity="other">%1$d new messages below. Jump to latest.</item>
     </plurals>
     <string name="chat_message_hint">Message %1$s</string>
+    <string name="chat_mirrored_reply_cd">Reply to %1$s</string>
     <string name="chat_open_profile_cd">Open profile</string>
     <string name="chat_previous_session_divider">Previous session</string>
     <string name="chat_previous_session_full_log">Full log</string>
