@@ -77,23 +77,7 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
         lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
         retainedDrawCache.invalidate()
     }
-    val currentHighlightTransparent = renderDebugFilter.highlightTransparent
-    if (currentHighlightTransparent != lastHighlightTransparent) {
-        lastHighlightTransparent = currentHighlightTransparent
-        retainedDrawCache.invalidate()
-    }
-    val currentSecondaryMapsAllowed = currentBudget.allowSecondaryMaterialMaps
-    if (currentSecondaryMapsAllowed != lastSecondaryMapsAllowed) {
-        lastSecondaryMapsAllowed = currentSecondaryMapsAllowed
-        retainedDrawCache.invalidate()
-    }
-    val currentPbrMaterialsEnabled = pbrMaterialsEnabled
-    if (currentPbrMaterialsEnabled != lastPbrMaterialsEnabled) {
-        lastPbrMaterialsEnabled = currentPbrMaterialsEnabled
-        retainedDrawCache.invalidate()
-        hudPass?.pbrMaterialsEnabled = currentPbrMaterialsEnabled
-        hudPass?.markTexturesDirty()
-    }
+    syncRetainedDrawCacheRenderFlags()
     val drawListStartNs = System.nanoTime()
 
     // Step tracked LOADING / REVEALING avatars before getOrRebuild without scanning non-avatar
