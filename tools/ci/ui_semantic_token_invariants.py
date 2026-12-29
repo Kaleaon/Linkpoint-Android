@@ -3349,6 +3349,102 @@ def _evaluate_ratcheted_count_map(
     return violations
 
 
+_COMPOSE_TEXT_CALL_RE = re.compile(r"\b(BasicText|Text)\s*\(")
+_COMPOSE_TEXT_QUALIFIER_RE = re.compile(
+    r"(?:^|[^A-Za-z0-9_.])androidx\s*\.\s*compose\s*\.\s*(?:material3|material)\s*\.\s*$"
+)
+_COMPOSE_BASIC_TEXT_QUALIFIER_RE = re.compile(
+    r"(?:^|[^A-Za-z0-9_.])androidx\s*\.\s*compose\s*\.\s*foundation\s*\.\s*text\s*\.\s*$"
+)
+_DECL_KEYWORD_BEFORE_CALL_RE = re.compile(r"\b(?:fun|class|interface|object)\s+$")
+_BOUNDED_MAX_LINES_ARG_RE = re.compile(r"\bmaxLines\s*=\s*([1-9]\d*)(?!\d)")
+_ELLIPSIS_OVERFLOW_ARG_RE = re.compile(
+    r"\bTextOverflow\s*\.\s*(?:Ellipsis|StartEllipsis|MiddleEllipsis)\b"
+)
+
+
+def _extract_call_args_excluding_braces(masked: str, open_paren_idx: int, close_paren_idx: int) -> str:
+    """Return text inside (...) excluding brace-delimited lambda bodies."""
+    brace_depth = 0
+    out: list[str] = []
+    for ch in masked[open_paren_idx + 1 : close_paren_idx]:
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            if brace_depth > 0:
+                brace_depth -= 1
+        elif brace_depth == 0:
+            out.append(" " if ch == "\n" else ch)
+    return "".join(out)
+
+
+def find_bounded_max_lines_text_without_ellipsis_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag Compose Text/BasicText calls with bounded maxLines >= 1 omitting ellipsis overflow.
+
+    Excludes TextField, OutlinedTextField, BasicTextField, non-Compose receiver calls,
+    and function declarations. Preserves wrapper composables that remap TextOverflow.Clip
+    to TextOverflow.Ellipsis (such as PipBoyDecorativeGlyph).
+    """
+    if "maxLines" not in source:
+        return []
+
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+
+    for match in _COMPOSE_TEXT_CALL_RE.finditer(masked):
+        call_name = match.group(1)
+        start = match.start()
+
+        # Skip declarations like `fun Text(...)` or `fun BasicText(...)`.
+        prefix = masked[:start]
+        if _DECL_KEYWORD_BEFORE_CALL_RE.search(prefix) is not None:
+            continue
+
+        # If preceded by '.', allow only Compose text package qualifiers.
+        prev = start - 1
+        while prev >= 0 and masked[prev].isspace():
+            prev -= 1
+        if prev >= 0 and masked[prev] == ".":
+            qual_re = (
+                _COMPOSE_BASIC_TEXT_QUALIFIER_RE
+                if call_name == "BasicText"
+                else _COMPOSE_TEXT_QUALIFIER_RE
+            )
+            if qual_re.search(prefix) is None:
+                continue
+
+        open_paren_idx = match.end() - 1
+        close_paren_idx = _find_matching_delimiter(masked, open_paren_idx, "(", ")")
+        if close_paren_idx < 0:
+            continue
+
+        top_level_args = _extract_top_level_call_args_from_masked(masked, open_paren_idx)
+        max_lines_match = _BOUNDED_MAX_LINES_ARG_RE.search(top_level_args)
+        if max_lines_match is None:
+            continue
+
+        args_without_braces = _extract_call_args_excluding_braces(
+            masked, open_paren_idx, close_paren_idx
+        )
+        if _ELLIPSIS_OVERFLOW_ARG_RE.search(args_without_braces) is not None:
+            continue
+
+        line_idx = _line_index_for_offset(line_starts, start)
+        snippet = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+        violations.append(
+            f"{display_path}:{line_idx + 1}: {call_name}(..., maxLines = {max_lines_match.group(1)}) "
+            f"omits explicit ellipsis overflow (set overflow = TextOverflow.Ellipsis, "
+            f"TextOverflow.StartEllipsis, or TextOverflow.MiddleEllipsis): {snippet}"
+        )
+
+    return violations
+
+
 # --- Single-Pass Repo Orchestrator ---
 
 def _strip_ui_root_prefix(
@@ -3580,6 +3676,9 @@ def check_ui_semantic_token_invariants(
         violations.extend(
             find_non_zero_literal_elevation_assignment_violations(source, display, rel_ui=rel_ui)
         )
+
+        # 27b. Bounded maxLines Text/BasicText calls omitting explicit ellipsis overflow (zero allowlist)
+        violations.extend(find_bounded_max_lines_text_without_ellipsis_violations(source, display))
 
         # 28-33. LCARS branch checks in UI files outside components/LcarsPrimitives.kt
         if rel_ui != "components/LcarsPrimitives.kt":

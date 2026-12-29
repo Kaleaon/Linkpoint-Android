@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -633,6 +634,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 ),
                                 color = LocalContentColor.current,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 softWrap = false,
                                 modifier = Modifier.clearAndSetSemantics {
                                     semanticsTestTag = "world_clear_beacon_distance"
