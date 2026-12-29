@@ -163,8 +163,6 @@ internal fun MultiGridHealthPanel(
                     val detailText = result?.info?.statusDescription?.takeIf { it.isNotBlank() }
                         ?: result?.info?.error?.takeIf { it.isNotBlank() }
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("help_multi_grid_health_row_${grid.key}"),
@@ -287,8 +285,6 @@ internal fun HypergridPassportPanel(
                 for (entry in entries) {
                     val targetSummary = "${entry.regionName} (${entry.gridHost})"
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("help_hypergrid_passport_entry_${entry.id}"),

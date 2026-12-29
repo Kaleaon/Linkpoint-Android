@@ -702,8 +702,6 @@ internal fun LureCard(
             }
             if (lure.text.isNotBlank()) {
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
