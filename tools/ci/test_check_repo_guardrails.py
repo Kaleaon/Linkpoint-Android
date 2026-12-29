@@ -3009,9 +3009,21 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("unlisted .kt source-scraping test", result.stderr)
         self.assertIn("NewReadLinesSourceTest.kt", result.stderr)
 
+    def _register_synthetic_app_test_timing(self, fixture: Path, class_rel_path: str) -> None:
+        timings_path = fixture / "tools/ci/app_test_shard_timings.json"
+        payload = json.loads(timings_path.read_text(encoding="utf-8"))
+        timings = payload.setdefault("classTimingsSeconds", {})
+        timings[class_rel_path] = 0.1
+        payload["classCount"] = len(timings)
+        payload["totalSeconds"] = round(sum(timings.values()), 3)
+        timings_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
     def test_passes_when_allowlisted_test_exceeds_former_scraping_ceiling(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
+        )
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3039,6 +3051,9 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
     def test_passes_when_allowlisted_test_no_longer_reads_kt_source(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
         rel_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest.kt"
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/SyntheticAllowlistedScraperTest"
+        )
         allowlist = fixture / "tools/ci/source_scraping_test_allowlist.txt"
         allowlist.write_text(
             allowlist.read_text(encoding="utf-8") + f"{rel_path} 2\n",
@@ -3055,7 +3070,10 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=result.stderr)
 
     def test_passes_when_new_test_reads_non_kotlin_assets_only(self) -> None:
-        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin",))
+        fixture = self._create_repo_fixture(writable_dirs=("app/src/test/kotlin", "tools/ci"))
+        self._register_synthetic_app_test_timing(
+            fixture, "app/linkpoint/viewer/ui/XmlAndShaderAssetTest"
+        )
         new_test = fixture / "app/src/test/kotlin/app/linkpoint/viewer/ui/XmlAndShaderAssetTest.kt"
         new_test.write_text(
             'package app.linkpoint.viewer.ui\n'
@@ -6351,11 +6369,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "            :app:checkDebugAarMetadata \\\n"
                 "            :app:mergeDexBenchmark \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
+                "            -Plinkpoint.maxConcurrentTestModules=2 \\\n"
+                "            -Dorg.gradle.unsafe.isolated-projects=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            :app:checkDebugAarMetadata \\\n"
                 "            :app:mergeDexBenchmark \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
+                "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
+                "            -Plinkpoint.maxConcurrentTestModules=2 \\\n"
+                "            -Dorg.gradle.unsafe.isolated-projects=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-checks, step app-checks): must pass --continue",
             ),
@@ -6379,11 +6405,13 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "            -Plinkpoint.roborazziOnly=true \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
                 "            --dependency-verification=strict \\\n"
                 "            --continue \\\n",
                 "            -Plinkpoint.roborazziOnly=true \\\n"
                 "            -Plinkpoint.enableSpotless=false \\\n"
                 "            -Plinkpoint.skipNativeBuild=true \\\n"
+                "            -Plinkpoint.skipFilamentMaterials=true \\\n"
                 "            --dependency-verification=strict \\\n",
                 "job app-roborazzi, step app-roborazzi): must pass --continue",
             ),
@@ -6407,14 +6435,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         cases = (
             (
                 "fail-fast enabled",
-                "    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
-                "    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: true\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
                 "job app-unit-tests): strategy.fail-fast must be false",
             ),
             (
                 "wrong shard matrix",
-                "        shard_index: [0, 1, 2, 3]\n",
-                "        shard_index: [0, 1, 2]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2, 3]\n",
+                "    timeout-minutes: 45\n    strategy:\n      fail-fast: false\n      matrix:\n        shard_index: [0, 1, 2]\n",
                 "job app-unit-tests): strategy.matrix.shard_index must be [0, 1, 2, 3]",
             ),
             (
@@ -7369,8 +7397,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/reusable-verify.yml"
         original = workflow.read_text(encoding="utf-8")
-        needle = "            :viewer-host:testDebugUnitTest \\\n"
-        future_task = ":future-feature:testDebugUnitTest"
+        needle = "            :viewer-host:lintDebug \\\n"
+        future_task = ":future-feature:lintDebug"
         self.assertIn(needle, original)
         workflow.write_text(
             original.replace(needle, needle + f"            {future_task} \\\n", 1),
@@ -7968,7 +7996,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 "post-merge-push-guard",
                 "    if: >-\n"
                 "      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||\n"
-                "      (github.event_name == 'push' && !github.event.deleted)\n",
+                "      (github.event_name == 'push' && !github.event.deleted)\n"
+                "    environment: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pr-automation' || '' }}\n",
                 "    if: github.event_name == 'workflow_dispatch'\n",
             ),
             (
