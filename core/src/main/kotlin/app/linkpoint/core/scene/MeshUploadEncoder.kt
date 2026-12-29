@@ -968,6 +968,7 @@ object MeshUploadEncoder {
                 val x = sm.positions[i * 3]
                 val y = sm.positions[i * 3 + 1]
                 val z = sm.positions[i * 3 + 2]
+                if (!x.isFinite() || !y.isFinite() || !z.isFinite()) continue
                 if (x < minX) minX = x
                 if (y < minY) minY = y
                 if (z < minZ) minZ = z
@@ -976,6 +977,14 @@ object MeshUploadEncoder {
                 if (z > maxZ) maxZ = z
                 allVerts += floatArrayOf(x, y, z)
             }
+        }
+        if (allVerts.isEmpty()) {
+            minX = 0f
+            minY = 0f
+            minZ = 0f
+            maxX = 1e-4f
+            maxY = 1e-4f
+            maxZ = 1e-4f
         }
         val sizeX = (maxX - minX).coerceAtLeast(1e-4f)
         val sizeY = (maxY - minY).coerceAtLeast(1e-4f)

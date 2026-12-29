@@ -276,6 +276,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             animatedDrawnIds.clear()
             flexDrawnIds.clear()
             texAnimDrawnIds.clear()
+            clearMultiFaceBlendTracking()
             cpuSkinRequiredIds.clear()
             preparedStaticCandidateCache.clear()
             if (wireframeForSync) {
@@ -669,6 +670,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     onReplace = { old, replacement ->
                         if (old != null) destroyDrawn(old)
                         drawn[o.localId] = replacement
+                        syncMultiFaceBlendTracking(replacement)
                         ownedDrawnGeometryTracker.onReplace(old?.ownedGeometryBytes ?: 0L, replacement.ownedGeometryBytes)
                         readyAttachmentsVersion++
                         created++
@@ -848,6 +850,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 onReplace = { old, replacement ->
                     if (old != null) destroyDrawn(old)
                     drawn[o.localId] = replacement
+                    syncMultiFaceBlendTracking(replacement)
                     ownedDrawnGeometryTracker.onReplace(old?.ownedGeometryBytes ?: 0L, replacement.ownedGeometryBytes)
                     readyAttachmentsVersion++
                     created++

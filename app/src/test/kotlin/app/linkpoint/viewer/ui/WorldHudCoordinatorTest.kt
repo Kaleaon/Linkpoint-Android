@@ -7697,6 +7697,7 @@ class WorldHudCoordinatorTest {
                 assertFalse("Desktop Camera HUD must not overlap right rail", camRect.overlaps(rightRail))
             }
         }
+    }
 
     @Test
     fun reverseTransitionsClearBoth2dAnd3dHudEditModes() {

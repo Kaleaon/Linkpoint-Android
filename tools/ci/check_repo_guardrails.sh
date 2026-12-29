@@ -4901,12 +4901,8 @@ errors = []
 
 ci_path = File.join(repo_root, ".github", "workflows", "ci.yml")
 ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
-ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
-ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
-ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-expected_ci_cancel = "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
-unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
-  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while main pushes and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
+if ci_wf.is_a?(Hash) && ci_wf.key?("concurrency")
+  errors << "ci.yml: must not set top-level concurrency (use job-level concurrency on verify and main-static-guardrails so fast static guardrails on main pushes never queue behind APK builds)"
 end
 ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
 unless ci_perms == { "contents" => "read" }
@@ -4928,13 +4924,42 @@ ci_pr_types = ci_on.is_a?(Hash) && ci_on["pull_request"].is_a?(Hash) ? ci_on["pu
 unless ci_pr_types.is_a?(Array) && ci_pr_types.sort == %w[opened synchronize reopened ready_for_review closed].sort
   errors << "ci.yml: pull_request must subscribe only to code/lifecycle events, not label events (got #{ci_pr_types.inspect})"
 end
+ci_verify_job = ci_jobs["verify"].is_a?(Hash) ? ci_jobs["verify"] : {}
+ci_conc = ci_verify_job["concurrency"]
+ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
+ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
+expected_ci_cancel = "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}"
+unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so superseded pull_request/merge_group runs cancel while main pushes and manual dispatches finish without cancellation (got #{ci_cancel.inspect})"
+end
 expected_ci_group = "${{ github.event_name == 'workflow_dispatch' && format('ci-dispatch-{0}', github.run_id) || format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
 unless ci_group.gsub(/\s+/, " ").strip == expected_ci_group
   errors << "ci.yml: concurrency.group must use the stable workflow/PR-or-ref key for code events and dedicated dispatch key for workflow_dispatch (got #{ci_group.inspect})"
 end
-ci_verify_if = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) && ci_wf["jobs"]["verify"].is_a?(Hash) ? ci_wf["jobs"]["verify"]["if"].to_s : ""
+ci_verify_if = ci_verify_job["if"].to_s
 unless ci_verify_if.strip == "github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)"
   errors << "ci.yml (job verify): open non-draft code events must run required verification independently of labels (got #{ci_verify_if.inspect})"
+end
+ci_guardrails_job = ci_jobs["main-static-guardrails"]
+if !ci_guardrails_job.is_a?(Hash)
+  errors << "ci.yml: must define job main-static-guardrails so fast static guardrails on main pushes are isolated from APK build concurrency queues"
+else
+  guardrails_if = ci_guardrails_job["if"].to_s.strip
+  unless guardrails_if == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    errors << "ci.yml (job main-static-guardrails): must run only on main pushes (got #{guardrails_if.inspect})"
+  end
+  guardrails_conc = ci_guardrails_job["concurrency"]
+  guardrails_group = guardrails_conc.is_a?(Hash) ? guardrails_conc["group"].to_s.strip : ""
+  unless guardrails_group.include?("github.run_id") && guardrails_group != ci_group.gsub(/\s+/, " ").strip
+    errors << "ci.yml (job main-static-guardrails): concurrency.group must be per-run (github.run_id) and distinct from verify (got #{guardrails_group.inspect})"
+  end
+  unless guardrails_conc.is_a?(Hash) && guardrails_conc["cancel-in-progress"] == false
+    errors << "ci.yml (job main-static-guardrails): concurrency.cancel-in-progress must be false (got #{guardrails_conc.inspect})"
+  end
+  guardrails_steps = ci_guardrails_job["steps"].is_a?(Array) ? ci_guardrails_job["steps"] : []
+  unless guardrails_steps.any? { |s| s.is_a?(Hash) && s["run"].to_s.include?("tools/ci/check_repo_guardrails.sh") }
+    errors << "ci.yml (job main-static-guardrails): must run tools/ci/check_repo_guardrails.sh"
+  end
 end
 
 prune_wf_path = File.join(repo_root, ".github", "workflows", "prune-actions-caches.yml")

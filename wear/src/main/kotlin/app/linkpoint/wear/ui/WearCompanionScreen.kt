@@ -1,7 +1,7 @@
 package app.linkpoint.wear.ui
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -267,14 +267,24 @@ fun WearCompanionScreen(
     val navController = rememberSwipeDismissableNavController()
     val performAudio = rememberWearUiAudioFeedback()
     val latestPerformAudio by rememberUpdatedState(performAudio)
+    val latestLocalUiAudioMuted by rememberUpdatedState(localUiAudioMuted)
+    val latestOnToggleLocalUiAudioMuted by rememberUpdatedState(onToggleLocalUiAudioMuted)
     var appliedInitialDestination by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val emitFeedback = rememberWearFeedback()
     var showTeleportConfirm by rememberSaveable { mutableStateOf(false) }
     var commandFeedback by remember { mutableStateOf<WearCommandFeedback?>(null) }
+    var pendingMuteToggleTarget by remember { mutableStateOf<Boolean?>(null) }
 
     val inFlightCommand = (commandFeedback as? WearCommandFeedback.Sending)?.command
     val isSending = inFlightCommand != null
+
+    LaunchedEffect(localUiAudioMuted, pendingMuteToggleTarget) {
+        if (pendingMuteToggleTarget != null && localUiAudioMuted == pendingMuteToggleTarget) {
+            pendingMuteToggleTarget = null
+            latestPerformAudio(WearUiAudioCue.CLICK)
+        }
+    }
 
     DisposableEffect(navController) {
         var lastRoute: String? = null
@@ -375,8 +385,11 @@ fun WearCompanionScreen(
                             commandFeedback = commandFeedback,
                             inFlightCommand = inFlightCommand,
                             isSending = isSending,
-                            localUiAudioMuted = localUiAudioMuted,
-                            onToggleLocalUiAudioMuted = onToggleLocalUiAudioMuted,
+                            localUiAudioMuted = latestLocalUiAudioMuted,
+                            onToggleLocalUiAudioMuted = { nextMuted ->
+                                pendingMuteToggleTarget = nextMuted
+                                latestOnToggleLocalUiAudioMuted(nextMuted)
+                            },
                             onCommand = ::dispatchCommand,
                             onNavigate = { target ->
                                 navController.navigate(target.toRoute()) {
@@ -490,8 +503,13 @@ fun WearCompanionScreen(
             }
 
             // ui-audio-quiet: WearAudioAlertDialog emits MODAL_DISMISS when visible transitions to false
-            BackHandler(enabled = showTeleportConfirm) {
-                showTeleportConfirm = false
+            PredictiveBackHandler(enabled = showTeleportConfirm) { progressFlow ->
+                try {
+                    progressFlow.collect {}
+                    showTeleportConfirm = false
+                } catch (e: CancellationException) {
+                    throw e
+                }
             }
 
             WearAudioAlertDialog(
@@ -521,6 +539,7 @@ fun WearCompanionScreen(
                             containerColor = palette.danger,
                             contentColor = palette.onDanger,
                         ),
+                        audioCue = null,
                         label = {
                             Text(
                                 text = stringResource(R.string.wear_action_confirm_tp),
@@ -537,6 +556,7 @@ fun WearCompanionScreen(
                     WearAudioCompactButton(
                         onClick = { showTeleportConfirm = false },
                         colors = ButtonDefaults.filledTonalButtonColors(),
+                        audioCue = null,
                         label = {
                             Text(
                                 text = stringResource(R.string.wear_action_cancel),

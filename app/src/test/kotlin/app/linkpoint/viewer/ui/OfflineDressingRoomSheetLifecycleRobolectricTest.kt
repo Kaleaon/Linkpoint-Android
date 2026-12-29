@@ -2,7 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -76,7 +76,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
     )
 
     private class FakeDressingRoomRenderer : DressingRoomViewportRenderer {
-        val attachedSurfaces = ArrayList<SurfaceView>()
+        val attachedSurfaces = ArrayList<TextureView>()
         val appliedTiers = ArrayList<DeviceTier>()
         val trimmedTiers = ArrayList<MemoryTrimTier>()
         val gpuCacheInvalidations = ArrayList<Triple<Boolean, Boolean, Boolean>>()
@@ -87,8 +87,8 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
         var destroyCount: Int = 0
             private set
 
-        override fun attach(surfaceView: SurfaceView) {
-            val _ = attachedSurfaces.add(surfaceView)
+        override fun attach(textureView: TextureView) {
+            val _ = attachedSurfaces.add(textureView)
         }
 
         override fun updateSettings(settings: DressingRoomRenderSettings) = Unit
@@ -238,7 +238,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             assertEquals(FilamentBackendApi.OPENGL_ES, createdRenderers[1].first)
             val secondSurface = createdRenderers[1].second.attachedSurfaces.last()
             assertNotSame(
-                "Toggling filamentApiPreference in OfflineDressingRoomSheet must attach a distinct SurfaceView",
+                "Toggling filamentApiPreference in OfflineDressingRoomSheet must attach a distinct TextureView",
                 firstSurface,
                 secondSurface,
             )
@@ -328,7 +328,7 @@ class OfflineDressingRoomSheetLifecycleRobolectricTest {
             assertEquals(1, createdRenderers[0].destroyCount)
             val secondSurface = createdRenderers[1].attachedSurfaces.last()
             assertNotSame(
-                "Switching outfit snapshot in OfflineDressingRoomSheet must attach a distinct SurfaceView",
+                "Switching outfit snapshot in OfflineDressingRoomSheet must attach a distinct TextureView",
                 firstSurface,
                 secondSurface,
             )

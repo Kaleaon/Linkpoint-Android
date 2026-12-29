@@ -219,7 +219,7 @@ internal fun AppAudioFocusCoordinator.abandonTransientTokens(tokens: List<Pair<T
     }
 }
 
-internal fun AppAudioFocusCoordinator.preemptUiChimeLocked(stopLeaseFreeInteractions: Boolean = false): PreemptedUiChime {
+internal fun AppAudioFocusCoordinator.preemptUiChimeLocked(stopLeaseFreeInteractions: Boolean = true): PreemptedUiChime {
     val hadActiveLease = uiChimeExternalFocusHeld || activeUiChimeLeaseCount > 0
     val token = if (uiChimeExternalFocusHeld) uiChimeFocusRequestToken else null
     if (hadActiveLease) {
@@ -231,7 +231,8 @@ internal fun AppAudioFocusCoordinator.preemptUiChimeLocked(stopLeaseFreeInteract
     return PreemptedUiChime(
         token = token,
         // Short interaction cues intentionally do not acquire chime focus leases.
-        // External media loss must also stop them and invalidate their queued work.
+        // Higher-priority preemption and external media loss must also stop them
+        // and invalidate their queued work unless a caller opts out.
         stopCallback = if (hadActiveLease || stopLeaseFreeInteractions) uiChimeStopCallback else null,
     )
 }

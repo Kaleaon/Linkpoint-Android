@@ -21,6 +21,7 @@ import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.sim.IarImportSummary
 import app.linkpoint.core.sim.IarInspectResult
 import app.linkpoint.core.sim.IarReadLimits
@@ -211,7 +212,7 @@ object LocalGridRuntime {
                     path = "assets/${id}_$suffix",
                     data = payload,
                 )
-                for (texId in mat.textures.values) {
+                for (texId in mat.referencedTextureIds()) {
                     val texAsset = currentAssets[texId] ?: continue
                     if (texAsset.bytes.isNotEmpty() && texId !in out) {
                         out[texId] = texAsset.toOarArchiveAsset(LocalGridOarCodec.ASSET_TYPE_TEXTURE)
@@ -435,7 +436,7 @@ object LocalGridRuntime {
         val result = if (running != null) {
             running.importPfs(input = input, limits = limits)
         } else {
-            PrimforgeProjectCodec.read(input = input, limits = limits)
+            StudioPlanCodec.readProjectResult(input = input, limits = limits)
         }
         retainProjectResources(result.project)
         return result

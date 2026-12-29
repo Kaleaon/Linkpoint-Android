@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
-import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -16,9 +14,9 @@ import app.linkpoint.core.scene.AdvisoryLandImpactEstimate
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.BuildTransformGridSolver
+import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FoliageMeshGenerator
-import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LinksetRules
 import app.linkpoint.core.scene.LocalScenePrimMapper
@@ -28,198 +26,21 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParcelBudgetEvaluation
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
+import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsWorkspaceSettings
-import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.sqrt
-
-/** Basic parametric prim shape presets for offline prototyping. */
-enum class OfflinePrimShapePreset(
-    val pathCurve: Int,
-    val profileCurve: Int,
-    @param:StringRes val labelRes: Int,
-    val testTagSuffix: String,
-) {
-    BOX(0x10, 1, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_BOX), "box"),
-    CYLINDER(0x10, 0, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_CYLINDER), "cylinder"),
-    SPHERE(0x20, 5, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_SPHERE), "sphere"),
-    PRISM(0x10, 3, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_PRISM), "prism"),
-    TORUS(0x20, 0, ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_SHAPE_TORUS), "torus"),
-    ;
-
-    companion object {
-        fun fromParams(params: PrimParams): OfflinePrimShapePreset {
-            val baseProfile = params.profileCurve and 0x0F
-            return entries.firstOrNull {
-                it.pathCurve == params.pathCurve && it.profileCurve == baseProfile
-            } ?: BOX
-        }
-    }
-}
-
-/** Outcome of deleting the current selection in [OfflineBuildStudioState]. */
-data class OfflineDeleteSelectionResult(
-    val deletedCount: Int,
-    val skippedLockedCount: Int,
-)
-
-/** Category of a reversible edit recorded in [OfflineSceneHistory]. */
-enum class OfflineSceneEditKind(
-    @param:StringRes val labelRes: Int,
-) {
-    CREATE(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_CREATE)),
-    DELETE(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_DELETE)),
-    POSITION(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_POSITION)),
-    ROTATION(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_ROTATION)),
-    SCALE(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_SCALE)),
-    PRIM_PARAMS(ViewerHostBridge.stringRes(ViewerHostStringKey.OFFLINE_BUILD_EDIT_KIND_PRIM_PARAMS)),
-    TEXTURE(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
-    LEGACY_MATERIAL(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_LEGACY_MATERIAL)),
-    ALIGN(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_ALIGN_EDIT_KIND)),
-    LINK(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TRANSFORM)),
-    OBJECT_FLAGS(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_FLAGS)),
-    OBJECT_SALE(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_OBJECT_SALE)),
-    PERMISSIONS(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_PERMISSIONS)),
-    FEATURES(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_FEATURES)),
-    PBR(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
-    MEDIA(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_EDIT_KIND_TEXTURE)),
-    CONTENTS(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_CONTENTS)),
-    METADATA(ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_BUILD_STUDIO_TAB_OBJECT)),
-}
-
-/**
- * Snapshot of a single reversible offline scene mutation, capturing affected [SimObject] states,
- * per-face PBR [MaterialOverride]s, local metadata, staged contents, and editor selection state
- * before and after the edit.
- */
-data class OfflineSceneHistoryEntry(
-    val id: Long,
-    val kind: OfflineSceneEditKind,
-    val beforeObjects: Map<Long, SimObject>,
-    val afterObjects: Map<Long, SimObject>,
-    val beforeSelectedLocalIds: List<Long>,
-    val afterSelectedLocalIds: List<Long>,
-    val beforeReferenceLocalId: Long?,
-    val afterReferenceLocalId: Long?,
-    val beforeSelectedFaceIndex: Int,
-    val afterSelectedFaceIndex: Int,
-    val label: String? = null,
-    val beforeOverrides: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
-    val afterOverrides: Map<Long, Map<Int, MaterialOverride>> = emptyMap(),
-    val beforeLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
-    val afterLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
-    val beforeInspectInfo: Map<Long, ObjectInspectInfo?> = emptyMap(),
-    val afterInspectInfo: Map<Long, ObjectInspectInfo?> = emptyMap(),
-    val beforeTaskInventory: Map<Long, List<TaskInventoryItem>> = emptyMap(),
-    val afterTaskInventory: Map<Long, List<TaskInventoryItem>> = emptyMap(),
-    val beforeLinkOrder: Map<Long, Int> = emptyMap(),
-    val afterLinkOrder: Map<Long, Int> = emptyMap(),
-    val beforePrimNames: Map<Long, String?> = emptyMap(),
-    val afterPrimNames: Map<Long, String?> = emptyMap(),
-    val beforeTaskAssetTexts: Map<UUID, String?> = emptyMap(),
-    val afterTaskAssetTexts: Map<UUID, String?> = emptyMap(),
-) {
-    val affectedPrimCount: Int
-        get() = (
-            beforeObjects.keys +
-                afterObjects.keys +
-                beforeOverrides.keys +
-                afterOverrides.keys +
-                beforeLegacyMaterials.keys +
-                afterLegacyMaterials.keys +
-                beforeInspectInfo.keys +
-                afterInspectInfo.keys +
-                beforeTaskInventory.keys +
-                afterTaskInventory.keys +
-                beforeLinkOrder.keys +
-                afterLinkOrder.keys +
-                beforePrimNames.keys +
-                afterPrimNames.keys
-            ).size
-}
-
-/**
- * Bounded pure-Kotlin undo/redo stack for unified offline scene edits in [OfflineBuildStudioState].
- */
-class OfflineSceneHistory(
-    private val maxCapacity: Int = DEFAULT_CAPACITY,
-) {
-    init {
-        require(maxCapacity >= 1) { "maxCapacity must be >= 1, was $maxCapacity" }
-    }
-
-    private val entries = ArrayDeque<OfflineSceneHistoryEntry>(maxCapacity)
-    private var cursor: Int = -1
-
-    val canUndo: Boolean
-        get() = cursor >= 0
-
-    val canRedo: Boolean
-        get() = cursor + 1 < entries.size
-
-    val current: OfflineSceneHistoryEntry?
-        get() = entries.getOrNull(cursor)
-
-    val nextRedo: OfflineSceneHistoryEntry?
-        get() = entries.getOrNull(cursor + 1)
-
-    fun record(entry: OfflineSceneHistoryEntry) {
-        val unchanged =
-            entry.beforeObjects == entry.afterObjects &&
-                entry.beforeOverrides == entry.afterOverrides &&
-                entry.beforeLegacyMaterials == entry.afterLegacyMaterials &&
-                entry.beforeInspectInfo == entry.afterInspectInfo &&
-                entry.beforeTaskInventory == entry.afterTaskInventory &&
-                entry.beforeTaskAssetTexts == entry.afterTaskAssetTexts &&
-                entry.beforeLinkOrder == entry.afterLinkOrder &&
-                entry.beforePrimNames == entry.afterPrimNames
-        if (unchanged) {
-            return
-        }
-        while (entries.size - 1 > cursor) {
-            val _ = entries.removeLast()
-        }
-        entries.addLast(entry)
-        cursor = entries.size - 1
-        while (entries.size > maxCapacity) {
-            val _ = entries.removeFirst()
-            cursor = (cursor - 1).coerceAtLeast(0)
-        }
-    }
-
-    fun undo(): OfflineSceneHistoryEntry? {
-        if (!canUndo) return null
-        val entry = entries[cursor]
-        cursor -= 1
-        return entry
-    }
-
-    fun redo(): OfflineSceneHistoryEntry? {
-        if (!canRedo) return null
-        cursor += 1
-        return entries[cursor]
-    }
-
-    fun clear() {
-        entries.clear()
-        cursor = -1
-    }
-
-    companion object {
-        const val DEFAULT_CAPACITY = 50
-    }
-}
 
 /**
  * Standalone, in-memory state holder for [OfflineBuildStudioScreen].
@@ -277,6 +98,12 @@ class OfflineBuildStudioState(
         linkOrderMap.clear()
         primNameMap.clear()
         taskAssetTextMap.putAll(taskAssetTextByAssetId)
+        editableMeshMap.clear()
+        activeSubObjectDragBaseline = null
+        subObjectEditLocalId = null
+        selectedSubObjectIds = emptySet()
+        lastEditedMeshLocalId = null
+        editedMeshRevision++
         for (prim in prims) {
             scene.putObject(prim)
             committedSnapshots[prim.localId] = prim
@@ -419,6 +246,255 @@ class OfflineBuildStudioState(
     private val taskAssetTextMap = ConcurrentHashMap<UUID, String>()
     private val linkOrderMap = ConcurrentHashMap<Long, Int>()
     private val primNameMap = ConcurrentHashMap<Long, String>()
+    private val editableMeshMap = ConcurrentHashMap<Long, EditableStudioMesh>()
+    private var activeSubObjectDragBaseline: Pair<Long, EditableStudioMesh>? = null
+
+    var subObjectEditLocalId: Long? by mutableStateOf(null)
+        private set
+
+    private var _subObjectEditMode by mutableStateOf(SubObjectEditMode.VERTEX)
+
+    val subObjectEditMode: SubObjectEditMode
+        get() = _subObjectEditMode
+
+    var selectedSubObjectIds: Set<Int> by mutableStateOf(emptySet())
+        private set
+
+    var editedMeshRevision: Long by mutableLongStateOf(0L)
+        private set
+
+    var lastEditedMeshLocalId: Long? by mutableStateOf(null)
+        private set
+
+    val isSubObjectEditActive: Boolean
+        get() {
+            val _ = editedMeshRevision
+            val activeId = subObjectEditLocalId ?: return false
+            return editableMeshMap.containsKey(activeId) && scene.get(activeId) != null
+        }
+
+    fun editableMeshFor(localId: Long): EditableStudioMesh? {
+        val _ = editedMeshRevision
+        return editableMeshMap[localId]
+    }
+
+    /** Thread-safe non-Compose lookup for background render/export threads. */
+    fun peekEditableMesh(localId: Long): EditableStudioMesh? = editableMeshMap[localId]
+
+    fun hasEditableMesh(localId: Long): Boolean {
+        val _ = editedMeshRevision
+        return editableMeshMap.containsKey(localId)
+    }
+
+    fun editableMeshSnapshot(): Map<Long, EditableStudioMesh> = LinkedHashMap(editableMeshMap)
+
+    fun activeEditableMesh(): EditableStudioMesh? {
+        val id = subObjectEditLocalId ?: return null
+        return editableMeshFor(id)
+    }
+
+    fun activeSubObjectCentroidLocal(): Vec3? {
+        val mesh = activeEditableMesh() ?: return null
+        return mesh.selectionCentroid(subObjectEditMode, selectedSubObjectIds)
+    }
+
+    fun activeSubObjectCentroidWorld(): Vec3? {
+        val localId = subObjectEditLocalId ?: return null
+        val localCentroid = activeSubObjectCentroidLocal() ?: return null
+        val prim = scene.get(localId) ?: return null
+        val (worldPos, worldRot) = scene.worldTransform(prim) ?: (prim.position to prim.rotation)
+        val scaled = Vec3(
+            localCentroid.x * prim.scale.x,
+            localCentroid.y * prim.scale.y,
+            localCentroid.z * prim.scale.z,
+        )
+        return worldPos + worldRot.rotate(scaled)
+    }
+
+    /**
+     * Converts an unrigged prim or mesh into an [EditableStudioMesh], recording a reversible
+     * [OfflineSceneEditKind.SUB_OBJECT_MESH] history entry. Rejects locked prims, rigged meshes,
+     * and foliage.
+     */
+    fun convertToEditableMesh(
+        localId: Long,
+        resolvedMesh: PrimMesh? = null,
+        isRiggedMesh: Boolean = false,
+        detail: Int = 24,
+        enterEditMode: Boolean = true,
+    ): ConvertEditableMeshResult {
+        val prim = scene.get(localId) ?: return ConvertEditableMeshResult.MissingPrim
+        if (isPrimLocked(localId)) return ConvertEditableMeshResult.Locked
+        editableMeshMap[localId]?.let { existing ->
+            if (enterEditMode) {
+                subObjectEditLocalId = localId
+                selectedSubObjectIds = emptySet()
+            }
+            return ConvertEditableMeshResult.AlreadyEditable(localId, existing)
+        }
+        if (isRiggedMesh || prim.isAnimesh || (resolvedMesh != null && EditableStudioMesh.isRigged(resolvedMesh))) {
+            return ConvertEditableMeshResult.RiggedUnsupported
+        }
+        if (PCode.isFoliage(prim.pcode)) {
+            return ConvertEditableMeshResult.UnsupportedGeometry("Foliage objects cannot be converted to editable meshes.")
+        }
+        val editable = try {
+            when {
+                resolvedMesh != null -> EditableStudioMesh.fromMesh(resolvedMesh, weldCoincidentVertices = false)
+
+                prim.sculpt != null -> {
+                    return ConvertEditableMeshResult.UnsupportedGeometry(
+                        "Mesh or sculpt geometry must finish loading before converting to an editable mesh.",
+                    )
+                }
+
+                else -> EditableStudioMesh.fromPrim(prim.params, detail = detail)
+            }
+        } catch (e: IllegalArgumentException) {
+            return ConvertEditableMeshResult.UnsupportedGeometry(e.message ?: "Unsupported mesh geometry")
+        }
+        editableMeshMap[localId] = editable
+        recordHistoryEntry(
+            kind = OfflineSceneEditKind.SUB_OBJECT_MESH,
+            beforeObjects = mapOf(localId to prim),
+            afterObjects = mapOf(localId to prim),
+            beforeSelectedLocalIds = selectedLocalIds,
+            afterSelectedLocalIds = selectedLocalIds,
+            beforeReferenceLocalId = referenceLocalId,
+            afterReferenceLocalId = referenceLocalId,
+            beforeSelectedFaceIndex = selectedFaceIndex,
+            afterSelectedFaceIndex = selectedFaceIndex,
+            beforeEditableMeshes = mapOf(localId to null),
+            afterEditableMeshes = mapOf(localId to editable),
+        )
+        lastEditedMeshLocalId = localId
+        editedMeshRevision++
+        sceneGeometryVersion++
+        if (enterEditMode) {
+            subObjectEditLocalId = localId
+            selectedSubObjectIds = emptySet()
+        }
+        markSceneMutated()
+        return ConvertEditableMeshResult.Converted(localId, editable)
+    }
+
+    fun enterSubObjectEditMode(localId: Long): Boolean {
+        if (isPrimLocked(localId)) return false
+        if (scene.get(localId) == null || !editableMeshMap.containsKey(localId)) return false
+        activeSubObjectDragBaseline = null
+        subObjectEditLocalId = localId
+        selectedSubObjectIds = emptySet()
+        return true
+    }
+
+    fun exitSubObjectEditMode() {
+        if (activeSubObjectDragBaseline != null) {
+            cancelSubObjectTranslation()
+        }
+        subObjectEditLocalId = null
+        selectedSubObjectIds = emptySet()
+    }
+
+    fun setSubObjectEditMode(mode: SubObjectEditMode) {
+        if (subObjectEditMode != mode) {
+            if (activeSubObjectDragBaseline != null) {
+                cancelSubObjectTranslation()
+            }
+            _subObjectEditMode = mode
+            selectedSubObjectIds = emptySet()
+        }
+    }
+
+    fun selectSubObjectElement(
+        elementId: Int?,
+        additive: Boolean = false,
+    ) {
+        if (elementId == null) {
+            selectedSubObjectIds = emptySet()
+            return
+        }
+        val mesh = activeEditableMesh() ?: return
+        val maxExclusive = when (subObjectEditMode) {
+            SubObjectEditMode.VERTEX -> mesh.vertexCount
+            SubObjectEditMode.EDGE -> mesh.edgeCount
+            SubObjectEditMode.TRIANGLE -> mesh.triangleCount
+        }
+        if (elementId !in 0 until maxExclusive) return
+        selectedSubObjectIds = if (additive) {
+            if (elementId in selectedSubObjectIds) {
+                selectedSubObjectIds - elementId
+            } else {
+                selectedSubObjectIds + elementId
+            }
+        } else {
+            setOf(elementId)
+        }
+    }
+
+    fun clearSubObjectSelection() {
+        selectedSubObjectIds = emptySet()
+    }
+
+    /**
+     * Applies an object-local cumulative translation [localDelta] (relative to the start of the
+     * current drag) to [selectedSubObjectIds] in [subObjectEditMode]. During live drags
+     * (`isFinal == false`), only [editedMeshRevision] and [lastEditedMeshLocalId] update so the
+     * renderer rebuilds only the edited prim; when `isFinal == true`, a single reversible
+     * [OfflineSceneEditKind.SUB_OBJECT_MESH] history entry is recorded.
+     */
+    fun applySubObjectTranslation(
+        localDelta: Vec3,
+        isFinal: Boolean,
+    ): Boolean {
+        val localId = subObjectEditLocalId ?: return false
+        if (isPrimLocked(localId)) return false
+        val currentMesh = editableMeshMap[localId] ?: return false
+        if (selectedSubObjectIds.isEmpty()) return false
+        if (!localDelta.x.isFinite() || !localDelta.y.isFinite() || !localDelta.z.isFinite()) return false
+
+        val baseline = activeSubObjectDragBaseline?.takeIf { it.first == localId }?.second
+            ?: currentMesh.also { activeSubObjectDragBaseline = localId to it }
+
+        val nextMesh = when (subObjectEditMode) {
+            SubObjectEditMode.VERTEX -> baseline.translateVertices(selectedSubObjectIds, localDelta)
+            SubObjectEditMode.EDGE -> baseline.translateEdges(selectedSubObjectIds, localDelta)
+            SubObjectEditMode.TRIANGLE -> baseline.translateTriangles(selectedSubObjectIds, localDelta)
+        }
+        editableMeshMap[localId] = nextMesh
+        lastEditedMeshLocalId = localId
+        editedMeshRevision++
+
+        if (isFinal) {
+            activeSubObjectDragBaseline = null
+            if (nextMesh !== baseline) {
+                val prim = scene.get(localId)
+                recordHistoryEntry(
+                    kind = OfflineSceneEditKind.SUB_OBJECT_MESH,
+                    beforeObjects = prim?.let { mapOf(localId to it) }.orEmpty(),
+                    afterObjects = prim?.let { mapOf(localId to it) }.orEmpty(),
+                    beforeSelectedLocalIds = selectedLocalIds,
+                    afterSelectedLocalIds = selectedLocalIds,
+                    beforeReferenceLocalId = referenceLocalId,
+                    afterReferenceLocalId = referenceLocalId,
+                    beforeSelectedFaceIndex = selectedFaceIndex,
+                    afterSelectedFaceIndex = selectedFaceIndex,
+                    beforeEditableMeshes = mapOf(localId to baseline),
+                    afterEditableMeshes = mapOf(localId to nextMesh),
+                )
+                markSceneMutated()
+            }
+        }
+        return true
+    }
+
+    /** Restores the pre-drag [EditableStudioMesh] snapshot if a sub-object gizmo drag is cancelled. */
+    fun cancelSubObjectTranslation() {
+        val (localId, baseline) = activeSubObjectDragBaseline ?: return
+        activeSubObjectDragBaseline = null
+        editableMeshMap[localId] = baseline
+        lastEditedMeshLocalId = localId
+        editedMeshRevision++
+    }
 
     fun inspectInfoFor(localId: Long): ObjectInspectInfo? {
         val _ = revision
@@ -494,6 +570,7 @@ class OfflineBuildStudioState(
         val beforeAllAssetTexts = taskAssetTextMap.toMap()
         val beforeLinkOrder = idList.associateWith { linkOrderMap[it] ?: 0 }
         val beforePrimNames = idList.associateWith { primNameMap[it] }
+        val beforeEditableMeshes = idList.associateWith { editableMeshMap[it] }
         val beforeSelected = selectedLocalIds
         val beforeReference = referenceLocalId
         val beforeFace = selectedFaceIndex
@@ -511,6 +588,11 @@ class OfflineBuildStudioState(
             val _ = taskInventoryMap.remove(id)
             val _ = linkOrderMap.remove(id)
             val _ = primNameMap.remove(id)
+            val _ = editableMeshMap.remove(id)
+            if (subObjectEditLocalId == id) {
+                subObjectEditLocalId = null
+                selectedSubObjectIds = emptySet()
+            }
         }
         val afterOverrides = snapshotOverrides(allIds)
         val afterLegacyMaterials = snapshotLegacyMaterials(allIds)
@@ -531,6 +613,7 @@ class OfflineBuildStudioState(
         }
         val afterLinkOrder = allIds.associateWith { linkOrderMap[it] ?: 0 }
         val afterPrimNames = allIds.associateWith { primNameMap[it] }
+        val afterEditableMeshes = allIds.associateWith { editableMeshMap[it] }
 
         val changed =
             beforeObjects != afterObjects ||
@@ -540,7 +623,8 @@ class OfflineBuildStudioState(
                 beforeContents != afterContents ||
                 beforeTaskAssetTexts != afterTaskAssetTexts ||
                 beforeLinkOrder != afterLinkOrder ||
-                beforePrimNames != afterPrimNames
+                beforePrimNames != afterPrimNames ||
+                beforeEditableMeshes != afterEditableMeshes
         if (!changed) return false
 
         for (id in deletedIds) {
@@ -575,6 +659,8 @@ class OfflineBuildStudioState(
             afterPrimNames = afterPrimNames,
             beforeTaskAssetTexts = beforeTaskAssetTexts,
             afterTaskAssetTexts = afterTaskAssetTexts,
+            beforeEditableMeshes = beforeEditableMeshes,
+            afterEditableMeshes = afterEditableMeshes,
         )
         when (
             classifySceneChange(
@@ -695,6 +781,9 @@ class OfflineBuildStudioState(
         selectedLocalIds = nextSelectedLocalIds
         referenceLocalId = nextReferenceLocalId
         selectedFaceIndex = nextSelectedFaceIndex
+        if (subObjectEditLocalId != null && subObjectEditLocalId !in nextSelectedLocalIds) {
+            exitSubObjectEditMode()
+        }
     }
 
     fun createPrimFromPreset(
@@ -983,6 +1072,9 @@ class OfflineBuildStudioState(
         if (scene.get(localId) == null) return
         selectedLocalIds = listOf(localId)
         selectedFaceIndex = ALL_FACES_INDEX
+        if (subObjectEditLocalId != null && subObjectEditLocalId != localId) {
+            exitSubObjectEditMode()
+        }
     }
 
     fun selectFace(faceIndex: Int) {
@@ -998,6 +1090,9 @@ class OfflineBuildStudioState(
             selectedLocalIds.filterNot { it == localId }
         } else {
             selectedLocalIds + localId
+        }
+        if (subObjectEditLocalId != null && subObjectEditLocalId !in selectedLocalIds) {
+            exitSubObjectEditMode()
         }
         if (selectedLocalIds.size == 1) {
             selectedFaceIndex = ALL_FACES_INDEX
@@ -1274,6 +1369,7 @@ class OfflineBuildStudioState(
             val removedTaskInventory = LinkedHashMap<Long, List<TaskInventoryItem>>()
             val removedLinkOrder = LinkedHashMap<Long, Int>()
             val removedPrimNames = LinkedHashMap<Long, String?>()
+            val removedEditableMeshes = LinkedHashMap<Long, EditableStudioMesh?>()
             for ((id, obj) in beforeSnapshot) {
                 if (id !in remainingIds) {
                     removedObjects[id] = obj
@@ -1283,8 +1379,12 @@ class OfflineBuildStudioState(
                     removedTaskInventory[id] = taskInventoryMap.remove(id).orEmpty()
                     removedLinkOrder[id] = linkOrderMap.remove(id) ?: 0
                     removedPrimNames[id] = primNameMap.remove(id)
+                    removedEditableMeshes[id] = editableMeshMap.remove(id)
                     val _ = committedSnapshots.remove(id)
                 }
+            }
+            if (subObjectEditLocalId != null && subObjectEditLocalId in removedObjects) {
+                exitSubObjectEditMode()
             }
             val remainingSelected = beforeSelected.filter { it in remainingIds }
             selectedLocalIds = remainingSelected.ifEmpty {
@@ -1316,6 +1416,8 @@ class OfflineBuildStudioState(
                 afterLinkOrder = removedObjects.keys.associateWith { 0 },
                 beforePrimNames = removedPrimNames,
                 afterPrimNames = removedObjects.keys.associateWith { null },
+                beforeEditableMeshes = removedEditableMeshes,
+                afterEditableMeshes = removedObjects.keys.associateWith { null },
             )
             sceneGeometryVersion++
             markSceneMutated()
@@ -1387,7 +1489,7 @@ class OfflineBuildStudioState(
         val nextEntry = if (faceIndex < 0) {
             val newDefault = transform(baseEntry.default)
             val updatedExplicit = LinkedHashMap<Int, FaceAppearance>()
-            val targetIndices = BuildStudioTextureLogic.resolveTargetFaces(faceIndex, faceCount).toSet() +
+            val targetIndices = BuildStudioTextureContracts.resolveTargetFaces(faceIndex, faceCount).toSet() +
                 baseEntry.explicitFaces
             for (idx in targetIndices) {
                 val updated = transform(baseEntry.face(idx))
@@ -1593,6 +1695,7 @@ class OfflineBuildStudioState(
             targetLinkOrder = entry.beforeLinkOrder,
             targetPrimNames = entry.beforePrimNames,
             targetTaskAssetTexts = entry.beforeTaskAssetTexts,
+            targetEditableMeshes = entry.beforeEditableMeshes,
             targetSelectedLocalIds = entry.beforeSelectedLocalIds,
             targetReferenceLocalId = entry.beforeReferenceLocalId,
             targetSelectedFaceIndex = entry.beforeSelectedFaceIndex,
@@ -1614,6 +1717,7 @@ class OfflineBuildStudioState(
             targetLinkOrder = entry.afterLinkOrder,
             targetPrimNames = entry.afterPrimNames,
             targetTaskAssetTexts = entry.afterTaskAssetTexts,
+            targetEditableMeshes = entry.afterEditableMeshes,
             targetSelectedLocalIds = entry.afterSelectedLocalIds,
             targetReferenceLocalId = entry.afterReferenceLocalId,
             targetSelectedFaceIndex = entry.afterSelectedFaceIndex,
@@ -1674,6 +1778,8 @@ class OfflineBuildStudioState(
         afterPrimNames: Map<Long, String?> = emptyMap(),
         beforeTaskAssetTexts: Map<UUID, String?> = emptyMap(),
         afterTaskAssetTexts: Map<UUID, String?> = emptyMap(),
+        beforeEditableMeshes: Map<Long, EditableStudioMesh?> = emptyMap(),
+        afterEditableMeshes: Map<Long, EditableStudioMesh?> = emptyMap(),
     ) {
         sceneHistory.record(
             OfflineSceneHistoryEntry(
@@ -1702,6 +1808,8 @@ class OfflineBuildStudioState(
                 afterPrimNames = afterPrimNames,
                 beforeTaskAssetTexts = beforeTaskAssetTexts,
                 afterTaskAssetTexts = afterTaskAssetTexts,
+                beforeEditableMeshes = beforeEditableMeshes,
+                afterEditableMeshes = afterEditableMeshes,
             ),
         )
         historyRevision++
@@ -1719,6 +1827,7 @@ class OfflineBuildStudioState(
         targetLinkOrder: Map<Long, Int>,
         targetPrimNames: Map<Long, String?>,
         targetTaskAssetTexts: Map<UUID, String?> = emptyMap(),
+        targetEditableMeshes: Map<Long, EditableStudioMesh?> = emptyMap(),
         targetSelectedLocalIds: List<Long>,
         targetReferenceLocalId: Long?,
         targetSelectedFaceIndex: Int,
@@ -1782,6 +1891,22 @@ class OfflineBuildStudioState(
         for ((assetId, text) in targetTaskAssetTexts) {
             setTaskAssetTextInternal(assetId, text)
         }
+        activeSubObjectDragBaseline = null
+        if (targetEditableMeshes.isNotEmpty()) {
+            for ((id, mesh) in targetEditableMeshes) {
+                if (mesh == null) {
+                    val _ = editableMeshMap.remove(id)
+                } else {
+                    editableMeshMap[id] = mesh
+                }
+            }
+            lastEditedMeshLocalId = if (targetEditableMeshes.size == 1) targetEditableMeshes.keys.first() else null
+            editedMeshRevision++
+        }
+        if (subObjectEditLocalId != null && editableMeshMap[subObjectEditLocalId] == null) {
+            subObjectEditLocalId = null
+            selectedSubObjectIds = emptySet()
+        }
         selectedLocalIds = targetSelectedLocalIds.filter { scene.get(it) != null }
         referenceLocalId = targetReferenceLocalId?.takeIf { scene.get(it) != null }
             ?: scene.snapshot().minByOrNull { it.localId }?.localId
@@ -1829,50 +1954,6 @@ class OfflineBuildStudioState(
             repeatU = 1f,
             repeatV = 1f,
             glow = 0f,
-        )
-    }
-}
-
-fun sampleOfflineBuildStudioFaceSwatch(
-    ctx: Context,
-    state: OfflineBuildStudioState,
-    swatchSession: BuildStudioMaterialSwatchSession,
-    hitObj: SimObject,
-    hitFaceIndex: Int,
-    baseMaterialLookup: (UUID) -> GltfMaterial?,
-): BuildStudioStatus {
-    val liveObj = BuildStudioMaterialSwatchLogic.resolveCurrentSwatchPick(state.scene, hitObj)
-        ?: return BuildStudioStatus(
-            message = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_STATUS_OBJECT_UUID_UNAVAILABLE)),
-            isError = true,
-        )
-    val sampleFaceIdx = hitFaceIndex.coerceAtLeast(0)
-    val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
-    val label = if (objName != null) {
-        ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_OBJECT_FACE_LABEL), objName, sampleFaceIdx)
-    } else {
-        ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_DEFAULT_FACE_LABEL), sampleFaceIdx)
-    }
-    val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
-        obj = liveObj,
-        faceIndex = sampleFaceIdx,
-        scene = state.scene,
-        label = label,
-        sourceObjectName = objName,
-        baseMaterialLookup = baseMaterialLookup,
-    )
-    return when (val addResult = swatchSession.add(sampled)) {
-        is SwatchAddResult.Added -> BuildStudioStatus(
-            message = ctx.getString(
-                ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_SAMPLED_STATUS),
-                addResult.added.label,
-            ),
-            isError = false,
-        )
-
-        is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
-            message = ctx.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_BUILD_STUDIO_SWATCH_TRAY_FULL_PINNED)),
-            isError = true,
         )
     }
 }

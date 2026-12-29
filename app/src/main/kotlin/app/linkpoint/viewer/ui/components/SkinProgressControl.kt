@@ -101,6 +101,8 @@ internal fun resolveBrutalistControlBorderWidth(resolved: ResolvedLook): Dp = re
 
 internal fun resolveEditorialControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
 
+internal fun resolveSwissControlBorderWidth(resolved: ResolvedLook): Dp = resolved.controlBorderWidth
+
 internal fun resolveEditorialRadioBorderWidth(resolved: ResolvedLook, selected: Boolean): Dp = if (selected) resolved.controlBorderWidth.coerceAtLeast(1.5.dp) else resolved.controlBorderWidth
 
 internal fun resolveSegmentedBlockCornerRadius(resolved: ResolvedLook): Dp = if (resolved.navChrome == NavChrome.BOTTOM_TERMINAL) 4.dp else 0.dp

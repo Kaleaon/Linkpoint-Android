@@ -38,7 +38,9 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.ParcelBudgetPreset
+import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.SubObjectEditMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.BuildTransformClipboard
@@ -53,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
@@ -116,10 +119,11 @@ internal fun OfflineBuildStudioInspectorPane(
     onRequestOpenPfs: (Boolean) -> Unit,
     onRequestSavePfs: () -> Unit,
     onRequestRecoverPfs: (Boolean) -> Unit,
-    onOpenAssetPicker: (Int, String, (UUID, String) -> Unit) -> Unit,
+    onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onEditScript: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
+    resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean> = { null to false },
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -1005,6 +1009,233 @@ internal fun OfflineBuildStudioInspectorPane(
                 var offlineSculptInfo by remember(selectedPrim.localId, state.revision, objectEditGuard.discardRevision) {
                     mutableStateOf(selectedPrim.sculpt)
                 }
+                val isPrimLocked = state.isPrimLocked(selectedPrim.localId)
+                val existingEditableMesh = state.editableMeshFor(selectedPrim.localId)
+                val isEditingThisPrim = state.subObjectEditLocalId == selectedPrim.localId && existingEditableMesh != null
+                val (resolvedSubObjectMesh, isRiggedMesh) = remember(selectedPrim, state.revision) {
+                    resolveSubObjectMeshForPrim(selectedPrim)
+                }
+                val isRiggedBlocked = isRiggedMesh || selectedPrim.isAnimesh
+                var showParametricConvertDialog by remember(selectedPrim.localId) { mutableStateOf(false) }
+
+                val performConvertToEditableMesh: () -> Unit = {
+                    runGuardedAction {
+                        when (
+                            val result = state.convertToEditableMesh(
+                                localId = selectedPrim.localId,
+                                resolvedMesh = resolvedSubObjectMesh,
+                                isRiggedMesh = isRiggedBlocked,
+                            )
+                        ) {
+                            is ConvertEditableMeshResult.Converted,
+                            is ConvertEditableMeshResult.AlreadyEditable,
+                            -> {
+                                setStatus(
+                                    resources.getString(R.string.offline_build_sub_object_banner_converted),
+                                    false,
+                                )
+                            }
+
+                            ConvertEditableMeshResult.Locked -> {
+                                setStatus(
+                                    resources.getString(R.string.offline_build_sub_object_banner_locked),
+                                    true,
+                                )
+                            }
+
+                            ConvertEditableMeshResult.RiggedUnsupported -> {
+                                setStatus(
+                                    resources.getString(R.string.offline_build_sub_object_banner_rigged),
+                                    true,
+                                )
+                            }
+
+                            is ConvertEditableMeshResult.UnsupportedGeometry -> {
+                                setStatus(result.reason, true)
+                            }
+
+                            ConvertEditableMeshResult.MissingPrim -> Unit
+                        }
+                    }
+                }
+
+                if (showParametricConvertDialog) {
+                    ThemedDialog(
+                        title = stringResource(R.string.offline_build_sub_object_convert_dialog_title),
+                        onDismissRequest = { showParametricConvertDialog = false },
+                        dismissButton = {
+                            ThemedButton(
+                                onClick = { showParametricConvertDialog = false },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("offline_build_sub_object_convert_cancel_btn"),
+                            ) {
+                                Text(stringResource(R.string.action_cancel))
+                            }
+                        },
+                        confirmButton = {
+                            ThemedButton(
+                                onClick = {
+                                    showParametricConvertDialog = false
+                                    performConvertToEditableMesh()
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("offline_build_sub_object_convert_confirm_btn"),
+                            ) {
+                                Text(stringResource(R.string.offline_build_sub_object_convert_confirm))
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.offline_build_sub_object_convert_dialog_body),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("offline_build_sub_object_section"),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.offline_build_sub_object_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        when {
+                            isPrimLocked -> {
+                                ThemedInlineStatusBanner(
+                                    message = stringResource(R.string.offline_build_sub_object_banner_locked),
+                                    tone = StatusBadgeTone.WARNING,
+                                    modifier = Modifier.testTag("offline_build_sub_object_locked_banner"),
+                                )
+                            }
+
+                            isRiggedBlocked -> {
+                                ThemedInlineStatusBanner(
+                                    message = stringResource(R.string.offline_build_sub_object_banner_rigged),
+                                    tone = StatusBadgeTone.WARNING,
+                                    modifier = Modifier.testTag("offline_build_sub_object_rigged_banner"),
+                                )
+                            }
+
+                            existingEditableMesh == null -> {
+                                ThemedButton(
+                                    onClick = {
+                                        if (selectedPrim.sculpt == null) {
+                                            showParametricConvertDialog = true
+                                        } else {
+                                            performConvertToEditableMesh()
+                                        }
+                                    },
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_build_sub_object_convert_btn"),
+                                ) {
+                                    Text(stringResource(R.string.offline_build_sub_object_convert_action))
+                                }
+                            }
+
+                            else -> {
+                                ThemedInlineStatusBanner(
+                                    message = stringResource(R.string.offline_build_sub_object_banner_converted),
+                                    tone = StatusBadgeTone.PRIMARY,
+                                    modifier = Modifier.testTag("offline_build_sub_object_converted_banner"),
+                                )
+                                ThemedButton(
+                                    onClick = {
+                                        if (isEditingThisPrim) {
+                                            state.exitSubObjectEditMode()
+                                        } else {
+                                            val _ = state.enterSubObjectEditMode(selectedPrim.localId)
+                                        }
+                                    },
+                                    variant = if (isEditingThisPrim) {
+                                        ThemedButtonVariant.PRIMARY
+                                    } else {
+                                        ThemedButtonVariant.TONAL
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("offline_build_sub_object_mode_toggle_btn"),
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (isEditingThisPrim) {
+                                                R.string.offline_build_sub_object_edit_exit
+                                            } else {
+                                                R.string.offline_build_sub_object_edit_enter
+                                            },
+                                        ),
+                                    )
+                                }
+                                if (isEditingThisPrim) {
+                                    ThemedFlowActionRow(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .selectableGroup()
+                                            .testTag("offline_build_sub_object_mode_row"),
+                                    ) {
+                                        val modeEntries = listOf(
+                                            Triple(
+                                                SubObjectEditMode.VERTEX,
+                                                R.string.offline_build_sub_object_mode_vertex,
+                                                "offline_build_sub_object_mode_vertex",
+                                            ),
+                                            Triple(
+                                                SubObjectEditMode.EDGE,
+                                                R.string.offline_build_sub_object_mode_edge,
+                                                "offline_build_sub_object_mode_edge",
+                                            ),
+                                            Triple(
+                                                SubObjectEditMode.TRIANGLE,
+                                                R.string.offline_build_sub_object_mode_triangle,
+                                                "offline_build_sub_object_mode_triangle",
+                                            ),
+                                        )
+                                        for ((mode, labelRes, tag) in modeEntries) {
+                                            ThemedChip(
+                                                selected = state.subObjectEditMode == mode,
+                                                onClick = { state.setSubObjectEditMode(mode) },
+                                                label = { Text(stringResource(labelRes)) },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag(tag),
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = stringResource(
+                                            R.string.offline_build_sub_object_selection_summary,
+                                            state.selectedSubObjectIds.size,
+                                            existingEditableMesh.vertexCount,
+                                            existingEditableMesh.edgeCount,
+                                            existingEditableMesh.triangleCount,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.onSurfaceVariant,
+                                        modifier = Modifier.testTag("offline_build_sub_object_selection_summary"),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.offline_build_sub_object_selection_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 BuildStudioShapeTab(
                     backend = backend,
                     selectedObject = selectedPrim,
@@ -1014,10 +1245,18 @@ internal fun OfflineBuildStudioInspectorPane(
                     onSculptInfoChange = { offlineSculptInfo = it },
                     shapeClipboard = copiedShape,
                     onShapeClipboardChange = { onCopiedShapeChange(it) },
-                    canModifyObject = !state.isPrimLocked(selectedPrim.localId),
+                    canModifyObject = !isPrimLocked && existingEditableMesh == null,
                     assetDisplayNames = assetDisplayNames,
                     historyRevision = state.revision.toInt(),
-                    onOpenAssetPicker = onOpenAssetPicker,
+                    onOpenAssetPicker = { assetType, title, _ ->
+                        onOpenAssetPicker(
+                            assetType,
+                            title,
+                            selectedPrim.localId,
+                            state.selectedFaceIndex,
+                            OfflineAssetPickerSlot.SCULPT_MAP,
+                        )
+                    },
                     onRecordShapeEdit = { _, _ -> objectEditGuard.onBufferedShapeDirtyChange(false) },
                     onStatus = setStatus,
                     onBufferedEditsDirtyChange = objectEditGuard.onBufferedShapeDirtyChange,
@@ -1049,7 +1288,24 @@ internal fun OfflineBuildStudioInspectorPane(
                     assetDisplayNames = assetDisplayNames,
                     canModifyObject = !state.isPrimLocked(selectedPrim.localId),
                     readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
-                    onOpenAssetPicker = onOpenAssetPicker,
+                    onOpenAssetPicker = { assetType, title, _ ->
+                        onOpenAssetPicker(
+                            assetType,
+                            title,
+                            selectedPrim.localId,
+                            state.selectedFaceIndex,
+                            OfflineAssetPickerSlot.LEGACY_DIFFUSE,
+                        )
+                    },
+                    onOpenSlottedAssetPicker = { assetType, title, slot, _ ->
+                        onOpenAssetPicker(
+                            assetType,
+                            title,
+                            selectedPrim.localId,
+                            state.selectedFaceIndex,
+                            slot,
+                        )
+                    },
                     onRecordTextureEdit = { _, _ -> },
                     onStartFaceDropper = { onStartFaceDropper() },
                     onStatus = setStatus,
@@ -1097,7 +1353,15 @@ internal fun OfflineBuildStudioInspectorPane(
                     inspectInfo = state.inspectInfoFor(selectedPrim.localId),
                     assetDisplayNames = assetDisplayNames,
                     capabilities = emptyMap(),
-                    onOpenAssetPicker = onOpenAssetPicker,
+                    onOpenAssetPicker = { assetType, title, _ ->
+                        onOpenAssetPicker(
+                            assetType,
+                            title,
+                            selectedPrim.localId,
+                            state.selectedFaceIndex,
+                            OfflineAssetPickerSlot.LIGHT_PROJECTOR,
+                        )
+                    },
                     onStatus = setStatus,
                 )
             }

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.image.LocalTextureStore
-import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -23,14 +22,15 @@ internal suspend fun buildFallbackPrimforgeProject(
     retainedBundledAssets: Map<UUID, PfsBundledAsset>,
     baseMaterialLookup: (suspend (UUID) -> GltfMaterial?)?,
 ): PrimforgeProject {
-    val snapshotPrims = state.buildLocalScenePrims()
+    val (snapshotPrims, bakedMeshAssets) = bakeEditableMeshesForProject(
+        prims = state.buildLocalScenePrims(),
+        editableMeshes = state.editableMeshSnapshot(),
+    )
     val candidatePbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials)
     if (baseMaterialLookup != null) {
-        for (prim in snapshotPrims) {
-            for (matId in prim.materialIds) {
-                if (matId != Llsd.NIL_UUID && matId !in candidatePbrMaterials) {
-                    baseMaterialLookup(matId)?.let { candidatePbrMaterials[matId] = it }
-                }
+        for (matId in PrimforgeProjectCodec.collectReferencedMaterialIds(snapshotPrims)) {
+            if (matId !in candidatePbrMaterials) {
+                baseMaterialLookup(matId)?.let { candidatePbrMaterials[matId] = it }
             }
         }
     }
@@ -60,10 +60,11 @@ internal suspend fun buildFallbackPrimforgeProject(
         taskAssetTexts = state.taskAssetTextsSnapshot(),
     )
     val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
-        liveRetainedAssets.size + textureAssets.size + taskTextAssets.size,
+        liveRetainedAssets.size + textureAssets.size + bakedMeshAssets.size + taskTextAssets.size,
     )
     mergedAssets.putAll(liveRetainedAssets)
     mergedAssets.putAll(textureAssets)
+    mergedAssets.putAll(bakedMeshAssets)
     mergedAssets.putAll(taskTextAssets)
     return PrimforgeProject(
         manifest = PfsManifest(projectName = projectName),

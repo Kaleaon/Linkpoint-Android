@@ -1,6 +1,8 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.SessionActionResult
@@ -14,6 +16,9 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.PacketFlags
+import app.linkpoint.core.net.ServerDmHistoryClient
+import app.linkpoint.core.net.ServerDmHistoryPage
+import app.linkpoint.core.net.ServerDmMessage
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -215,6 +220,130 @@ class RlvaSessionSecurityGatesTest {
 
                 session.acceptConferenceInvitation(invitation)
                 assertTrue(confId in session.conferenceSessions.value)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun hydratedLocalAndServerDmHistoryDoNotBypassStartImRestrictions() = runBlocking {
+        FakeSecuritySim().use { sim ->
+            val http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope)
+            try {
+                session.connect(sim.loginResult())
+                val _ = session.state.first { it == ConnectionState.CONNECTED }
+                session.setRlvaEnabled(true)
+
+                val collarId = UUID.randomUUID()
+                val localHistoryPeer = UUID.randomUUID()
+                val serverDmPeer = UUID.randomUUID()
+                val livePeer = UUID.randomUUID()
+
+                // 1. Hydrate local SQLite IM history (isHistorical = true).
+                session.hydrateChatHistory(
+                    listOf(
+                        ChatEntry(
+                            id = -10L,
+                            kind = ChatKind.IM,
+                            fromId = localHistoryPeer,
+                            fromName = "Local History Peer",
+                            text = "Previous session local DM",
+                            chatType = 1,
+                            sessionId = Messages.imSessionId(sim.agent, localHistoryPeer),
+                            outgoing = false,
+                            timestampMs = 1_700_000_000_000L,
+                            peerName = "Local History Peer",
+                            isHistorical = true,
+                        ),
+                    ),
+                )
+
+                // 2. Merge server DM history page (isHistorical = true).
+                val serverMsgId = "11111111-2222-11eb-8000-000000000001"
+                val serverConvId = ServerDmHistoryClient.directConversationId(sim.agent, serverDmPeer)
+                session.applyServerDmHistoryPage(
+                    me = sim.agent,
+                    page = ServerDmHistoryPage(
+                        conversationId = serverConvId,
+                        residentId = serverDmPeer,
+                        messages = listOf(
+                            ServerDmMessage(
+                                conversationId = serverConvId,
+                                msgId = serverMsgId,
+                                fromId = serverDmPeer,
+                                fromName = "Server DM Peer",
+                                message = "Previous session server DM",
+                                dialog = 0,
+                                createdAtIso = "2026-11-24T18:30:00Z",
+                                timestampMs = 1_700_000_100_000L,
+                                key = ServerDmHistoryClient.parseTimeUuid(serverMsgId)!!,
+                            ),
+                        ),
+                        nextCursor = null,
+                        terminal = true,
+                    ),
+                )
+
+                assertTrue(session.chat.value.any { it.isHistorical && it.kind == ChatKind.IM && it.fromId == localHistoryPeer })
+                assertTrue(session.chat.value.any { it.isHistorical && it.kind == ChatKind.IM && it.fromId == serverDmPeer })
+
+                // 3. Deliver a live IM in the current session (isHistorical = false).
+                session.onInstantMessage(
+                    im(
+                        from = livePeer,
+                        fromName = "Live Peer",
+                        dialog = ImDialog.MESSAGE_FROM_AGENT,
+                        message = "live session hello",
+                        to = sim.agent,
+                    ),
+                )
+                sim.sentIms.clear()
+
+                // Global @startim=n blocks peers with only hydrated local or server DM history.
+                val _ = session.rlva.processCommand(collarId, "Collar", "@startim=n")
+
+                val localNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val localBlocked = session.sendInstantMessageResult(localHistoryPeer, "attempt local history", peerName = "Local History Peer")
+                assertTrue(localBlocked is SessionActionResult.BlockedByRlva)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (localBlocked as SessionActionResult.BlockedByRlva).typedReason)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (localNotice.await() as ViewerNotice.Error).typedReason)
+
+                val serverNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val serverBlocked = session.sendInstantMessageResult(serverDmPeer, "attempt server dm history", peerName = "Server DM Peer")
+                assertTrue(serverBlocked is SessionActionResult.BlockedByRlva)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (serverBlocked as SessionActionResult.BlockedByRlva).typedReason)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (serverNotice.await() as ViewerNotice.Error).typedReason)
+                assertTrue(sim.sentIms.isEmpty())
+
+                // Live thread reply still succeeds under @startim=n when @sendim* allows it.
+                val liveReply = session.sendInstantMessageResult(livePeer, "reply to live peer", peerName = "Live Peer")
+                assertTrue(liveReply is SessionActionResult.Executed)
+                sim.signal.awaitCondition(2_000L, "live peer reply") {
+                    sim.sentIms.any { it.message == "reply to live peer" }
+                }
+
+                // Per-peer @startimto:<uuid>=n also blocks peers with only hydrated history.
+                sim.sentIms.clear()
+                val _ = session.rlva.processCommand(
+                    collarId,
+                    "Collar",
+                    "@startim=y,startimto:$localHistoryPeer=n,startimto:$serverDmPeer=n",
+                )
+
+                val localToNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val localToBlocked = session.sendInstantMessageResult(localHistoryPeer, "attempt startimto local", peerName = "Local History Peer")
+                assertTrue(localToBlocked is SessionActionResult.BlockedByRlva)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (localToNotice.await() as ViewerNotice.Error).typedReason)
+
+                val serverToNotice = async(start = CoroutineStart.UNDISPATCHED) { session.notices.first() }
+                val serverToBlocked = session.sendInstantMessageResult(serverDmPeer, "attempt startimto server", peerName = "Server DM Peer")
+                assertTrue(serverToBlocked is SessionActionResult.BlockedByRlva)
+                assertEquals(SessionNoticeReason.RlvaImRestricted, (serverToNotice.await() as ViewerNotice.Error).typedReason)
+                assertTrue(sim.sentIms.isEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
