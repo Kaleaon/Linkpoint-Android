@@ -296,7 +296,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     densityTokens: ResolvedDensityTokens,
     topStripHeightDp: Dp = 0.dp,
 ): Pair<DesktopCameraHudPlacement?, List<HudRect>> {
-    if (!isDesktopViewport || zenMode || imeVisible) {
+    if (!isDesktopViewport || zenMode || imeVisible || showArPassthroughHud) {
         return null to emptyList()
     }
     val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
@@ -374,7 +374,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         hudAdjustActive = hudEditLayoutMode,
         actionClusterScale = hudOverlayLayout.actionClusterScale,
     )
-    val bannerActiveForDesktopHud = !showArPassthroughHud && activeTopBanner != null
+    val bannerActiveForDesktopHud = activeTopBanner != null
     val measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp() }
     val desktopMinimapClearance = computeMinimapAndBannerClearance(
         viewportWidthDp = maxWidth,
@@ -412,7 +412,6 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         topStripHeightDp = topStripHeightDp,
     )
     val minimapBounds = if (
-        !showArPassthroughHud &&
         miniMapState.visible &&
         !anyBottomSheetExpanded &&
         !dockedTrailingDrawerActive &&
