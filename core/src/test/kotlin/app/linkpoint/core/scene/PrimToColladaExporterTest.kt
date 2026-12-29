@@ -1601,6 +1601,337 @@ class PrimToColladaExporterTest {
         assertTrue(pngPayload.contentEquals(extracted[0]))
     }
 
+    @Test
+    fun singlePrimExportInvokesMeshResolverOncePerTier() {
+        val sphereParams = PrimParams(pathCurve = 0x20, profileCurve = 5)
+        val prim = SimObject(
+            localId = 9101L,
+            fullId = UUID(0L, 9101L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+        )
+
+        // Single-file export invokes meshResolver once (Pass 1 reuses resolved PrimMesh in Pass 2).
+        var singleCalls = 0
+        val singleResult = PrimToColladaExporter.exportLinkset(
+            objects = listOf(prim),
+            meshResolver = { _, detail ->
+                singleCalls++
+                PrimVolume.build(sphereParams, detail = detail)
+            },
+        )
+        assertEquals(1, singleCalls)
+        assertTrue(singleResult.summary.triangleCount > 0)
+
+        // 4-LOD package export invokes meshResolver once per LOD tier (4 total calls).
+        val callsByDetail = LinkedHashMap<Int, Int>()
+        val outDir = Files.createTempDirectory("collada_single_prim_lod_").toFile()
+        try {
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = listOf(prim),
+                outputDirectory = outDir,
+                meshResolver = { _, detail ->
+                    callsByDetail[detail] = (callsByDetail[detail] ?: 0) + 1
+                    PrimVolume.build(sphereParams, detail = detail)
+                },
+            )
+            assertEquals(4, callsByDetail.size)
+            for (tier in 0..3) {
+                val detail = MeshLod.primDetailForTier(tier)
+                assertEquals("Expected single call for tier $tier (detail=$detail)", 1, callsByDetail[detail])
+            }
+            assertTrue(pkg.highLod.summary.triangleCount > pkg.mediumLod.summary.triangleCount)
+            assertTrue(pkg.mediumLod.summary.triangleCount > pkg.lowLod.summary.triangleCount)
+            assertTrue(pkg.lowLod.summary.triangleCount > pkg.lowestLod.summary.triangleCount)
+        } finally {
+            val _ = outDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun multiPrimLodStreamingDecimatesSingleLodCustomMeshesLazilyWithoutPrebuildingAllNodes() {
+        val sphereParams = PrimParams(pathCurve = 0x20, profileCurve = 5)
+        val highSphere = PrimVolume.build(sphereParams, detail = MeshLod.primDetailForTier(3))
+        val highSphereTris = highSphere.faces.sumOf { it.indices.size / 3 }
+        val primA = SimObject(
+            localId = 9201L,
+            fullId = UUID(0L, 9201L),
+            position = Vec3.ZERO,
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+        )
+        val primB = SimObject(
+            localId = 9202L,
+            fullId = UUID(0L, 9202L),
+            position = Vec3(2f, 0f, 0f),
+            scale = Vec3(1f, 1f, 1f),
+            rotation = Quat.IDENTITY,
+            params = PrimParams(),
+        )
+
+        // Single-LOD custom resolver: returns highSphere for every detail, forcing fallback decimation.
+        // Because high-LOD meshes are not retained in carriedMeshes, medium_lod fetches highDetail on demand
+        // to decimate, then carries only the decimated mesh across Pass 2 and into low/lowest tiers.
+        val outDir = Files.createTempDirectory("collada_lazy_single_lod_").toFile()
+        try {
+            val singleLodCalls = ArrayList<Pair<Long, Int>>()
+            val pkg = PrimToColladaExporter.exportLinksetLodPackageToDirectory(
+                objects = listOf(primA, primB),
+                outputDirectory = outDir,
+                meshResolver = { obj, detail ->
+                    val _ = singleLodCalls.add(obj.localId to detail)
+                    highSphere
+                },
+            )
+            assertEquals(highSphereTris * 2, pkg.highLod.summary.triangleCount)
+            assertTrue(pkg.mediumLod.summary.triangleCount < pkg.highLod.summary.triangleCount)
+            assertTrue(pkg.lowLod.summary.triangleCount <= pkg.mediumLod.summary.triangleCount)
+            assertTrue(pkg.lowestLod.summary.triangleCount <= pkg.lowLod.summary.triangleCount)
+            assertTrue(pkg.physicsConvex.summary.triangleCount >= 8)
+            // During medium_lod, fallback decimation retains the decimated mesh in nextCarried so Pass 2
+            // reuses it; therefore each prim's medDetail should only be queried once (in Pass 1).
+            val medDetail = MeshLod.primDetailForTier(2)
+            assertEquals(1, singleLodCalls.count { it == (primA.localId to medDetail) })
+            assertEquals(1, singleLodCalls.count { it == (primB.localId to medDetail) })
+            // In-memory exportLinksetLodPackage matches directory streaming monotonically.
+            val memPkg = PrimToColladaExporter.exportLinksetLodPackage(
+                objects = listOf(primA, primB),
+                meshResolver = { _, _ -> highSphere },
+            )
+            assertEquals(pkg.highLod.summary.triangleCount, memPkg.highLod.summary.triangleCount)
+            assertEquals(pkg.mediumLod.summary.triangleCount, memPkg.mediumLod.summary.triangleCount)
+            assertEquals(pkg.lowLod.summary.triangleCount, memPkg.lowLod.summary.triangleCount)
+            assertEquals(pkg.lowestLod.summary.triangleCount, memPkg.lowestLod.summary.triangleCount)
+        } finally {
+            val _ = outDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun exportLodPackageOmitsEmptyPrimFromPhysicsConvexHull() {
+        val validNode = PrimToColladaExporter.PrimExportNode(
+            id = "valid_box",
+            name = "ValidBox",
+            params = PrimParams(),
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 2f, 3f),
+            localId = 9001L,
+            parentId = 0L,
+        )
+        val emptyNode = PrimToColladaExporter.PrimExportNode(
+            id = "empty_child",
+            name = "EmptyChild",
+            mesh = PrimMesh(emptyList()),
+            params = null,
+            position = Vec3(2f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            localId = 9002L,
+            parentId = 9001L,
+        )
+
+        val pkg = PrimToColladaExporter.exportLodPackage(
+            nodes = listOf(validNode, emptyNode),
+            options = PrimToColladaExporter.ColladaExportOptions(assetName = "LinksetWithEmptyPrim"),
+        )
+
+        assertEquals(1, pkg.highLod.summary.geometryCount)
+        assertEquals(1, pkg.physicsConvex.summary.geometryCount)
+
+        val physDoc = ColladaDomParser.parseDocument(pkg.physicsConvex.daeBytes)
+        assertEquals(1, physDoc.getElementsByTagName("geometry").length)
+        val physXml = pkg.physicsConvex.daeBytes.toString(Charsets.UTF_8)
+        assertFalse("Empty prim must not appear in physics_convex.dae", physXml.contains("EmptyChild"))
+
+        val physValidation = requireNotNull(pkg.physicsConvex.summary.validation)
+        assertTrue(physValidation.diagnostics.isHealthy)
+        assertTrue(physValidation.diagnostics.faceReports.all { it.degenerateTriangleCount == 0 })
+
+        val domValidation = PrimToColladaExporter.validateCollada(
+            pkg.physicsConvex.daeBytes,
+            assetName = "LinksetWithEmptyPrim_physics",
+            lod = "physics_convex",
+        )
+        assertTrue(domValidation.diagnostics.isHealthy)
+        assertTrue(domValidation.diagnostics.faceReports.all { it.degenerateTriangleCount == 0 })
+    }
+
+    @Test
+    fun exportLodPackageToDirectoryOmitsEmptyPrimFromPhysicsConvexHull() {
+        val validNode = PrimToColladaExporter.PrimExportNode(
+            id = "valid_cyl",
+            name = "ValidCylinder",
+            params = PrimParams(pathCurve = 0x10, profileCurve = 0),
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 2f),
+            localId = 9101L,
+            parentId = 0L,
+        )
+        val emptyNode = PrimToColladaExporter.PrimExportNode(
+            id = "empty_child_dir",
+            name = "EmptyChildDir",
+            mesh = PrimMesh(emptyList()),
+            params = null,
+            position = Vec3(3f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            localId = 9102L,
+            parentId = 9101L,
+        )
+
+        val outDir = Files.createTempDirectory("linkpoint_empty_prim_lod_").toFile()
+        try {
+            val pkg = PrimToColladaExporter.exportLodPackageToDirectory(
+                nodes = listOf(validNode, emptyNode),
+                outputDirectory = outDir,
+                options = PrimToColladaExporter.ColladaExportOptions(assetName = "DiskLinksetWithEmptyPrim"),
+            )
+
+            assertEquals(1, pkg.highLod.summary.geometryCount)
+            assertEquals(1, pkg.physicsConvex.summary.geometryCount)
+
+            val physBytes = pkg.physicsConvex.file.readBytes()
+            val physDoc = ColladaDomParser.parseDocument(physBytes)
+            assertEquals(1, physDoc.getElementsByTagName("geometry").length)
+            assertFalse(
+                "Empty prim must not appear in physics_convex.dae on disk",
+                physBytes.toString(Charsets.UTF_8).contains("EmptyChildDir"),
+            )
+
+            val inlineDiag = requireNotNull(pkg.physicsConvex.summary.validation).diagnostics
+            assertTrue(inlineDiag.isHealthy)
+            assertTrue(inlineDiag.faceReports.all { it.degenerateTriangleCount == 0 })
+
+            val domValidation = PrimToColladaExporter.validateCollada(
+                physBytes,
+                assetName = "DiskLinksetWithEmptyPrim_physics",
+                lod = "physics_convex",
+            )
+            assertTrue(domValidation.diagnostics.isHealthy)
+            assertTrue(domValidation.diagnostics.faceReports.all { it.degenerateTriangleCount == 0 })
+        } finally {
+            val _ = outDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun computePhysicsConvexHullGuardsEmptyAndNonFiniteVertices() {
+        val emptyHull = MeshUploadEncoder.computePhysicsConvexHull(emptyList())
+        assertTrue(emptyHull.min.all { it.isFinite() })
+        assertTrue(emptyHull.max.all { it.isFinite() })
+        assertTrue(emptyHull.boundsSize.all { it.isFinite() && it > 0f })
+        assertEquals(0f, emptyHull.min[0], 0f)
+        assertEquals(0f, emptyHull.min[1], 0f)
+        assertEquals(0f, emptyHull.min[2], 0f)
+        assertEquals(1e-4f, emptyHull.max[0], 1e-7f)
+        assertEquals(1e-4f, emptyHull.max[1], 1e-7f)
+        assertEquals(1e-4f, emptyHull.max[2], 1e-7f)
+        assertTrue(emptyHull.vertices.size >= 4)
+        assertTrue(emptyHull.vertices.all { v -> v.all { it.isFinite() } })
+
+        val nonFiniteOnly = MeshUploadEncoder.SubmeshInput(
+            name = "non_finite",
+            positions = floatArrayOf(
+                Float.NaN, 0f, 0f,
+                Float.POSITIVE_INFINITY, 1f, 2f,
+                0f, Float.NEGATIVE_INFINITY, 3f,
+            ),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val nonFiniteHull = MeshUploadEncoder.computePhysicsConvexHull(listOf(nonFiniteOnly))
+        assertTrue(nonFiniteHull.min.all { it.isFinite() })
+        assertTrue(nonFiniteHull.max.all { it.isFinite() })
+        assertTrue(nonFiniteHull.boundsSize.all { it.isFinite() && it > 0f })
+        assertEquals(0f, nonFiniteHull.min[0], 0f)
+        assertEquals(1e-4f, nonFiniteHull.max[0], 1e-7f)
+        assertTrue(nonFiniteHull.vertices.all { v -> v.all { it.isFinite() } })
+
+        // Mixed finite + non-finite vertices should ignore non-finite ones and bound the finite ones.
+        val mixed = MeshUploadEncoder.SubmeshInput(
+            name = "mixed",
+            positions = floatArrayOf(
+                Float.NaN, 100f, 100f,
+                -1f, -2f, -3f,
+                4f, 5f, 6f,
+                Float.POSITIVE_INFINITY, 0f, 0f,
+            ),
+            normals = FloatArray(12) { if (it % 3 == 2) 1f else 0f },
+            uvs = FloatArray(8),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val mixedHull = MeshUploadEncoder.computePhysicsConvexHull(listOf(mixed))
+        assertEquals(-1f, mixedHull.min[0], 1e-5f)
+        assertEquals(-2f, mixedHull.min[1], 1e-5f)
+        assertEquals(-3f, mixedHull.min[2], 1e-5f)
+        assertEquals(4f, mixedHull.max[0], 1e-5f)
+        assertEquals(5f, mixedHull.max[1], 1e-5f)
+        assertEquals(6f, mixedHull.max[2], 1e-5f)
+        assertTrue(mixedHull.vertices.all { v -> v.all { it.isFinite() } })
+
+        // buildPhysicsHullPrimMesh returns null for empty or all-non-finite source meshes.
+        assertNull(buildPhysicsHullPrimMesh(PrimMesh(emptyList()), "EmptyPrim"))
+        val nonFiniteMesh = PrimMesh(
+            listOf(
+                MeshFace(
+                    faceIndex = 0,
+                    positions = nonFiniteOnly.positions,
+                    normals = nonFiniteOnly.normals,
+                    uvs = nonFiniteOnly.uvs,
+                    indices = nonFiniteOnly.indices,
+                ),
+            ),
+        )
+        assertNull(buildPhysicsHullPrimMesh(nonFiniteMesh, "NonFinitePrim"))
+    }
+
+    @Test
+    fun validationRejectsAllDegenerateFaces() {
+        // All vertices collapsed to (0, 0, 0) with valid unit normals: zero-area degenerate triangle.
+        val collapsedFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2),
+        )
+        val collapsedMesh = PrimMesh(listOf(collapsedFace))
+
+        val inlineErr = assertThrows(IllegalStateException::class.java) {
+            val _ = PrimToColladaExporter.exportPrimMesh(
+                mesh = collapsedMesh,
+                name = "CollapsedPrim",
+            )
+        }
+        assertTrue(
+            "Expected degenerate triangles validation error, got: ${inlineErr.message}",
+            inlineErr.message.orEmpty().contains("degenerate triangles"),
+        )
+
+        // Exporting with ValidationMode.NONE succeeds, and validateCollada must reject the same COLLADA bytes.
+        val unvalidated = PrimToColladaExporter.exportPrimMesh(
+            mesh = collapsedMesh,
+            name = "CollapsedPrim",
+            options = PrimToColladaExporter.ColladaExportOptions(
+                assetName = "CollapsedPrim",
+                validationMode = PrimToColladaExporter.ValidationMode.NONE,
+            ),
+        )
+        val domErr = assertThrows(IllegalStateException::class.java) {
+            val _ = PrimToColladaExporter.validateCollada(unvalidated.daeBytes, assetName = "CollapsedPrim")
+        }
+        assertTrue(
+            "Expected degenerate triangles validation error from validateCollada, got: ${domErr.message}",
+            domErr.message.orEmpty().contains("degenerate triangles"),
+        )
+    }
+
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {
         val out = FloatArray(16)
         for (r in 0 until 4) {

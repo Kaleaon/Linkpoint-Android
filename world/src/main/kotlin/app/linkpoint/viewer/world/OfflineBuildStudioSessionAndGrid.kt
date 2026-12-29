@@ -2,7 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import android.view.MotionEvent
-import android.view.SurfaceView
+import android.view.TextureView
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.EditableStudioMesh
@@ -897,7 +897,7 @@ interface BuildStudioViewportRenderer :
     val subObjectOverlayState: StateFlow<ProjectedSubObjectOverlay>
         get() = INACTIVE_SUB_OBJECT_OVERLAY_FLOW
 
-    fun attach(surfaceView: SurfaceView)
+    fun attach(textureView: TextureView)
 
     fun setPaused(paused: Boolean)
 

@@ -8,6 +8,7 @@ import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
+import app.linkpoint.core.scene.StudioPlanCodec
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
@@ -457,7 +458,7 @@ class OfflineBuildStudioController(
             try {
                 withContext(ioDispatcher) {
                     val limits = tierDefaultsProvider().pfsReadLimits
-                    val imported = PrimforgeProjectCodec.read(input = input, limits = limits)
+                    val imported = StudioPlanCodec.readProjectResult(input = input, limits = limits)
                     retainProjectMetadata(imported.project)
                     val _ = restoreProjectIntoState(imported.project, guardUserEdits = false)
                     dirty.set(true)

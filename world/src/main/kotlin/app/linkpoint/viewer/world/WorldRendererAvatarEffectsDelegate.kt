@@ -5,6 +5,7 @@ import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.parcel.ParcelOverlayGeometry
 import app.linkpoint.core.scene.*
+import app.linkpoint.core.tools.RlvaCameraTextureOverride
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_GPU_SKIN_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_SKIN_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
@@ -12,16 +13,12 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_A11Y_SCENE_DISTANCE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
-import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
-import app.linkpoint.viewer.world.shared.GeometryBuildSpec
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
-import app.linkpoint.viewer.world.shared.SecondaryPassVisibilityVolumes
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedFlexiblePrimPolicy
-import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
@@ -31,6 +28,20 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
+
+/**
+ * Resolve the effective Filament spotlight projector gobo texture UUID under active RLVa
+ * `@camtextures`. Non-projector lights (`rawProjectionTexture == null`) remain `null` even when
+ * `@camtextures:<uuid>` is active so point lights and plain spotlights are never promoted into
+ * projectors.
+ */
+internal fun resolveFilamentSpotProjectorTextureId(
+    rawProjectionTexture: UUID?,
+    override: RlvaCameraTextureOverride?,
+): UUID? {
+    val rawTex = rawProjectionTexture ?: return null
+    return resolveRlvaSpotProjectorTextureId(rawTex, override)
+}
 
 internal class WorldRendererAvatarEffectsDelegate(
     private val host: WorldRenderer,
@@ -1020,6 +1031,24 @@ internal class WorldRendererAvatarEffectsDelegate(
                 maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
                 nowNanos = now,
             )
+            val metaCamPos = Vec3(camPos[0], camPos[1], camPos[2])
+            val metaCamForward = (lastCameraPose.center - lastCameraPose.eye)
+                .normalized(1e-6f, Vec3(1f, 0f, 0f))
+            renderMetadataOverlayRenderer.sync(
+                engine = engine,
+                scene = scene,
+                materials = materials,
+                filter = renderDebugFilter,
+                cameraPos = metaCamPos,
+                cameraForward = metaCamForward,
+                maxDrawDistanceMeters = effectiveDrawDistanceMeters(),
+                nowNanos = now,
+                avatarPoseProvider = { avatarRenderer.poseFor(it) },
+                meshFacesProvider = { obj ->
+                    obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
+                        ?.let { meshes.peek(it.assetId)?.faces }
+                },
+            )
             syncParcelOverlay()
         }
     }
@@ -1524,7 +1553,10 @@ internal class WorldRendererAvatarEffectsDelegate(
             var pendingProjectorTextures = false
             if (effectsBudget.allowProjectorPrefetch) {
                 for (i in 0 until specs.size) {
-                    val tex = specs[i].projectionTexture ?: continue
+                    val tex = resolveFilamentSpotProjectorTextureId(
+                        specs[i].projectionTexture,
+                        rlvaCameraTextureOverride,
+                    ) ?: continue
                     val resident = gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false)
                     if (resident != null) {
                         residentProjectorTextures[tex] = resident
@@ -1542,9 +1574,18 @@ internal class WorldRendererAvatarEffectsDelegate(
             projectorCandidates.clear()
             for (i in 0 until specs.size) {
                 val spec = specs[i]
-                if (!spec.isSpot || spec.projectionTexture == null) continue
+                if (!spec.isSpot) continue
+                val effectiveProjectionTexture = resolveFilamentSpotProjectorTextureId(
+                    spec.projectionTexture,
+                    rlvaCameraTextureOverride,
+                ) ?: continue
                 val (rotation, scale, image) = projectorInputs[spec.localId] ?: continue
-                projectorCandidates += ProjectorCandidate(spec, image, rotation, scale)
+                val effectiveSpec = if (effectiveProjectionTexture == spec.projectionTexture) {
+                    spec
+                } else {
+                    spec.copy(projectionTexture = effectiveProjectionTexture)
+                }
+                projectorCandidates += ProjectorCandidate(effectiveSpec, image, rotation, scale)
             }
             val maxBoundProjectors = resolveMaxBoundProjectors(
                 deviceTier = deviceTier,
@@ -1842,132 +1883,4 @@ internal class WorldRendererAvatarEffectsDelegate(
             EntityManager.get().destroy(entity)
         }
     }
-}
-
-/**
- * Conservative bounding sphere radius (meters) for an avatar's rigged attachments, matching
- * [SharedAvatarPoseCoordinator]'s frustum sphere heuristic so off-screen attachments cull
- * safely without popping at screen edges.
- */
-internal fun conservativeAvatarCullRadius(avatarScaleZ: Float): Float = (avatarScaleZ.coerceIn(0.8f, 4.0f) * 1.25f).coerceAtLeast(1.8f)
-
-/**
- * Visibility gate for rigged attachment and Animesh reskinning.
- *
- * Self-avatar attachments are exempt from main-frustum culling so shadows and reflections stay
- * synchronized with the live self pose. Remote attachments and Animesh are admitted when they
- * intersect the main camera frustum or any active secondary-pass visibility volume.
- */
-internal fun shouldReskinRiggedInFrustum(
-    frustumCuller: FrustumCuller?,
-    cx: Float,
-    cy: Float,
-    cz: Float,
-    radius: Float,
-    isSelf: Boolean = false,
-    secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
-): Boolean {
-    if (isSelf) return true
-    if (frustumCuller == null || frustumCuller.intersectsSphere(cx, cy, cz, radius)) return true
-    return secondaryVisibility != null && secondaryVisibility.intersectsAny(cx, cy, cz, radius)
-}
-
-internal class ResolvedGpuRiggedMesh<F>(
-    val faces: List<F>,
-    val activeJointIndices: IntArray?,
-    val jointBounds: MeshSkinner.JointBounds?,
-    val boneCount: Int,
-)
-
-/**
- * Look up a GPU-skinned rigged mesh in [riggedMeshCache] without running [MeshSkinner.compactMeshJoints]
- * on the render thread. On cache misses, enqueue an asynchronous [GeometryBuildSpec.RiggedMesh] build
- * onto [geometryWorker], register [ownerAvatarLocalId] in [pendingRiggedAttachmentOwners] so
- * `avatarRevealCoordinator` holds premature reveal, and trigger [onRequestFollowUpSync].
- */
-internal fun <F> resolveOrEnqueueGpuRiggedMesh(
-    assetId: UUID,
-    lod: String,
-    decoded: LlMesh.Decoded,
-    skinJointCount: Int,
-    maxBones: Int,
-    distanceSq: Float,
-    localId: Long,
-    ownerAvatarLocalId: Long?,
-    includeCpuFaces: Boolean,
-    riggedMeshCache: BoundedGpuGeometryCache<RiggedMeshCacheKey, F>,
-    riggedCompactedActiveJoints: MutableMap<RiggedMeshCacheKey, IntArray>,
-    riggedCompactedJointBounds: MutableMap<RiggedMeshCacheKey, MeshSkinner.JointBounds>,
-    geometryWorker: BackgroundGeometryWorker,
-    pendingRiggedAttachmentOwners: MutableSet<Long>,
-    onRequestFollowUpSync: () -> Unit,
-): ResolvedGpuRiggedMesh<F>? {
-    if (skinJointCount <= 0 || maxBones <= 0 || decoded.faces.isEmpty()) return null
-    val rawMaxIdx = (skinJointCount - 1).coerceIn(0, maxBones)
-    val compactedKey = RiggedMeshCacheKey(
-        assetId = assetId,
-        lod = lod,
-        maxBoneIndex = rawMaxIdx,
-        maxBonesLimit = maxBones,
-        meshLevelCompacted = true,
-    )
-    val cachedCompactedFaces = riggedMeshCache[compactedKey]
-    val cachedCompactedJoints = riggedCompactedActiveJoints[compactedKey]
-    if (cachedCompactedFaces != null && cachedCompactedJoints != null) {
-        val jointBounds = riggedCompactedJointBounds[compactedKey]
-            ?: decoded.jointBounds?.let { jb ->
-                MeshSkinner.remapJointBounds(jb, cachedCompactedJoints).also {
-                    riggedCompactedJointBounds[compactedKey] = it
-                }
-            }
-        return ResolvedGpuRiggedMesh(
-            faces = cachedCompactedFaces,
-            activeJointIndices = cachedCompactedJoints,
-            jointBounds = jointBounds,
-            boneCount = cachedCompactedJoints.size,
-        )
-    }
-
-    val uncompactedKey = RiggedMeshCacheKey(
-        assetId = assetId,
-        lod = lod,
-        maxBoneIndex = rawMaxIdx,
-        maxBonesLimit = maxBones,
-        meshLevelCompacted = false,
-    )
-    val cachedUncompactedFaces = riggedMeshCache[uncompactedKey]
-    if (cachedUncompactedFaces != null && skinJointCount in 1..maxBones) {
-        return ResolvedGpuRiggedMesh(
-            faces = cachedUncompactedFaces,
-            activeJointIndices = null,
-            jointBounds = decoded.jointBounds,
-            boneCount = skinJointCount,
-        )
-    }
-
-    val sharedKey = SharedGeometryKey.RiggedMesh(
-        assetId = assetId,
-        lod = lod,
-        maxBoneIndex = rawMaxIdx,
-        maxBonesLimit = maxBones,
-        meshLevelCompacted = true,
-    )
-    val _ = geometryWorker.enqueue(
-        key = sharedKey,
-        spec = GeometryBuildSpec.RiggedMesh(
-            rawFaces = decoded.faces,
-            skinJointCount = skinJointCount,
-            maxBones = maxBones,
-            compactJoints = true,
-            jointBounds = decoded.jointBounds,
-        ),
-        distanceSq = distanceSq,
-        localId = localId,
-        includeCpuFaces = includeCpuFaces,
-    )
-    if (ownerAvatarLocalId != null) {
-        val _ = pendingRiggedAttachmentOwners.add(ownerAvatarLocalId)
-    }
-    onRequestFollowUpSync()
-    return null
 }

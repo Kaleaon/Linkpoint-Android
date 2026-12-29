@@ -24,6 +24,7 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -49,13 +50,19 @@ internal fun HudMacroStripOverlay(
     modifier: Modifier = Modifier,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
-    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    val scaleTokens = computeSecondaryHudOverlayScaleTokens(
+        scale = scale,
+        baseIconSize = 20.dp,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
+    val clampedScale = scaleTokens.clampedScale
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val spacing = densityTokens.listSpacing * clampedScale
-    val buttonMinSize = (48.dp * clampedScale).coerceAtLeast(48.dp)
-    val iconSize = 20.dp * clampedScale
+    val buttonMinSize = scaleTokens.touchTargetMinSize
+    val iconSize = scaleTokens.iconSize
+    val labelTextStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelMedium)
     val recordCd = stringResource(R.string.world_hud_macro_record_cd)
     val collapseCd = stringResource(R.string.world_hud_macro_strip_collapse_cd)
 
@@ -83,7 +90,7 @@ internal fun HudMacroStripOverlay(
             if (macros.isEmpty()) {
                 Text(
                     text = stringResource(R.string.world_hud_macro_record_hint),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = labelTextStyle,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -107,7 +114,7 @@ internal fun HudMacroStripOverlay(
                             label = {
                                 Text(
                                     text = macro.label,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = labelTextStyle,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )

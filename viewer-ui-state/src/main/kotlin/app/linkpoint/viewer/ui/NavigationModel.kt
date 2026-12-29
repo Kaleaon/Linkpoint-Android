@@ -4,8 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.linkpoint.viewer.data.NavigationLayoutSettings
-import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.NavChrome
 
@@ -28,107 +28,107 @@ enum class NavDestination(
 ) {
     CHAT(
         label = "Chat",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_CHAT),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_CHAT),
-        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_CHAT_COMPACT),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_CHAT),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_CHAT),
+        compactShortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_CHAT_COMPACT),
         icon = LinkpointIcons.Comms.ChatThread,
         isCompactPrimary = true,
         testTagKey = "chat",
     ),
     FRIENDS(
         label = "Friends",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_FRIENDS),
-        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE_COMPACT),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_FRIENDS),
+        compactShortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_PEOPLE_COMPACT),
         icon = LinkpointIcons.Avatar.People,
         isCompactPrimary = true,
         testTagKey = "people",
     ),
     RADAR(
         label = "Radar",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_RADAR),
         icon = LinkpointIcons.Nav.Radar,
         isCompactPrimary = false,
         testTagKey = "radar",
     ),
     GROUPS(
         label = "Groups",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_GROUPS),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_GROUPS),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_GROUPS),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_GROUPS),
         icon = LinkpointIcons.Avatar.NearbyGroup,
         isCompactPrimary = false,
         testTagKey = "groups",
     ),
     MAP(
         label = "Map",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MAP),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MAP),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MAP),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MAP),
         icon = LinkpointIcons.Nav.WorldMap,
         isCompactPrimary = true,
         testTagKey = "map",
     ),
     WORLD(
         label = "3D World",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_WORLD),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_WORLD_RAIL),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_WORLD),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_WORLD_RAIL),
         icon = LinkpointIcons.World.PublicGlobe,
         isCompactPrimary = true,
         testTagKey = "world",
     ),
     INVENTORY(
         label = "Inventory",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
-        compactShortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
+        compactShortLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_INVENTORY),
         icon = LinkpointIcons.Inventory.Object,
         isCompactPrimary = true,
         testTagKey = "inventory",
     ),
     OUTFITS(
         label = "Outfits",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_OUTFITS),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_OUTFITS),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_OUTFITS),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_OUTFITS),
         icon = LinkpointIcons.Avatar.Outfit,
         isCompactPrimary = false,
         testTagKey = "outfits",
     ),
     OBJECTS(
         label = "Objects",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS),
         icon = LinkpointIcons.World.Object3d,
         isCompactPrimary = false,
         testTagKey = "objects",
     ),
     PARCEL(
         label = "Parcel",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_PARCEL),
         icon = LinkpointIcons.World.ParcelLandscape,
         isCompactPrimary = false,
         testTagKey = "parcel",
     ),
     TRANSACTIONS(
         label = "Transactions",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_TRANSACTIONS),
         icon = LinkpointIcons.System.Wallet,
         isCompactPrimary = false,
         testTagKey = "transactions",
     ),
     MUTE_LIST(
         label = "Mute List",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MUTE_LIST),
         icon = LinkpointIcons.Media.VolumeMuted,
         isCompactPrimary = false,
         testTagKey = "mute_list",
     ),
     MORE(
         label = "More",
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MORE),
-        railLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.TAB_MORE),
+        labelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MORE),
+        railLabelRes = ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MORE),
         icon = LinkpointIcons.Nav.MoreOverflow,
         isCompactPrimary = true,
         testTagKey = "more",
@@ -362,17 +362,24 @@ enum class RenderedNavChromeMode {
 
     /** Both top pivot strip (`pivotItems`) and compact bottom bar (`compactItems`) rendered together. */
     DUAL_PIVOT_AND_COMPACT,
+
+    /** Desktop floaters workspace rendering the desktop menu bar and taskbar instead of rail or bottom chrome. */
+    DESKTOP_WORKSPACE,
 }
 
 /**
- * Resolves the single active [RenderedNavChromeMode] from shell chrome, rail, and posture state.
+ * Resolves the single active [RenderedNavChromeMode] from shell chrome, rail, posture, and desktop
+ * workspace state.
  */
 fun resolveRenderedNavChromeMode(
     effectiveNavChrome: NavChrome,
     useStartRail: Boolean,
     isUltraCompact: Boolean,
     suppressPspPivotStrip: Boolean,
+    isDesktopShellActive: Boolean = false,
 ): RenderedNavChromeMode = when {
+    isDesktopShellActive -> RenderedNavChromeMode.DESKTOP_WORKSPACE
+
     useStartRail -> RenderedNavChromeMode.START_RAIL
 
     effectiveNavChrome == NavChrome.TOP_PIVOT ->
@@ -396,6 +403,7 @@ fun resolveVisibleNavDestinations(
     RenderedNavChromeMode.COMPACT_BAR -> navLayout.compactItems
     RenderedNavChromeMode.PIVOT_ONLY -> navLayout.pivotItems
     RenderedNavChromeMode.DUAL_PIVOT_AND_COMPACT -> (navLayout.pivotItems + navLayout.compactItems).distinct()
+    RenderedNavChromeMode.DESKTOP_WORKSPACE -> emptyList()
 }
 
 private fun enforceRequiredDestinations(

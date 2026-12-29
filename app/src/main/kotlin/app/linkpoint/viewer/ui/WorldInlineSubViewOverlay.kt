@@ -36,6 +36,8 @@ import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -47,6 +49,7 @@ import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 internal val WORLD_INLINE_DRAW_DISTANCE_STEPS: List<Float> = listOf(64f, 96f, 128f, 192f, 256f)
@@ -60,6 +63,11 @@ internal const val WORLD_INLINE_CAM_PILL_HEIGHT_DP: Float = 56f
 internal const val WORLD_INLINE_CAM_ROW_WIDTH_DP: Float = 256f
 internal const val WORLD_INLINE_CAM_ROW_HEIGHT_DP: Float = 48f
 private val WORLD_INLINE_SEATED_EXTRA_CLEARANCE: Dp = 56.dp
+private const val WORLD_INLINE_GFX_TILE_TEXT_LINE_HEIGHT_DP: Float = 36f
+private const val WORLD_INLINE_GFX_TILE_CHROME_VERTICAL_DP: Float = 10f
+private const val WORLD_INLINE_PILL_CHROME_VERTICAL_DP: Float = 8f
+private const val WORLD_INLINE_PILL_TEXT_LINE_HEIGHT_DP: Float = 20f
+private const val WORLD_INLINE_ROW_GAP_DP: Float = 8f
 
 /** Three-state vertical layout mode for the inline `GFX` readout strip. */
 internal enum class WorldInlineGfxStripMode {
@@ -187,44 +195,166 @@ internal fun computeWorldInlineAvailableVerticalClearance(
     verticalGutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
 ): Dp = (viewportHeightDp - topClearanceDp - inlineBottomPaddingDp - verticalGutter).coerceAtLeast(0.dp)
 
+/** Resolves the scaled max width of [WorldInlineSubViewOverlay] for [hudScale]. */
+internal fun resolveWorldInlineStripMaxWidthDp(
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): Dp {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    return (WORLD_INLINE_STRIP_MAX_WIDTH.value * clampedScale).dp
+}
+
+/**
+ * Resolves the required vertical clearance (in dp) for the single-row inline CAM strip or
+ * `COMPACT_ROW` GFX strip, expanding with [hudScale], [fontScale], and [largeTypeEnabled]
+ * while preserving the [WORLD_INLINE_CAM_HEIGHT] (`112.dp`) baseline floor.
+ */
+internal fun resolveWorldInlineCamRequiredHeightDp(
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+): Dp {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val sanitizedFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val resolvedFontScale = effectiveFontScale(sanitizedFontScale, largeTypeEnabled).coerceAtLeast(1f)
+    val touchTarget = computeScaledTouchTargetDp(scale = clampedScale).value
+    val rowGap = WORLD_INLINE_ROW_GAP_DP * clampedScale
+    val pillHeight = maxOf(
+        touchTarget + WORLD_INLINE_PILL_CHROME_VERTICAL_DP * clampedScale,
+        (WORLD_INLINE_PILL_TEXT_LINE_HEIGHT_DP * resolvedFontScale * clampedScale) +
+            WORLD_INLINE_PILL_CHROME_VERTICAL_DP * clampedScale,
+    )
+    val singleRowHeight = maxOf(
+        touchTarget,
+        (WORLD_INLINE_GFX_TILE_TEXT_LINE_HEIGHT_DP * resolvedFontScale * clampedScale) +
+            WORLD_INLINE_GFX_TILE_CHROME_VERTICAL_DP,
+    )
+    return maxOf(WORLD_INLINE_CAM_HEIGHT, ceil(pillHeight + rowGap + singleRowHeight).dp)
+}
+
+/**
+ * Resolves the required vertical clearance (in dp) for the 2-row `FULL` inline GFX readout strip,
+ * expanding with [hudScale], [fontScale], and [largeTypeEnabled] while preserving the
+ * [WORLD_INLINE_GFX_HEIGHT] (`176.dp`) baseline floor.
+ */
+internal fun resolveWorldInlineGfxFullRequiredHeightDp(
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+): Dp {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val sanitizedFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(1f) ?: 1f
+    val resolvedFontScale = effectiveFontScale(sanitizedFontScale, largeTypeEnabled).coerceAtLeast(1f)
+    val touchTarget = computeScaledTouchTargetDp(scale = clampedScale).value
+    val rowGap = WORLD_INLINE_ROW_GAP_DP * clampedScale
+    val pillHeight = maxOf(
+        touchTarget + WORLD_INLINE_PILL_CHROME_VERTICAL_DP * clampedScale,
+        (WORLD_INLINE_PILL_TEXT_LINE_HEIGHT_DP * resolvedFontScale * clampedScale) +
+            WORLD_INLINE_PILL_CHROME_VERTICAL_DP * clampedScale,
+    )
+    val tileHeight = maxOf(
+        touchTarget,
+        (WORLD_INLINE_GFX_TILE_TEXT_LINE_HEIGHT_DP * resolvedFontScale * clampedScale) +
+            WORLD_INLINE_GFX_TILE_CHROME_VERTICAL_DP,
+    )
+    return maxOf(WORLD_INLINE_GFX_HEIGHT, ceil(pillHeight + rowGap + tileHeight * 2f + rowGap).dp)
+}
+
+/**
+ * Resolves the safe vertical headroom reserve (in dp) subtracted from the effective inline viewport
+ * height when capping `maxSafeInlineBottomPadding`, expanding with [hudScale], [fontScale], and
+ * [largeTypeEnabled].
+ */
+internal fun resolveWorldInlineSafeBottomReserveDp(
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+    verticalGutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
+): Dp = resolveWorldInlineCamRequiredHeightDp(
+    hudScale = hudScale,
+    fontScale = fontScale,
+    largeTypeEnabled = largeTypeEnabled,
+) + verticalGutter
+
 /** Returns true when at least the compact CAM inline strip fits without colliding with top chrome. */
 internal fun hasWorldInlineOverlayVerticalClearance(
     availableVerticalClearanceDp: Dp,
-): Boolean = availableVerticalClearanceDp >= WORLD_INLINE_CAM_HEIGHT
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+): Boolean = availableVerticalClearanceDp >= resolveWorldInlineCamRequiredHeightDp(
+    hudScale = hudScale,
+    fontScale = fontScale,
+    largeTypeEnabled = largeTypeEnabled,
+)
 
 /**
- * Resolves the 3-state [WorldInlineGfxStripMode] from remaining vertical clearance:
- * - `>= 176.dp`: [WorldInlineGfxStripMode.FULL] (5-tile 2-row readout strip)
- * - `112.dp..<176.dp`: [WorldInlineGfxStripMode.COMPACT_ROW] (3-tile single-row Draw/Quality/FPS strip)
- * - `< 112.dp`: [WorldInlineGfxStripMode.HIDDEN] (hides GFX tab and falls back to CAM)
+ * Resolves the 3-state [WorldInlineGfxStripMode] from remaining vertical clearance, expanding
+ * thresholds with [hudScale], [fontScale], and [largeTypeEnabled]:
+ * - `>= fullThreshold`: [WorldInlineGfxStripMode.FULL] (5-tile 2-row readout strip)
+ * - `compactThreshold..<fullThreshold`: [WorldInlineGfxStripMode.COMPACT_ROW] (3-tile single-row Draw/Quality/FPS strip)
+ * - `< compactThreshold`: [WorldInlineGfxStripMode.HIDDEN] (hides GFX tab and falls back to CAM)
  */
 internal fun resolveWorldInlineGfxStripMode(
     availableVerticalClearanceDp: Dp,
-): WorldInlineGfxStripMode = when {
-    availableVerticalClearanceDp >= WORLD_INLINE_GFX_HEIGHT -> WorldInlineGfxStripMode.FULL
-    availableVerticalClearanceDp >= WORLD_INLINE_CAM_HEIGHT -> WorldInlineGfxStripMode.COMPACT_ROW
-    else -> WorldInlineGfxStripMode.HIDDEN
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+): WorldInlineGfxStripMode {
+    val fullThreshold = resolveWorldInlineGfxFullRequiredHeightDp(
+        hudScale = hudScale,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    )
+    val compactThreshold = resolveWorldInlineCamRequiredHeightDp(
+        hudScale = hudScale,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    )
+    return when {
+        availableVerticalClearanceDp >= fullThreshold -> WorldInlineGfxStripMode.FULL
+        availableVerticalClearanceDp >= compactThreshold -> WorldInlineGfxStripMode.COMPACT_ROW
+        else -> WorldInlineGfxStripMode.HIDDEN
+    }
 }
 
-/** Returns true when the full 176dp GFX readout block fits without colliding with top banners or minimap. */
+/** Returns true when the full GFX readout block fits without colliding with top banners or minimap. */
 internal fun canShowWorldInlineGfxReadoutStrip(
     availableVerticalClearanceDp: Dp,
-): Boolean = resolveWorldInlineGfxStripMode(availableVerticalClearanceDp) == WorldInlineGfxStripMode.FULL
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
+): Boolean = resolveWorldInlineGfxStripMode(
+    availableVerticalClearanceDp = availableVerticalClearanceDp,
+    hudScale = hudScale,
+    fontScale = fontScale,
+    largeTypeEnabled = largeTypeEnabled,
+) == WorldInlineGfxStripMode.FULL
 
 /** Resolves the fallback height (in dp) of [WorldInlineSubViewOverlay] before first measurement. */
 internal fun resolveWorldInlineFallbackHeightDp(
     worldSubView: String,
     gfxStripMode: WorldInlineGfxStripMode,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
 ): Dp = if (worldSubView == "gfx" && gfxStripMode == WorldInlineGfxStripMode.FULL) {
-    WORLD_INLINE_GFX_HEIGHT
+    resolveWorldInlineGfxFullRequiredHeightDp(
+        hudScale = hudScale,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    )
 } else {
-    WORLD_INLINE_CAM_HEIGHT
+    resolveWorldInlineCamRequiredHeightDp(
+        hudScale = hudScale,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    )
 }
 
 /**
  * Computes the viewport-space dp bounding box of [WorldInlineSubViewOverlay] for 2D HUD obstacle
  * avoidance, using measured dimensions when available and falling back to
- * [WORLD_INLINE_STRIP_MAX_WIDTH] x [resolveWorldInlineFallbackHeightDp].
+ * [resolveWorldInlineStripMaxWidthDp] x [resolveWorldInlineFallbackHeightDp].
  */
 internal fun computeWorldInlineSubViewBounds(
     viewportWidthDp: Dp,
@@ -238,6 +368,9 @@ internal fun computeWorldInlineSubViewBounds(
     measuredHeightDp: Dp = Dp.Unspecified,
     paneLeftDp: Dp = 0.dp,
     paneTopDp: Dp = 0.dp,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    fontScale: Float = 1f,
+    largeTypeEnabled: Boolean = false,
 ): HudRect {
     val safeW = viewportWidthDp.coerceAtLeast(0.dp)
     val safeH = viewportHeightDp.coerceAtLeast(0.dp)
@@ -247,12 +380,15 @@ internal fun computeWorldInlineSubViewBounds(
     val rawWidth = if (measuredWidthDp != Dp.Unspecified && measuredWidthDp > 0.dp) {
         measuredWidthDp
     } else {
-        WORLD_INLINE_STRIP_MAX_WIDTH
+        resolveWorldInlineStripMaxWidthDp(hudScale = hudScale)
     }
     val effectiveWidth = minOf(rawWidth, availableWidth)
     val fallbackHeight = resolveWorldInlineFallbackHeightDp(
         worldSubView = worldSubView,
         gfxStripMode = gfxStripMode,
+        hudScale = hudScale,
+        fontScale = fontScale,
+        largeTypeEnabled = largeTypeEnabled,
     )
     val effectiveHeight = if (measuredHeightDp != Dp.Unspecified && measuredHeightDp > 0.dp) {
         measuredHeightDp
@@ -276,14 +412,28 @@ internal fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_I
     ?: WORLD_INLINE_DRAW_DISTANCE_STEPS.first()
 
 /** Resolves the preset label displayed in the inline `QUALITY` tile for [snapshot]. */
-internal fun displayInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset = WorldRenderOptimization.matchingPreset(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY)
+internal fun displayInlineGraphicsPreset(
+    snapshot: GraphicsQualitySnapshot,
+    excludeAntiAliasing: Boolean = false,
+): GraphicsPreset = WorldRenderOptimization.matchingPreset(
+    snapshot,
+    scope = GraphicsPresetApplyScope.WORLD_ONLY,
+    excludeAntiAliasing = excludeAntiAliasing,
+)
     ?: GraphicsPreset.byLevel(
-        WorldRenderOptimization.nearestPresetLevel(snapshot, scope = GraphicsPresetApplyScope.WORLD_ONLY),
+        WorldRenderOptimization.nearestPresetLevel(
+            snapshot,
+            scope = GraphicsPresetApplyScope.WORLD_ONLY,
+            excludeAntiAliasing = excludeAntiAliasing,
+        ),
     )
 
 /** Cycles to the next [GraphicsPreset] in the 7-step ladder, wrapping around to [GraphicsPreset.LOW]. */
-internal fun nextInlineGraphicsPreset(snapshot: GraphicsQualitySnapshot): GraphicsPreset {
-    val current = displayInlineGraphicsPreset(snapshot)
+internal fun nextInlineGraphicsPreset(
+    snapshot: GraphicsQualitySnapshot,
+    excludeAntiAliasing: Boolean = false,
+): GraphicsPreset {
+    val current = displayInlineGraphicsPreset(snapshot, excludeAntiAliasing = excludeAntiAliasing)
     val entries = GraphicsPreset.entries
     return entries[(current.ordinal + 1) % entries.size]
 }
@@ -311,14 +461,18 @@ internal fun WorldInlineSubViewOverlayHost(
     onSelectMouselook: () -> Unit,
     modifier: Modifier = Modifier,
     gfxStripMode: WorldInlineGfxStripMode = WorldInlineGfxStripMode.FULL,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val graphicsSnapshot by host.graphicsQualitySnapshot.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val telemetryVerbosity by host.telemetryVerbosity.collectAsStateWithLifecycle()
+    val renderBackendStatus by host.renderBackendStatus.collectAsStateWithLifecycle()
 
-    val displayPreset = remember(graphicsSnapshot) {
-        displayInlineGraphicsPreset(graphicsSnapshot)
+    val excludeAntiAliasing = renderBackendStatus.activeBackend == app.linkpoint.viewer.world.RenderEngineBackend.OPENGL_ES
+
+    val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing) {
+        displayInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing)
     }
 
     WorldInlineSubViewOverlay(
@@ -340,7 +494,7 @@ internal fun WorldInlineSubViewOverlayHost(
         },
         onCycleQuality = {
             host.applyGraphicsPreset(
-                nextInlineGraphicsPreset(graphicsSnapshot),
+                nextInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing),
                 scope = GraphicsPresetApplyScope.WORLD_ONLY,
             )
         },
@@ -356,6 +510,7 @@ internal fun WorldInlineSubViewOverlayHost(
         modifier = modifier,
         gfxStripMode = gfxStripMode,
         telemetryVerbosity = telemetryVerbosity,
+        hudScale = hudScale,
     )
 }
 
@@ -386,18 +541,28 @@ internal fun WorldInlineSubViewOverlay(
     modifier: Modifier = Modifier,
     gfxStripMode: WorldInlineGfxStripMode = WorldInlineGfxStripMode.FULL,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
+    val scaleTokens = computeSecondaryHudOverlayScaleTokens(
+        scale = hudScale,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
+    val clampedScale = scaleTokens.clampedScale
+    val touchTargetMinSize = scaleTokens.touchTargetMinSize
+    val scaledMaxWidth = resolveWorldInlineStripMaxWidthDp(hudScale = clampedScale)
+    val outerSpacing = densityTokens.listSpacing * clampedScale
+    val pillChipSpacing = densityTokens.microSpacing * clampedScale
     val showGfxTab = gfxStripMode != WorldInlineGfxStripMode.HIDDEN
     val isGfxActive = showGfxTab && worldSubView == "gfx"
 
     Column(
         modifier = modifier
-            .widthIn(max = WORLD_INLINE_STRIP_MAX_WIDTH)
+            .widthIn(max = scaledMaxWidth)
             .testTag("world_inline_subview_overlay"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(outerSpacing),
     ) {
         // Inline CAM / GFX segmented toggle pill
         ThemedHudSurface(
@@ -407,8 +572,8 @@ internal fun WorldInlineSubViewOverlay(
                 modifier = Modifier
                     .padding(LocalLinkpointDensity.current.microSpacing)
                     .selectableGroup(),
-                horizontalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                horizontalSpacing = pillChipSpacing,
+                verticalSpacing = pillChipSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
                 fillMaxWidth = false,
             ) {
@@ -420,7 +585,7 @@ internal fun WorldInlineSubViewOverlay(
                     contentDescription = stringResource(R.string.world_inline_subview_cam_cd),
                     onClick = { onSelectSubView("cam") },
                     modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                        .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
                         .testTag("world_inline_subview_cam"),
                 )
                 if (showGfxTab) {
@@ -432,7 +597,7 @@ internal fun WorldInlineSubViewOverlay(
                         contentDescription = stringResource(R.string.world_inline_subview_gfx_cd),
                         onClick = { onSelectSubView("gfx") },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
                             .testTag("world_inline_subview_gfx"),
                     )
                 }
@@ -448,6 +613,7 @@ internal fun WorldInlineSubViewOverlay(
                 batterySaverEnabled = batterySaverEnabled,
                 telemetryVerbosity = telemetryVerbosity,
                 compactRow = gfxStripMode == WorldInlineGfxStripMode.COMPACT_ROW,
+                scaleTokens = scaleTokens,
                 onCycleDrawDistance = onCycleDrawDistance,
                 onCycleQuality = onCycleQuality,
                 onCycleFrameRateCap = onCycleFrameRateCap,
@@ -457,6 +623,7 @@ internal fun WorldInlineSubViewOverlay(
         } else {
             WorldInlineCamPresetRow(
                 camMode = camMode,
+                scaleTokens = scaleTokens,
                 onSnapFront = onSnapFront,
                 onSelectOrbit = onSelectOrbit,
                 onSelectMouselook = onSelectMouselook,
@@ -468,14 +635,22 @@ internal fun WorldInlineSubViewOverlay(
 @Composable
 private fun WorldInlineCamPresetRow(
     camMode: CameraMode,
+    scaleTokens: SecondaryHudOverlayScaleTokens,
     onSnapFront: () -> Unit,
     onSelectOrbit: () -> Unit,
     onSelectMouselook: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val touchTargetMinSize = scaleTokens.touchTargetMinSize
+    val chipSpacing = computeScaledHudSpacingDp(
+        baseSpacing = 6.dp,
+        scale = scaleTokens.clampedScale,
+        minSpacing = 4.dp,
+        maxSpacing = 10.dp,
+    )
     ThemedFlowActionRow(
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
+        horizontalSpacing = chipSpacing,
+        verticalSpacing = chipSpacing,
         modifier = Modifier.testTag("world_inline_cam_row"),
     ) {
         ThemedHudChip(
@@ -485,7 +660,7 @@ private fun WorldInlineCamPresetRow(
             contentDescription = stringResource(R.string.world_inline_cam_front_cd),
             onClick = onSnapFront,
             modifier = Modifier
-                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
                 .testTag("world_inline_cam_front"),
         )
         ThemedHudChip(
@@ -495,7 +670,7 @@ private fun WorldInlineCamPresetRow(
             contentDescription = stringResource(R.string.world_inline_cam_orbit_cd),
             onClick = onSelectOrbit,
             modifier = Modifier
-                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
                 .testTag("world_inline_cam_orbit"),
         )
         ThemedHudChip(
@@ -505,7 +680,7 @@ private fun WorldInlineCamPresetRow(
             contentDescription = stringResource(R.string.world_inline_cam_mouselook_cd),
             onClick = onSelectMouselook,
             modifier = Modifier
-                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
                 .testTag("world_inline_cam_mouselook"),
         )
     }
@@ -520,6 +695,7 @@ private fun WorldInlineGfxReadoutStrip(
     batterySaverEnabled: Boolean,
     telemetryVerbosity: TelemetryVerbosity,
     compactRow: Boolean,
+    scaleTokens: SecondaryHudOverlayScaleTokens,
     onCycleDrawDistance: () -> Unit,
     onCycleQuality: () -> Unit,
     onCycleFrameRateCap: () -> Unit,
@@ -527,6 +703,7 @@ private fun WorldInlineGfxReadoutStrip(
     onToggleBatterySaver: () -> Unit,
 ) {
     val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
+    val scaledCompactSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing * scaleTokens.clampedScale
     val drawValue = "${drawDistanceMeters.roundToInt()} m"
     val qualityValue = stringResource(qualityPreset.shortLabelRes)
     val fpsValue = stringResource(frameRateCap.labelRes())
@@ -558,12 +735,12 @@ private fun WorldInlineGfxReadoutStrip(
             .fillMaxWidth()
             .testTag("world_inline_gfx_strip"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(scaledCompactSpacing),
     ) {
         // Top row: DRAW/VIEW DISTANCE, QUALITY/GRAPHICS, FPS/FRAME RATE
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            horizontalArrangement = Arrangement.spacedBy(scaledCompactSpacing),
         ) {
             WorldInlineGfxReadoutTile(
                 label = stringResource(
@@ -575,6 +752,7 @@ private fun WorldInlineGfxReadoutStrip(
                     drawValue,
                 ),
                 highlighted = false,
+                scaleTokens = scaleTokens,
                 onClick = onCycleDrawDistance,
                 modifier = Modifier
                     .weight(1f)
@@ -587,6 +765,7 @@ private fun WorldInlineGfxReadoutStrip(
                 value = qualityValue,
                 accessibleDescription = stringResource(R.string.world_inline_gfx_quality_cd, qualityValue),
                 highlighted = false,
+                scaleTokens = scaleTokens,
                 onClick = onCycleQuality,
                 modifier = Modifier
                     .weight(1f)
@@ -602,6 +781,7 @@ private fun WorldInlineGfxReadoutStrip(
                     fpsValue,
                 ),
                 highlighted = false,
+                scaleTokens = scaleTokens,
                 onClick = onCycleFrameRateCap,
                 modifier = Modifier
                     .weight(1f)
@@ -613,13 +793,14 @@ private fun WorldInlineGfxReadoutStrip(
         if (!compactRow) {
             Row(
                 modifier = Modifier.fillMaxWidth(0.68f),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                horizontalArrangement = Arrangement.spacedBy(scaledCompactSpacing),
             ) {
                 WorldInlineGfxReadoutTile(
                     label = stringResource(R.string.world_inline_gfx_shadows_label),
                     value = shadowsValue,
                     accessibleDescription = stringResource(R.string.world_inline_gfx_shadows_cd, shadowsValue),
                     highlighted = shadowDetail > 0,
+                    scaleTokens = scaleTokens,
                     onClick = onCycleShadowDetail,
                     modifier = Modifier
                         .weight(1f)
@@ -630,6 +811,7 @@ private fun WorldInlineGfxReadoutStrip(
                     value = batteryValue,
                     accessibleDescription = stringResource(R.string.world_inline_gfx_battery_cd, batteryValue),
                     highlighted = batterySaverEnabled,
+                    scaleTokens = scaleTokens,
                     onClick = onToggleBatterySaver,
                     modifier = Modifier
                         .weight(1f)
@@ -646,17 +828,21 @@ private fun WorldInlineGfxReadoutTile(
     value: String,
     accessibleDescription: String,
     highlighted: Boolean,
+    scaleTokens: SecondaryHudOverlayScaleTokens,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
+    val touchTargetMinSize = scaleTokens.touchTargetMinSize
+    val labelStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.labelSmall)
+    val valueStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.titleSmall)
 
     ThemedHudSurface(
         accentColor = if (highlighted) cs.primary else cs.outlineVariant,
         modifier = modifier
-            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+            .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
             .clip(look.panelShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibleDescription
@@ -673,7 +859,7 @@ private fun WorldInlineGfxReadoutTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
+                .defaultMinSize(minHeight = touchTargetMinSize)
                 .padding(
                     horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
                     vertical = LocalLinkpointDensity.current.compactSpacing,
@@ -682,18 +868,18 @@ private fun WorldInlineGfxReadoutTile(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing * scaleTokens.clampedScale),
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = labelStyle,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = valueStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = if (highlighted) cs.primary else cs.onSurface,
                     maxLines = 1,

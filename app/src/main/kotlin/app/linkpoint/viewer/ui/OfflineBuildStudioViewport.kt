@@ -2,7 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.content.Context
 import android.view.MotionEvent
-import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -569,8 +569,10 @@ internal fun OfflineBuildStudioViewport(
                     .testTag("offline_build_studio_3d_surface"),
             ) {
                 key(activeRenderer) {
+                    // Use TextureView so the 3D viewport honors rounded card clips and compact vertical scroll
+                    // without SurfaceView corner bleed or header punch-through (see DialogCameraPreview).
                     AndroidView(
-                        factory = { ctx -> SurfaceView(ctx) },
+                        factory = { ctx -> TextureView(ctx) },
                         update = { view -> activeRenderer.attach(view) },
                         modifier = Modifier.fillMaxSize(),
                     )

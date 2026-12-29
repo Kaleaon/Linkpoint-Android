@@ -124,7 +124,7 @@ internal fun ViewerHost.triggerHudTapMacroImpl(macro: HudTapMacro): HudTapMacroE
         ownLocalId = ownLocalId,
         knownName = session::knownName,
         canShowHud = { !rlvaOn || session.rlva.canShowHud() },
-        canTouchHud = { hudFullId -> !rlvaOn || session.rlva.canTouchHud(hudFullId) },
+        canTouchHud = { childId, rootId -> !rlvaOn || session.rlva.canTouchHud(childId, rootId) },
     )
     return when (resolution) {
         is HudTapMacroResolution.BlockedByRlva -> HudTapMacroExecutionResult(

@@ -625,7 +625,10 @@ abstract class BaseWorldRenderEngine internal constructor(
     override var hudEditLayoutMode: Boolean
         get() = hudControls.hudEditLayoutMode
         set(value) {
-            hudControls.hudEditLayoutMode = value
+            if (hudControls.hudEditLayoutMode != value) {
+                hudControls.hudEditLayoutMode = value
+                attachedSurface?.invalidateVirtualNodes()
+            }
         }
 
     @Volatile

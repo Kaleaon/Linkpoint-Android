@@ -90,6 +90,7 @@ internal class WorldRendererDiagnosticsDelegate(
             val aggressive = tier.isAggressive
             destroyCategoryBeaconResources()
             physicsOverlayRenderer.clearGpuResources(engine, scene)
+            renderMetadataOverlayRenderer.clearGpuResources(engine, scene)
             if (!renderDebugFilter.showWireframe) {
                 evictWireframeIndexBuffers()
             }
