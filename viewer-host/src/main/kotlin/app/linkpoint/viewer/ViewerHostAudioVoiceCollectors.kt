@@ -157,6 +157,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                 notificationTonePreview.stop()
                 inventorySoundPreview.stop()
                 spokenReadout.onVoiceOrRingtoneBecameActive()
+                documentAudioReader.onVoiceOrRingtoneBecameActive()
             }
             val telecomPromotionPending = backgroundTelecomPromotionPending
             val isVoiceLive = isLiveVoiceSession(
@@ -323,6 +324,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                         withContext(Dispatchers.Main) {
                             soundController.cancelStereoPanTest()
                             spokenReadout.onVoiceOrRingtoneBecameActive()
+                            documentAudioReader.onVoiceOrRingtoneBecameActive()
                             incomingCallRingtone.start(incoming.callId, bypassDnd = false)
                         }
                     }
@@ -338,6 +340,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                         incomingCallRingtone.stop()
                         soundController.cancelStereoPanTest()
                         spokenReadout.onVoiceOrRingtoneBecameActive()
+                        documentAudioReader.onVoiceOrRingtoneBecameActive()
                     }
                     if (incoming != null) {
                         val active = VoiceCallNotifications.activeIncomingCall

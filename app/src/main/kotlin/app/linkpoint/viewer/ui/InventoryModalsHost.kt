@@ -1233,6 +1233,7 @@ private fun InventoryPreviewAndEditorModalsHost(
                     }
                 },
                 translationController = host.chatTranslationController,
+                documentAudioReader = host.documentAudioReader,
             )
         }
 

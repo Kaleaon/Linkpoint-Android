@@ -159,7 +159,7 @@ internal fun Composer(
             ?: ChatVoiceDictationController(
                 context = context,
                 voiceController = host.session.voice,
-                onListeningStateChanged = host.spokenReadout::onDictationStateChanged,
+                onListeningStateChanged = host::onDictationStateChanged,
                 audioFocusCoordinator = host.audioFocusCoordinator,
                 systemAudioPolicyGate = host.systemAudioPolicyGate,
             )

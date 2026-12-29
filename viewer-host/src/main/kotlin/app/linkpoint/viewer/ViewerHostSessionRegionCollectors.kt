@@ -119,6 +119,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             } else {
                 inventorySoundPreview.stop()
                 spokenReadout.clearQueue()
+                documentAudioReader.stop()
             }
         }
     }
