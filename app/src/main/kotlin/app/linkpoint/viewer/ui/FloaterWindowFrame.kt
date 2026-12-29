@@ -54,6 +54,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -859,18 +860,14 @@ internal fun FloaterWindowFrame(
                             }
 
                             isGeometricSteppedChrome -> {
-                                val opaqueWindowSurface = chrome.windowSurface.copy(alpha = 1f)
-                                val opaqueTitleBarBackground = ColorContrast.compositeOver(
-                                    foreground = titleBarBackground,
-                                    background = opaqueWindowSurface,
-                                )
+                                val effectiveTitleBarBackground = titleBarBackground.compositeOver(chrome.windowSurface)
                                 Modifier
                                     .artDecoSteppedFrame(
                                         fallbackAccent = artDecoAccentColor,
                                         outerStrokeWidth = chrome.borderWidth,
                                         isFocused = isFocused,
-                                        surfaceBackground = if (shaded) opaqueTitleBarBackground else opaqueWindowSurface,
-                                        topSurfaceBackground = if (shaded) null else opaqueTitleBarBackground,
+                                        surfaceBackground = if (shaded) effectiveTitleBarBackground else chrome.windowSurface,
+                                        topSurfaceBackground = if (shaded) null else effectiveTitleBarBackground,
                                         topZoneHeight = if (shaded) 0.dp else headerHeightDp,
                                     )
                                     .testTag("floater_art_deco_frame_$panelId")
