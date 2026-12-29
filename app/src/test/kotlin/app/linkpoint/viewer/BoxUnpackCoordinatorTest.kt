@@ -182,9 +182,8 @@ class BoxUnpackCoordinatorTest {
             val account = selfUuid ?: return null
             val expectedCircuit = circuitMarker
             val fence = object : app.linkpoint.core.ViewerSession.TaskInventoryTransferFence {
-                override fun isCurrent(): Boolean =
-                    connected && selfUuid == account && circuitMarker === expectedCircuit &&
-                        sceneObjects.any { it.localId == localId && it.fullId == objectId }
+                override fun isCurrent(): Boolean = connected && selfUuid == account && circuitMarker === expectedCircuit &&
+                    sceneObjects.any { it.localId == localId && it.fullId == objectId }
 
                 override fun copyToFolder(folderId: UUID, itemId: UUID): Boolean {
                     if (!isCurrent()) return false
@@ -206,10 +205,13 @@ class BoxUnpackCoordinatorTest {
             onFetchFolder(folderId, fetchCalls)
         }
 
-        override fun sceneContext(): BoxUnpackSceneContext? = if (connected && selfUuid != null) {
-            BoxUnpackSceneContext(selfUuid, sessionUuid, regionHandle)
-        } else {
-            null
+        override fun sceneContext(): BoxUnpackSceneContext? {
+            val uuid = selfUuid
+            return if (connected && uuid != null) {
+                BoxUnpackSceneContext(uuid, sessionUuid, regionHandle)
+            } else {
+                null
+            }
         }
 
         override fun takeObjectIfCurrent(localId: Long, fullId: UUID, context: BoxUnpackSceneContext): Boolean {

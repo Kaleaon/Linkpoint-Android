@@ -294,22 +294,37 @@ internal data class ShellTabBadgeColors(
 /**
  * Resolves WCAG-compliant container and content colors for [ShellTabBadge].
  *
- * Inactive badges keep `primaryContainer` / `onPrimaryContainer`. Active badges keep
- * `primary` / `onPrimary` when `primary` meets [ColorContrast.WCAG_AA_CHROME] (3.0:1) against
- * [activeTabContainerColor] (defaulting to `primaryContainer`). Otherwise, the badge container is
- * adjusted with [ColorContrast.ensureMinContrast] (falling back to `onPrimaryContainer` if needed)
- * and the badge text is chosen with [ColorContrast.bestOnColor] at [ColorContrast.WCAG_AA_TEXT]
- * (4.5:1).
+ * Inactive badges keep `primaryContainer` / `onPrimaryContainer` in standard mode and enforce
+ * [ColorContrast.textFloor] (`7.0:1`) against `primaryContainer` when [highContrast] is enabled.
+ * Active badges keep `primary` / `onPrimary` when `primary` meets [ColorContrast.chromeFloor]
+ * (`3.0:1`, or `4.5:1` in High Contrast) against [activeTabContainerColor] (defaulting to
+ * `primaryContainer`). Otherwise, the badge container is adjusted with
+ * [ColorContrast.ensureMinContrast] (falling back to `onPrimaryContainer` if needed) and the badge
+ * text is chosen with [ColorContrast.bestOnColor] at [ColorContrast.textFloor] (`4.5:1`, or
+ * `7.0:1` in High Contrast).
  */
 internal fun resolveShellTabBadgeColors(
     colorScheme: ColorScheme,
     active: Boolean,
     activeTabContainerColor: Color = colorScheme.primaryContainer,
+    highContrast: Boolean = false,
 ): ShellTabBadgeColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     if (!active) {
+        val content = if (highContrast) {
+            ColorContrast.bestOnColor(
+                container = colorScheme.primaryContainer,
+                preferred = colorScheme.onPrimaryContainer,
+                alternate = colorScheme.onSurface,
+                minRatio = textFloor,
+            )
+        } else {
+            colorScheme.onPrimaryContainer
+        }
         return ShellTabBadgeColors(
             container = colorScheme.primaryContainer,
-            content = colorScheme.onPrimaryContainer,
+            content = content,
         )
     }
     val tabContainer = if (activeTabContainerColor.isSpecified && activeTabContainerColor.alpha > 0f) {
@@ -317,23 +332,23 @@ internal fun resolveShellTabBadgeColors(
     } else {
         colorScheme.primaryContainer
     }
-    if (ColorContrast.contrastRatio(colorScheme.primary, tabContainer) >= ColorContrast.WCAG_AA_CHROME) {
+    if (ColorContrast.contrastRatio(colorScheme.primary, tabContainer) >= chromeFloor) {
         return ShellTabBadgeColors(
             container = colorScheme.primary,
             content = ColorContrast.bestOnColor(
                 container = colorScheme.primary,
                 preferred = colorScheme.onPrimary,
                 alternate = colorScheme.onPrimaryContainer,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             ),
         )
     }
     val adjustedContainer = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = tabContainer,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
-    val resolvedContainer = if (ColorContrast.contrastRatio(adjustedContainer, tabContainer) >= ColorContrast.WCAG_AA_CHROME) {
+    val resolvedContainer = if (ColorContrast.contrastRatio(adjustedContainer, tabContainer) >= chromeFloor) {
         adjustedContainer
     } else {
         colorScheme.onPrimaryContainer
@@ -342,7 +357,7 @@ internal fun resolveShellTabBadgeColors(
         container = resolvedContainer,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.primaryContainer,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return ShellTabBadgeColors(
         container = resolvedContainer,
@@ -372,6 +387,7 @@ internal fun ShellTabBadge(
         colorScheme = cs,
         active = active,
         activeTabContainerColor = activeTabContainerColor,
+        highContrast = look.highContrast,
     )
 
     ThemedSurface(

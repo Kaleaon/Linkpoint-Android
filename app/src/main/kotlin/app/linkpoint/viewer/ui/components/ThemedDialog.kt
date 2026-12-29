@@ -809,18 +809,17 @@ fun ThemedModalDialog(
                         content(handleDismiss)
                     }
                 }
-                if (renderSoftKeyBar) {
-                    Column(modifier = rootModifier) {
-                        Box(modifier = Modifier.weight(1f, fill = false)) {
-                            dialogBody()
-                        }
+                // Keep a single stable Column -> Box tree around dialogBody() so toggling
+                // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
+                // or TextInputSession.
+                Column(modifier = rootModifier) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        dialogBody()
+                    }
+                    if (renderSoftKeyBar) {
                         ModalSoftKeyBar(
                             applySystemBarPadding = !properties.decorFitsSystemWindows,
                         )
-                    }
-                } else {
-                    Box(modifier = rootModifier) {
-                        dialogBody()
                     }
                 }
             }
@@ -1449,27 +1448,20 @@ internal fun ThemedDialog(
                                 CompositionLocalProvider(
                                     LocalCompactChromeUnifiedScroll provides shouldUnpinChrome,
                                 ) {
-                                    if (shouldUnpinChrome) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
-                                                .verticalScroll(bodyScrollState),
-                                        ) {
-                                            measuredHeaderSlot()
-                                            bodySlot(false, false)
-                                            measuredFooterSlot?.invoke()
-                                        }
-                                    } else {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier),
-                                        ) {
-                                            measuredHeaderSlot()
-                                            bodySlot(scrollableBody && hasBoundedHeight, true)
-                                            measuredFooterSlot?.invoke()
-                                        }
+                                    // Keep a single stable Column slot so IME-induced height changes
+                                    // crossing shouldUnpinChrome never detach dialog text fields.
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
+                                            .then(if (shouldUnpinChrome) Modifier.verticalScroll(bodyScrollState) else Modifier),
+                                    ) {
+                                        measuredHeaderSlot()
+                                        bodySlot(
+                                            !shouldUnpinChrome && scrollableBody && hasBoundedHeight,
+                                            !shouldUnpinChrome,
+                                        )
+                                        measuredFooterSlot?.invoke()
                                     }
                                 }
                             }
