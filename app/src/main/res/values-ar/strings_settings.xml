@@ -2463,6 +2463,8 @@
     </plurals>
     <string name="settings_nav_layout_compact_slots_title">خانات الشريط المضغوط</string>
     <string name="settings_nav_layout_description">أعد ترتيب وجهات التنقل أو بدّلها أو أخفها. يظل العالم ثلاثي الأبعاد والمزيد (الإعدادات) قابلين للوصول دائماً للاسترداد.</string>
+    <string name="settings_nav_layout_desktop_notice_body">يستخدم وضع نوافذ سطح المكتب شريط القوائم وشريط المهام لسطح المكتب. تُحفظ التغييرات هنا لتخطيطات الهاتف والشريط الجانبي.</string>
+    <string name="settings_nav_layout_desktop_notice_title">مساحة عمل سطح المكتب نشطة</string>
     <string name="settings_nav_layout_destinations_title">الوجهات</string>
     <string name="settings_nav_layout_hide_cd">إخفاء %1$s</string>
     <string name="settings_nav_layout_move_down_cd">نقل %1$s لأسفل</string>
@@ -2487,6 +2489,7 @@
     <string name="settings_nav_layout_reset_action">إعادة التعيين إلى الافتراضي</string>
     <string name="settings_nav_layout_reset_undo">تمت إعادة تعيين تخطيط التنقل إلى الإعدادات الافتراضية</string>
     <string name="settings_nav_layout_row_title">%1$d. %2$s</string>
+    <string name="settings_nav_layout_saved_preview_title">معاينة التخطيط المحفوظ لغير سطح المكتب</string>
     <string name="settings_nav_layout_show_cd">إظهار %1$s</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
     <string name="settings_nav_layout_status_hidden">مخفي</string>
@@ -2495,6 +2498,9 @@
     <string name="settings_nav_layout_status_pivot_overflow">المزيد والشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
+    <string name="settings_nav_layout_status_saved_compact_bar">محفوظ · الشريط المضغوط والجانبي</string>
+    <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
+    <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
     <string name="settings_nav_layout_status_wide_rail">الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_swap_cancel_cd">إلغاء التبديل لـ %1$s</string>
@@ -3501,8 +3507,10 @@
     <string name="sound_ui_copy_uuid_cd">نسخ معرّف الصوت</string>
     <string name="sound_ui_event_alert">تنبيه العالم</string>
     <string name="sound_ui_event_chat_message">رسالة دردشة</string>
+    <string name="sound_ui_event_conference_chat_message">دردشة المؤتمر</string>
     <string name="sound_ui_event_friend_offline">صديق غير متصل</string>
     <string name="sound_ui_event_friend_online">صديق متصل</string>
+    <string name="sound_ui_event_group_chat_message">دردشة المجموعة</string>
     <string name="sound_ui_event_group_notice">إشعار مجموعة</string>
     <string name="sound_ui_event_im_received">رسالة فورية</string>
     <string name="sound_ui_event_inventory_unpacked">فك حزمة المخزون</string>
@@ -3513,6 +3521,7 @@
     <string name="sound_ui_event_preview_cd">معاينة %1$s</string>
     <string name="sound_ui_event_snapshot_shutter">غالق اللقطة</string>
     <string name="sound_ui_event_teleport">انتقال فوري</string>
+    <string name="sound_ui_event_vip_friend_im">رسالة صديق VIP فورية</string>
     <string name="sound_ui_filter_clear">مسح التصفية</string>
     <string name="sound_ui_filter_empty">لا توجد أصوات واجهة تطابق التصفية.</string>
     <string name="sound_ui_filter_placeholder">تصفية أصوات الواجهة</string>
@@ -3540,6 +3549,7 @@
     <string name="sound_ui_preview_teleport">انتقال فوري</string>
     <string name="sound_ui_reset_button">إعادة تعيين</string>
     <string name="sound_ui_source_android_tone">نغمة النظام</string>
+    <string name="sound_ui_source_android_tone_silent">نغمة النظام · صامت</string>
     <string name="sound_ui_source_custom">صوت &#x2066;SL&#x2069; مخصص</string>
     <string name="sound_ui_source_custom_named">صوت &#x2066;SL&#x2069; مخصص · %1$s</string>
     <string name="sound_ui_source_default_chime">النغمة الافتراضية</string>

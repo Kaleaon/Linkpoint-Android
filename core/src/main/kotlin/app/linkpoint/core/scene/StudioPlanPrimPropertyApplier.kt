@@ -79,6 +79,7 @@ internal class StudioPlanPrimPropertyApplier(
         isInPlaceUpdate: Boolean,
         pendingMaterials: PendingMaterialBatches,
         parentWorldTransformOverrides: Map<Long, Pair<Vec3, Quat>> = emptyMap(),
+        bundledSculptIds: Set<UUID> = emptySet(),
     ): PrimPropertyApplyResult {
         val liveObjBeforeApply = if (isInPlaceUpdate) session.scene.get(localId) else null
         val liveOverridesBeforeApply = if (isInPlaceUpdate) {
@@ -118,6 +119,25 @@ internal class StudioPlanPrimPropertyApplier(
             isPhantom = flags.isPhantom,
             castShadows = flags.castShadows,
         )
+        val sculpt = prim.sculpt
+        if (sculpt != null) {
+            if (sculpt.kind == SculptKind.SCULPT && liveObjBeforeApply?.sculpt?.kind != SculptKind.MESH) {
+                val resolvedSculptId = resolveStudioTextureUuidForWire(
+                    uuid = sculpt.assetId,
+                    promotedMap = promotedTextureMap,
+                    bundledTextureIds = if (bundledSculptIds.isEmpty()) bundledTextureIds else bundledTextureIds + bundledSculptIds,
+                )
+                if (resolvedSculptId != Llsd.NIL_UUID && !LocalMeshRegistry.isLocalMeshId(resolvedSculptId)) {
+                    session.updateObjectSculpt(localId, sculpt.copy(assetId = resolvedSculptId))
+                } else {
+                    logger.warning(
+                        "Skipping unresolved local, nil, or unpromoted bundled sculpt UUID ${sculpt.assetId} on prim '${prim.name}'",
+                    )
+                }
+            }
+        } else if (isInPlaceUpdate && liveObjBeforeApply?.sculpt?.kind != SculptKind.MESH) {
+            session.updateObjectSculpt(localId, null)
+        }
         if (prim.light != null || isInPlaceUpdate) {
             session.updateObjectLight(localId, prim.light)
         }
@@ -140,7 +160,8 @@ internal class StudioPlanPrimPropertyApplier(
         if (prim.flexible != null || isInPlaceUpdate) {
             session.updateObjectFlexible(localId, prim.flexible)
         }
-        prim.textures?.let { rawTe ->
+        val rawTe = prim.textures
+        if (rawTe != null) {
             val resolvedTe = applyPromotedTextures(rawTe, promotedTextureMap)
             val disallowedBundledTextureIds = bundledTextureIds - promotedTextureMap.values.toSet()
             val sanitizedTe = session.localTextures.sanitizeForSimulator(
@@ -149,6 +170,8 @@ internal class StudioPlanPrimPropertyApplier(
                 disallowedIds = disallowedBundledTextureIds,
             )
             session.updateObjectTextureEntry(localId, sanitizedTe)
+        } else if (isInPlaceUpdate) {
+            session.updateObjectTextureEntry(localId, defaultBlankTextureEntry())
         }
         if (prim.physicsData != null || isInPlaceUpdate) {
             session.updateObjectPhysics(localId, prim.physicsData ?: ObjectPhysicsData.DEFAULT)
@@ -634,6 +657,17 @@ internal class StudioPlanPrimPropertyApplier(
         }
         return toClear
     }
+
+    private fun defaultBlankTextureEntry(): TextureEntry = TextureEntry(
+        default = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        ),
+        faces = emptyMap(),
+    )
 
     companion object {
         private val logger: Logger = Logger.getLogger(StudioPlanRezCoordinator::class.java.name)

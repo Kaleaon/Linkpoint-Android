@@ -575,4 +575,60 @@ class RlvaTeleportAndForceSitLockTest {
             }
         }
     }
+
+    @Test
+    fun forceSitSucceedsUnderInteractLockWhileManualSitRemainsBlocked() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Interact ForceSit", "pw", deviceId = "rlva-interact-forcesit"),
+                )
+                val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val otherSeatId = UUID(0x1234, 2L)
+                session.setRlvaEnabled(true)
+                val lockerId = UUID.randomUUID()
+                val controllerId = UUID.randomUUID()
+
+                grid.sendOwnerSay(lockerId, "Locker", "@interact=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "Locker @interact=n active") {
+                    !session.rlva.canInteract() && !session.rlva.canSit()
+                }
+
+                // Manual sitOn is blocked under @interact=n.
+                assertFalse("Manual sitOn must be blocked under @interact=n", session.sitOn(otherSeatId))
+                val blockedNotice = notices.awaitStateValue(what = "manual sitOn emits RlvaSittingRestricted") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.typedReason == SessionNoticeReason.RlvaSittingRestricted
+                    }
+                }
+                assertEquals(SessionNoticeReason.RlvaSittingRestricted, blockedNotice.typedReason)
+                assertEquals(0, grid.sitRequestsReceived.size)
+
+                val noticesBeforeForce = notices.value.size
+
+                // @sit:<uuid>=force seats the unseated avatar despite @interact=n without emitting error notices.
+                grid.sendOwnerSay(controllerId, "Controller", "@sit:$otherSeatId=force")
+                grid.awaitCondition(timeoutMs = 3_000L, what = "unseated @sit=force sent despite @interact=n") {
+                    it.sitRequestsReceived.any { req -> req.first == otherSeatId }
+                }
+                val _ = session.isSeated.awaitState(what = "avatar seated on otherSeatId under @interact=n") { it }
+                assertEquals(
+                    "Forced sit under @interact=n must not emit manual RLVa error notices",
+                    noticesBeforeForce,
+                    notices.value.size,
+                )
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

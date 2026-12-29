@@ -1039,12 +1039,16 @@ class MemoryTrimPipelineTest {
             assertEquals(2, host.session.scene.recentAvatarAnimations(avatarId).size)
 
             // Seed terrainTilePipeline bitmap so we can verify NORMAL preserves it while AGGRESSIVE clears it.
-            val terrainBitmapField = host.terrainTilePipeline::class.java.getDeclaredField("_terrainTileBitmap").apply {
+            val terrainTilePipeline = host.javaClass.declaredMethods
+                .first { it.name.startsWith("getTerrainTilePipeline") }
+                .apply { isAccessible = true }
+                .invoke(host)!!
+            val terrainBitmapField = terrainTilePipeline::class.java.getDeclaredField("_terrainTileBitmap").apply {
                 isAccessible = true
             }
 
             @Suppress("UNCHECKED_CAST")
-            val terrainBitmapFlow = terrainBitmapField.get(host.terrainTilePipeline) as kotlinx.coroutines.flow.MutableStateFlow<android.graphics.Bitmap?>
+            val terrainBitmapFlow = terrainBitmapField.get(terrainTilePipeline) as kotlinx.coroutines.flow.MutableStateFlow<android.graphics.Bitmap?>
             terrainBitmapFlow.value = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
             assertNotNull(host.terrainTileBitmap.value)
 
@@ -1147,7 +1151,13 @@ class MemoryTrimPipelineTest {
                 tosAccepted = true,
             )
             assertTrue(started is CompanionStartResult.Started)
-            val companionSession = host.companionSessionManager.activeCompanionSessions().single()
+            val companionsField = host.companionSessionManager.javaClass.getDeclaredField("companions").apply {
+                isAccessible = true
+            }
+            val managedCompanion = (companionsField.get(host.companionSessionManager) as Map<*, *>).values.single()!!
+            val companionSession = managedCompanion.javaClass.getDeclaredMethod("getSession")
+                .apply { isAccessible = true }
+                .invoke(managedCompanion) as app.linkpoint.core.ViewerSession
             companionSession.settingsAssets.updateCacheLimits(8_192L)
 
             // Provide loopback ViewerAsset capability to the companion session so it can fetch 4 settings assets.

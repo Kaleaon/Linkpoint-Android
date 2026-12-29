@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
+import app.linkpoint.core.tools.RlvaCameraTextureOverride
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
@@ -929,6 +930,7 @@ class TerrainRenderer(
         textureCapabilityUrl: String? = null,
         pbrEnabled: Boolean = true,
         nowNanos: Long = System.nanoTime(),
+        rlvaCameraTextureOverride: RlvaCameraTextureOverride? = null,
     ) {
         lastDetailUpdateNanos = nowNanos
         hasDetailUpdateNanos = true
@@ -946,6 +948,7 @@ class TerrainRenderer(
                 state = pbrState,
                 pbrEnabled = pbrEnabled,
                 allowSecondaryMaps = allowSecondaryMaps,
+                rlvaCameraTextureOverride = rlvaCameraTextureOverride,
                 requestMaterial = { id -> val _ = materialFetcher?.request(id) },
                 peekMaterial = { id -> materialFetcher?.peek(id) },
                 resolveDetailSlice = { id ->
@@ -1059,7 +1062,7 @@ class TerrainRenderer(
         releaseUnusedSecondaryTerrainPbrArrays(
             state = pbrState,
             uploader = pbrArrayUploader,
-            pbrEnabled = pbrEnabled && allowSecondaryMaps,
+            pbrEnabled = pbrEnabled && allowSecondaryMaps && !shouldSuppressRlvaSecondaryMaps(rlvaCameraTextureOverride, isHud = false),
             rebindNormalDefault = {
                 if (aliveInstance && safeTextureNativeObject(defaultNormalArray) != 0L) {
                     instance.setParameter("uNormalArray", defaultNormalArray, materials.sampler)

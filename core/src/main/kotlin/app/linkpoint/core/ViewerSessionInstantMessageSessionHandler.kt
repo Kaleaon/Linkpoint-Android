@@ -23,7 +23,7 @@ internal fun ViewerSession.sendInstantMessageResultImpl(
     val resolvedPeer = peerName?.takeIf { it.isNotBlank() }
         ?: names[toId]?.takeIf { it.isNotBlank() }
         ?: _friends.value.firstOrNull { it.id == toId }?.name?.takeIf { it.isNotBlank() }
-    val hasActiveThread = _chat.value.any { it.kind == ChatKind.IM && it.fromId == toId }
+    val hasActiveThread = _chat.value.any { !it.isHistorical && it.kind == ChatKind.IM && it.fromId == toId }
     if (!hasActiveThread && !RlvaImGate.checkStartImOrNotice(this, toId, resolvedPeer)) {
         return SessionActionResult.BlockedByRlva(
             reason = "Instant messages are restricted by RLVa",
