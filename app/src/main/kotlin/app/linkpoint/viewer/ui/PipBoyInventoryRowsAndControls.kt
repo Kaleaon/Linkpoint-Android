@@ -391,15 +391,17 @@ internal fun PipBoyFolderRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (showSuitcaseBadge) {
+                    val badgeContentColor = if (isPipBoyInverted) contrastTokens.invertedBadgeContent else accentColor
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = LocalLinkpointLook.current.badgeShape,
                         containerColor = if (isPipBoyInverted) {
-                            cs.onPrimary.copy(alpha = 0.18f)
+                            contrastTokens.invertedBadgeFill
                         } else {
                             cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                         },
-                        borderColor = if (isPipBoyInverted) cs.onPrimary else contrastTokens.badgeBorder,
+                        contentColor = badgeContentColor,
+                        borderColor = if (isPipBoyInverted) contrastTokens.invertedBadgeBorder else contrastTokens.badgeBorder,
                         modifier = Modifier.testTag("inventory_suitcase_badge_${folder.id}"),
                     ) {
                         Row(
@@ -413,13 +415,13 @@ internal fun PipBoyFolderRow(
                             Icon(
                                 imageVector = LinkpointIcons.Inventory.Package,
                                 contentDescription = stringResource(R.string.inventory_suitcase_badge_cd),
-                                tint = accentColor,
+                                tint = badgeContentColor,
                                 modifier = Modifier.size(14.dp),
                             )
                             Text(
                                 text = stringResource(R.string.inventory_suitcase_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = accentColor,
+                                color = badgeContentColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -594,17 +596,23 @@ internal fun PipBoyItemRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     if (isAttached && !hasWornWearable) {
+                        val badgeContentColor = if (isPipBoyInverted) contrastTokens.invertedBadgeContent else cs.primary
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
                             shape = LocalLinkpointLook.current.badgeShape,
-                            containerColor = if (isPipBoyInverted) cs.onPrimary.copy(alpha = 0.18f) else cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f),
-                            borderColor = if (isPipBoyInverted) cs.onPrimary else contrastTokens.badgeBorder,
+                            containerColor = if (isPipBoyInverted) {
+                                contrastTokens.invertedBadgeFill
+                            } else {
+                                cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                            },
+                            contentColor = badgeContentColor,
+                            borderColor = if (isPipBoyInverted) contrastTokens.invertedBadgeBorder else contrastTokens.badgeBorder,
                             modifier = Modifier.testTag("inventory_item_attached_badge"),
                         ) {
                             Text(
                                 text = stringResource(R.string.social_info_attached_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isPipBoyInverted) cs.onPrimary else cs.primary,
+                                color = badgeContentColor,
                                 modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                             )
                         }

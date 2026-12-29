@@ -42,6 +42,7 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -637,7 +638,7 @@ internal fun GroupMemberCard(
                         Text(
                             text = displayName,
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface.copy(alpha = 0.8f),
+                            color = LocalLinkpoint.current.mutedOnSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
