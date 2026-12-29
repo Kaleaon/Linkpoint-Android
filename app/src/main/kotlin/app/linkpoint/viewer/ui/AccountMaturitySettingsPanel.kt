@@ -164,7 +164,7 @@ internal fun AccountMaturitySettingsPanel(
                 message = stringResource(R.string.settings_maturity_notice_disconnected),
                 tone = StatusBadgeTone.NEUTRAL,
                 textStyle = MaterialTheme.typography.bodySmall,
-                liveRegionMode = LiveRegionMode.Off,
+                liveRegionMode = null,
                 modifier = Modifier.testTag("settings_maturity_notice"),
             )
         } else if (!maturityState.canUpdate || maxAllowed == null) {
@@ -172,7 +172,7 @@ internal fun AccountMaturitySettingsPanel(
                 message = stringResource(R.string.settings_maturity_notice_unsupported),
                 tone = StatusBadgeTone.NEUTRAL,
                 textStyle = MaterialTheme.typography.bodySmall,
-                liveRegionMode = LiveRegionMode.Off,
+                liveRegionMode = null,
                 modifier = Modifier.testTag("settings_maturity_notice"),
             )
         }
