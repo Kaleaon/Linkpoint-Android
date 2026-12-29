@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.PersonaChatRange
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -850,12 +851,27 @@ private fun PersonaCard(
 }
 
 @Composable
-private fun PersonaMetadataChip(
+internal fun PersonaMetadataChip(
     text: String,
     highlighted: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    if (!look.chipsEnabled) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (highlighted) {
+                ColorContrast.ensureMinContrast(cs.primary, cs.surface, look.textFloor)
+            } else {
+                cs.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
+    }
     val highlightedColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
     ThemedSurface(
         role = ThemedSurfaceRole.BADGE,

@@ -68,12 +68,9 @@ import app.linkpoint.viewer.NfcAvailabilityChecker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -97,7 +94,6 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
@@ -484,34 +480,19 @@ fun RoutinesAndRulesContent(
             )
 
             if (killSwitchEngaged) {
-                val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
-                ThemedSurface(
-                    containerColor = errorColors.container,
-                    shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.error),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(stringResource(R.string.quick_routines_kill_switch_notice))
-                        .testTag("automation_kill_switch_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.quick_routines_kill_switch_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = errorColors.content,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (onResetKillSwitch != null) {
+                val killSwitchNotice = stringResource(R.string.quick_routines_kill_switch_notice)
+                ThemedInlineStatusBanner(
+                    message = killSwitchNotice,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = null,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    liveRegionAnnouncement = killSwitchNotice,
+                    modifier = Modifier.testTag("automation_kill_switch_banner"),
+                    trailingAction = if (onResetKillSwitch != null) {
+                        {
                             ThemedButton(
                                 onClick = onResetKillSwitch,
                                 variant = ThemedButtonVariant.TEXT,
-                                colors = ButtonDefaults.textButtonColors(contentColor = errorColors.content),
                                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -524,8 +505,10 @@ fun RoutinesAndRulesContent(
                                 )
                             }
                         }
-                    }
-                }
+                    } else {
+                        null
+                    },
+                )
             }
 
             // Scrollable tab content
@@ -689,29 +672,14 @@ fun RoutinesAndRulesContent(
                         fallbackLabel = running.stepLabel,
                     ),
                 )
-                ThemedSurface(
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                    shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(runningText).testTag("routines_studio_running_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = runningText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                ThemedInlineStatusBanner(
+                    message = runningText,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = null,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    liveRegionAnnouncement = runningText,
+                    modifier = Modifier.testTag("routines_studio_running_banner"),
+                    trailingAction = {
                         ThemedButton(
                             onClick = onStopRoutine,
                             colors = ButtonDefaults.buttonColors(
@@ -725,33 +693,17 @@ fun RoutinesAndRulesContent(
                         ) {
                             Text(stringResource(R.string.quick_routines_stop_button))
                         }
-                    }
-                }
+                    },
+                )
             } else if (bannerState != null) {
-                ThemedSurface(
-                    containerColor = cs.surfaceContainerHigh,
-                    shape = MaterialTheme.shapes.medium,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(bannerState.message)
-                        .testTag("routines_studio_undo_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.menuItemVerticalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = bannerState.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                ThemedInlineStatusBanner(
+                    message = bannerState.message,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = null,
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    liveRegionAnnouncement = bannerState.message,
+                    modifier = Modifier.testTag("routines_studio_undo_banner"),
+                    trailingAction = {
                         if (bannerState.canUndo) {
                             ThemedButton(
                                 onClick = onUndoBanner,
@@ -778,8 +730,8 @@ fun RoutinesAndRulesContent(
                                 Text(stringResource(R.string.quick_routines_dismiss_button))
                             }
                         }
-                    }
-                }
+                    },
+                )
             }
         }
     }

@@ -65,30 +65,28 @@ import app.linkpoint.viewer.finalizeDebugSettingRollback
 import app.linkpoint.viewer.inspectDebugSettings
 import app.linkpoint.viewer.resetDebugSetting
 import app.linkpoint.viewer.restoreDebugSettingRollback
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MovableFoldableHeaderList
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
 import app.linkpoint.viewer.writeDebugSetting
 import kotlinx.coroutines.delay
@@ -406,30 +404,13 @@ internal fun DebugSettingsScreen(
 
                     val activeUndo = undoBanner
                     if (activeUndo != null) {
-                        val bannerColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                        ThemedSurface(
-                            containerColor = bannerColors.container,
-                            contentColor = bannerColors.content,
-                            shape = look.cardShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus(activeUndo.message)
-                                .testTag("debug_settings_undo_banner"),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                            ) {
-                                Text(
-                                    text = activeUndo.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                        ThemedInlineStatusBanner(
+                            message = activeUndo.message,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = null,
+                            liveRegionAnnouncement = activeUndo.message,
+                            modifier = Modifier.testTag("debug_settings_undo_banner"),
+                            trailingAction = {
                                 ThemedButton(
                                     onClick = {
                                         val reverted = host.restoreDebugSettingRollback(activeUndo.rollback)
@@ -450,25 +431,16 @@ internal fun DebugSettingsScreen(
                                 ) {
                                     Text(stringResource(R.string.shell_undo_action))
                                 }
-                            }
-                        }
+                            },
+                        )
                     } else if (!statusMessage.isNullOrBlank()) {
-                        val infoColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                        ThemedSurface(
-                            containerColor = infoColors.container,
-                            contentColor = infoColors.content,
-                            shape = look.cardShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus(statusMessage.orEmpty())
-                                .testTag("debug_settings_status_banner"),
-                        ) {
-                            Text(
-                                text = statusMessage.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = densityTokens.cardPadding, vertical = densityTokens.listSpacing),
-                            )
-                        }
+                        ThemedInlineStatusBanner(
+                            message = statusMessage.orEmpty(),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = null,
+                            liveRegionAnnouncement = statusMessage.orEmpty(),
+                            modifier = Modifier.testTag("debug_settings_status_banner"),
+                        )
                     }
                 }
             }

@@ -484,19 +484,13 @@ internal fun ResidentIdentityLinksAndNotesSection(
         ThemedSectionTitle(title = stringResource(R.string.social_identity_private_note_section))
         if (resolved.isSharedPrivateNote && !resolved.privateNote.isNullOrBlank()) {
             val sharedText = resolved.privateNote.orEmpty()
-            ThemedSurface(
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY, alpha = 0.12f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("identity_shared_note_banner"),
-            ) {
-                Text(
-                    text = stringResource(R.string.social_identity_shared_note_label, sharedText),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                )
-            }
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.social_identity_shared_note_label, sharedText),
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = null,
+                liveRegionMode = null,
+                modifier = Modifier.testTag("identity_shared_note_banner"),
+            )
         }
         ThemedTextField(
             value = noteDraft,

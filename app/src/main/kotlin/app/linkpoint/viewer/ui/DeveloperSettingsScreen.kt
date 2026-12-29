@@ -39,7 +39,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.diagnostics.BugReportExporter
 import app.linkpoint.viewer.diagnostics.BugReportSaveResult
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -47,16 +46,16 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.family
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
 /**
@@ -612,22 +611,14 @@ internal fun DeveloperSettingsScreen(
 
                     val statusMsg = exportFeedback ?: lastExport
                     if (!statusMsg.isNullOrBlank()) {
-                        val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-                        ThemedSurface(
-                            containerColor = statusColors.container,
-                            contentColor = statusColors.content,
-                            shape = MaterialTheme.shapes.small,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .linkpointPoliteStatus(statusMsg)
-                                .testTag("dev_settings_export_status"),
-                        ) {
-                            Text(
-                                text = statusMsg,
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                            )
-                        }
+                        ThemedInlineStatusBanner(
+                            message = statusMsg,
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = null,
+                            textStyle = MaterialTheme.typography.labelMedium,
+                            liveRegionAnnouncement = statusMsg,
+                            modifier = Modifier.testTag("dev_settings_export_status"),
+                        )
                     }
                 }
             }

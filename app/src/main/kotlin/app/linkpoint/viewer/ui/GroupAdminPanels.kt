@@ -338,39 +338,38 @@ internal fun GroupRoleAbilityChips(
     }
     val overflowCount = (activeAbilityLabels.size - visibleAbilities.size).coerceAtLeast(0)
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val chipColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+    val chipPad = LocalLinkpointDensity.current.textButtonHorizontalPadding
     FlowRow(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
     ) {
         visibleAbilities.forEach { desc ->
-            ThemedSurface(
-                shape = MaterialTheme.shapes.small,
-                containerColor = chipColors.container,
-            ) {
-                Text(
-                    text = stringResource(desc.labelRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = chipColors.content,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
-                )
+            val label = stringResource(desc.labelRes)
+            if (look.chipsEnabled) {
+                ThemedSurface(shape = MaterialTheme.shapes.small, containerColor = chipColors.container) {
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = chipColors.content, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
+                }
+            } else {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
         }
         if (overflowCount > 0) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant,
-                modifier = Modifier.testTag("group_role_abilities_overflow_chip"),
-            ) {
-                Text(
-                    text = pluralStringResource(R.plurals.group_role_abilities_overflow_chip, overflowCount, overflowCount),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
-                )
+            val overflowText = pluralStringResource(R.plurals.group_role_abilities_overflow_chip, overflowCount, overflowCount)
+            if (look.chipsEnabled) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    shape = MaterialTheme.shapes.small,
+                    containerColor = cs.surfaceContainerHigh,
+                    borderColor = cs.outlineVariant,
+                    modifier = Modifier.testTag("group_role_abilities_overflow_chip"),
+                ) {
+                    Text(overflowText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = chipPad, vertical = 3.dp))
+                }
+            } else {
+                Text(overflowText, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.testTag("group_role_abilities_overflow_chip"))
             }
         }
     }

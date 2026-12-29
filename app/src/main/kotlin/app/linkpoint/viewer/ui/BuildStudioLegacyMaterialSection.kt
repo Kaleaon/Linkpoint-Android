@@ -26,23 +26,22 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -101,24 +100,13 @@ internal fun LegacyMaterialChannelSelector(
 internal fun BuildStudioLegacyMaterialCapabilityBanner(
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.tertiary,
-        modifier = modifier.fillMaxWidth().testTag("build_legacy_material_cap_banner"),
-    ) {
-        Text(
-            text = stringResource(R.string.world_build_studio_legacy_material_cap_unavailable),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurface,
-            modifier = Modifier
-                .padding(density.cardPadding)
-                .linkpointPoliteStatus(),
-        )
-    }
+    ThemedInlineStatusBanner(
+        message = stringResource(R.string.world_build_studio_legacy_material_cap_unavailable),
+        tone = StatusBadgeTone.WARNING,
+        icon = null,
+        textStyle = MaterialTheme.typography.labelMedium,
+        modifier = modifier.testTag("build_legacy_material_cap_banner"),
+    )
 }
 
 /**

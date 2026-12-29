@@ -36,7 +36,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,11 +52,8 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
@@ -461,22 +457,13 @@ internal fun BuildStudioTextureTab(
     val undoActionLabel = stringResource(R.string.action_undo)
 
     if (!canModifyObject) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.small,
-            borderColor = cs.outlineVariant,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("build_texture_readonly_notice"),
-        ) {
-            Text(
-                text = readOnlyMsg,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.listSpacing),
-            )
-        }
+        ThemedInlineStatusBanner(
+            message = readOnlyMsg,
+            tone = StatusBadgeTone.NEUTRAL,
+            icon = null,
+            textStyle = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag("build_texture_readonly_notice"),
+        )
     }
 
     BuildStudioTargetFaceSelector(
@@ -1887,24 +1874,14 @@ private fun BuildStudioLegacyTextureCard(
             }
 
             if (isLocalLegacyTexture && parsedLegacyUuid != null) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
-                    shape = MaterialTheme.shapes.small,
-                    borderColor = cs.tertiary,
-                    modifier = Modifier.fillMaxWidth().testTag("build_local_tex_banner"),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_build_studio_local_texture_badge),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.tertiary,
-                        )
-                        if (supportsUploadPromotion || canRevertLocalTexture) {
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.world_build_studio_local_texture_badge),
+                    tone = StatusBadgeTone.WARNING,
+                    icon = null,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.testTag("build_local_tex_banner"),
+                    bottomAction = if (supportsUploadPromotion || canRevertLocalTexture) {
+                        {
                             val localTextureActions = buildList {
                                 if (supportsUploadPromotion) {
                                     add(
@@ -1937,8 +1914,10 @@ private fun BuildStudioLegacyTextureCard(
                                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                             )
                         }
-                    }
-                }
+                    } else {
+                        null
+                    },
+                )
             }
 
             if (showLegacyManualUuid || legacyTexUuidError != null) {

@@ -41,17 +41,18 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.localizedName
 import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LcarsElbowHeader
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
@@ -698,40 +699,18 @@ internal fun ColumnScope.LoginStatusBanners(
             }
         }
     if (queuedActionLabel != null) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
-            contentColor = cs.primary,
-            borderColor = cs.primary,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("login_pending_inbound_banner"),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Icon(
-                    imageVector = when {
-                        pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
-                        pendingInboundTextShare != null -> LinkpointIcons.Comms.ChatThread
-                        else -> LinkpointIcons.World.Compass
-                    },
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = queuedActionLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+        ThemedInlineStatusBanner(
+            message = queuedActionLabel,
+            tone = StatusBadgeTone.PRIMARY,
+            icon = when {
+                pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
+                pendingInboundTextShare != null -> LinkpointIcons.Comms.ChatThread
+                else -> LinkpointIcons.World.Compass
+            },
+            textStyle = MaterialTheme.typography.labelMedium,
+            liveRegionMode = null,
+            modifier = Modifier.testTag("login_pending_inbound_banner"),
+            trailingAction = {
                 ThemedIconButton(
                     onClick = { host.dismissPendingInboundActions() },
                     modifier = Modifier
@@ -744,8 +723,8 @@ internal fun ColumnScope.LoginStatusBanners(
                         tint = cs.onSurfaceVariant,
                     )
                 }
-            }
-        }
+            },
+        )
     }
 
     if (autoReconnectState.isActive) {

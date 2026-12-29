@@ -13,7 +13,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt 2539
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupAdminPanels.kt 2192
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt 2257
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt 2415
-app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 2050
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 2153
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 2264
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt 2546

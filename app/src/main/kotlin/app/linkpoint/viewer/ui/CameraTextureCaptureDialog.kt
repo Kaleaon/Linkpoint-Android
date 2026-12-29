@@ -89,11 +89,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -2138,30 +2140,22 @@ internal fun BuildStudioPbrScannerCard(
                 color = cs.onSurface,
             )
             if (activeLocalPbrEntry != null) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.secondaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth().testTag("build_pbr_local_banner"),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.world_build_studio_pbr_local_badge),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSecondaryContainer,
-                        )
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.world_build_studio_pbr_local_badge),
+                    tone = StatusBadgeTone.NEUTRAL,
+                    icon = null,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.testTag("build_pbr_local_banner"),
+                    bottomAction = {
                         Text(
                             text = activeLocalPbrEntry.displayName,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSecondaryContainer,
+                            color = cs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    }
-                }
+                    },
+                )
             }
             ThemedFlowActionRow(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,

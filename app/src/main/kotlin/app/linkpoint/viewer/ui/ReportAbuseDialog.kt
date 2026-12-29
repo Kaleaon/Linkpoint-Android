@@ -36,18 +36,18 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -435,35 +435,12 @@ fun ReportAbuseDialog(
             }
 
             submittedResult?.let { res ->
-                val successColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-                ThemedSurface(
-                    containerColor = successColors.container,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("report_abuse_success_banner"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(LocalLinkpointDensity.current.listSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.CheckCircle,
-                            contentDescription = null,
-                            tint = successColors.content,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = res.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = successColors.content,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    }
-                }
+                ThemedInlineStatusBanner(
+                    message = res.message,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = LinkpointIcons.Status.CheckCircle,
+                    modifier = Modifier.testTag("report_abuse_success_banner"),
+                )
             } ?: Text(
                 text = stringResource(R.string.report_abuse_confirmation_note),
                 style = MaterialTheme.typography.labelSmall,

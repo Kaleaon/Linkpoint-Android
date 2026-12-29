@@ -98,6 +98,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -105,6 +106,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -798,7 +800,7 @@ fun LoadUrlCautionModal(
         when (validation) {
             is LoadUrlValidationResult.Valid -> {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
+                    role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -829,44 +831,23 @@ fun LoadUrlCautionModal(
             }
 
             is LoadUrlValidationResult.Rejected -> {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.errorContainer,
-                    contentColor = cs.onErrorContainer,
-                    useDefaultBorder = false,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.shell_notification_center_blocked_unsafe_link, validation.reason),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier
-                            .padding(LocalLinkpointLook.current.densityTokens.cardPadding)
-                            .testTag("load_url_rejected_reason"),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = stringResource(R.string.shell_notification_center_blocked_unsafe_link, validation.reason),
+                    tone = StatusBadgeTone.ERROR,
+                    icon = null,
+                    modifier = Modifier.testTag("load_url_rejected_reason"),
+                )
             }
         }
 
         launchError?.let { errMsg ->
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.errorContainer,
-                contentColor = cs.onErrorContainer,
-                useDefaultBorder = false,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .linkpointPoliteStatus()
-                    .testTag("load_url_launch_error"),
-            ) {
-                Column(
-                    modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = errMsg,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    val validUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: item.url
+            val validUrl = (validation as? LoadUrlValidationResult.Valid)?.url ?: item.url
+            ThemedInlineStatusBanner(
+                message = errMsg,
+                tone = StatusBadgeTone.ERROR,
+                icon = null,
+                modifier = Modifier.testTag("load_url_launch_error"),
+                bottomAction = {
                     ThemedButton(
                         onClick = {
                             val cm = context.getSystemService(ClipboardManager::class.java)
@@ -878,8 +859,8 @@ fun LoadUrlCautionModal(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("load_url_copy_link"),
                         variant = ThemedButtonVariant.OUTLINED,
-                        colors = themedContainerOutlinedButtonColors(contentColor = cs.onErrorContainer),
-                        border = themedContainerOutlinedButtonBorder(borderColor = cs.onErrorContainer),
+                        colors = themedContainerOutlinedButtonColors(contentColor = cs.error),
+                        border = themedContainerOutlinedButtonBorder(borderColor = cs.error),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Copy,
@@ -889,8 +870,8 @@ fun LoadUrlCautionModal(
                         Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(if (linkCopied) R.string.shell_action_link_copied else R.string.shell_action_copy_link))
                     }
-                }
-            }
+                },
+            )
         }
     }
 }

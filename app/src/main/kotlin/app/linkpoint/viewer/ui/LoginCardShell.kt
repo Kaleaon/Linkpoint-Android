@@ -4,12 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,7 +15,6 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -25,9 +22,10 @@ import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -56,35 +54,13 @@ internal fun LoginHandoffBanner(
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
     }
-    val handoffColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = LocalLinkpointLook.current.cardShape,
-        containerColor = handoffColors.container,
-        contentColor = handoffColors.content,
-        borderColor = cs.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("login_handoff_banner"),
-    ) {
-        Row(
-            modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Info,
-                contentDescription = null,
-                tint = handoffColors.content,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = handoffText,
-                style = MaterialTheme.typography.bodySmall,
-                color = handoffColors.content,
-            )
-        }
-    }
+    ThemedInlineStatusBanner(
+        message = handoffText,
+        tone = StatusBadgeTone.PRIMARY,
+        icon = LinkpointIcons.Status.Info,
+        liveRegionMode = null,
+        modifier = Modifier.testTag("login_handoff_banner"),
+    )
 }
 
 @Composable

@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -218,6 +219,11 @@ internal fun WorldTargetPickerSheet(
     }
 
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
+    val effectiveFilter = if (!canShowNearby && selectedFilter == TargetPickerFilter.AVATARS) {
+        TargetPickerFilter.ALL
+    } else {
+        selectedFilter
+    }
 
     val entries by produceState<List<TargetPickerEntry>>(
         initialValue = emptyList(),
@@ -481,6 +487,7 @@ private fun TargetPickerRow(
 
     ThemedClickableSurface(
         onClick = onClick,
+        role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         color = containerColor,
         contentColor = contentColor,

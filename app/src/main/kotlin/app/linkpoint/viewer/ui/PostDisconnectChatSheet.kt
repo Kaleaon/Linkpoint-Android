@@ -4,13 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
@@ -25,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -45,23 +42,21 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatIntelligenceController
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import java.util.UUID
 
@@ -320,43 +315,15 @@ internal fun PostDisconnectChatSheet(
                         )
                     }
 
-                    ThemedSurface(
-                        shape = MaterialTheme.shapes.medium,
-                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                        contentColor = cs.error,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.error),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("post_disconnect_chat_banner"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                            horizontalArrangement = Arrangement.spacedBy(spacing),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.Warning,
-                                contentDescription = null,
-                                tint = cs.error,
-                                modifier = Modifier
-                                    .padding(top = 1.dp)
-                                    .size(18.dp),
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.login_disconnect_chat_sheet_banner,
-                                    notice.typedReason.formatLocalized(notice.regionName),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.error,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .linkpointAssertiveAlert(),
-                            )
-                        }
-                    }
+                    ThemedInlineStatusBanner(
+                        message = stringResource(
+                            R.string.login_disconnect_chat_sheet_banner,
+                            notice.typedReason.formatLocalized(notice.regionName),
+                        ),
+                        tone = StatusBadgeTone.ERROR,
+                        icon = LinkpointIcons.Status.Warning,
+                        modifier = Modifier.testTag("post_disconnect_chat_banner"),
+                    )
 
                     ThemedSegmentedSubViewBar(
                         entries = POST_DISCONNECT_CHAT_TABS,

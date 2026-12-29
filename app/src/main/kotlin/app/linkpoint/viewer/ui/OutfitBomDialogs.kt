@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,13 +60,14 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -603,32 +605,21 @@ internal fun AppearanceSyncStatusBanner(
 
         is AppearanceSyncState.Uploading, is AppearanceSyncState.Baking -> {
             val statusMessage = syncState.formatLocalized()
-            ThemedSurface(
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.surfaceContainer,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
-                modifier = modifier.fillMaxWidth().testTag("bom_rebake_progress_banner"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .linkpointPoliteStatus(statusMessage, mergeDescendants = true),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
+            ThemedInlineStatusBanner(
+                message = if (syncState is AppearanceSyncState.Uploading) {
+                    stringResource(R.string.settings_outfits_appearance_shape_uploading)
+                } else {
+                    stringResource(R.string.settings_outfits_appearance_shape_baking)
+                },
+                tone = StatusBadgeTone.PRIMARY,
+                icon = null,
+                leadingContent = {
                     CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                    Text(
-                        text = if (syncState is AppearanceSyncState.Uploading) {
-                            stringResource(R.string.settings_outfits_appearance_shape_uploading)
-                        } else {
-                            stringResource(R.string.settings_outfits_appearance_shape_baking)
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
-                    )
-                }
-            }
+                },
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionAnnouncement = statusMessage,
+                modifier = modifier.testTag("bom_rebake_progress_banner"),
+            )
         }
 
         is AppearanceSyncState.Succeeded -> {
@@ -652,24 +643,14 @@ internal fun AppearanceSyncStatusBanner(
 
         is AppearanceSyncState.Failed -> {
             val failedMessage = syncState.formatLocalized()
-            ThemedSurface(
-                shape = MaterialTheme.shapes.small,
-                containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.error),
-                modifier = modifier.fillMaxWidth().testTag("bom_rebake_error_banner"),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Icon(LinkpointIcons.Status.ErrorOutline, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.error)
-                    Text(
-                        text = failedMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onErrorContainer,
-                        modifier = Modifier.weight(1f).linkpointPoliteStatus(),
-                    )
+            ThemedInlineStatusBanner(
+                message = failedMessage,
+                tone = StatusBadgeTone.ERROR,
+                icon = LinkpointIcons.Status.ErrorOutline,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = modifier.testTag("bom_rebake_error_banner"),
+                trailingAction = {
                     ThemedButton(
                         onClick = onRebake,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_rebake_retry_button"),
@@ -677,8 +658,8 @@ internal fun AppearanceSyncStatusBanner(
                     ) {
                         Text(stringResource(R.string.settings_outfits_appearance_retry))
                     }
-                }
-            }
+                },
+            )
         }
     }
 }

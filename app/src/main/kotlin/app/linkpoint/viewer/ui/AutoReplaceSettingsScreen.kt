@@ -59,19 +59,19 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -361,13 +361,13 @@ internal fun AutoReplaceSettingsScreen(
             // Optional inline status / validation error banner
             statusBanner?.let { bannerText ->
                 item(key = "status_banner") {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        containerColor = if (statusIsError) cs.errorContainer else cs.primaryContainer,
-                        contentColor = if (statusIsError) cs.onErrorContainer else cs.onPrimaryContainer,
-                        useDefaultBorder = false,
+                    ThemedInlineStatusBanner(
+                        message = bannerText,
+                        tone = if (statusIsError) StatusBadgeTone.ERROR else StatusBadgeTone.PRIMARY,
+                        icon = null,
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        liveRegionAnnouncement = if (statusIsError) null else bannerText,
                         modifier = Modifier
-                            .fillMaxWidth()
                             .then(
                                 if (look.cardStackSpacing == 0.dp) {
                                     Modifier.padding(bottom = look.listSpacing)
@@ -375,24 +375,8 @@ internal fun AutoReplaceSettingsScreen(
                                     Modifier
                                 },
                             )
-                            .testTag("auto_replace_status_banner")
-                            .then(
-                                if (statusIsError) {
-                                    Modifier.linkpointAssertiveAlert()
-                                } else {
-                                    Modifier.linkpointPoliteStatus(bannerText)
-                                },
-                            ),
-                    ) {
-                        Text(
-                            text = bannerText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(
-                                horizontal = densityTokens.menuItemHorizontalPadding,
-                                vertical = densityTokens.rowVerticalPadding,
-                            ),
-                        )
-                    }
+                            .testTag("auto_replace_status_banner"),
+                    )
                 }
             }
 
