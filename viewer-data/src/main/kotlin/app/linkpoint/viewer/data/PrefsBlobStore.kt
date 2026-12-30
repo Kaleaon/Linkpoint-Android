@@ -142,6 +142,18 @@ interface PrefsBlobStore {
      * pruning empty parent directories up to the store root while leaving user-authored blobs untouched.
      */
     fun reclaimMuteListBytes(bytesToFree: Long): PurgeResult
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes of user-authored blobs
+     * (`accounts/`, `legacy_accounts/`, `grids/`) while never touching `mutes/`. Evicts inactive
+     * scopes first, protects [activeAccountScope] and [activeGridKey] until inactive scopes are
+     * exhausted, and invalidates deleted entries from the in-memory cache.
+     */
+    fun reclaimUserBlobBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+        activeGridKey: String? = null,
+    ): PurgeResult
 }
 
 /**
@@ -157,9 +169,15 @@ interface PrefsBlobStore {
 class FileBackedPrefsBlobStore(
     val rootDir: File,
     private val maxCacheEntries: Int = DEFAULT_MAX_CACHE_ENTRIES,
+    maxUserBlobBytes: Long = DEFAULT_MAX_USER_BLOB_BYTES,
 ) : PrefsBlobStore {
 
     override val isFileBacked: Boolean = true
+
+    @Volatile
+    private var effectiveMaxUserBlobBytes: Long = maxUserBlobBytes.coerceAtLeast(0L)
+
+    val maxUserBlobBytes: Long get() = effectiveMaxUserBlobBytes
 
     private data class CacheKey(
         val namespace: PrefsBlobNamespace,
@@ -218,6 +236,9 @@ class FileBackedPrefsBlobStore(
                 cache[key] = payload
             } else {
                 val _ = cache.remove(key)
+            }
+            if (!namespace.isMuteList && effectiveMaxUserBlobBytes > 0L) {
+                enforceUserBlobByteCapLocked(protectedFile = target)
             }
             return true
         }
@@ -545,6 +566,164 @@ class FileBackedPrefsBlobStore(
         }
     }
 
+    override fun reclaimUserBlobBytes(
+        bytesToFree: Long,
+        activeAccountScope: String?,
+        activeGridKey: String?,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            reclaimUserBlobFilesLocked(
+                bytesToFree = bytesToFree,
+                activeAccountScope = activeAccountScope,
+                activeGridKey = activeGridKey,
+                protectedFile = null,
+                allowProtectedFallback = true,
+            )
+        }
+    }
+
+    private data class UserBlobVictim(
+        val file: File,
+        val cacheKey: CacheKey?,
+        val bytes: Long,
+        val lastModifiedMs: Long,
+        val isProtected: Boolean,
+    )
+
+    private fun enforceUserBlobByteCapLocked(protectedFile: File) {
+        val total = totalUserBlobBytesLocked()
+        val excess = total - effectiveMaxUserBlobBytes
+        if (excess <= 0L) return
+        val _ = reclaimUserBlobFilesLocked(
+            bytesToFree = excess,
+            activeAccountScope = null,
+            activeGridKey = null,
+            protectedFile = protectedFile,
+            allowProtectedFallback = false,
+        )
+    }
+
+    private fun totalUserBlobBytesLocked(): Long {
+        var total = 0L
+        if (gridsRoot.isDirectory) total += AccountGridStorageHelper.directoryBytes(gridsRoot)
+        if (accountsRoot.isDirectory) total += AccountGridStorageHelper.directoryBytes(accountsRoot)
+        if (legacyAccountsRoot.isDirectory) total += AccountGridStorageHelper.directoryBytes(legacyAccountsRoot)
+        return total
+    }
+
+    private fun reclaimUserBlobFilesLocked(
+        bytesToFree: Long,
+        activeAccountScope: String?,
+        activeGridKey: String?,
+        protectedFile: File?,
+        allowProtectedFallback: Boolean,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val namespaceByFileName = PrefsBlobNamespace.entries
+            .filter { !it.isMuteList }
+            .associateBy { it.fileName }
+        val protectedCanonicalFile = protectedFile?.let { runCatching { it.canonicalFile }.getOrElse { _ -> it.absoluteFile } }
+        val normalizedActiveAccount = activeAccountScope?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { ChatLogStore.sanitizeKey(it) }
+            ?.let(::sanitizePathSegment)
+        val activeAccountDirCanonical = normalizedActiveAccount?.let { scope ->
+            val canonical = ChatLogStore.parseCanonicalAccountScope(scope)
+            val dir = if (canonical != null) {
+                AccountGridStorageHelper.resolveAccountKey(accountsRoot, scope)?.dir
+            } else {
+                File(legacyAccountsRoot, scope)
+            }
+            dir?.let { runCatching { it.canonicalFile }.getOrElse { _ -> it.absoluteFile } }
+        }
+        val activeGridSafe = activeGridKey?.trim()?.takeIf { it.isNotEmpty() }?.let(GridCacheKey::sanitize)
+
+        val victims = ArrayList<UserBlobVictim>()
+        if (legacyAccountsRoot.isDirectory) {
+            for (legacyDir in legacyAccountsRoot.listFiles().orEmpty()) {
+                if (!legacyDir.isDirectory) continue
+                val dirCanonical = runCatching { legacyDir.canonicalFile }.getOrElse { legacyDir.absoluteFile }
+                val dirProtected = activeAccountDirCanonical != null && dirCanonical == activeAccountDirCanonical
+                for (file in legacyDir.listFiles().orEmpty()) {
+                    if (!file.isFile) continue
+                    val fileCanonical = runCatching { file.canonicalFile }.getOrElse { file.absoluteFile }
+                    val ns = namespaceByFileName[file.name]
+                    victims += UserBlobVictim(
+                        file = file,
+                        cacheKey = ns?.let { CacheKey(it, legacyDir.name) },
+                        bytes = file.length().coerceAtLeast(0L),
+                        lastModifiedMs = file.lastModified(),
+                        isProtected = dirProtected || (protectedCanonicalFile != null && fileCanonical == protectedCanonicalFile),
+                    )
+                }
+            }
+        }
+        if (accountsRoot.isDirectory) {
+            for (gridDir in accountsRoot.listFiles().orEmpty()) {
+                if (!gridDir.isDirectory) continue
+                for (accountDir in gridDir.listFiles().orEmpty()) {
+                    if (!accountDir.isDirectory) continue
+                    val dirCanonical = runCatching { accountDir.canonicalFile }.getOrElse { accountDir.absoluteFile }
+                    val dirProtected = activeAccountDirCanonical != null && dirCanonical == activeAccountDirCanonical
+                    val scopeKey = "${gridDir.name}_${accountDir.name}"
+                    for (file in accountDir.listFiles().orEmpty()) {
+                        if (!file.isFile) continue
+                        val fileCanonical = runCatching { file.canonicalFile }.getOrElse { file.absoluteFile }
+                        val ns = namespaceByFileName[file.name]
+                        victims += UserBlobVictim(
+                            file = file,
+                            cacheKey = ns?.let { CacheKey(it, scopeKey) },
+                            bytes = file.length().coerceAtLeast(0L),
+                            lastModifiedMs = file.lastModified(),
+                            isProtected = dirProtected || (protectedCanonicalFile != null && fileCanonical == protectedCanonicalFile),
+                        )
+                    }
+                }
+            }
+        }
+        if (gridsRoot.isDirectory) {
+            for (gridDir in gridsRoot.listFiles().orEmpty()) {
+                if (!gridDir.isDirectory) continue
+                val gridProtected = activeGridSafe != null && GridCacheKey.sanitize(gridDir.name) == activeGridSafe
+                for (file in gridDir.listFiles().orEmpty()) {
+                    if (!file.isFile) continue
+                    val fileCanonical = runCatching { file.canonicalFile }.getOrElse { file.absoluteFile }
+                    val ns = namespaceByFileName[file.name]
+                    victims += UserBlobVictim(
+                        file = file,
+                        cacheKey = ns?.let { CacheKey(it, gridDir.name) },
+                        bytes = file.length().coerceAtLeast(0L),
+                        lastModifiedMs = file.lastModified(),
+                        isProtected = gridProtected || (protectedCanonicalFile != null && fileCanonical == protectedCanonicalFile),
+                    )
+                }
+            }
+        }
+        if (victims.isEmpty()) return PurgeResult()
+
+        val inactive = victims.filterNot { it.isProtected }
+            .sortedWith(compareBy<UserBlobVictim> { it.lastModifiedMs }.thenBy { it.file.absolutePath })
+        val protected = if (allowProtectedFallback) {
+            victims.filter { it.isProtected }
+                .sortedWith(compareBy<UserBlobVictim> { it.lastModifiedMs }.thenBy { it.file.absolutePath })
+        } else {
+            emptyList()
+        }
+
+        var freedBytes = 0L
+        var filesRemoved = 0
+        for (victim in inactive + protected) {
+            if (freedBytes >= bytesToFree) break
+            if (runCatching { victim.file.delete() }.getOrDefault(false)) {
+                victim.cacheKey?.let { val _ = cache.remove(it) }
+                freedBytes += victim.bytes
+                filesRemoved += 1
+                AccountGridStorageHelper.pruneEmptyParents(rootDir, victim.file.parentFile)
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = freedBytes)
+    }
+
     private fun scopeMatchesGridScopes(
         namespace: PrefsBlobNamespace,
         scopeKey: String,
@@ -625,6 +804,7 @@ class FileBackedPrefsBlobStore(
 
     companion object {
         const val DEFAULT_MAX_CACHE_ENTRIES: Int = 16
+        const val DEFAULT_MAX_USER_BLOB_BYTES: Long = 4L * 1024L * 1024L
         private const val DIR_MUTES = "mutes"
         private const val DIR_GRIDS = "grids"
         private const val DIR_ACCOUNTS = "accounts"
@@ -703,4 +883,10 @@ class SharedPreferencesPrefsBlobStore(
     override fun sharedLegacyUserBlobBytesOnDisk(): Long = 0L
 
     override fun reclaimMuteListBytes(bytesToFree: Long): PurgeResult = PurgeResult()
+
+    override fun reclaimUserBlobBytes(
+        bytesToFree: Long,
+        activeAccountScope: String?,
+        activeGridKey: String?,
+    ): PurgeResult = PurgeResult()
 }

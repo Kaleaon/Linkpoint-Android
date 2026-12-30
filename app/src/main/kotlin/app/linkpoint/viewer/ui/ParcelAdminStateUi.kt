@@ -521,8 +521,17 @@ internal fun ParcelAccessResidentSuggestions(
                 sourceLabels = residentSourceLabels,
             ).take(8)
         }
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
     val suggestionDensityTokens = LocalLinkpointLook.current.densityTokens
     for (suggestion in suggestions) {
+        val displaySuggestionName = resolveParcelAccessResidentLabel(
+            rawLabel = suggestion.name,
+            agentId = suggestion.agentId,
+            selfId = host.session.selfId,
+            hideNames = privacyPolicy.hideNames,
+            anonymousLabel = anonymousResidentLabel,
+        )
         AdaptiveContentActionRow(
             modifier = Modifier.fillMaxWidth(),
             content = {
@@ -537,7 +546,7 @@ internal fun ParcelAccessResidentSuggestions(
                         .testTag("parcel_resident_suggestion_${suggestion.agentId}"),
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(suggestion.name, style = MaterialTheme.typography.bodySmall)
+                    Text(displaySuggestionName, style = MaterialTheme.typography.bodySmall)
                     Text(
                         suggestion.source,
                         style = MaterialTheme.typography.labelSmall,
@@ -556,7 +565,10 @@ internal fun ParcelAccessResidentSuggestions(
                                     ).distinctBy { it.agentId },
                             )
                         ) {
-                            onAccessMutationResult(true, ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, suggestion.name))
+                            onAccessMutationResult(
+                                true,
+                                ctx.getString(R.string.settings_parcel_admin_allowed_requested_named, displaySuggestionName),
+                            )
                         } else {
                             onAccessMutationResult(false, ctx.getString(R.string.settings_parcel_admin_not_authorized))
                         }

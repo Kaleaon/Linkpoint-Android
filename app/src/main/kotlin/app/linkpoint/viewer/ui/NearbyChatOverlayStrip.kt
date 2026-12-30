@@ -36,6 +36,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatFontSize
@@ -227,11 +228,34 @@ internal fun formatNearbyChatToastPreview(
     redactedSender: String,
     redactedBody: String,
     labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    hideNames: Boolean = false,
+    selfId: UUID? = null,
+    anonymousResidentLabel: String = PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME,
 ): Pair<String, String> = if (privacyShieldActive) {
     redactedSender to redactedBody
 } else {
-    val sender = AccessibleControlsDefaults.formatChatSenderHeader(entry, labels)
-    val body = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry, labels)
+    val displaySender = NearbyChatNamePolicy.displayChatEntrySender(
+        entry = entry,
+        selfId = selfId,
+        canShowNames = !hideNames,
+        localizedFallback = anonymousResidentLabel,
+        systemNoticeLabel = labels.systemNotice,
+    )
+    val sender = AccessibleControlsDefaults.formatChatSenderHeader(
+        fromName = displaySender,
+        outgoing = entry.outgoing,
+        labels = labels,
+    )
+    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry, labels)
+    val body = if (entry.kind == ChatKind.SYSTEM && hideNames) {
+        PrivacyShieldPolicy.redactSystemChatText(
+            rawText = rawBody,
+            hideNames = true,
+            residentFallback = anonymousResidentLabel,
+        )
+    } else {
+        rawBody
+    }
     sender to body
 }
 
@@ -244,6 +268,8 @@ internal fun NearbyChatOverlayStrip(
     onTapToast: () -> Unit,
     modifier: Modifier = Modifier,
     chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
+    hideNames: Boolean = LocalDisplayPrivacyPolicy.current.hideNames,
+    selfId: UUID? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -263,6 +289,7 @@ internal fun NearbyChatOverlayStrip(
     val openHistoryActionLabel = stringResource(R.string.world_chat_toast_open_history_action)
     val redactedSender = stringResource(R.string.privacy_shield_redacted_chat_sender)
     val redactedBody = stringResource(R.string.privacy_shield_redacted_chat_body)
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
 
     Column(
         modifier = modifier
@@ -296,6 +323,9 @@ internal fun NearbyChatOverlayStrip(
                 redactedSender = redactedSender,
                 redactedBody = redactedBody,
                 labels = chatAnnounceLabels,
+                hideNames = hideNames,
+                selfId = selfId,
+                anonymousResidentLabel = anonymousResidentLabel,
             )
             val basePillContainerAlpha = resolveNearbyChatToastSurfaceAlpha(
                 pack = pack,

@@ -8693,11 +8693,14 @@
     <string name="settings_graphics_badge_filament_only">Nur Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regler: Ausgewogen</string>
     <string name="settings_graphics_badge_governor_conserve">Regler: Sparen</string>
+    <string name="settings_graphics_badge_hardware_limit">Hardwarelimit</string>
     <string name="settings_graphics_badge_thermal_limit">Thermisches Limit</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Energiesparmodus (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Aktiv — 3D-Auflösung reduziert (Skalierung 50%–72%) und Bildrate auf 30 FPS begrenzt für längere Akkulaufzeit</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Vom Android-Spielmodus (Akku) verwaltet</string>
     <string name="settings_graphics_battery_saver_summary_off">Aus — senkt 3D-Renderauflösung und begrenzt Bildrate auf 30 FPS für mobile Energieeffizienz</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">Vom System-Energiesparmodus verwaltet</string>
     <string name="settings_graphics_bloom_strength_label">Bloom-Leuchtstärke</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Pausiert, solange der Energiesparmodus aktiv ist</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Auf eingeschränkten Geräten deaktiviert, da Bloom begrenzt ist</string>
@@ -8726,6 +8729,7 @@
     <string name="settings_graphics_effects_budget_ultra">Extrem</string>
     <string name="settings_graphics_fog_density_label">Atmosphärische Nebeldichte</string>
     <string name="settings_graphics_fog_density_summary">Skaliert höhenabhängigen Dunst und gerichtete Sonnenstreuung</string>
+    <string name="settings_graphics_fps_value">%1$d B/s</string>
     <string name="settings_graphics_game_mode_badge">Spielmodus: %1$s</string>
     <string name="settings_graphics_game_mode_battery">Akku</string>
     <string name="settings_graphics_game_mode_custom">Benutzerdefiniert</string>
@@ -8789,6 +8793,8 @@
     <string name="settings_graphics_max_objects_label">Max. gerenderte Objekte</string>
     <string name="settings_graphics_max_objects_summary">Begrenzt gleichzeitig sichtbare Objekte nahe der Kamera gegen CPU/GPU-Aussetzer</string>
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">Auf eingeschränkten Geräten zum Schutz des Texturspeichers auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">Durch GPU-Hardwarelimits auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
     <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo-Doppelaugenmodus</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Laufzeit: %1$s · Aktiv (%2$s mm IPD)</string>
@@ -8931,6 +8937,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">Thermik</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Hz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Thermisch</string>
+    <string name="settings_graphics_vsync_live_target_compact">Aktuelles Ziel: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR Runtime</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / Stereo-IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR Runtime</string>
@@ -15387,6 +15394,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_delink">Trennen</string>
     <string name="world_build_studio_description">Beschreibung</string>
     <string name="world_build_studio_discard_body">Du hast ungespeicherte Objektänderungen. Verwerfen und das Studio schließen?</string>
+    <string name="world_build_studio_display_overlays_section_title">Anzeige-Overlays</string>
     <string name="world_build_studio_edit">Bearbeiten</string>
     <string name="world_build_studio_edit_linked">Verknüpfte Teile bearbeiten</string>
     <string name="world_build_studio_edit_permissions">Berechtigungen bearbeiten</string>
@@ -15957,6 +15965,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_shininess_low">Niedrig</string>
     <string name="world_build_studio_shininess_medium">Mittel</string>
     <string name="world_build_studio_shininess_none">Keiner</string>
+    <string name="world_build_studio_show_hidden_selection_label">Verdeckte Auswahl anzeigen</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Umrisse ausgewählter Objekte durch Wände und Geometrie zeichnen</string>
+    <string name="world_build_studio_show_light_radius_label">Lichtradius für Auswahl anzeigen</string>
+    <string name="world_build_studio_show_light_radius_summary">3D-Reichweite von Punktlichtern um ausgewählte Lichter anzeigen</string>
     <string name="world_build_studio_size_copied">Größe kopiert</string>
     <string name="world_build_studio_size_lock_ratio_cd">Seitenverhältnis der Größe sperren</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Entsperrt</string>

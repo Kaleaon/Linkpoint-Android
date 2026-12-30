@@ -8425,11 +8425,14 @@
     <string name="settings_graphics_badge_filament_only">Filament 전용</string>
     <string name="settings_graphics_badge_governor_balanced">거버너: 균형</string>
     <string name="settings_graphics_badge_governor_conserve">거버너: 절전</string>
+    <string name="settings_graphics_badge_hardware_limit">하드웨어 제한</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 배터리 절약 (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">켜짐 — 3D 해상도를 낮추고 (50%–72%) 30 FPS로 제한하여 모바일 배터리를 절약합니다</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Android 게임 모드(배터리)에서 관리됨</string>
     <string name="settings_graphics_battery_saver_summary_off">꺼짐 — 3D 렌더링 해상도를 줄이고 30 FPS로 제한해 전력 효율을 높입니다</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">시스템 절전 모드에서 관리됨</string>
     <string name="settings_graphics_bloom_strength_label">블룸 발광 강도</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">배터리 절약 모드가 켜져 있는 동안 일시 중지됨</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">제한 기기에서 블룸이 차단되어 비활성화됨</string>
@@ -8458,6 +8461,7 @@
     <string name="settings_graphics_effects_budget_ultra">최고</string>
     <string name="settings_graphics_fog_density_label">대기 안개 밀도</string>
     <string name="settings_graphics_fog_density_summary">고도별 대기 연무와 방향성 태양 산란을 조절합니다</string>
+    <string name="settings_graphics_fps_value">%1$d 프레임</string>
     <string name="settings_graphics_game_mode_badge">게임 모드: %1$s</string>
     <string name="settings_graphics_game_mode_battery">배터리</string>
     <string name="settings_graphics_game_mode_custom">사용자 지정</string>
@@ -8519,6 +8523,8 @@
     <string name="settings_graphics_max_objects_label">최대 렌더링 오브젝트 수</string>
     <string name="settings_graphics_max_objects_summary">카메라에 가까운 동시 표시 오브젝트 수를 제한해 CPU/GPU 끊김을 방지합니다</string>
     <string name="settings_graphics_max_texture_res_summary">월드 및 아바타 텍스처 디코딩 크기를 제한(GPU 하드웨어 한도로 제한)하여 선명도와 메모리 사용량의 균형을 맞춥니다</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">제약 기기에서는 텍스처 메모리 보호를 위해 %1$dpx로 제한됩니다. 저장된 설정은 유지됩니다.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">GPU 하드웨어 제한으로 인해 %1$dpx로 제한됩니다. 저장된 설정은 유지됩니다.</string>
     <string name="settings_graphics_max_texture_res_title">최대 텍스처 해상도</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / 스테레오 양안 모드</string>
     <string name="settings_graphics_openxr_stereo_summary_active">런타임: %1$s · 활성 (%2$s mm IPD)</string>
@@ -8659,6 +8665,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">발열</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">발열</string>
+    <string name="settings_graphics_vsync_live_target_compact">실시간 목표: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR 런타임</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / 스테레오 IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR 런타임</string>
@@ -14857,6 +14864,7 @@
     <string name="world_build_studio_delink">팟캐스트</string>
     <string name="world_build_studio_description">의 특징</string>
     <string name="world_build_studio_discard_body">저장되지 않은 오브젝트 변경 사항이 있습니다. 변경 사항을 버리고 스튜디오를 닫으시겠습니까?</string>
+    <string name="world_build_studio_display_overlays_section_title">표시 오버레이</string>
     <string name="world_build_studio_edit">편집</string>
     <string name="world_build_studio_edit_linked">링크된 파트 편집</string>
     <string name="world_build_studio_edit_permissions">편집 권한</string>
@@ -15410,6 +15418,10 @@
     <string name="world_build_studio_shininess_low">낮음</string>
     <string name="world_build_studio_shininess_medium">중간</string>
     <string name="world_build_studio_shininess_none">없음</string>
+    <string name="world_build_studio_show_hidden_selection_label">숨겨진 선택 항목 표시</string>
+    <string name="world_build_studio_show_hidden_selection_summary">벽과 지오메트리 너머로 선택한 오브젝트의 윤곽선을 그립니다</string>
+    <string name="world_build_studio_show_light_radius_label">선택 항목의 조명 반경 표시</string>
+    <string name="world_build_studio_show_light_radius_summary">선택한 점광원의 3D 도달 범위를 미리 봅니다</string>
     <string name="world_build_studio_size_copied">크기가 복사되었습니다</string>
     <string name="world_build_studio_size_lock_ratio_cd">크기 비율 잠금</string>
     <string name="world_build_studio_size_lock_ratio_state_off">잠금 해제됨</string>

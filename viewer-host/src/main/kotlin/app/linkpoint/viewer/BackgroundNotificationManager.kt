@@ -1284,7 +1284,13 @@ class BackgroundNotificationManager constructor(
             offer: PendingOffer,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
             canShowNames: Boolean = true,
-        ): String = formatBackgroundOfferLine(offer = offer, strings = strings, canShowNames = canShowNames)
+            canShowLocation: Boolean = true,
+        ): String = formatBackgroundOfferLine(
+            offer = offer,
+            strings = strings,
+            canShowNames = canShowNames,
+            canShowLocation = canShowLocation,
+        )
 
         fun formatPaymentNoticeLine(
             notice: PaymentNotice,
@@ -1326,16 +1332,17 @@ class BackgroundNotificationManager constructor(
         fun formatNotificationRecordLine(
             record: NotificationRecord,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
-        ): String {
-            val title = record.title.trim()
-            val body = record.body.trim().replace('\n', ' ')
-            return when {
-                title.isNotEmpty() && body.isNotEmpty() -> "$title: $body"
-                title.isNotEmpty() -> title
-                body.isNotEmpty() -> body
-                else -> strings.worldAlertFallback
-            }
-        }
+            canShowNames: Boolean = true,
+            canShowLocation: Boolean = true,
+        ): String = PrivacyShieldPolicy.formatNotificationRecordLine(
+            record = record,
+            hideNames = !canShowNames,
+            hideLocation = !canShowLocation,
+            anonymousResidentLabel = strings.fallbackResident,
+            worldAlertFallback = strings.worldAlertFallback,
+            lureFallback = strings.offerLureFallback,
+            teleportRequestFallback = strings.offerTeleportRequestFallback,
+        )
 
         fun formatScriptTeleportRequestLine(
             request: app.linkpoint.core.model.ScriptTeleportRequestEvent,

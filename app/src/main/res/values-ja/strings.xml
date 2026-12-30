@@ -8425,11 +8425,14 @@
     <string name="settings_graphics_badge_filament_only">Filament のみ</string>
     <string name="settings_graphics_badge_governor_balanced">ガバナー: バランス</string>
     <string name="settings_graphics_badge_governor_conserve">ガバナー: 省電力</string>
+    <string name="settings_graphics_badge_hardware_limit">ハードウェア制限</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 省電力 (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">オン — 3D解像度を縮小 (50%–72%) し、30 FPS上限でモバイルバッテリーを節約します</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Android ゲームモード（バッテリー）によって管理されています</string>
     <string name="settings_graphics_battery_saver_summary_off">オフ — 3D描画解像度を下げ、30 FPSに制限して消費電力を抑えます</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">システムの省電力モードによって管理されています</string>
     <string name="settings_graphics_bloom_strength_label">ブルーム発光の強さ</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">バッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">制約端末でブルームが制限されているため無効です</string>
@@ -8458,6 +8461,7 @@
     <string name="settings_graphics_effects_budget_ultra">最高</string>
     <string name="settings_graphics_fog_density_label">大気フォグ密度</string>
     <string name="settings_graphics_fog_density_summary">高度に応じた大気のもやと太陽光の散乱を調整します</string>
+    <string name="settings_graphics_fps_value">%1$d フレーム/秒</string>
     <string name="settings_graphics_game_mode_badge">ゲームモード: %1$s</string>
     <string name="settings_graphics_game_mode_battery">バッテリー</string>
     <string name="settings_graphics_game_mode_custom">カスタム</string>
@@ -8519,6 +8523,8 @@
     <string name="settings_graphics_max_objects_label">最大描画オブジェクト数</string>
     <string name="settings_graphics_max_objects_summary">カメラに近い同時表示オブジェクト数を制限し、CPU/GPUの引っかかりを防ぎます</string>
     <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">制約デバイスではテクスチャメモリ保護のため %1$dpx に制限されます。保存済みの設定は保持されます。</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">GPU ハードウェア制限により %1$dpx に制限されます。保存済みの設定は保持されます。</string>
     <string name="settings_graphics_max_texture_res_title">最大テクスチャ解像度</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / ステレオ両眼モード</string>
     <string name="settings_graphics_openxr_stereo_summary_active">ランタイム: %1$s · 有効 (%2$s mm IPD)</string>
@@ -8659,6 +8665,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">発熱</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$dHz（%3$s）</string>
     <string name="settings_graphics_vsync_badge_thermal">発熱</string>
+    <string name="settings_graphics_vsync_live_target_compact">現在の目標: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR ランタイム</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / ステレオ IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR ランタイム</string>
@@ -14857,6 +14864,7 @@
     <string name="world_build_studio_delink">デリンク</string>
     <string name="world_build_studio_description">説明:</string>
     <string name="world_build_studio_discard_body">保存されていないオブジェクトの変更があります。変更を破棄してスタジオを閉じますか？</string>
+    <string name="world_build_studio_display_overlays_section_title">表示オーバーレイ</string>
     <string name="world_build_studio_edit">編集する</string>
     <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
@@ -15410,6 +15418,10 @@
     <string name="world_build_studio_shininess_low">低</string>
     <string name="world_build_studio_shininess_medium">中</string>
     <string name="world_build_studio_shininess_none">なし</string>
+    <string name="world_build_studio_show_hidden_selection_label">隠れた選択を表示</string>
+    <string name="world_build_studio_show_hidden_selection_summary">選択したオブジェクトの輪郭を壁やジオメトリ越しに描画します</string>
+    <string name="world_build_studio_show_light_radius_label">選択中のライト半径を表示</string>
+    <string name="world_build_studio_show_light_radius_summary">選択したポイントライトの3D到達範囲をプレビューします</string>
     <string name="world_build_studio_size_copied">サイズをコピーしました</string>
     <string name="world_build_studio_size_lock_ratio_cd">サイズの縦横比をロック</string>
     <string name="world_build_studio_size_lock_ratio_state_off">ロック解除</string>
