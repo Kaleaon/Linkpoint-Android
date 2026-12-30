@@ -180,50 +180,6 @@ internal fun isNonPbrBomSkinFace(
     !fullbright &&
     pbr == null
 
-/**
- * Returns `true` for explicit glTF 2.0 PBR faces authoring `KHR_materials_diffuse_transmission`
- * (`diffuseTransmissionFactor > 0`) that should route through Filament's `subsurface` shading
- * model (`avatar_skin_sss` / `avatar_skin_sss_mask`) when rendered on opaque or masked lit paths
- * and [allowExtendedPbrPasses] is `true`.
- */
-internal fun isPbrDiffuseTransmissionSubsurfaceFace(
-    pbr: ResolvedPbr?,
-    hud: Boolean = false,
-    fullbright: Boolean = false,
-    allowExtendedPbrPasses: Boolean = true,
-): Boolean = allowExtendedPbrPasses &&
-    !hud &&
-    !fullbright &&
-    pbr != null &&
-    !pbr.unlit &&
-    pbr.diffuseTransmissionFactor.isFinite() &&
-    pbr.diffuseTransmissionFactor > 0f
-
-/**
- * Returns `true` for faces eligible to route through Filament's `subsurface` shading model
- * (`avatar_skin_sss` / `avatar_skin_sss_mask`) on opaque or masked lit paths, combining non-PBR
- * BoM skin attachment faces and glTF `KHR_materials_diffuse_transmission` PBR faces.
- */
-internal fun isSubsurfaceShaderFace(
-    isBom: Boolean,
-    bomSlot: Int?,
-    pbr: ResolvedPbr?,
-    hud: Boolean = false,
-    fullbright: Boolean = false,
-    allowExtendedPbrPasses: Boolean = true,
-): Boolean = isNonPbrBomSkinFace(
-    isBom = isBom,
-    bomSlot = bomSlot,
-    pbr = pbr,
-    hud = hud,
-    fullbright = fullbright,
-) || isPbrDiffuseTransmissionSubsurfaceFace(
-    pbr = pbr,
-    hud = hud,
-    fullbright = fullbright,
-    allowExtendedPbrPasses = allowExtendedPbrPasses,
-)
-
 private fun isKnownSkinBakeSlot(bomSlot: Int?): Boolean = when (bomSlot) {
     AvatarTextureSlots.HEAD_BAKED,
     AvatarTextureSlots.UPPER_BAKED,
@@ -288,9 +244,8 @@ internal fun shouldRebindForRefractTierChange(
 }
 
 /**
- * Returns `true` when a subsurface-eligible face (non-PBR BoM skin attachment or glTF
- * `KHR_materials_diffuse_transmission` PBR face) must rebind between standard/extended lit
- * (`prim_lit` / `prim_lit_ext*` and `_mask` variants) and dedicated subsurface
+ * Returns `true` when a non-PBR BoM skin attachment face must rebind between standard/extended lit
+ * (`prim_lit` / `prim_lit_ext*` and `_mask` variants) and dedicated subsurface skin
  * (`avatar_skin_sss` / `avatar_skin_sss_mask`) shaders due to optional material attachment,
  * thermal/tier changes, or eligibility changes.
  */

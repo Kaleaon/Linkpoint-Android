@@ -114,7 +114,9 @@ fun SettingsChatCommandAndAutoReplaceSection(
         variant = ThemedButtonVariant.TONAL,
     ) {
         Text(
-            viewerStringResource("settings_manage_auto_replace_lists_button", "Manage Auto-Replace Lists (%1\$d)",
+            viewerStringResource(
+                "settings_manage_auto_replace_lists_button",
+                "Manage Auto-Replace Lists (%1\$d)",
                 chatAutoReplaceLists.size,
             ),
         )

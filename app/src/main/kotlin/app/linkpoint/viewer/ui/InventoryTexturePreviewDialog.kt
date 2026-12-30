@@ -45,6 +45,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -60,6 +61,8 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
+import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +72,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+
+private const val TEXTURE_PREVIEW_COMPACT_HEIGHT_FRACTION: Float = 0.34f
+private val TEXTURE_PREVIEW_COMPACT_MIN_HEIGHT = 112.dp
+private val TEXTURE_PREVIEW_PORTRAIT_MIN_HEIGHT = 260.dp
+private val TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT = 300.dp
 
 /**
  * Inline zoomable J2K Texture Preview modal for Inventory texture items (`assetType == 0`).
@@ -403,13 +411,27 @@ fun InventoryTexturePreviewDialog(
             }
 
             val zoomStateDescription = TexturePreviewAccessibility.formatZoomState(zoom, pan).asString()
+            val ambientLayout = LocalWindowLayoutClass.current
+            val effectiveWindowHeightDp = if (ambientLayout != WindowLayoutClass.DEFAULT) {
+                ambientLayout.heightDp.dp
+            } else {
+                currentLinkpointWindowClass().heightDp.dp
+            }
+            val compactPreviewMaxHeight = resolveViewportBoundedCanvasMaxHeight(
+                windowHeightDp = effectiveWindowHeightDp,
+                compactHeightFraction = TEXTURE_PREVIEW_COMPACT_HEIGHT_FRACTION,
+                minHeight = TEXTURE_PREVIEW_COMPACT_MIN_HEIGHT,
+            )
 
             ThemedSurface(
                 containerColor = cs.surfaceContainerHigh,
                 modifier = Modifier
                     .fillMaxWidth()
-                    // guardrail-allow-fixed-dialog-height: fixed-height zoomable texture preview viewport
-                    .heightIn(min = 260.dp, max = 300.dp)
+                    .viewportBoundedHeightIn(
+                        availableMaxHeight = compactPreviewMaxHeight,
+                        minHeight = TEXTURE_PREVIEW_PORTRAIT_MIN_HEIGHT,
+                        maxHeight = TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT,
+                    )
                     .linkpointDpadCapture(
                         shape = MaterialTheme.shapes.medium,
                         baseStateDescription = zoomStateDescription,
@@ -683,17 +705,20 @@ fun InventoryTexturePreviewDialog(
             if (previewBitmap != null) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 if (canSaveAs) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier.selectableGroup(),
-                            horizontalSpacing = 6.dp,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            fillMaxWidth = false,
-                        ) {
+                    AdaptiveContentActionRow(
+                        actionsModifier = Modifier.selectableGroup(),
+                        horizontalSpacing = 6.dp,
+                        compactWidthThreshold = 300.dp,
+                        content = {
+                            Text(
+                                text = stringResource(R.string.commerce_inv_texture_full_perms_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        actions = {
                             for (format in TextureExportFormat.entries) {
                                 ThemedChip(
                                     label = format.displayLabel,
@@ -704,15 +729,8 @@ fun InventoryTexturePreviewDialog(
                                     modifier = Modifier.testTag("texture_preview_format_${format.extension}"),
                                 )
                             }
-                        }
-                        Text(
-                            text = stringResource(R.string.commerce_inv_texture_full_perms_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        },
+                    )
                 } else {
                     Text(
                         text = stringResource(R.string.commerce_inv_texture_save_requires_full_perms),

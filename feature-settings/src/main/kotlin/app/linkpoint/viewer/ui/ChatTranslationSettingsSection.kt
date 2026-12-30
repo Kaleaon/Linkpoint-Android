@@ -152,7 +152,10 @@ fun ChatTranslationSettingsPanel(
 
     ThemedToolPanel(
         title = viewerStringResource("settings_chat_translation_title", "On-Device Chat Translation"),
-        subtitle = viewerPluralStringResource("settings_chat_translation_subtitle", "Target: %1\$s · %2\$d offline pack installed", "Target: %1\$s · %2\$d offline packs installed",
+        subtitle = viewerPluralStringResource(
+            "settings_chat_translation_subtitle",
+            "Target: %1\$s · %2\$d offline pack installed",
+            "Target: %1\$s · %2\$d offline packs installed",
             downloadedModels.size,
             targetSummaryLabel,
             downloadedModels.size,
@@ -292,7 +295,9 @@ fun TranslationTargetLanguageSheet(
     }
     val resolvedAppTargetCode = SupportedTranslationLanguages.normalizeCode(activeLocale.language) ?: "en"
     val resolvedAppTargetName = SupportedTranslationLanguages.displayNameFor(resolvedAppTargetCode, activeLocale)
-    val followAppLabel = viewerStringResource("settings_chat_translation_follow_app_language_summary", "Follow app language (%1\$s)",
+    val followAppLabel = viewerStringResource(
+        "settings_chat_translation_follow_app_language_summary",
+        "Follow app language (%1\$s)",
         resolvedAppTargetName,
     )
     val trimmedQuery = query.trim().lowercase(activeLocale)
@@ -314,6 +319,7 @@ fun TranslationTargetLanguageSheet(
         subtitle = viewerStringResource("settings_chat_translation_picker_subtitle", "Runs privately on device via ML Kit (59 languages)"),
         onClose = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = Modifier.testTag("translation_language_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -465,6 +471,7 @@ fun OfflineLanguagePacksSheet(
         subtitle = viewerStringResource("settings_chat_translation_packs_subtitle", "Download or delete ~30 MB on-device translation models"),
         onClose = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = Modifier.testTag("offline_language_packs_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -530,7 +537,9 @@ fun OfflineLanguagePacksSheet(
                                     LinkpointLoadingState(
                                         layout = LinkpointLoadingLayout.Inline,
                                         size = 20.dp,
-                                        contentDescription = viewerStringResource("settings_chat_translation_pack_downloading", "Downloading…",
+                                        contentDescription = viewerStringResource(
+                                            "settings_chat_translation_pack_downloading",
+                                            "Downloading…",
                                         ),
                                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: compact inline loading indicator inside list row
                                         modifier = Modifier.testTag("offline_pack_progress_${lang.code}"),

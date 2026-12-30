@@ -1008,12 +1008,33 @@ class GlesDiagnosticsTelemetryTest {
         assertEquals(60, acc.drawCalls)
         assertEquals(30_604, acc.triangleCount)
 
+        // Overlay slots accumulate into total drawCalls and triangleCount.
+        val withOverlays = acc.populate(
+            primAndAvatarDrawCalls = 40,
+            primAndAvatarTriangles = 12_000,
+            terrainDrawCalls = 8,
+            terrainTriangles = 16_384,
+            skyAndWaterDrawCalls = 4,
+            skyAndWaterTriangles = 1_200,
+            particleDrawCalls = 3,
+            particleTriangles = 600,
+            hudDrawCalls = 5,
+            hudTriangles = 420,
+            overlayDrawCalls = 9,
+            overlayTriangles = 750,
+        )
+        assertEquals(acc, withOverlays)
+        assertEquals(69, acc.drawCalls)
+        assertEquals(31_354, acc.triangleCount)
+
         // Negative values must be clamped to 0 rather than reducing totals.
         val _ = acc.populate(
             primAndAvatarDrawCalls = 10,
             primAndAvatarTriangles = 500,
             terrainDrawCalls = -2,
             terrainTriangles = -100,
+            overlayDrawCalls = -4,
+            overlayTriangles = -250,
         )
         assertEquals(10, acc.drawCalls)
         assertEquals(500, acc.triangleCount)

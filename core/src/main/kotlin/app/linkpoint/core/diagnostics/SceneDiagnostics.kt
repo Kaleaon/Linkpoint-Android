@@ -317,6 +317,39 @@ data class RenderDebugFilter(
         if (isPrim && !showPrims) return false
         return true
     }
+
+    /**
+     * Evaluates whether an object is eligible to draw in reflection/probe passes, bypassing only
+     * mouselook self-hiding while still enforcing explicit debug overrides (`showSelfAvatar`,
+     * `showSelfAttachments`, `hiddenLocalIds`, `isolatedLocalId`, and geometry-type toggles).
+     */
+    fun shouldDrawObjectForReflection(
+        localId: Long,
+        isAvatar: Boolean,
+        isSelfAvatar: Boolean,
+        isAttachment: Boolean,
+        isSelfAttachment: Boolean,
+        isMesh: Boolean,
+        isSculpt: Boolean,
+        isPrim: Boolean,
+        isReflectionProbe: Boolean = false,
+        attachmentPoint: Int = 0,
+        isFriendAvatar: Boolean = false,
+    ): Boolean = shouldDrawObject(
+        localId = localId,
+        isAvatar = isAvatar,
+        isSelfAvatar = isSelfAvatar,
+        isAttachment = isAttachment,
+        isSelfAttachment = isSelfAttachment,
+        isMesh = isMesh,
+        isSculpt = isSculpt,
+        isPrim = isPrim,
+        isMouselook = false,
+        isReflectionProbe = isReflectionProbe,
+        attachmentPoint = attachmentPoint,
+        isRiggedHeadAttachment = false,
+        isFriendAvatar = isFriendAvatar,
+    )
 }
 
 enum class SceneObjectCategory(val label: String) {

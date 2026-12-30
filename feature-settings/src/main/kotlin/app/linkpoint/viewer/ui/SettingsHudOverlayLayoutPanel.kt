@@ -41,7 +41,9 @@ fun SettingsHudOverlayLayoutPanel(
     val snackbarHost = LocalSnackbarHostState.current
     ThemedToolPanel(
         title = viewerStringResource("hud_layout_section_title", "HUD Overlays & Padding"),
-        subtitle = viewerStringResource("hud_layout_panel_subtitle", "Scale %1\$d%% · Padding H %2\$d%% · T %3\$d%% · B %4\$d%%",
+        subtitle = viewerStringResource(
+            "hud_layout_panel_subtitle",
+            "Scale %1\$d%% · Padding H %2\$d%% · T %3\$d%% · B %4\$d%%",
             hudOverlayLayout.globalScalePercent,
             hudOverlayLayout.horizontalPaddingPercent,
             hudOverlayLayout.topPaddingPercent,

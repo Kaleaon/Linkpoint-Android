@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -110,6 +111,7 @@ internal fun PostUnpackTriageSheet(
     }
 
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val scope = rememberCoroutineScope()
@@ -466,7 +468,7 @@ internal fun PostUnpackTriageSheet(
                                                 trashItemIds = allTrashIds,
                                                 executor = activeUndoExecutor,
                                                 undoCoordinator = host.inventoryUndoCoordinator,
-                                                context = host.app,
+                                                context = context,
                                             )
                                             when {
                                                 result.scopeChanged -> onDismiss()
@@ -474,18 +476,18 @@ internal fun PostUnpackTriageSheet(
                                                 result.hasChanges || result.failedCount == 0 -> onCompleted(result)
 
                                                 result.folderMoveFailed && result.failureDetails.isEmpty() ->
-                                                    errorMessage = host.app.getString(R.string.core_notice_inv_move_folder_failed)
+                                                    errorMessage = context.getString(R.string.core_notice_inv_move_folder_failed)
 
                                                 else -> errorMessage = result.failureDetails.joinToString("\n").ifBlank {
-                                                    host.app.getString(R.string.world_action_error_request_failed)
+                                                    context.getString(R.string.world_action_error_request_failed)
                                                 }
                                             }
                                         } catch (err: CancellationException) {
                                             throw err
                                         } catch (err: Exception) {
                                             errorMessage = err.toUserFacingError(
-                                                host.app,
-                                                fallbackMessage = host.app.getString(
+                                                context,
+                                                fallbackMessage = context.getString(
                                                     R.string.world_action_error_request_failed,
                                                 ),
                                             )
