@@ -25,6 +25,7 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AreaSearchItem
@@ -77,6 +78,7 @@ class SplitInspectorContractsComposeRobolectricTest {
         val circuit = Circuit(
             scope = scope,
             remote = InetSocketAddress("127.0.0.1", 12035),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         setSessionField(session, "agentIdBacking", UUID.randomUUID())
         setSessionField(session, "sessionIdBacking", UUID.randomUUID())
