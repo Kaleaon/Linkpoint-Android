@@ -1270,7 +1270,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                                     budgetTier = currentBudget.tier,
                                 )
                             ) {
-                                reflectionCulling.filterPlanarMirrorTransparent(buckets.transparent)
+                                reflectionCulling.filterPlanarMirrorTransparent(buckets.transparent, mirrorPass.mirrorCamPos)
                             } else {
                                 emptyList()
                             }

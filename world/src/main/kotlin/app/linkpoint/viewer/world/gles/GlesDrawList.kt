@@ -568,13 +568,155 @@ internal fun <T> filterOpaqueDrawItemsForReflectionPass(
 )
 
 /**
+ * Reusable primitive scratch workspace for stable back-to-front sorting of transparent draw items
+ * relative to a pass camera position (e.g. planar water or planar mirror reflection passes) without
+ * per-frame allocations or mutating [GlesDrawItem.distSq].
+ */
+class GlesTransparentSortScratch(initialCapacity: Int = 128) {
+    private val initialSize = initialCapacity.coerceAtLeast(16)
+    internal var distSq: FloatArray = FloatArray(initialSize)
+        private set
+    internal var indices: IntArray = IntArray(initialSize)
+        private set
+    internal var auxIndices: IntArray = IntArray(initialSize)
+        private set
+
+    internal fun ensureCapacity(required: Int) {
+        if (required <= distSq.size) return
+        var newCap = distSq.size
+        while (newCap < required) {
+            newCap = if (newCap > Int.MAX_VALUE / 2) required else newCap * 2
+        }
+        distSq = FloatArray(newCap)
+        indices = IntArray(newCap)
+        auxIndices = IntArray(newCap)
+    }
+}
+
+private fun hasValidSortCameraPos(cameraPos: FloatArray?): Boolean = cameraPos != null &&
+    cameraPos.size >= 3 &&
+    cameraPos[0].isFinite() &&
+    cameraPos[1].isFinite() &&
+    cameraPos[2].isFinite()
+
+/**
+ * Stably sorts [items] in-place back-to-front (descending squared distance) relative to
+ * [cameraPos] using [computeGlesDrawItemDistSq] and reusable [scratch] buffers without mutating
+ * [GlesDrawItem.distSq].
+ *
+ * Skips sorting when [items] has fewer than two elements or [cameraPos] does not contain at least
+ * three finite coordinates.
+ */
+fun <T> sortTransparentDrawItemsBackToFront(
+    items: MutableList<GlesDrawItem<T>>,
+    cameraPos: FloatArray?,
+    scratch: GlesTransparentSortScratch? = null,
+) {
+    val n = items.size
+    if (n < 2 || !hasValidSortCameraPos(cameraPos)) return
+    val cam = cameraPos ?: return
+    val camX = cam[0]
+    val camY = cam[1]
+    val camZ = cam[2]
+
+    val work = scratch ?: GlesTransparentSortScratch(n)
+    work.ensureCapacity(n)
+    val dists = work.distSq
+    var alreadySorted = true
+    var prevDist = 0f
+    for (i in 0 until n) {
+        val d = computeGlesDrawItemDistSq(items[i], camX, camY, camZ)
+        dists[i] = d
+        if (i > 0 && prevDist.compareTo(d) < 0) {
+            alreadySorted = false
+        }
+        prevDist = d
+    }
+    if (alreadySorted) return
+
+    val indices = work.indices
+    val aux = work.auxIndices
+    for (i in 0 until n) {
+        indices[i] = i
+    }
+
+    // Stable bottom-up merge sort (with insertion sort for small runs) descending by dists[idx].
+    val runSize = 16
+    var runStart = 0
+    while (runStart < n) {
+        val runEnd = minOf(runStart + runSize, n)
+        for (i in runStart + 1 until runEnd) {
+            val keyIdx = indices[i]
+            val keyDist = dists[keyIdx]
+            var j = i
+            while (j > runStart && dists[indices[j - 1]].compareTo(keyDist) < 0) {
+                indices[j] = indices[j - 1]
+                j--
+            }
+            indices[j] = keyIdx
+        }
+        runStart = runEnd
+    }
+
+    var src = indices
+    var dst = aux
+    var width = runSize
+    while (width < n) {
+        var left = 0
+        while (left < n) {
+            val mid = minOf(left + width, n)
+            val right = minOf(left + width * 2, n)
+            var i = left
+            var j = mid
+            var k = left
+            while (i < mid && j < right) {
+                if (dists[src[i]].compareTo(dists[src[j]]) >= 0) {
+                    dst[k++] = src[i++]
+                } else {
+                    dst[k++] = src[j++]
+                }
+            }
+            while (i < mid) dst[k++] = src[i++]
+            while (j < right) dst[k++] = src[j++]
+            left = right
+        }
+        val tmp = src
+        src = dst
+        dst = tmp
+        width = if (width > Int.MAX_VALUE / 2) n else width * 2
+    }
+
+    // Apply permutation in-place via cycle decomposition without retaining item references.
+    for (start in 0 until n) {
+        var target = src[start]
+        if (target < 0 || target == start) {
+            src[start] = -1
+            continue
+        }
+        val saved = items[start]
+        var cur = start
+        while (target != start) {
+            items[cur] = items[target]
+            src[cur] = -1
+            cur = target
+            target = src[cur]
+        }
+        items[cur] = saved
+        src[cur] = -1
+    }
+}
+
+/**
  * Populates reusable [out] with transparent draw items eligible for the mirrored planar water
- * reflection pass while preserving back-to-front draw order:
+ * reflection pass:
  * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
  * - Excludes items in [allReflectionOnlyLocalIds] that are not in [reflectionOnlyLocalIds]
  *   (e.g. planar-mirror-only or local-probe-only off-frustum items).
  * - Keeps remaining main-pass rigged/unbounded transparent items conservatively and tests static
  *   transparent items against [reflectionCuller] when provided.
+ * - When [cameraPos] has at least three finite coordinates, stably sorts the surviving items
+ *   back-to-front relative to [cameraPos] using [sortScratch] without mutating [transparentItems]
+ *   or [GlesDrawItem.distSq].
  */
 internal fun <T> filterTransparentDrawItemsForReflectionPass(
     transparentItems: List<GlesDrawItem<T>>,
@@ -582,13 +724,23 @@ internal fun <T> filterTransparentDrawItemsForReflectionPass(
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
     allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
-): List<GlesDrawItem<T>> = filterDrawItemsForReflectionPass(
-    items = transparentItems,
-    reflectionCuller = reflectionCuller,
-    reflectionOnlyLocalIds = reflectionOnlyLocalIds,
-    out = out,
-    allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
-)
+    cameraPos: FloatArray? = null,
+    sortScratch: GlesTransparentSortScratch? = null,
+): List<GlesDrawItem<T>> {
+    val shouldSort = hasValidSortCameraPos(cameraPos)
+    val filtered = filterDrawItemsForReflectionPass(
+        items = transparentItems,
+        reflectionCuller = reflectionCuller,
+        reflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        out = out,
+        allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+        copyWhenUnfiltered = shouldSort && transparentItems.size >= 2,
+    )
+    if (shouldSort && filtered === out && out.size >= 2) {
+        sortTransparentDrawItemsBackToFront(out, cameraPos, sortScratch)
+    }
+    return filtered
+}
 
 private fun <T> filterDrawItemsForReflectionPass(
     items: List<GlesDrawItem<T>>,
@@ -596,8 +748,16 @@ private fun <T> filterDrawItemsForReflectionPass(
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
     allReflectionOnlyLocalIds: Set<Long>,
+    copyWhenUnfiltered: Boolean = false,
 ): List<GlesDrawItem<T>> {
-    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return items
+    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) {
+        if (!copyWhenUnfiltered) return items
+        out.clear()
+        for (i in items.indices) {
+            out += items[i]
+        }
+        return out
+    }
     out.clear()
     for (i in items.indices) {
         val item = items[i]
