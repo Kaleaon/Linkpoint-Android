@@ -5,9 +5,9 @@ plugins {
     id("linkpoint.kotlin-compile-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
-    // Intentionally omits alias(libs.plugins.kotlin.compose) so ViewerHost and non-Compose
-    // runtime services compile without Compose IR overhead.
-    alias(libs.plugins.kotlin.serialization)
+    // Intentionally omits alias(libs.plugins.kotlin.compose) and kotlin.serialization
+    // so ViewerHost and non-Compose runtime services compile without Compose or
+    // serialization IR overhead.
 }
 
 val isImportBuild = isImportBuild(project)
@@ -48,7 +48,6 @@ dependencies {
         isTransitive = false
     }
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
     implementation(libs.media3.session)
     implementation(libs.okhttp)
     implementation(libs.play.services.mlkit.language.id)

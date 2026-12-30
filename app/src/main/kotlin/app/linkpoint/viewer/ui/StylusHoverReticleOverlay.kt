@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -35,6 +34,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import kotlin.math.roundToInt
@@ -55,12 +55,13 @@ internal fun resolveStylusReticleHaloColor(
     reticleColor: Color,
     extra: LinkpointColors,
     colorScheme: ColorScheme,
-): Color = ColorContrast.bestOnColor(
-    container = reticleColor,
-    preferred = extra.reticleHalo,
-    alternate = colorScheme.onSurface,
-    minRatio = ColorContrast.WCAG_AA_CHROME,
-)
+    highContrast: Boolean = false,
+): Color = resolveViewportDualToneStrokeColors(
+    strokeColor = reticleColor,
+    preferredHalo = extra.reticleHalo,
+    alternateHalo = colorScheme.onSurface,
+    highContrast = highContrast,
+).halo
 
 /**
  * Lightweight stylus hover reticle and compact target label chip layered above
@@ -85,7 +86,7 @@ internal fun StylusHoverReticleOverlay(
     val safeRightPx = safeDrawingInsets.getRight(density, layoutDirection).toFloat()
     val safeBottomPx = safeDrawingInsets.getBottom(density).toFloat()
     val reticleColor = if (hoverState.isHudTarget) cs.tertiary else cs.primary
-    val haloColor = resolveStylusReticleHaloColor(reticleColor, lp, cs)
+    val haloColor = resolveStylusReticleHaloColor(reticleColor, lp, cs, highContrast = look.highContrast)
     val ringRadiusPx = with(density) { 12.dp.toPx() }
     val innerDotRadiusPx = with(density) { 2.5.dp.toPx() }
     val dotHaloPadPx = with(density) { 1.25.dp.toPx() }

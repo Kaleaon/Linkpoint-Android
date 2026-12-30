@@ -639,9 +639,12 @@ fun TeleportModalSheetContent(
                     val errorMessage = teleport.error
                     if (!errorMessage.isNullOrBlank() && errorMessage != teleport.statusText) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                        ThemedInlineStatusBanner(
+                            message = errorMessage,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
+                            modifier = Modifier.testTag("teleport_error_message"),
                         )
                     }
                     val currentRating = accountMaturity.current
@@ -651,8 +654,8 @@ fun TeleportModalSheetContent(
                             stringResource(teleportMaturityLabelResId(it))
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = if (maxLabel != null) {
+                        ThemedInlineStatusBanner(
+                            message = if (maxLabel != null) {
                                 stringResource(
                                     R.string.teleport_maturity_account_summary,
                                     currentLabel,
@@ -664,9 +667,9 @@ fun TeleportModalSheetContent(
                                     currentLabel,
                                 )
                             },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = cs.onErrorContainer,
-                            ),
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
                             modifier = Modifier.testTag("teleport_maturity_account_summary"),
                         )
                     }

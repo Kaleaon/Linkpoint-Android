@@ -32,7 +32,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,6 +77,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -139,6 +142,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -9558,6 +9562,202 @@ class DesktopChromeComposeRobolectricTest {
 
         assertTrue(clickedDockButtons.isEmpty())
         assertTrue(dispatchedActions.isEmpty())
+    }
+
+    @Test
+    fun desktopInlineChatInput_guardsEnterRepeatsModifiersAndKeyUpWhilePreservingEscape() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        val parentBubbledEvents = mutableListOf<Pair<Int, Int>>()
+        var submissions = 0
+        var viewportFocusReturns = 0
+
+        fun rawKeyEvent(
+            action: Int,
+            keyCode: Int,
+            repeatCount: Int = 0,
+            metaState: Int = 0,
+        ): KeyEvent = KeyEvent(
+            android.view.KeyEvent(0L, 0L, action, keyCode, repeatCount, metaState),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    Box(
+                        modifier = Modifier.onKeyEvent { event ->
+                            parentBubbledEvents += event.nativeKeyEvent.action to event.nativeKeyEvent.keyCode
+                            false
+                        },
+                    ) {
+                        DesktopInlineChatInput(
+                            value = "Hello nearby",
+                            onValueChange = {},
+                            onSubmit = { submissions++ },
+                            minWidth = 180.dp,
+                            maxWidth = 320.dp,
+                            height = 48.dp,
+                            onReturnFocusToViewport = { viewportFocusReturns++ },
+                            submitSound = UiInteractionSound.BUTTON_TAP,
+                        )
+                    }
+                }
+            }
+        }
+
+        val input = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val _ = input.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        sounds.clear()
+
+        // Initial unmodified Enter submits once with submitSound.
+        assertTrue(
+            input.performKeyPress(
+                rawKeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER, repeatCount = 0),
+            ),
+        )
+        assertEquals(1, submissions)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), sounds)
+
+        // Held Enter repeats are consumed without re-submitting or replaying sound.
+        assertTrue(
+            input.performKeyPress(
+                rawKeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER, repeatCount = 1),
+            ),
+        )
+        assertTrue(
+            input.performKeyPress(
+                rawKeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER, repeatCount = 2),
+            ),
+        )
+        assertEquals(1, submissions)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), sounds)
+
+        // Matching KeyUp is consumed without submitting or bubbling to parent.
+        assertTrue(
+            input.performKeyPress(
+                rawKeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_ENTER, repeatCount = 0),
+            ),
+        )
+        assertEquals(1, submissions)
+        assertTrue(parentBubbledEvents.isEmpty())
+
+        // Initial unmodified NumPadEnter submits once; repeat and KeyUp are consumed cleanly.
+        assertTrue(
+            input.performKeyPress(
+                rawKeyEvent(
+                    android.view.KeyEvent.ACTION_DOWN,
+                    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    repeatCount = 0,
+                ),
+            ),
+        )
+        assertTrue(
+            input.performKeyPress(
+                rawKeyEvent(
+                    android.view.KeyEvent.ACTION_DOWN,
+                    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    repeatCount = 1,
+                ),
+            ),
+        )
+        assertTrue(
+            input.performKeyPress(
+                rawKeyEvent(
+                    android.view.KeyEvent.ACTION_UP,
+                    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER,
+                    repeatCount = 0,
+                ),
+            ),
+        )
+        assertEquals(2, submissions)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP), sounds)
+        assertTrue(parentBubbledEvents.isEmpty())
+
+        // Modified Enter combinations (Shift, Ctrl, Alt) must pass through onPreviewKeyEvent
+        // without replaying submitSound (unlike unmodified initial Enter KeyDown).
+        for (metaState in listOf(
+            android.view.KeyEvent.META_SHIFT_ON,
+            android.view.KeyEvent.META_CTRL_ON,
+            android.view.KeyEvent.META_ALT_ON,
+        )) {
+            val _ = input.performKeyPress(
+                rawKeyEvent(
+                    action = android.view.KeyEvent.ACTION_DOWN,
+                    keyCode = android.view.KeyEvent.KEYCODE_ENTER,
+                    repeatCount = 0,
+                    metaState = metaState,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Modified Enter must not trigger DesktopInlineChatInput's preview submitSound",
+            listOf(UiInteractionSound.BUTTON_TAP, UiInteractionSound.BUTTON_TAP),
+            sounds,
+        )
+        assertTrue(
+            "At least one modified Enter must bubble to parent key handler when not handled by BasicTextField",
+            parentBubbledEvents.isNotEmpty(),
+        )
+
+        // Escape still clears focus and returns focus to the viewport.
+        assertTrue(
+            input.performKeyPress(
+                rawKeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ESCAPE, repeatCount = 0),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = input.assertIsNotFocused()
+        assertEquals(1, viewportFocusReturns)
+    }
+
+    @Test
+    fun artDecoDesktopBars_renderGildedRuleDividersOnlyForRuleRailPack() {
+        var currentPack by mutableStateOf(LayoutPacks.RULE_RAIL)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = currentPack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Art Deco Desktop Body")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertIsDisplayed()
+
+        val nonArtDecoPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LCARS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        for (pack in nonArtDecoPacks) {
+            composeRule.runOnUiThread { currentPack = pack }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertDoesNotExist()
+        }
     }
 
     private fun readTextStyle(

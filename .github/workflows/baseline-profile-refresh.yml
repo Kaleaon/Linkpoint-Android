@@ -72,7 +72,6 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: benchmark-x86_64
-          fallback_profiles: debug-x86_64
 
       - name: Set up external debug signing keystore (optional)
         uses: ./.github/actions/setup-debug-keystore

@@ -883,7 +883,10 @@
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Gesture Soundboard</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid Passport</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
+    <string name="settings_cache_shared_inventory_item_tags_label">Inventory Item Tags</string>
+    <string name="settings_cache_shared_inventory_smart_collections_label">Inventory Smart Collections</string>
     <string name="settings_cache_shared_linden_ledger_label">L$ Transaction Ledger</string>
     <string name="settings_cache_shared_mute_list_cache_label">Mute List Cache</string>
     <string name="settings_cache_shared_notecard_drafts_label">Notecard Drafts</string>
@@ -1731,9 +1734,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Simple Silhouette</string>
     <string name="settings_graphics_avatar_silhouette_title">Avatar Loading Silhouette</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires the Filament PBR engine</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, and post-FX require ES 3.0+; Sky IBL and anti-aliasing require Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Sky IBL and anti-aliasing require Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Anti-aliasing requires Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Directional CSM + contact shadows + spot projectors</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Single-map PCF directional + spot projector shadows on OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Detected GPU: %1$s · Active: %2$s · %3$s</string>

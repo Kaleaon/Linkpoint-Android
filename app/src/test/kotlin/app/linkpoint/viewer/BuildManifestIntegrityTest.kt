@@ -1478,8 +1478,8 @@ class BuildManifestIntegrityTest {
             Regex("""providers\.gradleProperty\("linkpoint\.debugAbis"\)""").find(appBuild) != null,
         )
         assertTrue(
-            "app/build.gradle.kts must default debug abiFilters to 64-bit device/emulator ABIs",
-            Regex("""listOf\("arm64-v8a",\s*"x86_64"\)""").find(appBuild) != null &&
+            "app/build.gradle.kts must default debug abiFilters to single-ABI arm64-v8a",
+            Regex("""val debugAbis =[\s\S]*?if \(injectedBuildAbi == null\) \{\s*listOf\("arm64-v8a"\)\s*\}""").find(appBuild) != null &&
                 Regex("""abiFilters\s*\+=\s*debugAbis""").find(appBuild) != null,
         )
         assertTrue(
@@ -1541,8 +1541,8 @@ class BuildManifestIntegrityTest {
             Regex("""gradleProperty\("linkpoint\.debugAbis"\)""").find(appBuild) != null,
         )
         assertTrue(
-            "app/build.gradle.kts must default debug abiFilters to 64-bit device/emulator ABIs",
-            Regex("""listOf\("arm64-v8a",\s*"x86_64"\)""").find(appBuild) != null &&
+            "app/build.gradle.kts must default debug abiFilters to single-ABI arm64-v8a",
+            Regex("""val debugAbis =[\s\S]*?if \(injectedBuildAbi == null\) \{\s*listOf\("arm64-v8a"\)\s*\}""").find(appBuild) != null &&
                 Regex("""abiFilters\s*\+=\s*debugAbis""").find(appBuild) != null,
         )
         assertTrue(
@@ -1643,7 +1643,7 @@ class BuildManifestIntegrityTest {
         val serializationPluginPattern = Regex("""libs\.plugins\.kotlin\.serialization\b""")
         val serializationJsonDepPattern = Regex("""libs\.kotlinx\.serialization\.json\b""")
 
-        for (module in listOf("world", "media-audio", "viewer-ui-state", "app")) {
+        for (module in listOf("world", "media-audio", "viewer-ui-state", "viewer-contracts", "viewer-host", "app")) {
             val srcDir = File(root, "$module/src")
             assertTrue("$module/src directory must exist", srcDir.isDirectory)
             val kotlinFiles = srcDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.toList()

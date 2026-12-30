@@ -107,6 +107,8 @@ internal class ViewerSessionWorldDelegate(
     override val hasModifyRegionCapability: Boolean get() = with(session) { !_capabilities.value["ModifyRegion"].isNullOrBlank() }
     override val lookAtPrivacyPolicy: StateFlow<LookAtPrivacyPolicy> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _lookAtPrivacyPolicy.asStateFlow() } }
     override val lookAtTargets: StateFlow<List<LookAtTargetState>> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _lookAtTargets.asStateFlow() } }
+    override val privatePointAtTarget: StateFlow<Boolean> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _privatePointAtTarget.asStateFlow() } }
+    override val pointAtTargets: StateFlow<List<PointAtTargetState>> by lazy(LazyThreadSafetyMode.PUBLICATION) { with(session) { _pointAtTargets.asStateFlow() } }
     override val bodyYawRadians: Float get() = with(session) { bodyYaw }
     override val headingDegrees: StateFlow<Int?> get() = with(session) { headingTracker.headingDegrees }
     override val configuredDrawDistanceMeters: Float get() = with(session) { agentUpdateCoordinator.drawDistanceMeters }
@@ -553,6 +555,14 @@ internal class ViewerSessionWorldDelegate(
     override suspend fun cancelConnection(preserveReconnectState: Boolean) = with(session) { cancelConnectionImpl(preserveReconnectState) }
     override suspend fun logout() = with(session) { logoutImpl() }
     override fun setLookAtPrivacyPolicy(policy: LookAtPrivacyPolicy) = with(session) { setLookAtPrivacyPolicyImpl(policy) }
+    override fun setPrivatePointAtTarget(enabled: Boolean) = with(session) { setPrivatePointAtTargetImpl(enabled) }
+    override fun setPointAtTarget(
+        targetId: UUID,
+        targetOffset: Vec3,
+        pointAtType: Int,
+        force: Boolean,
+    ): Boolean = with(session) { setPointAtTargetImpl(targetId, targetOffset, pointAtType, force) }
+    override fun clearPointAtTarget(force: Boolean): Boolean = with(session) { clearPointAtTargetImpl(force) }
     override fun updateDrawDistance(meters: Float) = with(session) { updateDrawDistanceImpl(meters) }
     override fun setFlying(enabled: Boolean) = with(session) { setFlyingImpl(enabled) }
     override fun setMouselook(active: Boolean) = with(session) { setMouselookImpl(active) }

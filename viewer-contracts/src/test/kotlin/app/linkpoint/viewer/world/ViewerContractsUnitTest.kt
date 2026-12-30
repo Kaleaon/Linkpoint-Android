@@ -2,7 +2,10 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.theme.CustomTheme
+import app.linkpoint.viewer.theme.CustomThemeJsonCodec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -197,29 +200,11 @@ class ViewerContractsUnitTest {
                 isLowRamDevice = isLowRam,
                 deviceTier = if (ramBytes <= 4L * gib) DeviceTier.CONSTRAINED else DeviceTier.STANDARD,
             )
-            val expectedSum = profile.textureDecodedCacheBytes +
-                profile.textureMipCacheBytes +
-                profile.textureStagedRawBytes +
-                profile.meshRawCacheBytes +
-                profile.meshDecodedCacheBytes +
-                profile.meshPhysicsCacheBytes +
-                profile.materialCacheBytes +
-                profile.sculptCacheBytes +
-                profile.animCacheBytes +
-                profile.legacyMaterialCacheBytes +
-                profile.backgroundPendingWriteBytes +
-                profile.soundRawCacheBytes +
-                profile.soundPcmCacheBytes +
-                profile.coilMemoryCacheBytes +
-                profile.mapTileCacheBytes +
-                profile.localTextureCacheBytes +
-                profile.localMeshCacheBytes +
-                profile.sharedTexturePoolBytes +
-                profile.sharedGeometryPoolBytes +
-                profile.splitSpecularPackCacheBytes +
-                profile.splitTransmissionThicknessPackCacheBytes +
-                profile.ormRepackPackCacheBytes
-            assertEquals(expectedSum, profile.totalJvmHeapCacheBytes)
+            val breakdown = profile.jvmHeapCacheBreakdownBytes
+            assertEquals(23, breakdown.size)
+            assertEquals(profile.ormRepackPackCacheBytes, breakdown["ormRepackPackCacheBytes"])
+            assertEquals(profile.settingsAssetCacheBytes, breakdown["settingsAssetCacheBytes"])
+            assertEquals(breakdown.values.sum(), profile.totalJvmHeapCacheBytes)
             assertTrue(
                 "Total JVM heap cache (${profile.totalJvmHeapCacheBytes}) must be <= 55% of $expectedEffectiveHeap",
                 profile.totalJvmHeapCacheBytes <= (expectedEffectiveHeap * 55L) / 100L,
@@ -232,5 +217,39 @@ class ViewerContractsUnitTest {
         val resId = ViewerContractStringBridge.stringRes(ViewerContractStringKey.ENUM_SNAPSHOT_FORMAT_JPEG)
         assertTrue(resId != 0)
         assertEquals(resId, SnapshotFormat.JPEG.labelRes)
+    }
+
+    @Test
+    fun customThemeCodecRoundTripsCompactAndPrettyJsonWithExactKeys() {
+        val theme = CustomTheme(
+            version = CustomThemeJsonCodec.SCHEMA_VERSION,
+            active = true,
+            name = "  Midnight Teal  ",
+            colors = mapOf(
+                "pri" to "#0f8",
+                "sec" to "#ffbd58",
+                "sec2" to "#00e477",
+                "bg" to "#0a0f0e",
+                "surf" to "#181d1b",
+                "surf2" to "#262b2a",
+                "ink" to "#dfe3e1",
+                "ink2" to "#b9cbb9",
+                "ok" to "#61ff97",
+                "warn" to "#ffba4b",
+                "err" to "#ffb4ab",
+                "ignored_invalid" to "not-a-color",
+            ),
+        )
+        val compact = CustomThemeJsonCodec.toJsonString(theme, pretty = false)
+        assertFalse(compact.contains("\n"))
+        assertTrue(compact.startsWith("""{"version":1,"active":true,"name":"Midnight Teal","colors":{"""))
+        assertFalse(compact.contains("ignored_invalid"))
+
+        val pretty = CustomThemeJsonCodec.toJsonString(theme, pretty = true)
+        assertTrue(pretty.contains("\n  \"version\": 1,"))
+        val validated = CustomThemeJsonCodec.validateThemeJson(pretty)
+        assertTrue(validated.errors.joinToString(), validated.valid)
+        assertEquals("#00FF88", validated.theme?.colors?.get("pri"))
+        assertEquals("Midnight Teal", validated.theme?.name)
     }
 }
