@@ -77,9 +77,9 @@ internal fun rlvaComputeFolderWornMask(
     folderId: UUID,
     wornItemIds: Set<UUID>,
 ): String {
-    val directItems = wearableOrAttachableItems(inv, folderId)
+    val directItems = rlvaWearableOrAttachableItems(inv, folderId)
     val directDigit = rlvaWornStateDigit(inv, directItems, wornItemIds)
-    val descendantItems = collectDescendantWearableItems(inv, folderId)
+    val descendantItems = rlvaCollectDescendantWearableItems(inv, folderId)
     val descendantDigit = rlvaWornStateDigit(inv, descendantItems, wornItemIds)
     return "$directDigit$descendantDigit"
 }
@@ -123,7 +123,7 @@ internal fun rlvaCollectSharedFolderItems(
     while (queue.isNotEmpty()) {
         val (folder, relPath) = queue.removeFirst()
         if (!visited.add(folder.id)) continue
-        for (item in wearableOrAttachableItems(inv, folder.id)) {
+        for (item in rlvaWearableOrAttachableItems(inv, folder.id)) {
             out += relPath to item
         }
         if (recursive) {
@@ -137,12 +137,12 @@ internal fun rlvaCollectSharedFolderItems(
     return out
 }
 
-private fun wearableOrAttachableItems(inv: InventoryState, folderId: UUID): List<InventoryItem> = inv.items[folderId].orEmpty().filter { item ->
+private fun rlvaWearableOrAttachableItems(inv: InventoryState, folderId: UUID): List<InventoryItem> = inv.items[folderId].orEmpty().filter { item ->
     val eff = inv.effectiveAssetType(item)
     eff == 5 || eff == 13 || eff == 6 || eff == 49
 }
 
-private fun collectDescendantWearableItems(inv: InventoryState, folderId: UUID): List<InventoryItem> {
+private fun rlvaCollectDescendantWearableItems(inv: InventoryState, folderId: UUID): List<InventoryItem> {
     val out = ArrayList<InventoryItem>()
     val visited = HashSet<UUID>()
     val _ = visited.add(folderId)
@@ -153,10 +153,22 @@ private fun collectDescendantWearableItems(inv: InventoryState, folderId: UUID):
     while (queue.isNotEmpty()) {
         val folder = queue.removeFirst()
         if (!visited.add(folder.id)) continue
-        out += wearableOrAttachableItems(inv, folder.id)
+        out += rlvaWearableOrAttachableItems(inv, folder.id)
         for (child in rlvaVisibleSharedSubfolders(inv, folder.id)) {
             queue.addLast(child)
         }
+    }
+    return out
+}
+
+internal fun rlvaFolderPathPrefixes(folderPath: String): List<String> {
+    val segments = folderPath.trim().trim('/').lowercase().split('/').filter { it.isNotEmpty() }
+    if (segments.isEmpty()) return emptyList()
+    val out = ArrayList<String>(segments.size)
+    var acc = ""
+    for (seg in segments) {
+        acc = if (acc.isEmpty()) seg else "$acc/$seg"
+        out += acc
     }
     return out
 }

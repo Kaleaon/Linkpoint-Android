@@ -1509,13 +1509,12 @@ internal fun OfflineGridPfsProjectPanel(
             }
         }
         pfsNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier
-                    .linkpointPoliteStatus()
-                    .testTag("offline_grid_pfs_notice"),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("offline_grid_pfs_notice"),
             )
         }
     }

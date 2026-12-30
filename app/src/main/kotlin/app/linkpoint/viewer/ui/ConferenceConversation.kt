@@ -38,9 +38,11 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -55,6 +57,7 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -516,49 +519,56 @@ internal fun ConferenceConversationView(
                                 colorArgb = resolvedSenderSet.colorArgb!!,
                                 surface = cardSurface,
                             )
+                        } else if (look.isCommandPromptChrome) {
+                            ColorContrast.ensureMinContrast(
+                                fg = if (line.outgoing) confCs.primary else confCs.onSurface,
+                                bg = cardSurface,
+                                minRatio = ColorContrast.textFloor(look.highContrast),
+                            )
                         } else {
                             confCs.primary
                         }
-                        ThemedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(look.cardShape)
-                                .chatTranscriptRowDecoration(rowSurfaceStyle)
-                                .semantics {
-                                    if (isKeywordMatch) {
-                                        stateDescription = keywordAlertStateA11y
-                                    }
-                                }
-                                .testTag("conference_message_row_${line.id}"),
-                            containerColor = rowSurfaceStyle.containerColor,
-                            border = rowSurfaceStyle.border,
-                            useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = rowSurfaceStyle.startAccentBarWidth),
-                                verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between sender header and message body
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = buildSearchHighlightedText(
-                                            text = senderLabel,
-                                            searchQuery = activeConfSearchQuery,
-                                            activeOccurrenceIndex = activeSenderOccurrence,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = senderTint,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    val primarySet = resolvedSenderSet?.primarySet
+                        val highlightedSender = buildSearchHighlightedText(
+                            text = senderLabel,
+                            searchQuery = activeConfSearchQuery,
+                            activeOccurrenceIndex = activeSenderOccurrence,
+                        )
+                        val primarySet = resolvedSenderSet?.primarySet
+                        val dyslexiaReadingModeEnabled = LocalDyslexiaReadingModeEnabled.current
+                        val messageBodyStyle = (
+                            if (look.isCommandPromptChrome && !dyslexiaReadingModeEnabled) {
+                                MaterialTheme.typography.bodyMedium.copy(fontFamily = look.monoFontFamily)
+                            } else {
+                                MaterialTheme.typography.bodyMedium
+                            }
+                            ).scaledBy(
+                            chatFontSize = chatDisplayPrefs.chatFontSize,
+                            dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+                        )
+                        if (look.isCommandPromptChrome) {
+                            val terminalBorderColor = resolveTranscriptBubbleBorder(
+                                colorScheme = confCs,
+                                resolvedAlertStyle = keywordAlertStyle,
+                                isKeywordMatch = isKeywordMatch,
+                                isHistorical = false,
+                                isOutgoing = line.outgoing,
+                                isCommandPromptChrome = true,
+                                highContrast = look.highContrast,
+                            )
+                            PipBoyTerminalLogRow(
+                                formattedTime = ts,
+                                highlightedSender = highlightedSender,
+                                senderColor = senderTint,
+                                isOutgoing = line.outgoing,
+                                isHistorical = false,
+                                isKeywordMatch = isKeywordMatch,
+                                isActiveSearchMessage = isActiveSearchMessage,
+                                containerColor = rowSurfaceStyle.containerColor,
+                                borderColor = terminalBorderColor,
+                                border = rowSurfaceStyle.border,
+                                keywordAlertStateA11y = keywordAlertStateA11y,
+                                rowTestTag = "conference_message_row_${line.id}",
+                                badges = {
                                     if (!lineIsMuted && primarySet != null) {
                                         ContactSetBadge(
                                             set = primarySet,
@@ -571,36 +581,101 @@ internal fun ConferenceConversationView(
                                             modifier = Modifier.testTag("conference_keyword_alert_badge_${line.id}"),
                                         )
                                     }
-                                    if (ts != null) {
-                                        Spacer(Modifier.weight(1f))
+                                },
+                                bodyContent = {
+                                    LinkifiedMessageText(
+                                        messageId = line.id,
+                                        rawText = line.text,
+                                        onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
+                                        style = messageBodyStyle,
+                                        color = rowVisuals.effectiveBodyColor,
+                                        resolveAgentName = { host.session.knownName(it) },
+                                        resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                                        keywordMatcher = if (!line.outgoing) keywordMatcher else null,
+                                        keywordScope = KeywordAlertScope.PRIVATE_IM,
+                                        keywordHighlightColor = keywordAlertStyle.spanForeground,
+                                        keywordAlertStyle = keywordAlertStyle,
+                                        searchQuery = activeConfSearchQuery,
+                                        activeSearchOccurrenceIndex = activeBodyOccurrence,
+                                    )
+                                },
+                            )
+                        } else {
+                            ThemedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(look.cardShape)
+                                    .chatTranscriptRowDecoration(rowSurfaceStyle)
+                                    .semantics {
+                                        if (isKeywordMatch) {
+                                            stateDescription = keywordAlertStateA11y
+                                        }
+                                    }
+                                    .testTag("conference_message_row_${line.id}"),
+                                containerColor = rowSurfaceStyle.containerColor,
+                                border = rowSurfaceStyle.border,
+                                useDefaultBorder = rowSurfaceStyle.useDefaultBorder,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = rowSurfaceStyle.startAccentBarWidth),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between sender header and message body
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
                                         Text(
-                                            text = ts,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            text = highlightedSender,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = senderTint,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            softWrap = false,
+                                            modifier = Modifier.weight(1f, fill = false),
                                         )
+                                        if (!lineIsMuted && primarySet != null) {
+                                            ContactSetBadge(
+                                                set = primarySet,
+                                                modifier = Modifier.testTag("conference_set_badge_${line.id}"),
+                                            )
+                                        }
+                                        if (isKeywordMatch) {
+                                            KeywordAlertBadge(
+                                                style = keywordAlertStyle,
+                                                modifier = Modifier.testTag("conference_keyword_alert_badge_${line.id}"),
+                                            )
+                                        }
+                                        if (ts != null) {
+                                            Spacer(Modifier.weight(1f))
+                                            Text(
+                                                text = ts,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                softWrap = false,
+                                            )
+                                        }
                                     }
+                                    LinkifiedMessageText(
+                                        messageId = line.id,
+                                        rawText = line.text,
+                                        onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
+                                        style = messageBodyStyle,
+                                        color = rowVisuals.effectiveBodyColor,
+                                        resolveAgentName = { host.session.knownName(it) },
+                                        resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                                        keywordMatcher = if (!line.outgoing) keywordMatcher else null,
+                                        keywordScope = KeywordAlertScope.PRIVATE_IM,
+                                        keywordHighlightColor = keywordAlertStyle.spanForeground,
+                                        keywordAlertStyle = keywordAlertStyle,
+                                        searchQuery = activeConfSearchQuery,
+                                        activeSearchOccurrenceIndex = activeBodyOccurrence,
+                                    )
                                 }
-                                LinkifiedMessageText(
-                                    messageId = line.id,
-                                    rawText = line.text,
-                                    onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
-                                    style = MaterialTheme.typography.bodyMedium.scaledBy(
-                                        chatDisplayPrefs.chatFontSize,
-                                        dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current,
-                                    ),
-                                    color = rowVisuals.effectiveBodyColor,
-                                    resolveAgentName = { host.session.knownName(it) },
-                                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
-                                    keywordMatcher = if (!line.outgoing) keywordMatcher else null,
-                                    keywordScope = KeywordAlertScope.PRIVATE_IM,
-                                    keywordHighlightColor = keywordAlertStyle.spanForeground,
-                                    keywordAlertStyle = keywordAlertStyle,
-                                    searchQuery = activeConfSearchQuery,
-                                    activeSearchOccurrenceIndex = activeBodyOccurrence,
-                                )
                             }
                         }
                     }
