@@ -368,7 +368,7 @@ fun OutfitLookbookSheet(
         host.session.inventoryCrawlProgress
             .map { it.isCrawling }
             .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = host.session.inventoryCrawlProgress.value.isCrawling)
+    }.collectAsStateWithLifecycle(initialValue = false)
     var hygieneReport by remember { mutableStateOf(WardrobeHygieneReport()) }
     var status by remember { mutableStateOf<OutfitStatusMessage?>(null) }
     val attachConflictCoordinator = rememberAttachmentConflictCoordinator(

@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 6,
-  "sourceCommit": "fa4bf860a6d52a8bf7333f650afa2c3e781cad33",
-  "contentHash": "sha256:2750743d1476beb15648b71854e5edcf7d551e86261c80c2832fe98abe9e5c04",
+  "sourceCommit": "35d58ac46f9933f95f5c26339f3203cc692b5765",
+  "contentHash": "sha256:28ccde5d6310793cd9cc3d3a4f5b7c9af38972688b2409dc67e50a7edfed4840",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -8838,54 +8838,54 @@
       },
       "desktopAdaptation": {
         "windowChrome": {
-          "titleBarHeightDp": 28,
+          "titleBarHeightDp": 32,
           "headerStyle": "STANDARD",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 10,
-          "controlRadiusDp": 8,
-          "borderWidthDp": 1,
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 0,
+          "controlRadiusDp": 0,
+          "borderWidthDp": 2,
           "shadow": {
             "enabled": true,
-            "offsetXDp": 0,
-            "offsetYDp": 12,
-            "blurRadiusDp": 32,
-            "color": "#00000059"
+            "offsetXDp": 1,
+            "offsetYDp": 2,
+            "blurRadiusDp": 0,
+            "color": "#00000073"
           }
         },
         "menuBar": {
           "heightDp": 28,
           "fontSizeSp": 11,
-          "letterSpacingEm": 0.06,
-          "textTransform": "UPPERCASE",
-          "dropdownRadiusDp": 10,
+          "letterSpacingEm": 0.02,
+          "textTransform": "NONE",
+          "dropdownRadiusDp": 0,
           "dropdownShadow": {
             "enabled": true,
-            "offsetXDp": 0,
-            "offsetYDp": 10,
-            "blurRadiusDp": 24,
-            "color": "#0000004D"
+            "offsetXDp": 2,
+            "offsetYDp": 2,
+            "blurRadiusDp": 0,
+            "color": "#00000073"
           }
         },
         "taskbar": {
           "heightDp": 40,
-          "buttonRadiusDp": 8,
+          "buttonRadiusDp": 0,
           "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 8
+          "quickChatBorderRadiusDp": 0
         },
         "cameraHud": {
-          "panelRadiusDp": 10,
-          "buttonRadiusDp": 8,
+          "panelRadiusDp": 0,
+          "buttonRadiusDp": 0,
           "shadow": {
             "enabled": true,
-            "offsetXDp": 0,
-            "offsetYDp": 8,
-            "blurRadiusDp": 20,
-            "color": "#00000040"
+            "offsetXDp": 2,
+            "offsetYDp": 2,
+            "blurRadiusDp": 0,
+            "color": "#00000073"
           }
         },
         "sweep": {
-          "elbowWidthDp": 30,
-          "titleCapRadiusDp": 10,
+          "elbowWidthDp": 28,
+          "titleCapRadiusDp": 0,
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
