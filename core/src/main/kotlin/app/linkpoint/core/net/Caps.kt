@@ -232,7 +232,11 @@ object Caps {
             val cacheKey = "${parsedUri.scheme.lowercase()}:${normalizeHost(parsedUri.host)}"
             val allowed = hostAllowedCache.getOrPut(cacheKey) {
                 try {
-                    val _ = endpointPolicy.resolveAndValidate(parsedUri.host, allowTrustedGridPrivateProxy = isHttps)
+                    if (endpointPolicy.allowsLocal) {
+                        endpointPolicy.validateHostLiteral(parsedUri.host)
+                    } else {
+                        val _ = endpointPolicy.resolveAndValidate(parsedUri.host, allowTrustedGridPrivateProxy = isHttps)
+                    }
                     true
                 } catch (_: java.net.UnknownHostException) {
                     true
