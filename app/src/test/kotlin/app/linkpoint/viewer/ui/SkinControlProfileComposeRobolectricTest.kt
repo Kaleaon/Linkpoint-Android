@@ -57,6 +57,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
@@ -322,21 +323,14 @@ class SkinControlProfileComposeRobolectricTest {
                         currentChecked = checked
                     }
                     composeRule.waitForIdle()
-                    for ((style, tag, resPair) in textBearingStyles) {
+                    for ((_, tag, resPair) in textBearingStyles) {
                         val expectedText = expectedCtx.getString(if (checked) resPair.first else resPair.second)
                         val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
                         val _ = node.assertExists()
-                        if (style == SwitchControlStyle.LCARS_PILL || style == SwitchControlStyle.TERMINAL_BRACKET) {
-                            val _ = node.assert(
-                                !hasText(expectedText, substring = true) and
-                                    !hasAnyDescendant(hasText(expectedText, substring = true)),
-                            )
-                        } else {
-                            val _ = node.assert(
-                                hasText(expectedText, substring = true) or
-                                    hasAnyDescendant(hasText(expectedText, substring = true)),
-                            )
-                        }
+                        val _ = node.assert(
+                            !hasText(expectedText, substring = true) and
+                                !hasAnyDescendant(hasText(expectedText, substring = true)),
+                        )
                         val bounds = node.getBoundsInRoot()
                         assertTrue(
                             "Expected non-zero width for $tag in $localeTag at ${scale}x (got ${bounds.right - bounds.left})",
@@ -1127,6 +1121,99 @@ class SkinControlProfileComposeRobolectricTest {
             .assertIsOn()
             .assert(noDecorativeText)
         val _ = indicatorNode.assertExists().assert(noDecorativeText)
+    }
+
+    @Test
+    fun winampWin95AndMetroThemedSwitchesClearDecorativeLabelSemanticsWhileKeepingToggleRole() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        data class SwitchCase(
+            val pack: LayoutPack,
+            val expectedStyle: SwitchControlStyle,
+            val switchTag: String,
+            val indicatorTag: String,
+            val onLabel: String,
+            val offLabel: String,
+        )
+        val cases = listOf(
+            SwitchCase(
+                pack = LayoutPacks.WINAMP,
+                expectedStyle = SwitchControlStyle.WINAMP_LED,
+                switchTag = "winamp_themed_switch",
+                indicatorTag = "skin_switch_winamp",
+                onLabel = app.getString(R.string.shell_skin_switch_on),
+                offLabel = app.getString(R.string.shell_skin_switch_off),
+            ),
+            SwitchCase(
+                pack = LayoutPacks.WIN95,
+                expectedStyle = SwitchControlStyle.WIN95_BEVEL,
+                switchTag = "win95_themed_switch",
+                indicatorTag = "skin_switch_win95",
+                onLabel = app.getString(R.string.shell_skin_switch_on),
+                offLabel = app.getString(R.string.shell_skin_switch_off),
+            ),
+            SwitchCase(
+                pack = LayoutPacks.METRO,
+                expectedStyle = SwitchControlStyle.METRO_BLOCK,
+                switchTag = "metro_themed_switch",
+                indicatorTag = "skin_switch_metro",
+                onLabel = app.getString(R.string.shell_skin_switch_metro_on),
+                offLabel = app.getString(R.string.shell_skin_switch_metro_off),
+            ),
+        )
+        for (testCase in cases) {
+            assertEquals(
+                testCase.expectedStyle,
+                LookResolver.controlProfileFor(testCase.pack).switchStyle,
+            )
+        }
+        val checkedStates = cases.associate { it.switchTag to mutableStateOf(false) }
+
+        composeRule.setContent {
+            Column {
+                for (testCase in cases) {
+                    val checkedState = checkedStates.getValue(testCase.switchTag)
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = testCase.pack) {
+                        ThemedSwitch(
+                            checked = checkedState.value,
+                            onCheckedChange = { checkedState.value = it },
+                            modifier = Modifier.testTag(testCase.switchTag),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        for (testCase in cases) {
+            val switchNode = composeRule.onNodeWithTag(testCase.switchTag)
+            val indicatorNode = composeRule.onNodeWithTag(testCase.indicatorTag, useUnmergedTree = true)
+            val noDecorativeText = !hasText(testCase.onLabel, substring = true) and
+                !hasText(testCase.offLabel, substring = true) and
+                !hasAnyDescendant(hasText(testCase.onLabel, substring = true)) and
+                !hasAnyDescendant(hasText(testCase.offLabel, substring = true))
+
+            val _ = switchNode
+                .assertExists()
+                .assert(isToggleable())
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assertIsOff()
+                .assert(noDecorativeText)
+            val _ = indicatorNode.assertExists().assert(noDecorativeText)
+
+            val _ = switchNode.performClick()
+            composeRule.waitForIdle()
+            assertTrue(
+                "Expected clicking ${testCase.switchTag} to toggle checked state on",
+                checkedStates.getValue(testCase.switchTag).value,
+            )
+
+            val _ = switchNode
+                .assert(isToggleable())
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assertIsOn()
+                .assert(noDecorativeText)
+            val _ = indicatorNode.assertExists().assert(noDecorativeText)
+        }
     }
 
     @Test

@@ -29,18 +29,14 @@ internal class RlvaRestrictionStore {
             "n", "add" -> {
                 val _ = targetMap.compute(objectId) { _, existing ->
                     val set = existing ?: ConcurrentHashMap.newKeySet()
-                    if (set.add(key)) {
-                        changed = true
-                    }
+                    if (set.add(key)) changed = true
                     set
                 }
             }
 
             "y", "rem" -> {
                 val _ = targetMap.computeIfPresent(objectId) { _, set ->
-                    if (set.remove(key)) {
-                        changed = true
-                    }
+                    if (set.remove(key)) changed = true
                     if (set.isEmpty()) null else set
                 }
             }

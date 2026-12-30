@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -74,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
@@ -389,12 +392,15 @@ internal fun SpendGuardrailsConfigDialog(
                     color = cs.onSurfaceVariant,
                 )
                 ThemedFlowActionRow(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
                     horizontalSpacing = 8.dp,
                     verticalSpacing = 6.dp,
                 ) {
                     ThemedChip(
                         selected = selectedMode == SpendGuardrailMode.SOFT_WARNING,
+                        role = Role.RadioButton,
                         onClick = { selectedMode = SpendGuardrailMode.SOFT_WARNING },
                         label = { Text(stringResource(R.string.transactions_guardrails_mode_soft)) },
                         modifier = Modifier
@@ -403,6 +409,7 @@ internal fun SpendGuardrailsConfigDialog(
                     )
                     ThemedChip(
                         selected = selectedMode == SpendGuardrailMode.HARD_BLOCK,
+                        role = Role.RadioButton,
                         onClick = { selectedMode = SpendGuardrailMode.HARD_BLOCK },
                         label = { Text(stringResource(R.string.transactions_guardrails_mode_hard)) },
                         modifier = Modifier
@@ -798,7 +805,9 @@ internal fun TransactionsInsightsSection(
                     color = cs.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .linkpointHeading(),
                 )
                 if (isOverBudget && !expanded) {
                     ThemedStatusBadge(
@@ -830,24 +839,28 @@ internal fun TransactionsInsightsSection(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = controlExtraSpacing)
+                            .selectableGroup()
                             .testTag("transactions_insights_mode_toggle"),
                         horizontalSpacing = density.compactSpacing,
                         verticalSpacing = density.compactSpacing,
                     ) {
                         ThemedChip(
                             selected = activeMode == TransactionsInsightsMode.INFLOW,
+                            role = Role.RadioButton,
                             onClick = { activeMode = TransactionsInsightsMode.INFLOW },
                             label = { Text(stringResource(R.string.transactions_insights_mode_inflow)) },
                             modifier = Modifier.testTag("transactions_insights_mode_inflow"),
                         )
                         ThemedChip(
                             selected = activeMode == TransactionsInsightsMode.OUTFLOW,
+                            role = Role.RadioButton,
                             onClick = { activeMode = TransactionsInsightsMode.OUTFLOW },
                             label = { Text(stringResource(R.string.transactions_insights_mode_outflow)) },
                             modifier = Modifier.testTag("transactions_insights_mode_outflow"),
                         )
                         ThemedChip(
                             selected = activeMode == TransactionsInsightsMode.NET,
+                            role = Role.RadioButton,
                             onClick = { activeMode = TransactionsInsightsMode.NET },
                             label = { Text(stringResource(R.string.transactions_insights_mode_net)) },
                             modifier = Modifier.testTag("transactions_insights_mode_net"),
@@ -900,11 +913,8 @@ internal fun TransactionsInsightsSection(
                         TransactionsInsightsMode.NET -> "transactions_30d_net_card"
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                    ) {
-                        InsightsMetricTile(
+                    val metricSpecs = listOf(
+                        InsightsMetricSpec(
                             label = stringResource(todayLabelRes),
                             signedAmount = todayAmount,
                             valueColor = if (todayAmount > 0) {
@@ -914,10 +924,9 @@ internal fun TransactionsInsightsSection(
                             } else {
                                 cs.onSurface
                             },
-                            compactCardPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag(todayTag),
-                        )
-                        InsightsMetricTile(
+                            testTag = todayTag,
+                        ),
+                        InsightsMetricSpec(
                             label = stringResource(sevenDayLabelRes),
                             signedAmount = sevenDayAmount,
                             valueColor = if (sevenDayAmount > 0) {
@@ -927,10 +936,9 @@ internal fun TransactionsInsightsSection(
                             } else {
                                 cs.onSurface
                             },
-                            compactCardPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag(sevenDayTag),
-                        )
-                        InsightsMetricTile(
+                            testTag = sevenDayTag,
+                        ),
+                        InsightsMetricSpec(
                             label = stringResource(thirtyDayLabelRes),
                             signedAmount = thirtyDayAmount,
                             valueColor = if (thirtyDayAmount > 0) {
@@ -940,9 +948,89 @@ internal fun TransactionsInsightsSection(
                             } else {
                                 cs.onSurface
                             },
-                            compactCardPadding = compactCardPadding,
-                            modifier = Modifier.weight(1f).testTag(thirtyDayTag),
+                            testTag = thirtyDayTag,
+                        ),
+                    )
+                    val effectiveFontScale = currentEffectiveFontScale()
+                    val tileSpacing = look.densityTokens.listSpacing
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val columns = resolveAdaptiveMetricColumnCount(
+                            containerWidth = maxWidth,
+                            effectiveFontScale = effectiveFontScale,
                         )
+                        when (columns) {
+                            3 -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(tileSpacing),
+                                ) {
+                                    metricSpecs.forEach { metric ->
+                                        InsightsMetricTile(
+                                            label = metric.label,
+                                            signedAmount = metric.signedAmount,
+                                            valueColor = metric.valueColor,
+                                            compactCardPadding = compactCardPadding,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag(metric.testTag),
+                                        )
+                                    }
+                                }
+                            }
+
+                            2 -> {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(tileSpacing),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(tileSpacing),
+                                    ) {
+                                        metricSpecs.take(2).forEach { metric ->
+                                            InsightsMetricTile(
+                                                label = metric.label,
+                                                signedAmount = metric.signedAmount,
+                                                valueColor = metric.valueColor,
+                                                compactCardPadding = compactCardPadding,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag(metric.testTag),
+                                            )
+                                        }
+                                    }
+                                    val trailingMetric = metricSpecs[2]
+                                    InsightsMetricTile(
+                                        label = trailingMetric.label,
+                                        signedAmount = trailingMetric.signedAmount,
+                                        valueColor = trailingMetric.valueColor,
+                                        compactCardPadding = compactCardPadding,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag(trailingMetric.testTag),
+                                    )
+                                }
+                            }
+
+                            else -> {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(tileSpacing),
+                                ) {
+                                    metricSpecs.forEach { metric ->
+                                        InsightsMetricTile(
+                                            label = metric.label,
+                                            signedAmount = metric.signedAmount,
+                                            valueColor = metric.valueColor,
+                                            compactCardPadding = compactCardPadding,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag(metric.testTag),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     if (activeMode == TransactionsInsightsMode.INFLOW) {
@@ -1009,10 +1097,12 @@ internal fun TransactionsInsightsSection(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 if (overBy > 0) {
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_over, overBy),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.error,
+                                    ThemedInlineStatusBanner(
+                                        message = stringResource(R.string.transactions_daily_budget_over, overBy),
+                                        tone = StatusBadgeTone.ERROR,
+                                        textStyle = MaterialTheme.typography.labelSmall,
+                                        liveRegionMode = LiveRegionMode.Assertive,
+                                        modifier = Modifier.testTag("transactions_daily_budget_over_banner"),
                                     )
                                 }
                             }
@@ -1036,6 +1126,7 @@ internal fun TransactionsInsightsSection(
                                     text = stringResource(R.string.transactions_top_payers_title),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
+                                    modifier = Modifier.linkpointHeading(),
                                 )
                                 topPayers.forEach { payer ->
                                     Row(
@@ -1082,6 +1173,7 @@ internal fun TransactionsInsightsSection(
                                     text = stringResource(R.string.transactions_top_recipients_title),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
+                                    modifier = Modifier.linkpointHeading(),
                                 )
                                 topRecipients.forEach { recipient ->
                                     Row(
@@ -1173,6 +1265,13 @@ internal fun TransactionsInsightsSection(
     }
 }
 
+private data class InsightsMetricSpec(
+    val label: String,
+    val signedAmount: Int,
+    val valueColor: androidx.compose.ui.graphics.Color,
+    val testTag: String,
+)
+
 @Composable
 private fun InsightsMetricTile(
     label: String,
@@ -1195,8 +1294,6 @@ private fun InsightsMetricTile(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = LocaleFormatters.formatSignedLinden(signedAmount),
@@ -1205,8 +1302,6 @@ private fun InsightsMetricTile(
                     fontWeight = FontWeight.Bold,
                 ),
                 color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
