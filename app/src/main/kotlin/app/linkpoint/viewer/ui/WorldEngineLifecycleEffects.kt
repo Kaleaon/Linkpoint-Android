@@ -370,8 +370,11 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             }
         }
     }
-    LaunchedEffect(wornHuds) {
-        detachedSessionHuds = reconcileDetachedSessionHuds(detachedSessionHuds, wornHuds)
+    LaunchedEffect(wornHuds, detachedSessionHuds) {
+        val reconciled = reconcileDetachedSessionHuds(detachedSessionHuds, wornHuds)
+        if (reconciled != detachedSessionHuds) {
+            detachedSessionHuds = reconciled
+        }
     }
     LaunchedEffect(displayedHud) {
         if (displayedHud == null) {

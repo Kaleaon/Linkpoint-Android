@@ -120,6 +120,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SkinControlProfile
+import app.linkpoint.viewer.theme.SkinProgressStyle
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
@@ -493,6 +494,7 @@ class BrutalistLayoutContractRobolectricTest {
                 radioStyle = RadioControlStyle.BRUTALIST_SQUARE,
                 sliderThumbStyle = SliderThumbStyle.BRUTALIST_BLOCK,
                 sliderTrackStyle = SliderTrackStyle.SHARP,
+                progressStyle = SkinProgressStyle.SHARP_BLOCK,
             ),
             look.controlProfile,
         )

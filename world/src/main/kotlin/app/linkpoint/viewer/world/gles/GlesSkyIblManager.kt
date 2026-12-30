@@ -1859,59 +1859,73 @@ internal object GlesSkyIblShaderSnippets {
 
     fun localProbeBoxProjectionSnippet(indent: String): String = indentBlock(
         """
-            if (uLocalProbeWeight > 0.001) {
-                highp vec3 probeRelPos = vWorldPos - uLocalProbeCenter;
-                vec3 probeLocalPos = vec3(
-                    dot(probeRelPos, uLocalProbeAxisX),
-                    dot(probeRelPos, uLocalProbeAxisY),
-                    dot(probeRelPos, uLocalProbeAxisZ)
-                );
-                vec3 probeHalfExt = max(uLocalProbeHalfExtents, vec3(0.01));
-                bool probeIsSphere = uLocalProbeParams.z > 0.5;
-                vec3 probeSignedNormPos = probeLocalPos / probeHalfExt;
-                float probeDistNorm = probeIsSphere
-                    ? length(probeSignedNormPos)
-                    : max(abs(probeSignedNormPos.x), max(abs(probeSignedNormPos.y), abs(probeSignedNormPos.z)));
-                float probeFade = 1.0 - smoothstep(0.85, 1.0, probeDistNorm);
-                float probeBlend = clamp(uLocalProbeWeight * probeFade, 0.0, 1.0);
-                if (probeBlend > 0.001) {
-                    vec3 probeLocalR = vec3(
-                        dot(reflDir, uLocalProbeAxisX),
-                        dot(reflDir, uLocalProbeAxisY),
-                        dot(reflDir, uLocalProbeAxisZ)
+            vec3 sampleLocalProbeRadiance(vec3 reflDir, float sampleRoughness, out float outProbeBlend) {
+                outProbeBlend = 0.0;
+                if (uLocalProbeWeight > 0.001) {
+                    highp vec3 probeRelPos = vWorldPos - uLocalProbeCenter;
+                    vec3 probeLocalPos = vec3(
+                        dot(probeRelPos, uLocalProbeAxisX),
+                        dot(probeRelPos, uLocalProbeAxisY),
+                        dot(probeRelPos, uLocalProbeAxisZ)
                     );
-                    float probeTHit = 0.0;
-                    if (probeIsSphere) {
-                        vec3 probeRNorm = probeLocalR / probeHalfExt;
-                        float probeA = dot(probeRNorm, probeRNorm);
-                        float probeB = dot(probeSignedNormPos, probeRNorm);
-                        float probeC = dot(probeSignedNormPos, probeSignedNormPos) - 1.0;
-                        float probeDisc = probeB * probeB - probeA * probeC;
-                        if (probeA > 1e-6 && probeDisc >= 0.0) {
-                            probeTHit = max((-probeB + sqrt(probeDisc)) / probeA, 0.0);
-                        }
-                    } else {
-                        vec3 probeSafeR = vec3(
-                            abs(probeLocalR.x) > 1e-4 ? probeLocalR.x : (probeLocalR.x >= 0.0 ? 1e-4 : -1e-4),
-                            abs(probeLocalR.y) > 1e-4 ? probeLocalR.y : (probeLocalR.y >= 0.0 ? 1e-4 : -1e-4),
-                            abs(probeLocalR.z) > 1e-4 ? probeLocalR.z : (probeLocalR.z >= 0.0 ? 1e-4 : -1e-4)
+                    vec3 probeHalfExt = max(uLocalProbeHalfExtents, vec3(0.01));
+                    bool probeIsSphere = uLocalProbeParams.z > 0.5;
+                    vec3 probeSignedNormPos = probeLocalPos / probeHalfExt;
+                    float probeDistNorm = probeIsSphere
+                        ? length(probeSignedNormPos)
+                        : max(abs(probeSignedNormPos.x), max(abs(probeSignedNormPos.y), abs(probeSignedNormPos.z)));
+                    float probeFade = 1.0 - smoothstep(0.85, 1.0, probeDistNorm);
+                    float probeBlend = clamp(uLocalProbeWeight * probeFade, 0.0, 1.0);
+                    if (probeBlend > 0.001) {
+                        vec3 probeLocalR = vec3(
+                            dot(reflDir, uLocalProbeAxisX),
+                            dot(reflDir, uLocalProbeAxisY),
+                            dot(reflDir, uLocalProbeAxisZ)
                         );
-                        vec3 probeTMax = (probeHalfExt - probeLocalPos) / probeSafeR;
-                        vec3 probeTMin = (-probeHalfExt - probeLocalPos) / probeSafeR;
-                        vec3 probeTLargest = max(probeTMax, probeTMin);
-                        probeTHit = max(min(min(probeTLargest.x, probeTLargest.y), probeTLargest.z), 0.0);
+                        float probeTHit = 0.0;
+                        if (probeIsSphere) {
+                            vec3 probeRNorm = probeLocalR / probeHalfExt;
+                            float probeA = dot(probeRNorm, probeRNorm);
+                            float probeB = dot(probeSignedNormPos, probeRNorm);
+                            float probeC = dot(probeSignedNormPos, probeSignedNormPos) - 1.0;
+                            float probeDisc = probeB * probeB - probeA * probeC;
+                            if (probeA > 1e-6 && probeDisc >= 0.0) {
+                                probeTHit = max((-probeB + sqrt(probeDisc)) / probeA, 0.0);
+                            }
+                        } else {
+                            vec3 probeSafeR = vec3(
+                                abs(probeLocalR.x) > 1e-4 ? probeLocalR.x : (probeLocalR.x >= 0.0 ? 1e-4 : -1e-4),
+                                abs(probeLocalR.y) > 1e-4 ? probeLocalR.y : (probeLocalR.y >= 0.0 ? 1e-4 : -1e-4),
+                                abs(probeLocalR.z) > 1e-4 ? probeLocalR.z : (probeLocalR.z >= 0.0 ? 1e-4 : -1e-4)
+                            );
+                            vec3 probeTMax = (probeHalfExt - probeLocalPos) / probeSafeR;
+                            vec3 probeTMin = (-probeHalfExt - probeLocalPos) / probeSafeR;
+                            vec3 probeTLargest = max(probeTMax, probeTMin);
+                            probeTHit = max(min(min(probeTLargest.x, probeTLargest.y), probeTLargest.z), 0.0);
+                        }
+                        highp vec3 probeHitOffset = probeRelPos + reflDir * probeTHit;
+                        highp float probeHitLenSq = dot(probeHitOffset, probeHitOffset);
+                        vec3 probeSampleDir = (probeHitLenSq > 1e-8)
+                            ? (probeHitOffset * inversesqrt(probeHitLenSq))
+                            : reflDir;
+                        float probeLod = sampleRoughness * max(uLocalProbeParams.x, 0.0);
+                        vec3 probeRadiance = textureLod(uLocalProbeMap, probeSampleDir, probeLod).rgb;
+                        float probeIntensity = max(uLocalProbeParams.y, 0.0);
+                        outProbeBlend = probeBlend;
+                        return probeRadiance * probeIntensity;
                     }
-                    highp vec3 probeHitOffset = probeRelPos + reflDir * probeTHit;
-                    highp float probeHitLenSq = dot(probeHitOffset, probeHitOffset);
-                    vec3 probeSampleDir = (probeHitLenSq > 1e-8)
-                        ? (probeHitOffset * inversesqrt(probeHitLenSq))
-                        : reflDir;
-                    float probeLod = roughness * max(uLocalProbeParams.x, 0.0);
-                    vec3 probeRadiance = textureLod(uLocalProbeMap, probeSampleDir, probeLod).rgb;
-                    float probeIntensity = max(uLocalProbeParams.y, 0.0);
-                    vec3 localSpec = probeRadiance * (F0 * brdf.x + brdf.y) * probeIntensity * ao;
-                    envSpec = mix(envSpec, localSpec, probeBlend);
                 }
+                return vec3(0.0);
+            }
+            """,
+        indent,
+    )
+
+    fun planarMirrorRadianceHelperSnippet(indent: String): String = indentBlock(
+        """
+            vec3 samplePlanarMirrorRadiance(highp vec2 mirrorUv, float sampleRoughness, float mirrorStrength) {
+                float mirrorLod = sampleRoughness * max(uMirrorParams.z, 0.0);
+                return textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb * mirrorStrength;
             }
             """,
         indent,
@@ -1955,14 +1969,25 @@ ${indentBlock(body, "                        ")}
         indent,
     )
 
-    fun planarMirrorCompositeSnippet(indent: String): String = planarMirrorSampleBlockSnippet(
-        indent = indent,
-        body = """
-            float mirrorLod = roughness * max(uMirrorParams.z, 0.0);
-            vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb;
-            vec3 mirrorSpec = mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao;
-            envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
+    fun planarMirrorCompositeSnippet(indent: String): String = indentBlock(
+        """
+            highp vec2 envMirrorBaseUv = vec2(0.0);
+            float envMirrorStrength = 0.0;
+            float envMirrorBlend = 0.0;
+            ${planarMirrorSampleBlockSnippet(
+            indent = "            ",
+            body = """
+                envMirrorBaseUv = clamp(mirrorBaseUv, vec2(0.002), vec2(0.998));
+                envMirrorStrength = mirrorStrength;
+                envMirrorBlend = mirrorBlend;
+                float mirrorLod = roughness * max(uMirrorParams.z, 0.0);
+                vec3 mirrorRefl = textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb;
+                vec3 mirrorSpec = mirrorRefl * (F0 * brdf.x + brdf.y) * mirrorStrength * ao;
+                envSpec = mix(envSpec, mirrorSpec, mirrorBlend);
+                """,
+        ).trimStart()}
             """,
+        indent,
     )
 
     fun legacyPlanarMirrorCompositeSnippet(indent: String): String = planarMirrorSampleBlockSnippet(

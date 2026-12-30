@@ -38,11 +38,8 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -101,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -526,21 +524,11 @@ private fun PressAndHoldCompareChip(
         }
 
     if (hairlineTokens != null) {
-        val underlineModifier = hairlineTokens.underlineColor?.let { ruleColor ->
-            Modifier.drawBehind {
-                val barPx = 2.dp.toPx()
-                drawRect(
-                    color = ruleColor,
-                    topLeft = Offset(0f, size.height - barPx),
-                    size = Size(size.width, barPx),
-                )
-            }
-        } ?: Modifier
         Box(
             modifier = interactiveModifier
                 .clip(hairlineTokens.shape)
                 .background(hairlineTokens.containerColor)
-                .then(underlineModifier),
+                .hairlineChipTabUnderline(hairlineTokens),
             contentAlignment = Alignment.Center,
         ) {
             CompositionLocalProvider(LocalContentColor provides hairlineTokens.contentColor) {

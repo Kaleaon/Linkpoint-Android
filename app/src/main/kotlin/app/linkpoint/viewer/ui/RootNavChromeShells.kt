@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -115,6 +117,9 @@ internal fun PolishedGlassShell(
     val layoutDirection = LocalLayoutDirection.current
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val showSoftKeyBar = keypadActive && !imeVisible
+    val docReaderState by state.host.documentAudioReader.state.collectAsStateWithLifecycle()
+    val showMiniPlayer = docReaderState.isActive && !imeVisible
+    val hasDockedBottomChrome = showSoftKeyBar || showMiniPlayer
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
     val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
@@ -288,7 +293,7 @@ internal fun PolishedGlassShell(
             },
             bottomBar = null,
             bodyWrapper = { pad, body ->
-                val bodyPadding = if (showBottomDock && !showSoftKeyBar) {
+                val bodyPadding = if (showBottomDock && !hasDockedBottomChrome) {
                     PaddingValues(
                         start = pad.calculateStartPadding(layoutDirection),
                         top = pad.calculateTopPadding(),
@@ -299,11 +304,11 @@ internal fun PolishedGlassShell(
                     pad
                 }
                 val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
-                    hasBottomOverlayInset = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp,
+                    hasBottomOverlayInset = showBottomDock && !hasDockedBottomChrome && bottomOverlayInsetDp > 0.dp,
                     bottomCoversLeadingPaneOnly = bookDockWidthDp != null,
                 )
                 val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
-                val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive
+                val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive && !docReaderState.isActive
                 val effectiveBottomChromeHeightDp = if (hasFloatingBottomDockPreIme) {
                     0.dp
                 } else {
@@ -329,7 +334,7 @@ internal fun PolishedGlassShell(
                             body()
                         }
                     }
-                    val snackbarBottomOverlayInset = if (showSoftKeyBar) 0.dp else bottomOverlayInsetDp
+                    val snackbarBottomOverlayInset = if (hasDockedBottomChrome) 0.dp else bottomOverlayInsetDp
                     val snackbarBookLeadingPaneWidthDp = if (bookLeadingPaneWidthDp != null && compactPolicy.useStartRail) {
                         (bookLeadingPaneWidthDp - with(density) { startRailWidthPx.toDp() } - chromeRuleWidth).coerceAtLeast(0.dp)
                     } else {
@@ -355,7 +360,7 @@ internal fun PolishedGlassShell(
                             bookAlignment = Alignment.BottomStart,
                             defaultAlignment = Alignment.BottomCenter,
                         ).then(
-                            if (showSoftKeyBar && showBottomDock) {
+                            if (hasDockedBottomChrome && showBottomDock) {
                                 Modifier.padding(bottom = bottomOverlayInsetDp)
                             } else {
                                 Modifier
@@ -1010,16 +1015,30 @@ internal fun MetroPivotShell(
                         state.isUltraCompactWidth ||
                             shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
                     val pivotItems = state.navLayout.pivotItems
+                    val moreBadgeCount = state.badgeCount(NavDestination.MORE)
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
                         pivotItems = pivotItems,
                     )
-                    val overflowStateDescription = if (state.selectedDestination !in pivotItems) {
+                    val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
                         localizedTabLabel(state.selectedDestination)
                     } else {
                         null
                     }
+                    val unreadLabel = if (moreBadgeCount > 0) {
+                        pluralStringResource(
+                            R.plurals.shell_tab_unread_count,
+                            moreBadgeCount,
+                            moreBadgeCount,
+                        )
+                    } else {
+                        null
+                    }
+                    val overflowStateDescription = formatMetroOverflowStateDescription(
+                        activeOverflowLabel = activeOverflowLabel,
+                        unreadLabel = unreadLabel,
+                    )
                     ShellBottomBarContainer(
                         minHeight = compactAppBarMinHeight,
                         color = cs.surfaceContainerLow,
@@ -1039,6 +1058,7 @@ internal fun MetroPivotShell(
                             ),
                             actions = overflowActions,
                             overflowStateDescription = overflowStateDescription,
+                            moreBadgeCount = moreBadgeCount,
                         )
                     }
                 }

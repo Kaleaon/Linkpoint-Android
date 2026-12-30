@@ -338,6 +338,7 @@ class TierAwareAssetCacheTrimTest {
                 http = http,
                 scope = scope,
                 initialSettingsAssetCacheBytes = 512L * 1024L,
+                logoutTimeoutMs = 100L,
             )
             assertEquals(512L * 1024L, session.settingsAssets.maxCachedBytes)
         } finally {

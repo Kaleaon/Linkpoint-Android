@@ -118,12 +118,30 @@ private fun ViewerSession.scheduleTaskDropFolderRefresh(
 internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: InventoryItem) {
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId)) return
-    requireNotLibraryItem(item, "Library items are read-only and cannot be added to objects.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.ADD_TO_OBJECT))
-    require(!item.isLink) { "Inventory links cannot be added to objects." }
     val invState = _inventory.value
-    require(!invState.isItemInTrash(item)) { "Move this item out of Trash before adding it to an object." }
-    require(InventoryItem.isTaskDroppableAssetType(item.assetType)) {
+    val currentItem = invState.findItem(item.id) ?: item
+    requireNotLibraryItem(currentItem, "Library items are read-only and cannot be added to objects.", SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.ADD_TO_OBJECT))
+    require(!currentItem.isLink) { "Inventory links cannot be added to objects." }
+    require(!invState.isItemInTrash(currentItem)) { "Move this item out of Trash before adding it to an object." }
+    requireItemNotInCurrentOutfit(
+        currentItem,
+        "Items in Current Outfit cannot be added to objects directly.",
+        SessionNoticeReason.CurrentOutfitItemProtected(CurrentOutfitItemAction.ADD_TO_OBJECT),
+    )
+    require(InventoryItem.isTaskDroppableAssetType(currentItem.assetType)) {
         "This item type cannot be added to objects."
+    }
+    if (!currentItem.canOwnerCopy) {
+        requireItemNotInProtectedFolder(
+            currentItem,
+            actionDescription = "added to an object",
+            state = invState,
+        )
+        requireItemNotActivelyWorn(
+            itemId = currentItem.id,
+            item = currentItem,
+            action = WornItemBlockedAction.ADD_TO_OBJECT,
+        )
     }
     requireCanModifyTaskObject(localId)
     val targetObject = scene.get(localId)
@@ -138,7 +156,7 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
     when (
         ObjectPermissionsLogic.evaluateTaskInventoryDropEligibility(
             target = dropTarget,
-            canOwnerTransfer = item.canOwnerTransfer,
+            canOwnerTransfer = currentItem.canOwnerTransfer,
             rlvaAllowsRez = rlva.canRez(),
             rlvaAllowsShare = rlva.canShare(dropTarget.recipientOwnerId),
         )
@@ -168,11 +186,11 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
         }
 
         ObjectPermissionsLogic.TaskDropEligibility.NO_TRANSFER_PERMISSION -> {
-            val msg = "Cannot add ${item.name} to an object you do not own because it is no-transfer."
+            val msg = "Cannot add ${currentItem.name} to an object you do not own because it is no-transfer."
             _notices.tryEmit(
                 ViewerNotice.Error(
                     msg,
-                    typedReason = SessionNoticeReason.NoTransferPermissionForObjectDrop(item.name),
+                    typedReason = SessionNoticeReason.NoTransferPermissionForObjectDrop(currentItem.name),
                 ),
             )
             throw IllegalArgumentException(msg)
@@ -181,10 +199,10 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
     val expectedCircuit = circuit!!
     val reqAgentId = agentId
     val reqSessionId = sessionId
-    expectedCircuit.send(Messages.updateTaskInventory(reqAgentId, reqSessionId, localId, item))
-    val shouldRefreshSourceFolder = !item.canOwnerCopy && item.parentId != Messages.NULL_UUID
+    expectedCircuit.send(Messages.updateTaskInventory(reqAgentId, reqSessionId, localId, currentItem))
+    val shouldRefreshSourceFolder = !currentItem.canOwnerCopy && currentItem.parentId != Messages.NULL_UUID
     if (shouldRefreshSourceFolder) {
-        markInventoryFolderStale(item.parentId)
+        markInventoryFolderStale(currentItem.parentId)
     }
     scheduleTaskInventoryRefresh(
         localId = localId,
@@ -194,15 +212,15 @@ internal fun ViewerSession.copyInventoryToTaskImpl(localId: Long, item: Inventor
     )
     if (shouldRefreshSourceFolder) {
         scheduleTaskDropFolderRefresh(
-            folderId = item.parentId,
+            folderId = currentItem.parentId,
             expectedCircuit = expectedCircuit,
         )
     }
     system(
-        if (item.canOwnerCopy) {
-            "Added \"${item.name}\" to object #$localId"
+        if (currentItem.canOwnerCopy) {
+            "Added \"${currentItem.name}\" to object #$localId"
         } else {
-            "Moved \"${item.name}\" to object #$localId"
+            "Moved \"${currentItem.name}\" to object #$localId"
         },
     )
 }

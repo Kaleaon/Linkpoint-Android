@@ -3776,4 +3776,93 @@ class GlesLocalProbeAndPlanarMirrorTest {
         assertTrue("Mirrored below-water eye alone would enter underwater optics", mirroredState.isUnderwater)
         assertFalse("Above-water viewer camera Z must keep region water optics above water", viewerState.isUnderwater)
     }
+
+    @Test
+    fun es3LayeredClearcoatAndSheenIblShareLocalProbeAndPlanarMirrorRadiance() {
+        val probeHelper = GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("")
+        assertTrue(
+            "Local probe snippet must expose reusable sampleLocalProbeRadiance helper",
+            probeHelper.contains("vec3 sampleLocalProbeRadiance(vec3 reflDir, float sampleRoughness, out float outProbeBlend)"),
+        )
+        assertTrue(
+            "Local probe helper must sample uLocalProbeMap using sampleRoughness",
+            probeHelper.contains("float probeLod = sampleRoughness * max(uLocalProbeParams.x, 0.0);") &&
+                probeHelper.contains("textureLod(uLocalProbeMap, probeSampleDir, probeLod).rgb"),
+        )
+
+        val mirrorHelper = GlesSkyIblShaderSnippets.planarMirrorRadianceHelperSnippet("")
+        assertTrue(
+            "Planar mirror helper must expose samplePlanarMirrorRadiance",
+            mirrorHelper.contains("vec3 samplePlanarMirrorRadiance(highp vec2 mirrorUv, float sampleRoughness, float mirrorStrength)") &&
+                mirrorHelper.contains("textureLod(uMirrorMap, mirrorUv, mirrorLod).rgb * mirrorStrength"),
+        )
+
+        val mirrorComposite = GlesSkyIblShaderSnippets.planarMirrorCompositeSnippet("")
+        assertTrue(
+            "Planar mirror composite must expose unperturbed envMirrorBaseUv, envMirrorStrength, and envMirrorBlend",
+            mirrorComposite.contains("highp vec2 envMirrorBaseUv = vec2(0.0);") &&
+                mirrorComposite.contains("envMirrorBaseUv = clamp(mirrorBaseUv, vec2(0.002), vec2(0.998));") &&
+                mirrorComposite.contains("envMirrorStrength = mirrorStrength;") &&
+                mirrorComposite.contains("envMirrorBlend = mirrorBlend;"),
+        )
+
+        val standardLitShaders = listOf(
+            "PRIM_LIT" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = true),
+            "PRIM_LIT_INSTANCED" to GlesShaderCatalog.instancedShaderPair(GlesShaderProgramId.PRIM_LIT)!!,
+            "RIGGED_MESH" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = true),
+        )
+        for ((label, pair) in standardLitShaders) {
+            val fs = pair.fragmentSource
+            assertTrue("$label must declare sampleLocalProbeRadiance", fs.contains("vec3 sampleLocalProbeRadiance("))
+            assertTrue("$label must declare samplePlanarMirrorRadiance", fs.contains("vec3 samplePlanarMirrorRadiance("))
+
+            val layeredEnvSection = fs.substringAfter("vec3 envCombined = envDiff + envSpec;")
+            val sheenBlock = layeredEnvSection.substringAfter("if (sheenMax > 0.001) {").substringBefore("if (clearcoat > 0.001) {")
+            assertTrue(
+                "$label sheen IBL must sample shared sky and local probe radiance at mix(0.5, 1.0, sheenRoughness)",
+                sheenBlock.contains("float sheenSampleRoughness = mix(0.5, 1.0, sheenRoughness);") &&
+                    sheenBlock.contains("sampleLocalProbeRadiance(reflDir, sheenSampleRoughness, sheenProbeBlend)") &&
+                    sheenBlock.contains("sheenIrr = mix(sheenIrr, sheenProbeRad * ao, sheenProbeBlend);"),
+            )
+            assertFalse("$label sheen IBL must not sample planar mirror", sheenBlock.contains("samplePlanarMirrorRadiance"))
+
+            val clearcoatBlock = fs.substringAfter("vec3 ccReflDir = reflect(-viewDir, geomN);")
+                .substringBefore("vec3 pbrLin = envCombined + direct;")
+            assertTrue(
+                "$label clearcoat IBL must sample local probe along ccReflDir at clearcoatRoughness",
+                clearcoatBlock.contains("sampleLocalProbeRadiance(ccReflDir, clearcoatRoughness, ccProbeBlend)") &&
+                    clearcoatBlock.contains("ccEnvRad = mix(ccEnvRad, ccProbeRad, ccProbeBlend);"),
+            )
+            assertTrue(
+                "$label clearcoat IBL must sample planar mirror using unperturbed envMirrorBaseUv at clearcoatRoughness",
+                clearcoatBlock.contains("if (envMirrorBlend > 0.001)") &&
+                    clearcoatBlock.contains("samplePlanarMirrorRadiance(envMirrorBaseUv, clearcoatRoughness, envMirrorStrength)") &&
+                    clearcoatBlock.contains("ccEnvRad = mix(ccEnvRad, ccMirrorRad, envMirrorBlend);"),
+            )
+            assertFalse(
+                "$label clearcoat IBL must not use base-normal-perturbed mirrorUv",
+                clearcoatBlock.contains("mirrorUv"),
+            )
+            assertTrue(
+                "$label clearcoat IBL must composite ccEnvSpec with envCombined * (1.0 - ccFenv)",
+                clearcoatBlock.contains("vec3 ccEnvSpec = ccEnvRad * (0.04 * ccBrdf.x + ccBrdf.y) * clearcoat * ao;") &&
+                    clearcoatBlock.contains("envCombined = envCombined * (1.0 - ccFenv) + ccEnvSpec;"),
+            )
+        }
+
+        val strippedLitShaders = listOf(
+            "PRIM_LIT_CONSTRAINED" to GlesShaderCatalog.shaderPair(
+                GlesShaderProgramId.PRIM_LIT,
+                useEs3 = true,
+                profile = app.linkpoint.viewer.world.gles.GlesShaderProfile.CONSTRAINED,
+            ),
+            "PRIM_LIT_ES2" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT, useEs3 = false),
+            "RIGGED_MESH_ES2" to GlesShaderCatalog.shaderPair(GlesShaderProgramId.RIGGED_MESH, useEs3 = false),
+        )
+        for ((label, pair) in strippedLitShaders) {
+            assertFalse("$label must omit sampleLocalProbeRadiance", pair.fragmentSource.contains("sampleLocalProbeRadiance"))
+            assertFalse("$label must omit samplePlanarMirrorRadiance", pair.fragmentSource.contains("samplePlanarMirrorRadiance"))
+            assertFalse("$label must omit envMirrorBaseUv", pair.fragmentSource.contains("envMirrorBaseUv"))
+        }
+    }
 }
