@@ -989,7 +989,6 @@ jobs:
         with:
           scope: app-checks
           key-version: v5
-          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
 
           task-signature: ":app:verifyDesignTokensParity :app:testNativeTexcomp :app:testNativeOcclusion :app:testNativeJ2k :app:testNativeVorbis :viewer-contracts:testDebugUnitTest :world:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-host:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-ui-state:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :app:compileDebugKotlin :core:compileKotlin :app:compileDebugAndroidTestKotlin :app:checkDebugAarMetadata :app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2 -Dorg.gradle.unsafe.isolated-projects=true"
@@ -1192,7 +1191,6 @@ jobs:
         with:
           scope: lib-unit-tests-shard-${{ matrix.shard_index }}-of-3
           key-version: v5
-          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: ":world:testDebugUnitTest :viewer-contracts:testDebugUnitTest :viewer-theme:testDebugUnitTest :viewer-host:testDebugUnitTest :feature-build-studio:testDebugUnitTest :feature-settings:testDebugUnitTest :viewer-data:testDebugUnitTest :media-audio:testDebugUnitTest :viewer-ui-components:testDebugUnitTest :viewer-ui-state:testDebugUnitTest shard=${{ matrix.shard_index }}/3 -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true -Plinkpoint.maxConcurrentTestModules=2"
           path: |
             .gradle/configuration-cache
@@ -1417,7 +1415,6 @@ jobs:
         with:
           scope: app-benchmark-dex-check
           key-version: v5
-          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
           task-signature: ":app:mergeDexBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"
           path: |
             .gradle/configuration-cache
