@@ -987,4 +987,87 @@ class SceneDepthPassAndMonoScopingTest {
         assertFalse("depth_only.mat must keep skinning enabled", variantFilterLine.contains("skinning"))
         assertFalse("depth_only.mat must not filter ssr per Filament 1.82.0 guardrails", variantFilterLine.contains("ssr"))
     }
+
+    @Test
+    fun snapshotAspectRefreshPreservesSceneDepthUnbindScopingAndForcesFreshDepth() {
+        val events = mutableListOf<String>()
+
+        // When refreshing offscreen passes for a custom-aspect snapshot with water reflection & mirror
+        // active and god rays/particles holding live scene depth, depth consumers must unbind BEFORE
+        // any offscreen pass redraws.
+        val shouldUnbindBeforeOffscreen = shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+            redrawRefraction = false,
+            redrawLocalProbe = false,
+            redrawPlanarMirror = true,
+            redrawWaterPlanarReflection = true,
+            hasBoundParticleSceneDepthTexture = false,
+            hasActiveParticles = false,
+            hasBoundGodRaysSceneDepthTexture = true,
+            hasActiveGodRays = true,
+            hasBoundVisionSphereSceneDepthTexture = false,
+            hasActiveVisionSphere = false,
+        )
+        assertTrue(
+            "God-ray scene depth must unbind before snapshot-aspect mirror/water reflection redraws",
+            shouldUnbindBeforeOffscreen,
+        )
+
+        if (shouldUnbindBeforeOffscreen) {
+            events += "unbindParticleSceneDepth"
+        }
+        WaterRefractionPassScope.renderMonoPasses(
+            runRefraction = false,
+            redrawRefraction = false,
+            redrawLocalProbe = false,
+            redrawPlanarMirror = true,
+            redrawWaterPlanarReflection = true,
+            unbindRefraction = { events += "unbindRefraction" },
+            unbindWaterPlanarReflection = { events += "unbindWaterPlanarReflection" },
+            renderRefractionPass = { events += "renderRefractionPass" },
+            renderLocalProbePass = {},
+            renderPlanarMirrorPass = { events += "renderPlanarMirrorPass" },
+            renderWaterPlanarReflectionPass = { events += "renderWaterPlanarReflectionPass" },
+            bindMonoRefraction = { events += "bindMonoRefraction" },
+            renderMainView = {
+                // Live-aspect cached SceneDepthPass must be treated as invalid (hasValidSceneDepthTexture = false)
+                // with redrawSceneDepthThisFrame = true so snapshot-aspect depth is rendered fresh.
+                val decision = resolveParticleSceneDepthPlan(
+                    hasActiveParticles = false,
+                    deviceTier = DeviceTier.STANDARD,
+                    batterySaverEnabled = false,
+                    conserveBudget = false,
+                    refractionActiveAndValid = false,
+                    hasRefractionDepthTexture = false,
+                    sceneDepthPassHasViewportSize = true,
+                    sceneDepthPassReady = true,
+                    redrawSceneDepthThisFrame = true,
+                    hasValidSceneDepthTexture = false,
+                    hasActiveGodRays = true,
+                    hasActiveVisionSphere = false,
+                )
+                assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, decision.source)
+                assertTrue(decision.shouldRunSceneDepthPass)
+                events += "unbindAllSceneDepthConsumers"
+                events += "renderSceneDepthPass"
+                events += "syncMainViewSceneDepth"
+                events += "renderSnapshotView"
+            },
+        )
+
+        assertEquals(
+            listOf(
+                "unbindParticleSceneDepth",
+                "unbindRefraction",
+                "unbindWaterPlanarReflection",
+                "renderRefractionPass",
+                "renderPlanarMirrorPass",
+                "renderWaterPlanarReflectionPass",
+                "unbindAllSceneDepthConsumers",
+                "renderSceneDepthPass",
+                "syncMainViewSceneDepth",
+                "renderSnapshotView",
+            ),
+            events,
+        )
+    }
 }

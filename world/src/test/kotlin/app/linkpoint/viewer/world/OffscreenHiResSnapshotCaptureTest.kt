@@ -554,4 +554,184 @@ class OffscreenHiResSnapshotCaptureTest {
         assertTrue(abandonedHandle.isReleased)
         assertEquals(0, abandonedHandle.nativeReleaseCalls)
     }
+
+    // ---- Snapshot aspect-mismatch policy & restore scope ----------------------------------------
+
+    @Test
+    fun `requiresOffscreenAspectRefresh detects aspect mismatch and respects tolerance threshold`() {
+        // Portrait live viewport -> 16:9 4K snapshot requires refresh.
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1080,
+                liveViewportHeight = 1920,
+                snapshotWidth = 3840,
+                snapshotHeight = 2160,
+            ),
+        )
+        // Landscape live viewport -> 1:1 2K snapshot requires refresh.
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1920,
+                liveViewportHeight = 1080,
+                snapshotWidth = 2048,
+                snapshotHeight = 2048,
+            ),
+        )
+        // Landscape 16:9 -> 4:3 snapshot requires refresh.
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1920,
+                liveViewportHeight = 1080,
+                snapshotWidth = 2048,
+                snapshotHeight = 1536,
+            ),
+        )
+        // Within tolerance (live = 1.0, snapshot = 1.004 -> diff = 0.004 <= 0.005): bypass.
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1000,
+                liveViewportHeight = 1000,
+                snapshotWidth = 2008,
+                snapshotHeight = 2000,
+                tolerance = 0.005,
+            ),
+        )
+        // Exceeding tolerance (live = 1.0, snapshot = 1.006 -> diff = 0.006 > 0.005): refresh.
+        assertTrue(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1000,
+                liveViewportHeight = 1000,
+                snapshotWidth = 2012,
+                snapshotHeight = 2000,
+                tolerance = 0.005,
+            ),
+        )
+    }
+
+    @Test
+    fun `requiresOffscreenAspectRefresh bypasses same-aspect, ARCore custom projection, and invalid sizes`() {
+        // Exact same aspect at 2x / 4K.
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1080,
+                liveViewportHeight = 1920,
+                snapshotWidth = 2160,
+                snapshotHeight = 3840,
+            ),
+        )
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1920,
+                liveViewportHeight = 1080,
+                snapshotWidth = 3840,
+                snapshotHeight = 2160,
+            ),
+        )
+        // ARCore custom projection bypasses even when aspect differs drastically.
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1080,
+                liveViewportHeight = 1920,
+                snapshotWidth = 3840,
+                snapshotHeight = 2160,
+                arCoreCustomProjectionActive = true,
+            ),
+        )
+        // Non-positive dimensions bypass safely.
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 0,
+                liveViewportHeight = 1920,
+                snapshotWidth = 3840,
+                snapshotHeight = 2160,
+            ),
+        )
+        assertFalse(
+            OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = 1080,
+                liveViewportHeight = 1920,
+                snapshotWidth = 3840,
+                snapshotHeight = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun `OffscreenSnapshotAspectRefreshScope restores live state on success, throw, and cancellation`() {
+        // 1. Normal completion restores all live state after rendering.
+        val successEvents = mutableListOf<String>()
+        val completed = OffscreenSnapshotAspectRefreshScope.runWithRefresh(
+            isCancelled = { false },
+            applySnapshotAspectAndRenderPasses = { successEvents += "applySnapshotPasses" },
+            renderSnapshot = { successEvents += "renderSnapshot" },
+            restoreLiveCameraProjection = { successEvents += "restoreCamera" },
+            restoreLiveOffscreenTargetsAndInvalidateCaches = { successEvents += "restoreTargetsAndInvalidateCaches" },
+            restoreLiveGodRayUniforms = { successEvents += "restoreGodRays" },
+        )
+        assertTrue(completed)
+        assertEquals(
+            listOf(
+                "applySnapshotPasses",
+                "renderSnapshot",
+                "restoreCamera",
+                "restoreTargetsAndInvalidateCaches",
+                "restoreGodRays",
+            ),
+            successEvents,
+        )
+
+        // 2. Render failure still restores live camera, offscreen targets, cache flags, and god rays.
+        val throwEvents = mutableListOf<String>()
+        try {
+            val _ = OffscreenSnapshotAspectRefreshScope.runWithRefresh(
+                isCancelled = { false },
+                applySnapshotAspectAndRenderPasses = { throwEvents += "applySnapshotPasses" },
+                renderSnapshot = {
+                    throwEvents += "renderSnapshot"
+                    error("Simulated Filament render failure")
+                },
+                restoreLiveCameraProjection = { throwEvents += "restoreCamera" },
+                restoreLiveOffscreenTargetsAndInvalidateCaches = { throwEvents += "restoreTargetsAndInvalidateCaches" },
+                restoreLiveGodRayUniforms = { throwEvents += "restoreGodRays" },
+            )
+            fail("Expected exception from renderSnapshot to propagate")
+        } catch (_: IllegalStateException) {
+            // Expected.
+        }
+        assertEquals(
+            listOf(
+                "applySnapshotPasses",
+                "renderSnapshot",
+                "restoreCamera",
+                "restoreTargetsAndInvalidateCaches",
+                "restoreGodRays",
+            ),
+            throwEvents,
+        )
+
+        // 3. Mid-capture cancellation skips renderSnapshot and still restores all live state.
+        var cancelled = false
+        val cancelEvents = mutableListOf<String>()
+        val cancelledResult = OffscreenSnapshotAspectRefreshScope.runWithRefresh(
+            isCancelled = { cancelled },
+            applySnapshotAspectAndRenderPasses = {
+                cancelEvents += "applySnapshotPasses"
+                cancelled = true
+            },
+            renderSnapshot = { cancelEvents += "renderSnapshot" },
+            restoreLiveCameraProjection = { cancelEvents += "restoreCamera" },
+            restoreLiveOffscreenTargetsAndInvalidateCaches = { cancelEvents += "restoreTargetsAndInvalidateCaches" },
+            restoreLiveGodRayUniforms = { cancelEvents += "restoreGodRays" },
+        )
+        assertFalse(cancelledResult)
+        assertEquals(
+            listOf(
+                "applySnapshotPasses",
+                "restoreCamera",
+                "restoreTargetsAndInvalidateCaches",
+                "restoreGodRays",
+            ),
+            cancelEvents,
+        )
+    }
 }

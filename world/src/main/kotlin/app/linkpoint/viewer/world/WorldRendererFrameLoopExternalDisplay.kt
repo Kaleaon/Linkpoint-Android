@@ -276,6 +276,8 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
+            var deferredAspectRefreshSnapshot: PendingHiResSnapshotRequest? = null
+            var snapshotPreparedOffscreen: PreparedOffscreenFrame? = null
             WorldFrameTrace.frame {
                 try {
                     update(dt, frameTimeNanos)
@@ -322,7 +324,18 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
                     }
                     val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
                     if (hiResSnapshotRequest != null) {
-                        executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                        if (shouldRefreshOffscreenPassesForSnapshot(hiResSnapshotRequest, extW, extH)) {
+                            deferredAspectRefreshSnapshot = hiResSnapshotRequest
+                            snapshotPreparedOffscreen = preparedOffscreen
+                        } else {
+                            executeOffscreenHiResSnapshotPass(
+                                request = hiResSnapshotRequest,
+                                liveViewportWidth = extW,
+                                liveViewportHeight = extH,
+                                liveAspect = extAspect,
+                                preparedOffscreen = preparedOffscreen,
+                            )
+                        }
                     }
                 } finally {
                     val swapStartNs = System.nanoTime()
@@ -345,6 +358,17 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
                         frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
                     }
                 }
+            }
+            val isolatedSnapshotRequest = deferredAspectRefreshSnapshot
+            if (isolatedSnapshotRequest != null) {
+                executeIsolatedAspectRefreshHiResSnapshotPass(
+                    request = isolatedSnapshotRequest,
+                    frameTimeNanos = frameTimeNanos,
+                    liveViewportWidth = extW,
+                    liveViewportHeight = extH,
+                    liveAspect = extAspect,
+                    preparedOffscreen = snapshotPreparedOffscreen,
+                )
             }
             drainDeferredTrimReclaimSkipFrameIfNeeded()
             val externalSubmitEndNs = System.nanoTime()

@@ -3,9 +3,11 @@ package app.linkpoint.viewer.world
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import app.linkpoint.core.diagnostics.*
+import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_FAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
@@ -342,8 +344,32 @@ internal class WorldRendererHudDelegate(
         }
     }
 
+    fun shouldRefreshOffscreenPassesForSnapshot(
+        request: PendingHiResSnapshotRequest,
+        liveViewportWidth: Int,
+        liveViewportHeight: Int,
+    ): Boolean = with(host) {
+        val maxDim = resolveMaxOffscreenSnapshotDimensionPx()
+        val (capW, capH, _) = OffscreenHiResSnapshotPolicy.clampDimensionsPreservingAspect(
+            requestedWidth = request.width,
+            requestedHeight = request.height,
+            maxDimensionPx = maxDim,
+        )
+        OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+            liveViewportWidth = liveViewportWidth,
+            liveViewportHeight = liveViewportHeight,
+            snapshotWidth = capW,
+            snapshotHeight = capH,
+            arCoreCustomProjectionActive = arCoreSessionActive && arCoreCustomProjection != null,
+        )
+    }
+
     fun executeOffscreenHiResSnapshotPass(
         request: PendingHiResSnapshotRequest,
+        liveViewportWidth: Int = host.viewportWidth,
+        liveViewportHeight: Int = host.viewportHeight,
+        liveAspect: Double = host.aspect,
+        preparedOffscreen: PreparedOffscreenFrame? = null,
     ) {
         with(host) {
             if (
@@ -365,6 +391,14 @@ internal class WorldRendererHudDelegate(
                 request.finish(null)
                 return
             }
+            val arCoreCustomProjectionActive = arCoreSessionActive && arCoreCustomProjection != null
+            val refreshOffscreenForAspect = OffscreenHiResSnapshotPolicy.requiresOffscreenAspectRefresh(
+                liveViewportWidth = liveViewportWidth,
+                liveViewportHeight = liveViewportHeight,
+                snapshotWidth = capW,
+                snapshotHeight = capH,
+                arCoreCustomProjectionActive = arCoreCustomProjectionActive,
+            )
 
             var colorTex: Texture? = null
             var depthTex: Texture? = null
@@ -492,10 +526,272 @@ internal class WorldRendererHudDelegate(
                 val allocatedBuffer = ByteBuffer.allocateDirect(byteCount).order(ByteOrder.nativeOrder())
                 var directBuffer: ByteBuffer? = allocatedBuffer
 
-                if (arCoreSessionActive) {
-                    arCoreSceneLayer?.renderCameraBackground(renderer, capW, capH, target = builtTarget)
+                val rendered = if (refreshOffscreenForAspect) {
+                    val snapshotAspect = capW.toDouble() / capH.toDouble()
+                    val snapshotAspectF = snapshotAspect.toFloat().coerceAtLeast(0.2f)
+                    val safeLiveAspect = if (liveAspect.isFinite() && liveAspect > 0.0) {
+                        liveAspect
+                    } else if (liveViewportWidth > 0 && liveViewportHeight > 0) {
+                        liveViewportWidth.toDouble() / liveViewportHeight.toDouble()
+                    } else {
+                        snapshotAspect
+                    }
+                    val liveAspectF = safeLiveAspect.toFloat().coerceAtLeast(0.2f)
+                    val liveAuroraFrame = latestAuroraFrame
+                    val livePowerPolicy = preparedOffscreen?.powerPolicy ?: currentPowerLoadPolicy()
+                    val studioOverride = cinematicLook.studioBackdrop.overridesWorldSky
+                    val showSkyLayer = renderDebugFilter.showSky && renderDebugFilter.isolatedLocalId == null && !studioOverride
+                    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+                    val capOptionalPostFx = !livePowerPolicy.allowOptionalPostFx || tierPolicy.capOptionalPostFx
+                    val snapshotTimeSeconds = elapsedSeconds
+                    val waterH = preparedOffscreen?.regionWaterHeight ?: environmentRenderer.currentRegionWaterHeight
+                    val runRefraction = preparedOffscreen?.runRefraction == true
+                    val visibleMirror = preparedOffscreen?.visibleMirror
+                    val runPlanarMirror = visibleMirror != null
+                    val runWaterPlanarReflection = preparedOffscreen?.runWaterPlanarReflection == true
+
+                    OffscreenSnapshotAspectRefreshScope.runWithRefresh(
+                        isCancelled = { request.cancelled.get() || destroyed || teardownAbandoned },
+                        applySnapshotAspectAndRenderPasses = {
+                            val snapshotAuroraFrame = AuroraAtmosphere.evaluate(
+                                sample = latestEnvSample,
+                                cameraPose = lastCameraPose,
+                                aspectRatio = snapshotAspectF,
+                                waterHeight = waterH,
+                                timeSeconds = snapshotTimeSeconds,
+                                settings = auroraSettings,
+                                glowEnabled = glowOn,
+                            )
+                            val snapshotAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
+                                rawStrength = snapshotAuroraFrame.auroraStrength,
+                                showSky = showSkyLayer,
+                                filter = renderDebugFilter,
+                                capOptionalPostFx = capOptionalPostFx,
+                            )
+                            val snapshotGodRaysStrength = FilamentRenderPolicy.resolveGodRaysStrength(
+                                rawStrength = snapshotAuroraFrame.godRaysStrength,
+                                showSky = showSkyLayer,
+                                filter = renderDebugFilter,
+                                capOptionalPostFx = capOptionalPostFx,
+                            )
+                            environmentRenderer.updateAurora(
+                                aurora = snapshotAuroraFrame,
+                                timeSeconds = snapshotTimeSeconds,
+                                aspect = snapshotAspectF,
+                                showSky = showSkyLayer,
+                                effectiveAuroraStrength = snapshotAuroraStrength,
+                                effectiveGodRaysStrength = snapshotGodRaysStrength,
+                            )
+                            camera.setProjection(
+                                fovDegrees.toDouble(),
+                                snapshotAspect,
+                                CAMERA_NEAR.toDouble(),
+                                CAMERA_FAR.toDouble(),
+                                Camera.Fov.VERTICAL,
+                            )
+                            if (shouldUnbindParticleSceneDepthBeforeOffscreenPasses(
+                                    redrawRefraction = runRefraction,
+                                    redrawLocalProbe = false,
+                                    redrawPlanarMirror = runPlanarMirror,
+                                    redrawWaterPlanarReflection = runWaterPlanarReflection,
+                                    hasBoundParticleSceneDepthTexture = activeParticleSceneDepthTexture != null,
+                                    hasActiveParticles = hasActiveParticlesThisFrame,
+                                    hasBoundGodRaysSceneDepthTexture = environmentRenderer.hasBoundGodRaysSceneDepth,
+                                    hasActiveGodRays = environmentRenderer.isGodRaysActive,
+                                    hasBoundVisionSphereSceneDepthTexture = visionSphereOverlay.hasBoundSceneDepth,
+                                    hasActiveVisionSphere = visionSphereOverlay.isActive,
+                                )
+                            ) {
+                                bindParticleSceneDepthMap(null)
+                            }
+                            WaterRefractionPassScope.renderMonoPasses(
+                                runRefraction = runRefraction,
+                                redrawRefraction = runRefraction,
+                                redrawLocalProbe = false,
+                                redrawPlanarMirror = runPlanarMirror,
+                                redrawWaterPlanarReflection = runWaterPlanarReflection,
+                                unbindRefraction = { bindWaterRefractionMap(null) },
+                                unbindWaterPlanarReflection = { environmentRenderer.bindPlanarReflectionMap(null, null) },
+                                renderRefractionPass = {
+                                    if (runRefraction) {
+                                        refractionPass.resize(capW, capH)
+                                        refractionPass.render(renderer)
+                                    }
+                                },
+                                renderLocalProbePass = {},
+                                renderPlanarMirrorPass = {
+                                    if (visibleMirror != null) {
+                                        materials.bindPlanarMirrorMap(null, null)
+                                        planarMirrorPass.resize(capW, capH)
+                                        val matrix = planarMirrorPass.render(
+                                            renderer = renderer,
+                                            mainCameraPose = lastCameraPose,
+                                            fovYDegrees = fovDegrees.toDouble(),
+                                            aspect = snapshotAspect,
+                                            mirror = visibleMirror,
+                                            cameraNear = CAMERA_NEAR,
+                                            cameraFar = CAMERA_FAR,
+                                        )
+                                        if (matrix != null && planarMirrorPass.isReady) {
+                                            materials.bindPlanarMirrorMap(
+                                                texture = planarMirrorPass.texture,
+                                                mirrorMatrix = matrix.copyOf(),
+                                                activeMirrorLocalId = visibleMirror.localId,
+                                                maxLod = planarMirrorPass.maxLod,
+                                            )
+                                        }
+                                    }
+                                },
+                                renderWaterPlanarReflectionPass = {
+                                    if (runWaterPlanarReflection) {
+                                        environmentRenderer.bindPlanarReflectionMap(null, null)
+                                        waterPlanarReflectionPass.resize(capW, capH)
+                                        val matrix = waterPlanarReflectionPass.render(
+                                            renderer = renderer,
+                                            mainCameraPose = lastCameraPose,
+                                            fovYDegrees = fovDegrees.toDouble(),
+                                            aspect = snapshotAspect,
+                                            waterHeight = waterH,
+                                            cameraNear = CAMERA_NEAR,
+                                            cameraFar = CAMERA_FAR,
+                                        )
+                                        if (matrix != null && waterPlanarReflectionPass.isReady) {
+                                            environmentRenderer.bindPlanarReflectionMap(
+                                                texture = waterPlanarReflectionPass.texture,
+                                                reflectionMatrix = matrix.copyOf(),
+                                                maxLod = waterPlanarReflectionPass.maxLod,
+                                            )
+                                        }
+                                    }
+                                },
+                                bindMonoRefraction = { bindWaterRefractionMap(refractionPass.texture, refractionPass.depthTexture) },
+                                renderMainView = {
+                                    val particleDepthDecision = resolveParticleSceneDepthPlan(
+                                        hasActiveParticles = hasActiveParticlesThisFrame,
+                                        deviceTier = deviceTier,
+                                        batterySaverEnabled = effectiveBatterySaver || livePowerPolicy.batterySaverEnabled,
+                                        conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
+                                            livePowerPolicy.conserveMode,
+                                        refractionActiveAndValid = runRefraction && refractionPass.isReady,
+                                        hasRefractionDepthTexture = refractionPass.depthTexture != null,
+                                        sceneDepthPassHasViewportSize = postProcessingSupported && capW > 0 && capH > 0,
+                                        sceneDepthPassReady = sceneDepthPass.isReady,
+                                        redrawSceneDepthThisFrame = true,
+                                        hasValidSceneDepthTexture = false,
+                                        hasActiveGodRays = environmentRenderer.isGodRaysActive,
+                                        hasActiveVisionSphere = visionSphereOverlay.isActive,
+                                    )
+                                    if (particleDepthDecision.shouldRunSceneDepthPass) {
+                                        visionSphereOverlay.unbindAllSceneDepthConsumers(host)
+                                        sceneDepthPass.resize(capW, capH)
+                                        renderSceneDepthPassWithDepthOnlyOverride(renderer)
+                                    }
+                                    val nextParticleDepth = selectParticleSceneDepthTexture(
+                                        decision = particleDepthDecision,
+                                        refractionDepthTexture = refractionPass.depthTexture,
+                                        sceneDepthTexture = sceneDepthPass.depthTexture,
+                                    )
+                                    visionSphereOverlay.syncMainViewSceneDepth(host, nextParticleDepth)
+                                },
+                            )
+                        },
+                        renderSnapshot = {
+                            if (arCoreSessionActive) {
+                                arCoreSceneLayer?.renderCameraBackground(renderer, capW, capH, target = builtTarget)
+                            }
+                            renderer.render(builtView)
+                        },
+                        restoreLiveCameraProjection = {
+                            if (!teardownAbandoned && liveViewportWidth > 0 && liveViewportHeight > 0) {
+                                camera.setProjection(
+                                    fovDegrees.toDouble(),
+                                    safeLiveAspect,
+                                    CAMERA_NEAR.toDouble(),
+                                    CAMERA_FAR.toDouble(),
+                                    Camera.Fov.VERTICAL,
+                                )
+                            }
+                        },
+                        restoreLiveOffscreenTargetsAndInvalidateCaches = {
+                            if (!teardownAbandoned) {
+                                bindWaterRefractionMap(null)
+                                visionSphereOverlay.unbindAllSceneDepthConsumers(host)
+                                materials.bindPlanarMirrorMap(null, null)
+                                environmentRenderer.bindPlanarReflectionMap(null, null)
+                                if (liveViewportWidth > 0 && liveViewportHeight > 0) {
+                                    refractionPass.resize(liveViewportWidth, liveViewportHeight)
+                                    sceneDepthPass.resize(liveViewportWidth, liveViewportHeight)
+                                    planarMirrorPass.resize(liveViewportWidth, liveViewportHeight)
+                                    waterPlanarReflectionPass.resize(liveViewportWidth, liveViewportHeight)
+                                    monoOffscreenTargetSize.recordSize(liveViewportWidth, liveViewportHeight)
+                                }
+                                refractionPassActiveNow = false
+                                monoRefractionTargetValid = false
+                                monoRefractionLastPose = null
+                                monoRefractionFramesSinceRedraw = 0
+                                monoRefractionLastWaterBoundsCount = -1
+                                sceneDepthTargetValid = false
+                                sceneDepthWasActive = false
+                                sceneDepthLastPose = null
+                                sceneDepthFramesSinceRedraw = 0
+                                planarMirrorTargetValid = false
+                                planarMirrorWasActive = false
+                                planarMirrorLastLocalId = null
+                                planarMirrorLastPose = null
+                                planarMirrorFramesSinceRedraw = 0
+                                planarMirrorLastMatrix = null
+                                waterPlanarReflectionTargetValid = false
+                                waterPlanarReflectionWasActive = false
+                                waterPlanarReflectionLastWaterHeight = Float.NaN
+                                waterPlanarReflectionLastPose = null
+                                waterPlanarReflectionFramesSinceRedraw = 0
+                                waterPlanarReflectionLastMatrix = null
+                            }
+                        },
+                        restoreLiveGodRayUniforms = {
+                            if (!teardownAbandoned) {
+                                val restoredAurora = liveAuroraFrame ?: AuroraAtmosphere.evaluate(
+                                    sample = latestEnvSample,
+                                    cameraPose = lastCameraPose,
+                                    aspectRatio = liveAspectF,
+                                    waterHeight = waterH,
+                                    timeSeconds = snapshotTimeSeconds,
+                                    settings = auroraSettings,
+                                    glowEnabled = glowOn,
+                                )
+                                val restoredAuroraStrength = FilamentRenderPolicy.resolveSkyAuroraStrength(
+                                    rawStrength = restoredAurora.auroraStrength,
+                                    showSky = showSkyLayer,
+                                    filter = renderDebugFilter,
+                                    capOptionalPostFx = capOptionalPostFx,
+                                )
+                                val restoredGodRaysStrength = FilamentRenderPolicy.resolveGodRaysStrength(
+                                    rawStrength = restoredAurora.godRaysStrength,
+                                    showSky = showSkyLayer,
+                                    filter = renderDebugFilter,
+                                    capOptionalPostFx = capOptionalPostFx,
+                                )
+                                environmentRenderer.updateAurora(
+                                    aurora = restoredAurora,
+                                    timeSeconds = snapshotTimeSeconds,
+                                    aspect = liveAspectF,
+                                    showSky = showSkyLayer,
+                                    effectiveAuroraStrength = restoredAuroraStrength,
+                                    effectiveGodRaysStrength = restoredGodRaysStrength,
+                                )
+                            }
+                        },
+                    )
+                } else {
+                    if (arCoreSessionActive) {
+                        arCoreSceneLayer?.renderCameraBackground(renderer, capW, capH, target = builtTarget)
+                    }
+                    renderer.render(builtView)
+                    true
                 }
-                renderer.render(builtView)
+                if (!rendered) {
+                    return
+                }
 
                 inFlightOffscreenSnapshotResources.track(gpuResources)
                 val backgroundExecutor = Dispatchers.Default.asExecutor()

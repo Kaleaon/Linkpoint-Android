@@ -10,6 +10,7 @@ import com.google.android.filament.RenderTarget
 import com.google.android.filament.Texture
 import com.google.android.filament.View
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Reason why a snapshot capture routed to the `PixelCopy` fallback instead of offscreen Filament rendering. */
@@ -51,6 +52,36 @@ object OffscreenHiResSnapshotPolicy {
 
     /** Physical RAM threshold (4 GiB) below/at which offscreen snapshots clamp to 2048px. */
     const val LOW_RAM_THRESHOLD_BYTES: Long = 4L * 1024L * 1024L * 1024L
+
+    /** Default aspect-ratio difference tolerance below which offscreen pass refresh is skipped. */
+    const val DEFAULT_ASPECT_MISMATCH_TOLERANCE: Double = 0.005
+
+    /**
+     * Decide whether an offscreen high-resolution snapshot at `[snapshotWidth] x [snapshotHeight]`
+     * requires refreshing viewport-dependent offscreen passes (`RefractionPass`, `SceneDepthPass`,
+     * `WaterPlanarReflectionPass`, `PlanarMirrorPass`) and god-ray uniforms relative to the live
+     * viewport `[liveViewportWidth] x [liveViewportHeight]`.
+     *
+     * Returns `false` when ARCore custom projection is active, either dimension pair is
+     * non-positive, or the snapshot aspect ratio matches the live viewport aspect ratio within
+     * [tolerance].
+     */
+    fun requiresOffscreenAspectRefresh(
+        liveViewportWidth: Int,
+        liveViewportHeight: Int,
+        snapshotWidth: Int,
+        snapshotHeight: Int,
+        arCoreCustomProjectionActive: Boolean = false,
+        tolerance: Double = DEFAULT_ASPECT_MISMATCH_TOLERANCE,
+    ): Boolean {
+        if (arCoreCustomProjectionActive) return false
+        if (liveViewportWidth <= 0 || liveViewportHeight <= 0) return false
+        if (snapshotWidth <= 0 || snapshotHeight <= 0) return false
+        val safeTolerance = tolerance.takeIf { it.isFinite() && it >= 0.0 } ?: DEFAULT_ASPECT_MISMATCH_TOLERANCE
+        val liveAspect = liveViewportWidth.toDouble() / liveViewportHeight.toDouble()
+        val snapshotAspect = snapshotWidth.toDouble() / snapshotHeight.toDouble()
+        return abs(snapshotAspect - liveAspect) > safeTolerance
+    }
 
     /**
      * Resolve the maximum safe offscreen snapshot edge dimension in pixels from the GPU's
@@ -287,6 +318,37 @@ object OffscreenHiResSnapshotPolicy {
         }
         bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
         return bitmap
+    }
+}
+
+internal object OffscreenSnapshotAspectRefreshScope {
+    /**
+     * Executes a snapshot-aspect offscreen pass refresh and render pass, guaranteeing that live
+     * camera projection, live offscreen pass target dimensions, invalidated cache flags, and live
+     * god-ray uniforms are restored in `finally` even when rendering throws or the request cancels.
+     *
+     * Returns `true` when [renderSnapshot] completed without cancellation, or `false` when the
+     * request was cancelled before rendering.
+     */
+    inline fun runWithRefresh(
+        isCancelled: () -> Boolean,
+        applySnapshotAspectAndRenderPasses: () -> Unit,
+        renderSnapshot: () -> Unit,
+        restoreLiveCameraProjection: () -> Unit,
+        restoreLiveOffscreenTargetsAndInvalidateCaches: () -> Unit,
+        restoreLiveGodRayUniforms: () -> Unit,
+    ): Boolean {
+        try {
+            if (isCancelled()) return false
+            applySnapshotAspectAndRenderPasses()
+            if (isCancelled()) return false
+            renderSnapshot()
+            return true
+        } finally {
+            val _ = runCatching { restoreLiveCameraProjection() }
+            val _ = runCatching { restoreLiveOffscreenTargetsAndInvalidateCaches() }
+            val _ = runCatching { restoreLiveGodRayUniforms() }
+        }
     }
 }
 

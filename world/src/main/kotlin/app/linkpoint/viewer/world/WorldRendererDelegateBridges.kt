@@ -44,9 +44,29 @@ internal fun WorldRenderer.executeOffscreenHdrCapturePass(
     srcH: Int,
 ) = hudDelegate.executeOffscreenHdrCapturePass(request, srcW, srcH)
 
+internal fun WorldRenderer.shouldRefreshOffscreenPassesForSnapshot(
+    request: PendingHiResSnapshotRequest,
+    liveViewportWidth: Int,
+    liveViewportHeight: Int,
+): Boolean = hudDelegate.shouldRefreshOffscreenPassesForSnapshot(
+    request = request,
+    liveViewportWidth = liveViewportWidth,
+    liveViewportHeight = liveViewportHeight,
+)
+
 internal fun WorldRenderer.executeOffscreenHiResSnapshotPass(
     request: PendingHiResSnapshotRequest,
-) = hudDelegate.executeOffscreenHiResSnapshotPass(request)
+    liveViewportWidth: Int = viewportWidth,
+    liveViewportHeight: Int = viewportHeight,
+    liveAspect: Double = aspect,
+    preparedOffscreen: PreparedOffscreenFrame? = null,
+) = hudDelegate.executeOffscreenHiResSnapshotPass(
+    request = request,
+    liveViewportWidth = liveViewportWidth,
+    liveViewportHeight = liveViewportHeight,
+    liveAspect = liveAspect,
+    preparedOffscreen = preparedOffscreen,
+)
 
 internal fun WorldRenderer.effectiveDrawDistanceMeters(): Float = hudDelegate.effectiveDrawDistanceMeters()
 

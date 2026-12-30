@@ -445,6 +445,8 @@ internal class WorldRendererFrameLoopDelegate(
                 val frameCubemapToken = cubemapCapture.beginFrame()
                 activeFrameCubemapToken = frameCubemapToken
                 var cubemapRenderedThisFrame = false
+                var deferredAspectRefreshSnapshot: PendingHiResSnapshotRequest? = null
+                var snapshotPreparedOffscreen: PreparedOffscreenFrame? = null
                 WorldFrameTrace.frame {
                     try {
                         update(dt, frameTimeNanos)
@@ -733,7 +735,18 @@ internal class WorldRendererFrameLoopDelegate(
                             }
                             val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
                             if (hiResSnapshotRequest != null) {
-                                executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                                if (shouldRefreshOffscreenPassesForSnapshot(hiResSnapshotRequest, viewportWidth, viewportHeight)) {
+                                    deferredAspectRefreshSnapshot = hiResSnapshotRequest
+                                    snapshotPreparedOffscreen = preparedOffscreen
+                                } else {
+                                    executeOffscreenHiResSnapshotPass(
+                                        request = hiResSnapshotRequest,
+                                        liveViewportWidth = viewportWidth,
+                                        liveViewportHeight = viewportHeight,
+                                        liveAspect = aspect,
+                                        preparedOffscreen = preparedOffscreen,
+                                    )
+                                }
                             }
                         }
                     } finally {
@@ -758,6 +771,17 @@ internal class WorldRendererFrameLoopDelegate(
                     }
                 }
                 val primarySwapPhaseNs = frameSwapPhaseNs
+                val isolatedSnapshotRequest = deferredAspectRefreshSnapshot
+                if (isolatedSnapshotRequest != null) {
+                    executeIsolatedAspectRefreshHiResSnapshotPass(
+                        request = isolatedSnapshotRequest,
+                        frameTimeNanos = frameTimeNanos,
+                        liveViewportWidth = viewportWidth,
+                        liveViewportHeight = viewportHeight,
+                        liveAspect = aspect,
+                        preparedOffscreen = snapshotPreparedOffscreen,
+                    )
+                }
                 val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(workStartNs, System.nanoTime(), primarySwapPhaseNs)
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
                 val submitEndNs = System.nanoTime()
@@ -921,6 +945,48 @@ internal class WorldRendererFrameLoopDelegate(
     private fun recordSkippedFrameTelemetry(targetFps: Float, skippedWorkNanos: Long) {
         with(host) {
             PostFrameGovernorReconciliation.recordSkippedTelemetry(frameTelemetry, targetFps, skippedWorkNanos)
+        }
+    }
+
+    internal fun executeIsolatedAspectRefreshHiResSnapshotPass(
+        request: PendingHiResSnapshotRequest,
+        frameTimeNanos: Long,
+        liveViewportWidth: Int,
+        liveViewportHeight: Int,
+        liveAspect: Double,
+        preparedOffscreen: PreparedOffscreenFrame?,
+    ) {
+        with(host) {
+            if (request.cancelled.get() || destroyed || teardownAbandoned || !isOffscreenSnapshotEligible()) {
+                request.finish(null)
+                return
+            }
+            val hsc = swapChainCoordinator.ensureHeadlessSwapChain {
+                runCatching { engine.createSwapChain(1, 1, 0L) }.getOrNull()
+            }
+            if (hsc == null) {
+                request.finish(null)
+                return
+            }
+            if (renderer.beginFrame(hsc, frameTimeNanos)) {
+                try {
+                    executeOffscreenHiResSnapshotPass(
+                        request = request,
+                        liveViewportWidth = liveViewportWidth,
+                        liveViewportHeight = liveViewportHeight,
+                        liveAspect = liveAspect,
+                        preparedOffscreen = preparedOffscreen,
+                    )
+                } finally {
+                    renderer.endFrame()
+                }
+            } else if (!request.cancelled.get() && !destroyed && !teardownAbandoned) {
+                if (!pendingHiResSnapshotCapture.compareAndSet(null, request)) {
+                    request.finish(null)
+                }
+            } else {
+                request.finish(null)
+            }
         }
     }
 

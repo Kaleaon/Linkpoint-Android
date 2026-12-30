@@ -190,4 +190,57 @@ class AuroraAtmosphereTest {
         assertEquals(above.skyFogHorizonColor[2], below.skyFogHorizonColor[2], 1e-6f)
         assertTrue("Underwater fogDensity must still reflect EEP water density", below.fogDensity > below.skyFogDensity)
     }
+
+    @Test
+    fun sunScreenUAdaptsToSnapshotAspectRatioWhileSunScreenVStaysInvariant() {
+        val camera = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        // Camera looks along +X with +Z up, so camera-right is -Y.
+        // Place the sun slightly to the right (-Y) and above (+Z) so ndcX > 0 and ndcY > 0.
+        val offCenterSun = sampleWithLight(sunDir = doubleArrayOf(0.92, -0.25, 0.30))
+
+        val portrait = AuroraAtmosphere.evaluate(
+            sample = offCenterSun,
+            cameraPose = camera,
+            aspectRatio = 9f / 16f,
+            waterHeight = 20f,
+            timeSeconds = 5f,
+            settings = AuroraRenderSettings(godRaysEnabled = true, godRaysIntensity = 0.8f),
+        )
+        val square = AuroraAtmosphere.evaluate(
+            sample = offCenterSun,
+            cameraPose = camera,
+            aspectRatio = 1f,
+            waterHeight = 20f,
+            timeSeconds = 5f,
+            settings = AuroraRenderSettings(godRaysEnabled = true, godRaysIntensity = 0.8f),
+        )
+        val landscape = AuroraAtmosphere.evaluate(
+            sample = offCenterSun,
+            cameraPose = camera,
+            aspectRatio = 16f / 9f,
+            waterHeight = 20f,
+            timeSeconds = 5f,
+            settings = AuroraRenderSettings(godRaysEnabled = true, godRaysIntensity = 0.8f),
+        )
+
+        // Vertical screen coordinate depends only on vertical FoV, not aspect ratio.
+        assertEquals(portrait.sunScreenV, square.sunScreenV, 1e-6f)
+        assertEquals(square.sunScreenV, landscape.sunScreenV, 1e-6f)
+
+        // Wider horizontal FoV moves an off-center sun closer to the horizontal center (0.5),
+        // with horizontal offset from 0.5 scaling inversely with aspect ratio.
+        val portraitOffset = portrait.sunScreenU - 0.5f
+        val squareOffset = square.sunScreenU - 0.5f
+        val landscapeOffset = landscape.sunScreenU - 0.5f
+        assertTrue("Off-center sun should project right of center", landscapeOffset > 0f)
+        assertTrue("Portrait sunScreenU must lie further from center than square", portraitOffset > squareOffset)
+        assertTrue("Square sunScreenU must lie further from center than landscape", squareOffset > landscapeOffset)
+        assertEquals(squareOffset / (16f / 9f), landscapeOffset, 1e-5f)
+        assertEquals(squareOffset / (9f / 16f), portraitOffset, 1e-5f)
+    }
 }
