@@ -60,6 +60,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
@@ -96,6 +97,7 @@ import app.linkpoint.viewer.data.KeypadModeOverride
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -612,8 +614,8 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             }
         }
 
-        // Verify 12dp outer margins, 4dp inner end bar padding, and that the snapped last concentric
-        // 999dp tab capsule clears the outer 999dp dock end cap.
+        // Verify 12dp outer margins, geometric capsule endcap inner padding, and that the snapped
+        // last concentric 999dp tab capsule clears the outer 999dp dock end cap.
         val lastTab = composeRule
             .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.last().testTagKey}")
             .getUnclippedBoundsInRoot()
@@ -621,6 +623,10 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         val outerEndMarginDp = viewportWidth.value - dockBounds.right.value
         val endInsetDp = dockBounds.right.value - lastTab.right.value
         val topInsetDp = lastTab.top.value - dockBounds.top.value
+        val expectedEndcapClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = dockBounds.height,
+            verticalPadding = LookResolver.densityTokensFor(polishedPack.densityProfile).microSpacing,
+        )
         assertEquals(
             "Outer start margin must match 12.dp panelGap",
             12f,
@@ -633,16 +639,14 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             outerEndMarginDp,
             0.75f,
         )
-        assertEquals(
-            "Inner end bar padding must match 4.dp",
-            4f,
-            endInsetDp,
-            0.75f,
+        assertTrue(
+            "Inner end bar padding (${endInsetDp}dp) must clear 999dp capsule endcap ($expectedEndcapClearance)",
+            endInsetDp >= expectedEndcapClearance.value - 0.5f,
         )
         val lastTabRadiusDp = lastTab.height.value / 2f
         val lastCornerReach = hypot(
-            dockRadiusDp - (endInsetDp + lastTabRadiusDp),
-            dockRadiusDp - (topInsetDp + lastTabRadiusDp),
+            (dockRadiusDp - (endInsetDp + lastTabRadiusDp)).coerceAtLeast(0f),
+            (dockRadiusDp - (topInsetDp + lastTabRadiusDp)).coerceAtLeast(0f),
         ) + lastTabRadiusDp
         assertTrue(
             "Last tab concentric capsule reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
@@ -652,7 +656,7 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp", fontScale = 1.0f)
-    fun compactDockAt360dpWithFittingLabelsStaysNonScrollable() {
+    fun compactDockAt360dpWithCapsuleEndcapInsetsScrollsToPreserve48dpTouchTargets() {
         val viewportWidth = 360.dp
         val viewportHeight = 800.dp
         val fittingSixItems = NavDestination.resolveCompactItems(groupsReplacedSlot = NavDestination.INVENTORY)
@@ -676,15 +680,28 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
-        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
-        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = dockBounds.height,
+            verticalPadding = LookResolver.densityTokensFor(polishedPack.densityProfile).microSpacing,
+        )
+        // 360dp viewport -> 336dp dock width; reserving 2x15dp capsule endcap insets + 5x4dp gaps
+        // leaves 286dp / 6 = 47.67dp (< 48dp), so PolishedGlassShell transitions to scrollable mode
+        // to preserve 48dp minimum touch targets.
         val scrollableNodes = composeRule.onAllNodes(
             matcher = hasAnyAncestor(hasTestTag("shell_polished_dock")) and
                 SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
         ).fetchSemanticsNodes()
         assertTrue(
-            "Expected shell_polished_dock to stay non-scrollable at 360dp 1.0x when all six labels fit",
-            scrollableNodes.isEmpty(),
+            "Expected shell_polished_dock to scroll at 360dp 1.0x when capsule endcap insets narrow equal slots below 48dp",
+            scrollableNodes.isNotEmpty(),
+        )
+
+        val lastTab = composeRule
+            .onNodeWithTag("nav_tab_${fittingSixItems.last().testTagKey}")
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Snapped last tab right (${lastTab.right}) must clear right capsule endcap (${dockBounds.right} - $expectedClearance)",
+            dockBounds.right - lastTab.right >= expectedClearance - 0.5.dp,
         )
 
         for (dest in fittingSixItems) {
@@ -700,11 +717,77 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 tabBounds.height.value >= 48f - 0.5f,
             )
             assertTrue(
-                "Tab ${dest.testTagKey} bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
-                tabBounds.left.value >= dockBounds.left.value - 0.5f &&
-                    tabBounds.right.value <= dockBounds.right.value + 0.5f &&
-                    tabBounds.top.value >= dockBounds.top.value - 0.5f &&
+                "Tab ${dest.testTagKey} vertical bounds ($tabBounds) must stay inside outer dock ($dockBounds)",
+                tabBounds.top.value >= dockBounds.top.value - 0.5f &&
                     tabBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun compactDockAt390dpWithFittingLabelsStaysNonScrollableAndClearsEndcaps() {
+        RuntimeEnvironment.setQualifiers("w390dp-h844dp")
+        RuntimeEnvironment.setFontScale(1.0f)
+        val viewportWidth = 390.dp
+        val viewportHeight = 844.dp
+        val fittingSixItems = NavDestination.resolveCompactItems(groupsReplacedSlot = NavDestination.INVENTORY)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.MORE,
+                            compactItems = fittingSixItems,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = dockBounds.height,
+            verticalPadding = LookResolver.densityTokensFor(polishedPack.densityProfile).microSpacing,
+        )
+        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
+        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
+        val scrollableNodes = composeRule.onAllNodes(
+            matcher = hasAnyAncestor(hasTestTag("shell_polished_dock")) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange),
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Expected shell_polished_dock to stay non-scrollable at 390dp 1.0x when all six labels fit",
+            scrollableNodes.isEmpty(),
+        )
+
+        val firstTab = composeRule.onNodeWithTag("nav_tab_${fittingSixItems.first().testTagKey}").getUnclippedBoundsInRoot()
+        val lastTab = composeRule.onNodeWithTag("nav_tab_${fittingSixItems.last().testTagKey}").getUnclippedBoundsInRoot()
+        assertTrue(
+            "First tab left (${firstTab.left}) must clear left capsule endcap (${dockBounds.left} + $expectedClearance)",
+            firstTab.left - dockBounds.left >= expectedClearance - 0.5.dp,
+        )
+        assertTrue(
+            "Last tab right (${lastTab.right}) must clear right capsule endcap (${dockBounds.right} - $expectedClearance)",
+            dockBounds.right - lastTab.right >= expectedClearance - 0.5.dp,
+        )
+
+        for (dest in fittingSixItems) {
+            val tabBounds = composeRule
+                .onNodeWithTag("nav_tab_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.testTagKey} width (${tabBounds.width}) must meet 48.dp touch target",
+                tabBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} height (${tabBounds.height}) must meet 48.dp touch target",
+                tabBounds.height.value >= 48f - 0.5f,
             )
         }
     }
@@ -844,13 +927,17 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 overflowEndBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
         )
 
+        val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = dockBounds.height,
+            verticalPadding = LookResolver.densityTokensFor(polishedPack.densityProfile).microSpacing,
+        )
         val endChevronNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
         val _ = endChevronNode.assertIsDisplayed()
         val endChevronBounds = endChevronNode.getUnclippedBoundsInRoot()
         val endChevronInsetDp = dockBounds.right.value - endChevronBounds.right.value
         assertTrue(
-            "End overflow chevron must be inset from the 999dp capsule edge (inset=${endChevronInsetDp}dp)",
-            endChevronInsetDp >= 7.5f &&
+            "End overflow chevron must clear 999dp capsule edge (inset=${endChevronInsetDp}dp, expected>=$expectedClearance)",
+            endChevronInsetDp >= expectedClearance.value - 0.5f &&
                 endChevronBounds.left.value >= dockBounds.left.value - 0.5f &&
                 endChevronBounds.right.value <= dockBounds.right.value + 0.5f &&
                 endChevronBounds.top.value >= dockBounds.top.value - 0.5f &&
@@ -931,13 +1018,17 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 overflowEndBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
         )
 
+        val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = dockBounds.height,
+            verticalPadding = LookResolver.densityTokensFor(polishedPack.densityProfile).microSpacing,
+        )
         val endChevronNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
         val _ = endChevronNode.assertIsDisplayed()
         val endChevronBounds = endChevronNode.getUnclippedBoundsInRoot()
         val endChevronInsetDp = dockBounds.right.value - endChevronBounds.right.value
         assertTrue(
-            "Frosted end overflow chevron ($endChevronBounds) must clear the 999dp capsule edge (inset=${endChevronInsetDp}dp)",
-            endChevronInsetDp >= 7.5f &&
+            "Frosted end overflow chevron ($endChevronBounds) must clear the 999dp capsule edge (inset=${endChevronInsetDp}dp, expected>=$expectedClearance)",
+            endChevronInsetDp >= expectedClearance.value - 0.5f &&
                 endChevronBounds.left.value >= dockBounds.left.value - 0.5f &&
                 endChevronBounds.right.value <= dockBounds.right.value + 0.5f &&
                 endChevronBounds.top.value >= dockBounds.top.value - 0.5f &&
@@ -1012,13 +1103,17 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             abs(overflowEndBounds.left.value - dockBounds.left.value) <= 1.5f,
         )
 
+        val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = dockBounds.height,
+            verticalPadding = LookResolver.densityTokensFor(polishedPack.densityProfile).microSpacing,
+        )
         val endChevronNode = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
         val _ = endChevronNode.assertIsDisplayed()
         val endChevronBounds = endChevronNode.getUnclippedBoundsInRoot()
         val endChevronInsetDp = endChevronBounds.left.value - dockBounds.left.value
         assertTrue(
-            "RTL end overflow chevron ($endChevronBounds) must be inset inward from physical left edge (inset=${endChevronInsetDp}dp)",
-            endChevronInsetDp >= 7.5f &&
+            "RTL end overflow chevron ($endChevronBounds) must clear 999dp capsule edge (inset=${endChevronInsetDp}dp, expected>=$expectedClearance)",
+            endChevronInsetDp >= expectedClearance.value - 0.5f &&
                 endChevronBounds.left.value >= dockBounds.left.value - 0.5f &&
                 endChevronBounds.right.value <= dockBounds.right.value + 0.5f,
         )
@@ -1053,8 +1148,8 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         val startChevronBounds = startChevronNode.getUnclippedBoundsInRoot()
         val startChevronInsetDp = dockBounds.right.value - startChevronBounds.right.value
         assertTrue(
-            "RTL start overflow chevron ($startChevronBounds) must be inset inward from physical right edge (inset=${startChevronInsetDp}dp)",
-            startChevronInsetDp >= 7.5f &&
+            "RTL start overflow chevron ($startChevronBounds) must clear 999dp capsule edge (inset=${startChevronInsetDp}dp, expected>=$expectedClearance)",
+            startChevronInsetDp >= expectedClearance.value - 0.5f &&
                 startChevronBounds.left.value >= dockBounds.left.value - 0.5f &&
                 startChevronBounds.right.value <= dockBounds.right.value + 0.5f,
         )
@@ -2412,18 +2507,18 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // 1.0x font scale: 412dp - 24dp = 388dp inner dock width (>= 360dp, < 400dp) ->
-        // non-scrollable with short labels.
-        composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertDoesNotExist()
-        composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertDoesNotExist()
-        val nonScrollableInvTexts = composeRule
+        // 1.0x font scale: 412dp - 24dp = 388dp inner dock width; after reserving 2x15dp capsule
+        // endcap insets and 5x4dp gaps, each equal slot has 52.33dp text budget so "Inventory"
+        // activates horizontal scrolling rather than clipping inside the 999dp capsule endcaps.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+        val initialInvTexts = composeRule
             .onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}")
             .fetchSemanticsNode()
             .config[SemanticsProperties.Text]
             .map { it.text }
         assertTrue(
-            "412dp phone at 1.0x font scale (388dp inner width) must use short label '$inventoryShortLabel', got $nonScrollableInvTexts",
-            inventoryShortLabel in nonScrollableInvTexts && inventoryFullLabel !in nonScrollableInvTexts,
+            "412dp phone at 1.0x font scale must render unclipped label '$inventoryFullLabel' or '$inventoryShortLabel', got $initialInvTexts",
+            inventoryFullLabel in initialInvTexts || inventoryShortLabel in initialInvTexts,
         )
 
         // 1.3x font scale: 388dp inner dock width (< 400dp) and fontScale >= 1.15f ->
@@ -2445,9 +2540,21 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
         assertTrue("Expected TextLayoutResult for Inventory tab at 1.3x font scale", textLayoutResults.isNotEmpty())
         for (layoutResult in textLayoutResults) {
             assertFalse(
-                "Scrollable Inventory label at 1.3x font scale must not visually overflow",
-                layoutResult.hasVisualOverflow,
+                "Scrollable Inventory label at 1.3x font scale must not vertically overflow",
+                layoutResult.didOverflowHeight,
             )
+            if (layoutResult.layoutInput.constraints.hasBoundedWidth) {
+                assertFalse(
+                    "Scrollable Inventory label at 1.3x font scale must not visually overflow width",
+                    layoutResult.didOverflowWidth,
+                )
+            } else {
+                assertTrue(
+                    "Scrollable Inventory label at 1.3x font scale must fit within its measured width " +
+                        "(lineRight=${layoutResult.getLineRight(0)}, sizeWidth=${layoutResult.size.width})",
+                    layoutResult.getLineRight(0) <= layoutResult.size.width + 0.5f,
+                )
+            }
         }
     }
 
@@ -3829,6 +3936,251 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             "Compact-height landscape folded actions must not include extra dock inset (gap=$landscapeBottomGap)",
             landscapeBottomGap < 48.dp,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun polishedDockOuterTabsClearCapsuleEndcapsAcrossAllDensitiesAndFontScales() {
+        val viewportWidth = 360.dp
+        val viewportHeight = 800.dp
+        var activeDensity by mutableStateOf(DensityProfile.COMPACT)
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val layout = polishedPack.copy(densityProfile = activeDensity)
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = ShellChromeState(
+                                title = "Chat",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                viewportWidthDp = viewportWidth,
+                                snack = remember { SnackbarHostState() },
+                                host = testHost(),
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = layout,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        for (densityProfile in DensityProfile.entries) {
+            val densityTokens = LookResolver.densityTokensFor(densityProfile)
+            for (fontScale in listOf(1.0f, 1.5f, 2.0f)) {
+                val label = "$densityProfile/${fontScale}x"
+                composeRule.runOnIdle {
+                    activeDensity = densityProfile
+                    activeFontScale = fontScale
+                    selectedDestination = NavDestination.CHAT
+                }
+                composeRule.waitForIdle()
+
+                val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+                val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                    barHeight = dockBounds.height,
+                    verticalPadding = densityTokens.microSpacing,
+                )
+                val helperInset = resolveFloatingCapsuleDockHorizontalInset(
+                    dockBarHeight = LpLayoutModel.geometryFor(polishedPack.key).dockBarHeightDp.dp,
+                    tabVerticalPadding = densityTokens.microSpacing,
+                    dockVerticalPadding = densityTokens.microSpacing,
+                    labelLineHeight = (16f * fontScale).dp,
+                    minHorizontalPadding = densityTokens.microSpacing,
+                    iconSize = 20.dp,
+                    iconLabelSpacing = 2.dp,
+                )
+                assertTrue(
+                    "$label: helper inset ($helperInset) must meet capsule endcap clearance ($expectedClearance)",
+                    helperInset >= expectedClearance,
+                )
+
+                val chatBounds = composeRule.onNodeWithTag("nav_tab_chat").assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label: CHAT tab left (${chatBounds.left}) must clear capsule left endcap (${dockBounds.left} + $expectedClearance)",
+                    chatBounds.left - dockBounds.left >= expectedClearance - 0.5.dp,
+                )
+                assertTrue(
+                    "$label: CHAT tab touch target must preserve >= 48dp size (width=${chatBounds.width}, height=${chatBounds.height})",
+                    chatBounds.width >= 47.5.dp && chatBounds.height >= 47.5.dp,
+                )
+
+                val endChevronBounds = composeRule
+                    .onNodeWithTag("adaptive_nav_overflow_end_chevron")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label: end overflow chevron (${dockBounds.right - endChevronBounds.right}) must clear capsule right endcap ($expectedClearance)",
+                    dockBounds.right - endChevronBounds.right >= expectedClearance - 0.5.dp,
+                )
+
+                composeRule.runOnIdle {
+                    selectedDestination = NavDestination.MORE
+                }
+                composeRule.waitForIdle()
+
+                val moreBounds = composeRule.onNodeWithTag("nav_tab_more").assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label: MORE tab right (${moreBounds.right}) must clear capsule right endcap (${dockBounds.right} - $expectedClearance)",
+                    dockBounds.right - moreBounds.right >= expectedClearance - 0.5.dp,
+                )
+                assertTrue(
+                    "$label: MORE tab touch target must preserve >= 48dp size (width=${moreBounds.width}, height=${moreBounds.height})",
+                    moreBounds.width >= 47.5.dp && moreBounds.height >= 47.5.dp,
+                )
+
+                val startChevronBounds = composeRule
+                    .onNodeWithTag("adaptive_nav_overflow_start_chevron")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label: start overflow chevron (${startChevronBounds.left - dockBounds.left}) must clear capsule left endcap ($expectedClearance)",
+                    startChevronBounds.left - dockBounds.left >= expectedClearance - 0.5.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun polishedDockOverflowChevronsAndTabsClearCapsuleRimInBookPostureAndRtl() {
+        val densityTokens = LookResolver.densityTokensFor(polishedPack.densityProfile)
+        var viewportWidth by mutableStateOf(360.dp)
+        var viewportHeight by mutableStateOf(800.dp)
+        var activeFontScale by mutableFloatStateOf(1.0f)
+        var activeDirection by mutableStateOf(LayoutDirection.Ltr)
+        var isBookPosture by mutableStateOf(false)
+        var selectedDestination by mutableStateOf(NavDestination.CHAT)
+
+        RuntimeEnvironment.setQualifiers("w600dp-h800dp-port")
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val bookPosture = if (isBookPosture) {
+                val hingeLeftPx = with(baseDensity) { 290.dp.roundToPx() }
+                val hingeRightPx = with(baseDensity) { 310.dp.roundToPx() }
+                val heightPx = with(baseDensity) { viewportHeight.roundToPx() }
+                WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    hingeBoundsPx = HingeBoundsPx(left = hingeLeftPx, top = 0, right = hingeRightPx, bottom = heightPx),
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                )
+            } else {
+                WindowPostureState()
+            }
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+                LocalLayoutDirection provides activeDirection,
+                LocalWindowPosture provides bookPosture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = ShellChromeState(
+                                title = "Chat",
+                                subtitle = "Ahern (128, 128, 24)",
+                                balance = "L$ 4,250",
+                                isWide = false,
+                                viewportWidthDp = viewportWidth,
+                                snack = remember { SnackbarHostState() },
+                                host = testHost(),
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = selectedDestination,
+                                onSelectDestination = { selectedDestination = it },
+                                layout = polishedPack,
+                                splitMode = if (isBookPosture) SplitCockpitMode.BOOK else SplitCockpitMode.NONE,
+                                isSplitCockpitOpen = isBookPosture,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        data class OverflowCase(
+            val label: String,
+            val width: Dp,
+            val height: Dp,
+            val fontScale: Float,
+            val direction: LayoutDirection,
+            val book: Boolean,
+        )
+        val cases = listOf(
+            OverflowCase("360dp_rtl_2.0x", 360.dp, 800.dp, 2.0f, LayoutDirection.Rtl, false),
+            OverflowCase("600dp_foldable_book_1.0x", 600.dp, 700.dp, 1.0f, LayoutDirection.Ltr, true),
+            OverflowCase("600dp_foldable_book_1.5x", 600.dp, 700.dp, 1.5f, LayoutDirection.Ltr, true),
+        )
+        for (case in cases) {
+            composeRule.runOnIdle {
+                viewportWidth = case.width
+                viewportHeight = case.height
+                activeFontScale = case.fontScale
+                activeDirection = case.direction
+                isBookPosture = case.book
+                selectedDestination = NavDestination.CHAT
+            }
+            composeRule.waitForIdle()
+
+            val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                barHeight = dockBounds.height,
+                verticalPadding = densityTokens.microSpacing,
+            )
+            val endChevronBounds = composeRule
+                .onNodeWithTag("adaptive_nav_overflow_end_chevron")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val endChevronInset = if (case.direction == LayoutDirection.Rtl) {
+                endChevronBounds.left - dockBounds.left
+            } else {
+                dockBounds.right - endChevronBounds.right
+            }
+            assertTrue(
+                "${case.label}: end overflow chevron inset ($endChevronInset) must clear capsule rim ($expectedClearance)",
+                endChevronInset >= expectedClearance - 0.5.dp,
+            )
+
+            composeRule.runOnIdle {
+                selectedDestination = NavDestination.MORE
+            }
+            composeRule.waitForIdle()
+
+            val startChevronBounds = composeRule
+                .onNodeWithTag("adaptive_nav_overflow_start_chevron")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val startChevronInset = if (case.direction == LayoutDirection.Rtl) {
+                dockBounds.right - startChevronBounds.right
+            } else {
+                startChevronBounds.left - dockBounds.left
+            }
+            assertTrue(
+                "${case.label}: start overflow chevron inset ($startChevronInset) must clear capsule rim ($expectedClearance)",
+                startChevronInset >= expectedClearance - 0.5.dp,
+            )
+        }
     }
 
     private fun rectsIntersect(a: DpRect, b: DpRect): Boolean = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top

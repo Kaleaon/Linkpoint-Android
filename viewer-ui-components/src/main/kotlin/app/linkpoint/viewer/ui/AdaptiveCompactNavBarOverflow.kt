@@ -4,6 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,10 +25,13 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LookResolver
 import kotlin.math.roundToInt
 
 val ADAPTIVE_NAV_OVERFLOW_EDGE_FADE_WIDTH: Dp = 12.dp
@@ -261,17 +265,88 @@ fun shouldPreferNonScrollFloatingDock(
     return equalSlotWidthDp >= minTouchTarget
 }
 
+/**
+ * Computes the radius-aware horizontal endcap padding and overflow chevron inset for a floating
+ * `999.dp` capsule bottom dock so outer tabs, focus rings, and overflow chevrons clear the
+ * semicircular endcaps across all density tiers and font scales.
+ */
+fun resolveFloatingCapsuleDockHorizontalInset(
+    dockBarHeight: Dp,
+    tabVerticalPadding: Dp,
+    dockVerticalPadding: Dp,
+    labelLineHeight: Dp,
+    minHorizontalPadding: Dp,
+    measuredDockHeight: Dp = 0.dp,
+    iconSize: Dp = 18.dp,
+    iconLabelSpacing: Dp = 0.dp,
+    minTabHeight: Dp = 48.dp,
+): Dp {
+    val effectiveTabHeight = maxOf(
+        minTabHeight,
+        iconSize + iconLabelSpacing + labelLineHeight + tabVerticalPadding * 2,
+    )
+    val effectiveBarHeight = maxOf(
+        dockBarHeight,
+        measuredDockHeight,
+        effectiveTabHeight + dockVerticalPadding * 2,
+    )
+    return maxOf(
+        minHorizontalPadding,
+        LookResolver.resolveCapsuleEndcapHorizontalInset(
+            barHeight = effectiveBarHeight,
+            verticalPadding = dockVerticalPadding,
+        ),
+    )
+}
+
+/**
+ * Composable wrapper around [resolveFloatingCapsuleDockHorizontalInset] that resolves
+ * [labelStyle]'s scaled line height using [LocalDensity].
+ */
+@Composable
+fun rememberFloatingCapsuleDockHorizontalInset(
+    dockBarHeight: Dp,
+    tabVerticalPadding: Dp,
+    dockVerticalPadding: Dp,
+    minHorizontalPadding: Dp,
+    labelStyle: TextStyle = MaterialTheme.typography.labelSmall,
+    measuredDockHeight: Dp = 0.dp,
+    iconSize: Dp = 18.dp,
+    iconLabelSpacing: Dp = 0.dp,
+    minTabHeight: Dp = 48.dp,
+): Dp {
+    val density = LocalDensity.current
+    val labelLineHeight = with(density) {
+        (if (labelStyle.lineHeight.isSpecified) labelStyle.lineHeight else labelStyle.fontSize).toDp()
+    }
+    return resolveFloatingCapsuleDockHorizontalInset(
+        dockBarHeight = dockBarHeight,
+        tabVerticalPadding = tabVerticalPadding,
+        dockVerticalPadding = dockVerticalPadding,
+        labelLineHeight = labelLineHeight,
+        minHorizontalPadding = minHorizontalPadding,
+        measuredDockHeight = measuredDockHeight,
+        iconSize = iconSize,
+        iconLabelSpacing = iconLabelSpacing,
+        minTabHeight = minTabHeight,
+    )
+}
+
 @Composable
 fun shouldPreferNonScrollMicroFloatingDock(
     bookDockWidthDp: Dp?,
     dockAvailableWidthDp: Dp,
     itemCount: Int,
+    horizontalContentPadding: Dp = LocalLinkpointDensity.current.microSpacing,
 ): Boolean {
     val densityTokens = LocalLinkpointDensity.current
     return shouldPreferNonScrollFloatingDock(
         bookDockWidthDp = bookDockWidthDp,
         dockAvailableWidthDp = dockAvailableWidthDp,
-        contentPadding = densityTokens.microContentPadding,
+        contentPadding = PaddingValues(
+            horizontal = horizontalContentPadding,
+            vertical = densityTokens.microSpacing,
+        ),
         layoutDirection = LocalLayoutDirection.current,
         interTabSpacing = densityTokens.microArrangement.spacing,
         itemCount = itemCount,

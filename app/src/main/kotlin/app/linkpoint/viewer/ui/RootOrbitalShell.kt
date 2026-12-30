@@ -45,14 +45,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.opaqueContainerColors
@@ -673,21 +671,18 @@ internal fun OrbitalHudShell(
                 val dockDensity = LocalLinkpointDensity.current
                 val dockVerticalPadding = dockDensity.microSpacing
                 val dockTabVerticalPadding = dockDensity.compactSpacing
-                val dockLabelStyle = MaterialTheme.typography.labelSmall
-                val dockLabelLineHeight = with(density) {
-                    (if (dockLabelStyle.lineHeight.isSpecified) dockLabelStyle.lineHeight else dockLabelStyle.fontSize).toDp()
-                }
                 val measuredDockSurfaceHeight = if (dockSurfaceHeightPx > 0) {
                     with(density) { dockSurfaceHeightPx.toDp() }
                 } else {
                     0.dp
                 }
-                val dockEndcapHorizontalInset = resolveOrbitalDockCapsuleHorizontalInset(
-                    dockBarHeight = maxOf(dockBarHeight, measuredDockSurfaceHeight),
+                val dockEndcapHorizontalInset = rememberFloatingCapsuleDockHorizontalInset(
+                    dockBarHeight = dockBarHeight,
                     tabVerticalPadding = dockTabVerticalPadding,
                     dockVerticalPadding = dockVerticalPadding,
-                    labelLineHeight = dockLabelLineHeight,
                     minHorizontalPadding = dockDensity.compactSpacing,
+                    measuredDockHeight = measuredDockSurfaceHeight,
+                    iconSize = 18.dp,
                 )
                 AdaptiveCompactNavBar(
                     items = state.navLayout.compactItems,
@@ -985,17 +980,15 @@ internal fun resolveOrbitalDockCapsuleHorizontalInset(
     minHorizontalPadding: Dp,
     iconSize: Dp = 18.dp,
     minTabHeight: Dp = 48.dp,
-): Dp {
-    val effectiveTabHeight = maxOf(minTabHeight, iconSize + labelLineHeight + tabVerticalPadding * 2)
-    val effectiveBarHeight = maxOf(dockBarHeight, effectiveTabHeight + dockVerticalPadding * 2)
-    return maxOf(
-        minHorizontalPadding,
-        LookResolver.resolveCapsuleEndcapHorizontalInset(
-            barHeight = effectiveBarHeight,
-            verticalPadding = dockVerticalPadding,
-        ),
-    )
-}
+): Dp = resolveFloatingCapsuleDockHorizontalInset(
+    dockBarHeight = dockBarHeight,
+    tabVerticalPadding = tabVerticalPadding,
+    dockVerticalPadding = dockVerticalPadding,
+    labelLineHeight = labelLineHeight,
+    minHorizontalPadding = minHorizontalPadding,
+    iconSize = iconSize,
+    minTabHeight = minTabHeight,
+)
 
 @Composable
 private fun Modifier.orbitalNavPillBorder(

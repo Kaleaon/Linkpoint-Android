@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
@@ -153,30 +154,53 @@ internal fun LiquidGlassShell(
         windowWidthDp = dockAvailableWidthDp,
         fontScale = currentEffectiveFontScale(),
     )
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    var mergedErrorBannerHeightPx by remember { mutableIntStateOf(0) }
+    var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+    var dockSurfaceHeightPx by remember { mutableIntStateOf(0) }
+    var startRailWidthPx by remember { mutableIntStateOf(0) }
+    val dockDensity = LocalLinkpointDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val liquidBarHorizontalPadding = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)
     val liquidInterTabSpacing = (listSpacing * 0.25f).coerceIn(2.dp, 4.dp)
     val liquidTabHorizontalPadding = 2.dp
-    val liquidItemCount = state.navLayout.compactItems.size.coerceAtLeast(1)
-    val liquidEqualSlotWidthDp = (
-        dockAvailableWidthDp - liquidBarHorizontalPadding * 2 -
-            liquidInterTabSpacing * (liquidItemCount - 1)
-        ) / liquidItemCount
+    val liquidDockVerticalPadding = if (state.isUltraCompactWidth) 0.dp else dockDensity.microSpacing
+    val measuredDockSurfaceHeight = if (dockSurfaceHeightPx > 0) {
+        with(density) { dockSurfaceHeightPx.toDp() }
+    } else {
+        0.dp
+    }
+    val liquidDockEndcapHorizontalInset = rememberFloatingCapsuleDockHorizontalInset(
+        dockBarHeight = dockBarHeight,
+        tabVerticalPadding = liquidDockVerticalPadding,
+        dockVerticalPadding = liquidDockVerticalPadding,
+        minHorizontalPadding = liquidBarHorizontalPadding,
+        measuredDockHeight = measuredDockSurfaceHeight,
+        iconSize = 19.dp,
+        iconLabelSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+    )
     // Inner capsule width trips the compact scroll threshold at a 360dp
     // viewport even when every label fits an equal slot; keep the six-tab
-    // bar fully visible when labels fit. Book posture keeps threshold scroll.
-    val liquidPreferNonScrollWhenLabelsFit = bookDockWidthDp == null &&
-        liquidEqualSlotWidthDp >= LocalLinkpointDensity.current.minTouchTarget
+    // bar fully visible when labels fit after reserving the capsule endcap
+    // insets. Book posture keeps threshold scroll.
+    val liquidPreferNonScrollWhenLabelsFit = shouldPreferNonScrollFloatingDock(
+        bookDockWidthDp = bookDockWidthDp,
+        dockAvailableWidthDp = dockAvailableWidthDp,
+        contentPadding = PaddingValues(
+            horizontal = liquidDockEndcapHorizontalInset,
+            vertical = liquidDockVerticalPadding,
+        ),
+        layoutDirection = layoutDirection,
+        interTabSpacing = liquidInterTabSpacing,
+        itemCount = state.navLayout.compactItems.size,
+        minTouchTarget = dockDensity.minTouchTarget,
+    )
 
     val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
         rememberErrorRecoveryBannerActive(state.host)
     } else {
         false
     }
-
-    var topBarHeightPx by remember { mutableIntStateOf(0) }
-    var mergedErrorBannerHeightPx by remember { mutableIntStateOf(0) }
-    var bottomDockHeightPx by remember { mutableIntStateOf(0) }
-    var startRailWidthPx by remember { mutableIntStateOf(0) }
 
     val topOverlayInsetDp = when {
         !compactPolicy.mergeHeaderIntoRail -> with(density) { topBarHeightPx.toDp() }
@@ -588,6 +612,7 @@ internal fun LiquidGlassShell(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = dockBarHeight)
+                        .onSizeChanged { dockSurfaceHeightPx = it.height }
                         .shadow(chromeElevation, dockPillShape)
                         .themedLiquidGlass(
                             cornerRadius = dockPillRadius,
@@ -609,8 +634,8 @@ internal fun LiquidGlassShell(
                             items = state.navLayout.compactItems,
                             selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
                             contentPadding = PaddingValues(
-                                horizontal = liquidBarHorizontalPadding,
-                                vertical = if (state.isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing,
+                                horizontal = liquidDockEndcapHorizontalInset,
+                                vertical = liquidDockVerticalPadding,
                             ),
                             horizontalArrangement = Arrangement.spacedBy(liquidInterTabSpacing),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -618,7 +643,7 @@ internal fun LiquidGlassShell(
                             availableWidthDp = dockAvailableWidthDp,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
-                            overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,
+                            overflowChevronInset = liquidDockEndcapHorizontalInset,
                             overflowChevronTint = look.liquidGlassForeground,
                             overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             overflowTabHorizontalPadding = liquidTabHorizontalPadding,
