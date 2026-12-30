@@ -1309,7 +1309,6 @@
     <string name="world_action_arc_triage_over_limit">한도 초과</string>
     <string name="world_action_arc_triage_title">렌더 복잡도 (ARC)</string>
     <string name="world_action_arc_triage_within_limit">예산 내</string>
-    <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
     <string name="world_action_backup_object_chip">오브젝트 백업</string>
     <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
@@ -1357,7 +1356,6 @@
     <string name="world_action_stand_blocked_rlva">RLVa에 의해 일어서기가 차단됨</string>
     <string name="world_action_standing_up">일어서는 중</string>
     <string name="world_action_status_beacon_set">3D 비콘 설정됨</string>
-    <string name="world_action_status_detach_blocked_rlva">RLVa에 의해 분리가 차단됨</string>
     <string name="world_action_status_friend_request_sent">친구 요청 전송됨</string>
     <string name="world_action_status_move_to_trash_sent">휴지통 이동 요청 전송됨</string>
     <string name="world_action_status_no_textures_to_refresh">새로 고칠 텍스처가 없습니다</string>

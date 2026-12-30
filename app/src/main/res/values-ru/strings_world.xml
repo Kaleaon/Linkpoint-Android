@@ -1396,7 +1396,6 @@
     <string name="world_action_arc_triage_over_limit">Выше лимита</string>
     <string name="world_action_arc_triage_title">Сложность рендера (ARC)</string>
     <string name="world_action_arc_triage_within_limit">В пределах</string>
-    <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_backup_object_chip">Резервная копия объекта</string>
     <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
@@ -1444,7 +1443,6 @@
     <string name="world_action_stand_blocked_rlva">Вставание заблокировано RLVa</string>
     <string name="world_action_standing_up">Встаём</string>
     <string name="world_action_status_beacon_set">3D-маяк установлен</string>
-    <string name="world_action_status_detach_blocked_rlva">Снятие заблокировано RLVa</string>
     <string name="world_action_status_friend_request_sent">Запрос в друзья отправлен</string>
     <string name="world_action_status_move_to_trash_sent">Запрос на перемещение в корзину отправлен</string>
     <string name="world_action_status_no_textures_to_refresh">Нет текстур для обновления</string>

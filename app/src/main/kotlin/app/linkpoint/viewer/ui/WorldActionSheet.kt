@@ -1036,17 +1036,13 @@ fun WorldActionSheet(
                                 label = stringResource(R.string.world_hud_action_detach),
                                 icon = LinkpointIcons.Action.RemoveCircle,
                                 accent = cs.secondary,
+                                enabled = isConnected && !isOutfitMutationBusy,
                                 onClick = {
-                                    var ok = false
-                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            ok = session.detachSceneObject(attachRoot!!.localId)
-                                        }
-                                    ) {
-                                        if (ok) {
-                                            onDismiss()
-                                        } else {
-                                            statusMsg = context.getString(R.string.world_action_status_detach_blocked_rlva)
-                                        }
+                                    val result = session.detachWornObjectResult(attachRoot!!.localId)
+                                    if (result.isSuccess) {
+                                        onDismiss()
+                                    } else {
+                                        statusMsg = InventoryActionLogic.formatOutfitActionResult(context, result) { "" }
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_detach"),
@@ -1073,13 +1069,11 @@ fun WorldActionSheet(
                             ThemedChip(
                                 label = stringResource(R.string.notecard_attach_picker_attach),
                                 icon = LinkpointIcons.Avatar.Outfit,
+                                enabled = isConnected && !isOutfitMutationBusy,
                                 onClick = {
-                                    var ok = false
-                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                            ok = session.attachWorldObject(worldActionRoot.localId, attachmentPt = 0, add = true)
-                                        }
-                                    ) {
-                                        statusMsg = if (ok) context.getString(R.string.world_action_attached_object, displayName) else context.getString(R.string.world_action_attach_blocked_rlva)
+                                    val result = session.attachWorldObjectResult(worldActionRoot.localId, attachmentPt = 0, add = true)
+                                    statusMsg = InventoryActionLogic.formatOutfitActionResult(context, result) {
+                                        context.getString(R.string.world_action_attached_object, displayName)
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),

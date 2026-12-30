@@ -1346,7 +1346,6 @@
     <string name="world_action_arc_triage_over_limit">Over limit</string>
     <string name="world_action_arc_triage_title">Render Complexity (ARC)</string>
     <string name="world_action_arc_triage_within_limit">Under budget</string>
-    <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_backup_object_chip">Backup Object</string>
     <string name="world_action_block_particle_owner">Block Particle Owner</string>
@@ -1394,7 +1393,6 @@
     <string name="world_action_stand_blocked_rlva">Stand blocked by RLVa</string>
     <string name="world_action_standing_up">Standing up</string>
     <string name="world_action_status_beacon_set">3D Beacon set</string>
-    <string name="world_action_status_detach_blocked_rlva">Detach blocked by RLVa</string>
     <string name="world_action_status_friend_request_sent">Friend request sent</string>
     <string name="world_action_status_move_to_trash_sent">Move to Trash request sent</string>
     <string name="world_action_status_no_textures_to_refresh">No textures to refresh</string>

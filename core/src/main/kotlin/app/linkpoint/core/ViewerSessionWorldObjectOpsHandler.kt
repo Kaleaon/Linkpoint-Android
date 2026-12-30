@@ -9,16 +9,25 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
 
+internal sealed interface WorldObjectTargetResolution {
+    data class Resolved(val target: ResolvedWorldObjectTarget) : WorldObjectTargetResolution
+    data class Rejected(val reason: String, val typedReason: SessionNoticeReason) : WorldObjectTargetResolution
+}
+
 /**
  * Resolve a world object target [localId] to its non-avatar linkset root before sending
- * `ObjectDelete`, `DeRezObject`, or `ObjectAttach`.
+ * `ObjectDelete`, `DeRezObject`, or `ObjectAttach`, returning a typed [WorldObjectTargetResolution].
  *
  * Rejects avatars and worn attachments (including child prims of worn attachments) with a
- * [ViewerNotice.Error] and returns `null`. When [localId] is absent from [scene], falls back
- * to the caller-supplied [localId] to preserve headless/test behavior.
+ * [ViewerNotice.Error] and returns [WorldObjectTargetResolution.Rejected]. When [localId] is
+ * absent from [scene], falls back to the caller-supplied [localId] to preserve headless/test behavior.
  */
-internal fun ViewerSession.resolveWorldObjectTarget(localId: Long, actionLabel: String): ResolvedWorldObjectTarget? {
-    val obj = scene.get(localId) ?: return ResolvedWorldObjectTarget(localId = localId, obj = null)
+internal fun ViewerSession.resolveWorldObjectTargetOutcome(
+    localId: Long,
+    actionLabel: String,
+): WorldObjectTargetResolution {
+    val obj = scene.get(localId)
+        ?: return WorldObjectTargetResolution.Resolved(ResolvedWorldObjectTarget(localId = localId, obj = null))
     val action = when (actionLabel) {
         "delete" -> WorldObjectAction.DELETE
         "take" -> WorldObjectAction.TAKE
@@ -28,36 +37,37 @@ internal fun ViewerSession.resolveWorldObjectTarget(localId: Long, actionLabel: 
         else -> WorldObjectAction.ATTACH
     }
     if (obj.isAvatar) {
-        _notices.tryEmit(
-            ViewerNotice.Error(
-                text = "Cannot $actionLabel an avatar",
-                typedReason = SessionNoticeReason.CannotTargetAvatar(action),
-            ),
-        )
-        return null
+        val reason = "Cannot $actionLabel an avatar"
+        val typedReason = SessionNoticeReason.CannotTargetAvatar(action)
+        val _ = _notices.tryEmit(ViewerNotice.Error(text = reason, typedReason = typedReason))
+        return WorldObjectTargetResolution.Rejected(reason = reason, typedReason = typedReason)
     }
     if (scene.attachmentRoot(obj) != null) {
-        _notices.tryEmit(
-            ViewerNotice.Error(
-                text = "Cannot $actionLabel a worn attachment; detach it first",
-                typedReason = SessionNoticeReason.CannotTargetWornAttachment(action),
-            ),
-        )
-        return null
+        val reason = "Cannot $actionLabel a worn attachment; detach it first"
+        val typedReason = SessionNoticeReason.CannotTargetWornAttachment(action)
+        val _ = _notices.tryEmit(ViewerNotice.Error(text = reason, typedReason = typedReason))
+        return WorldObjectTargetResolution.Rejected(reason = reason, typedReason = typedReason)
     }
     val root = scene.root(obj)
     if (root?.isAvatar == true) {
-        _notices.tryEmit(
-            ViewerNotice.Error(
-                text = "Cannot $actionLabel an avatar",
-                typedReason = SessionNoticeReason.CannotTargetAvatar(action),
-            ),
-        )
-        return null
+        val reason = "Cannot $actionLabel an avatar"
+        val typedReason = SessionNoticeReason.CannotTargetAvatar(action)
+        val _ = _notices.tryEmit(ViewerNotice.Error(text = reason, typedReason = typedReason))
+        return WorldObjectTargetResolution.Rejected(reason = reason, typedReason = typedReason)
     }
     val targetObj = root ?: obj
-    return ResolvedWorldObjectTarget(localId = targetObj.localId, obj = targetObj)
+    return WorldObjectTargetResolution.Resolved(ResolvedWorldObjectTarget(localId = targetObj.localId, obj = targetObj))
 }
+
+/**
+ * Resolve a world object target [localId] to its non-avatar linkset root before sending
+ * `ObjectDelete`, `DeRezObject`, or `ObjectAttach`.
+ *
+ * Rejects avatars and worn attachments (including child prims of worn attachments) with a
+ * [ViewerNotice.Error] and returns `null`. When [localId] is absent from [scene], falls back
+ * to the caller-supplied [localId] to preserve headless/test behavior.
+ */
+internal fun ViewerSession.resolveWorldObjectTarget(localId: Long, actionLabel: String): ResolvedWorldObjectTarget? = (resolveWorldObjectTargetOutcome(localId, actionLabel) as? WorldObjectTargetResolution.Resolved)?.target
 
 /** Delete an in-world object (ObjectDelete Low 89). */
 internal fun ViewerSession.deleteObjectImpl(localId: Long): Boolean = deleteObjectResultImpl(localId).isExecuted

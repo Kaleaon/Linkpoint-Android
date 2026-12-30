@@ -346,8 +346,6 @@ class ReconnectingSimulatorGateTest {
             "session.touchObject(",
             "session.standUp()",
             "session.sitOn(",
-            "session.detachSceneObject(",
-            "session.attachWorldObject(",
             "session.takeObject(",
             "session.takeCopyObject(",
             "session.returnObject(",
@@ -363,6 +361,19 @@ class ReconnectingSimulatorGateTest {
             assertTrue(
                 "Expected $call to be guarded by runConnectedSessionAction",
                 prefix.contains("runConnectedSessionAction("),
+            )
+        }
+        val requiredBusyAndConnectedGatedCalls = listOf(
+            "session.detachWornObjectResult(",
+            "session.attachWorldObjectResult(",
+        )
+        for (call in requiredBusyAndConnectedGatedCalls) {
+            val idx = worldAction.indexOf(call)
+            assertTrue("Expected $call in WorldActionSheet.kt", idx >= 0)
+            val prefix = worldAction.substring(maxOf(0, idx - 512), idx)
+            assertTrue(
+                "Expected $call to be gated by enabled = isConnected && !isOutfitMutationBusy",
+                prefix.contains("enabled = isConnected && !isOutfitMutationBusy"),
             )
         }
     }

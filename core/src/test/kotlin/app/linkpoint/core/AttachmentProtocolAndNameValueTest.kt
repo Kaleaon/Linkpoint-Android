@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -29,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1134,6 +1136,154 @@ class AttachmentProtocolAndNameValueTest {
             .u32(0L) // UpdateFlags
             .bin2(data)
             .toByteArray()
+    }
+
+    @Test
+    fun attachWorldObjectResultAndLegacyWrappersEnforceBusyGuardAndPropagateTargetRejections() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val worldObjFullId = UUID.randomUUID()
+
+        AttachmentFakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val notices = CopyOnWriteArrayList<ViewerNotice>()
+            val noticeJob = scope.launch(Dispatchers.Unconfined) {
+                session.notices.collect { notices += it }
+            }
+            try {
+                // Disconnected: typed API returns NotConnected without throwing; legacy wrappers still throw.
+                val disconnectedRes = session.attachWorldObjectResult(localId = 7100L, attachmentPt = 6, add = true)
+                assertEquals(OutfitActionResult.NotConnected, disconnectedRes)
+                assertTrue(disconnectedRes.noticeAlreadyEmitted)
+                var threwAttach = false
+                try {
+                    val _ = session.attachWorldObject(localId = 7100L, attachmentPt = 6, add = true)
+                } catch (_: IllegalStateException) {
+                    threwAttach = true
+                }
+                assertTrue("Legacy attachWorldObject must preserve requireConnected()", threwAttach)
+                var threwDetach = false
+                try {
+                    val _ = session.detachSceneObject(7100L)
+                } catch (_: IllegalStateException) {
+                    threwDetach = true
+                }
+                assertTrue("Legacy detachSceneObject must preserve requireConnected()", threwDetach)
+
+                session.connect(loginResult(sim, rootId, cofId))
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val avatarLocalId = 100L
+                val wornRootLocalId = 200L
+                val worldLocalId = 7101L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                settleInitialLoginTransition(sim, session)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = wornRootLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = avatarLocalId,
+                        attachmentPoint = 1,
+                    ),
+                )
+                session.scene.putForTest(SimObject(localId = worldLocalId, fullId = worldObjFullId, parentId = 0L))
+
+                // Target rejections propagate exact reason as OutfitActionResult.Failed with single notice.
+                val noticesBeforeAvatar = notices.size
+                val avatarRes = session.attachWorldObjectResult(localId = avatarLocalId, attachmentPt = 6, add = true)
+                assertTrue("Expected Failed for avatar target, got $avatarRes", avatarRes is OutfitActionResult.Failed)
+                assertEquals("Cannot attach an avatar", (avatarRes as OutfitActionResult.Failed).reason)
+                assertTrue(avatarRes.noticeAlreadyEmitted)
+                assertEquals(1, notices.drop(noticesBeforeAvatar).count { it is ViewerNotice.Error })
+
+                val noticesBeforeWorn = notices.size
+                val wornRes = session.attachWorldObjectResult(localId = wornRootLocalId, attachmentPt = 6, add = true)
+                assertTrue("Expected Failed for worn target, got $wornRes", wornRes is OutfitActionResult.Failed)
+                assertEquals("Cannot attach a worn attachment; detach it first", (wornRes as OutfitActionResult.Failed).reason)
+                assertTrue(wornRes.noticeAlreadyEmitted)
+                assertEquals(1, notices.drop(noticesBeforeWorn).count { it is ViewerNotice.Error })
+
+                // While outfitMutationMutex is locked, both typed and legacy world attach/detach are blocked with no packets.
+                val mutexField = ViewerSession::class.java.getDeclaredField("outfitMutationMutex").apply { isAccessible = true }
+                val mutex = mutexField.get(session) as Mutex
+                mutex.lock()
+                try {
+                    val busyAttachRes = session.attachWorldObjectResult(localId = worldLocalId, attachmentPt = 6, add = true)
+                    assertTrue("Expected busy Failed, got $busyAttachRes", busyAttachRes is OutfitActionResult.Failed)
+                    assertTrue(busyAttachRes.noticeAlreadyEmitted)
+                    assertFalse(session.attachWorldObject(localId = worldLocalId, attachmentPt = 6, add = true))
+
+                    val busyDetachRes = session.detachWornObjectResult(wornRootLocalId)
+                    assertTrue("Expected busy Failed on detach, got $busyDetachRes", busyDetachRes is OutfitActionResult.Failed)
+                    assertTrue(busyDetachRes.noticeAlreadyEmitted)
+                    assertFalse(session.detachSceneObject(wornRootLocalId))
+                } finally {
+                    mutex.unlock()
+                }
+                assertTrue("No ObjectAttach packets may be sent while busy or on invalid targets", sim.objectAttaches.isEmpty())
+                assertTrue("No ObjectDetach packets may be sent while busy", sim.objectDetaches.isEmpty())
+
+                // After unlocking, typed attachWorldObjectResult succeeds and transmits ObjectAttach.
+                val okRes = session.attachWorldObjectResult(localId = worldLocalId, attachmentPt = 6, add = true)
+                assertTrue("Expected Success after mutex unlock, got $okRes", okRes.isSuccess)
+                sim.activitySignal.awaitCondition(what = "ObjectAttach after unlock") { sim.objectAttaches.isNotEmpty() }
+                assertEquals(Pair(6 or Messages.ATTACHMENT_ADD_FLAG, listOf(worldLocalId)), sim.objectAttaches[0])
+            } finally {
+                noticeJob.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun attachWorldObjectResultAndWrapperEnforce38AttachmentCap() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val wornItems = (1..AttachmentOccupancySnapshot.MAX_ATTACHMENTS).map { idx ->
+            InventoryItem(UUID.randomUUID(), rootId, "Attachment #$idx", 6, 6, "", UUID.randomUUID())
+        }
+
+        AttachmentFakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                setInventoryItems(session, mapOf(rootId to wornItems, cofId to emptyList()))
+                val avatarLocalId = 100L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                settleInitialLoginTransition(sim, session)
+
+                for ((index, item) in wornItems.withIndex()) {
+                    val res = session.attachInventoryItemResult(item, attachmentPt = index + 1, add = true)
+                    assertTrue("Attachment ${index + 1} should succeed, got $res", res.isSuccess)
+                }
+                assertEquals(AttachmentOccupancySnapshot.MAX_ATTACHMENTS, session.attachmentOccupancySnapshot().totalWorn)
+
+                val worldLocalId = 7200L
+                session.scene.putForTest(SimObject(localId = worldLocalId, fullId = UUID.randomUUID(), parentId = 0L))
+
+                // Additive world attach at 38/38 must return AttachmentLimitReached and send no ObjectAttach packet.
+                val capRes = session.attachWorldObjectResult(localId = worldLocalId, attachmentPt = 0, add = true)
+                assertTrue("Expected AttachmentLimitReached, got $capRes", capRes is OutfitActionResult.AttachmentLimitReached)
+                val limitRes = capRes as OutfitActionResult.AttachmentLimitReached
+                assertEquals(AttachmentOccupancySnapshot.MAX_ATTACHMENTS, limitRes.currentCount)
+                assertEquals(AttachmentOccupancySnapshot.MAX_ATTACHMENTS, limitRes.maxCount)
+                assertTrue(limitRes.noticeAlreadyEmitted)
+                assertFalse(session.attachWorldObject(localId = worldLocalId, attachmentPt = 0, add = true))
+                assertTrue("No ObjectAttach may be sent when at 38/38 cap without displacement", sim.objectAttaches.isEmpty())
+
+                // Replace mode targeting an occupied point (point 2) displaces 1 attachment, staying at 38/38, and succeeds.
+                val replaceRes = session.attachWorldObjectResult(localId = worldLocalId, attachmentPt = 2, add = false)
+                assertTrue("Replacing occupied point at 38/38 should succeed, got $replaceRes", replaceRes.isSuccess)
+                sim.activitySignal.awaitCondition(what = "ObjectAttach for replace at cap") { sim.objectAttaches.isNotEmpty() }
+                assertEquals(Pair(2, listOf(worldLocalId)), sim.objectAttaches[0])
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
     }
 
     private class AttachmentFakeSim : AutoCloseable {

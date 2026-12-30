@@ -155,8 +155,8 @@ class AttachmentUiControlsTest {
 
         assertTrue(worldSrc.contains("world_action_attach"))
         assertTrue(worldSrc.contains("world_action_detach"))
-        assertTrue(worldSrc.contains("session.attachWorldObject(worldActionRoot.localId"))
-        assertTrue(worldSrc.contains("session.detachSceneObject("))
+        assertTrue(worldSrc.contains("session.attachWorldObjectResult(worldActionRoot.localId"))
+        assertTrue(worldSrc.contains("session.detachWornObjectResult("))
         assertTrue(worldSrc.contains("canPerformWorldObjectInventoryActions(obj, attachRoot)"))
         assertTrue(worldSrc.contains("if (showWorldInventoryActions)"))
     }

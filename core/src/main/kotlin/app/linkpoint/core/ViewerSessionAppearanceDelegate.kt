@@ -217,6 +217,12 @@ internal class ViewerSessionAppearanceDelegate(
     override fun detachInventoryItem(itemId: UUID, attachmentPointName: String): Boolean = with(session) { detachInventoryItemResult(itemId, attachmentPointName).isSuccess }
     override fun detachAllAttachmentsResult(includeHuds: Boolean): OutfitActionResult = with(session) { detachAttachmentsBatchResult(includeBody = true, includeHuds = includeHuds) }
     override fun detachAllHudsResult(): OutfitActionResult = with(session) { detachAttachmentsBatchResult(includeBody = false, includeHuds = true) }
+    override fun attachWorldObjectResult(
+        localId: Long,
+        attachmentPt: Int,
+        add: Boolean,
+        rotation: Quat,
+    ): OutfitActionResult = with(session) { attachWorldObjectResultImpl(localId, attachmentPt, add, rotation) }
     override fun attachWorldObject(
         localId: Long,
         attachmentPt: Int,

@@ -589,7 +589,7 @@ internal suspend fun <T> ViewerSession.withOutfitMutationLock(
 internal fun ViewerSession.emitOutfitMutationBusyError(): OutfitActionResult.Failed {
     val msg = "Another outfit operation is in progress; please wait."
     val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.OutfitOperationInProgress))
-    return OutfitActionResult.Failed(msg)
+    return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
 }
 
 internal fun ViewerSession.outfitMutationBusyResult(): OutfitActionResult.Failed? {
