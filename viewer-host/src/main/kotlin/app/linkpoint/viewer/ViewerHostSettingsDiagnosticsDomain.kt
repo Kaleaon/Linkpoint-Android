@@ -631,6 +631,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     override val softKeyHost = SoftKeyHost(
         isInterceptBlocked = { with(host) { worldInput.captureListener != null } },
         isExternalTextInputFocused = { with(host) { worldInput.textInputFocused } },
+        externalTextInputFocusedFlowProvider = { with(host) { worldInput.textInputFocusedState } },
     )
 
     /** Performance Monitor overlay toggle on WorldScreen. */

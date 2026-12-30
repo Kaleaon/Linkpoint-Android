@@ -13,7 +13,7 @@ data class SoftKeyAction(
     val enabled: Boolean = true,
     val legendOnly: Boolean = false,
     val sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
-    val allowDuringTextInput: Boolean = true,
+    val allowDuringTextInput: Boolean = false,
     val onInvoke: () -> Unit = {},
 )
 
@@ -37,6 +37,7 @@ data class SoftKeyEntry(
 class SoftKeyHost(
     private val isInterceptBlocked: () -> Boolean = { false },
     private val isExternalTextInputFocused: () -> Boolean = { false },
+    private val externalTextInputFocusedFlowProvider: () -> StateFlow<Boolean>? = { null },
 ) {
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
@@ -54,6 +55,10 @@ class SoftKeyHost(
 
     /** Observable state indicating whether one or more Compose text inputs registered with this host hold focus. */
     val isTextInputFocused: StateFlow<Boolean> = _isTextInputFocused.asStateFlow()
+
+    /** Observable external text-input focus flow (e.g. [WorldInputController.textInputFocusedState]), when wired. */
+    val externalTextInputFocusedState: StateFlow<Boolean>?
+        get() = externalTextInputFocusedFlowProvider()
 
     /** Increments the active text-input focus reference count while a Compose text input holds focus. */
     fun acquireTextInputFocus() {
@@ -220,7 +225,7 @@ fun shouldInterceptSoftKeyEvent(
     rebindCaptureActive: Boolean,
     isTextEditorFocused: Boolean,
     isImeVisible: Boolean = false,
-    allowDuringTextInput: Boolean = true,
+    allowDuringTextInput: Boolean = false,
 ): Boolean {
     if (!isSoftKeyCode(keyCode)) return false
     if (rebindCaptureActive || isImeVisible) return false
@@ -239,12 +244,15 @@ fun dispatchSoftKeyIfEligible(
     isImeVisible: Boolean = false,
 ): Boolean {
     val isTextEditorFocused = currentFocus?.onCheckIsTextEditor() == true
+    // Per-action allowDuringTextInput is enforced by softKeyHost.dispatchKeyEvent so opted-in
+    // dismiss/cancel/back right-soft-key actions still dispatch when text input is focused.
     val eligible = shouldInterceptSoftKeyEvent(
         keyCode = event.keyCode,
         textInputFocused = worldInput.textInputFocused,
         rebindCaptureActive = worldInput.captureListener != null,
         isTextEditorFocused = isTextEditorFocused,
         isImeVisible = isImeVisible,
+        allowDuringTextInput = true,
     )
     if (!eligible) return false
     return softKeyHost.dispatchKeyEvent(

@@ -1211,6 +1211,7 @@ private fun ThemedBottomSheetImpl(
                     app.linkpoint.viewer.ui.SoftKeyAction(
                         label = currentSheetCloseSoftKeyLabel,
                         sound = null,
+                        allowDuringTextInput = true,
                         onInvoke = currentHandleDismissRequest,
                     )
                 } else {
