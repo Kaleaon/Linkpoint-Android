@@ -91,4 +91,28 @@ class MetroMoreLiveTileGridTest {
             }
         }
     }
+
+    @Test
+    fun metroTileSubtitleColorMeetsHighContrastFloorAcrossAllPalettesAndContainerPairs() {
+        val metroLayout = LayoutPacks.byKey("metro")
+        assertTrue("Expected non-empty palette catalog", Palettes.ALL.isNotEmpty())
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, metroLayout, highContrast = true)
+            val pairs = metroMoreTileColorPairs(scheme)
+            assertEquals(4, pairs.size)
+            pairs.forEachIndexed { idx, (background, content) ->
+                val resolved = resolveMetroTileSubtitleColor(
+                    contentColor = content,
+                    backgroundColor = background,
+                    minContrast = ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                val ratio = ColorContrast.contrastRatio(resolved, background.copy(alpha = 1f))
+                assertTrue(
+                    "Expected High Contrast Metro tile subtitle contrast >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT} for palette=${palette.key} pair=$idx, got $ratio",
+                    ratio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+            }
+        }
+    }
 }
