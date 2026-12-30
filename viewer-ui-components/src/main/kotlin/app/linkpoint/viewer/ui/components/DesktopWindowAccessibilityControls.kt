@@ -32,25 +32,32 @@ import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
 const val DESKTOP_FLOATER_ACCESSIBLE_STEP_DP: Int = 24
 
 /**
  * Resolves the border for the desktop floater geometry popover from [look].
- * Uses [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
- * `M3_EXPRESSIVE`) and preserves the explicit `1.dp`-minimum [ResolvedLook.controlBorder] stroke
- * for non-tonal packs.
+ * Returns `null` for [SurfaceTreatment.FROSTED] packs when [glassEnabled] is `true` and high
+ * contrast is off so [ThemedSurface] renders its specular frosted rim, uses
+ * [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
+ * `M3_EXPRESSIVE`), and preserves the explicit `1.dp`-minimum [ResolvedLook.controlBorder] stroke
+ * for non-tonal packs or reduced-effects / high-contrast fallbacks.
  */
 fun resolveFloaterGeometryPopoverBorder(
     look: ResolvedLook,
-): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
-    look.panelBorder
-} else {
-    look.borderStroke(
+    glassEnabled: Boolean = false,
+): BorderStroke? = when {
+    look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled && !look.highContrast -> null
+
+    look.look.card == CardStyle.TONAL -> look.panelBorder
+
+    else -> look.borderStroke(
         color = look.controlBorder,
         width = look.controlBorderWidth.coerceAtLeast(1.dp),
     )
@@ -246,7 +253,6 @@ fun DesktopWindowGeometryPopover(
 ) {
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
     val offsetYPx = with(density) { 48.dp.roundToPx() }
     val popoverFocusRequester = remember(panelId) { FocusRequester() }
@@ -300,14 +306,14 @@ fun DesktopWindowGeometryPopover(
             role = ThemedSurfaceRole.PANEL,
             shape = look.panelShape,
             containerColor = look.panelSurface,
-            contentColor = cs.onSurface,
-            border = resolveFloaterGeometryPopoverBorder(look),
+            border = resolveFloaterGeometryPopoverBorder(look, glassEnabled = LocalGlassEffectsEnabled.current),
             shadowElevation = look.cardElevation,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
+            val cs = MaterialTheme.colorScheme
             val densityTokens = look.densityTokens
             val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(

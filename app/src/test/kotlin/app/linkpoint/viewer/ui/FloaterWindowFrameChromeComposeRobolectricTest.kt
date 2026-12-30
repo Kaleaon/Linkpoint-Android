@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -301,7 +302,10 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     palette = Palettes.byKey("ink"),
                     layout = LayoutPacks.LCARS,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = AbsoluteAlignment.TopLeft,
+                    ) {
                         FloaterWindowFrame(
                             panelId = "lcars_rtl",
                             title = "Chat",
@@ -5090,7 +5094,10 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     largeTypeEnabled = largeTypeEnabled,
                     compactDensityEnabled = compactDensityEnabled,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = AbsoluteAlignment.TopLeft,
+                    ) {
                         FloaterWindowFrame(
                             panelId = "lcars_scale",
                             title = "Subspace Telemetry Console",

@@ -424,11 +424,13 @@ internal class GlesPlanarMirrorPass(
 
         /**
          * Populate reusable [out] with transparent draw items eligible for the planar mirror
-         * reflection pass while preserving back-to-front draw order, excluding all `isMirror` prims
-         * so mirrors never reflect themselves or create a read/write texture feedback loop. Items in
-         * [allReflectionOnlyLocalIds] are included only when they belong to
-         * [planarMirrorOnlyLocalIds]; remaining main-pass static items outside [frustumCuller] are
-         * skipped while rigged/unbounded items are kept conservatively.
+         * reflection pass, excluding all `isMirror` prims so mirrors never reflect themselves or
+         * create a read/write texture feedback loop. Items in [allReflectionOnlyLocalIds] are
+         * included only when they belong to [planarMirrorOnlyLocalIds]; remaining main-pass static
+         * items outside [frustumCuller] are skipped while rigged/unbounded items are kept
+         * conservatively. When [cameraPos] has at least three finite coordinates, stably sorts
+         * [out] back-to-front relative to [cameraPos] using [sortScratch] without mutating
+         * [transparentItems] or [GlesDrawItem.distSq].
          */
         fun <T> filterTransparentDrawItemsForMirrorPass(
             transparentItems: List<GlesDrawItem<T>>,
@@ -436,13 +438,21 @@ internal class GlesPlanarMirrorPass(
             frustumCuller: FrustumCuller? = null,
             allReflectionOnlyLocalIds: Set<Long> = emptySet(),
             planarMirrorOnlyLocalIds: Set<Long> = emptySet(),
-        ): List<GlesDrawItem<T>> = filterDrawItemsForMirrorPass(
-            items = transparentItems,
-            out = out,
-            frustumCuller = frustumCuller,
-            allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
-            planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
-        )
+            cameraPos: FloatArray? = null,
+            sortScratch: GlesTransparentSortScratch? = null,
+        ): List<GlesDrawItem<T>> {
+            val filtered = filterDrawItemsForMirrorPass(
+                items = transparentItems,
+                out = out,
+                frustumCuller = frustumCuller,
+                allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+                planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
+            )
+            if (cameraPos != null && out.size >= 2) {
+                sortTransparentDrawItemsBackToFront(out, cameraPos, sortScratch)
+            }
+            return filtered
+        }
 
         private fun <T> filterDrawItemsForMirrorPass(
             items: List<GlesDrawItem<T>>,

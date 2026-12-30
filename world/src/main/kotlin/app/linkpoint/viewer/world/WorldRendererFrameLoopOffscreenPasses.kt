@@ -503,7 +503,8 @@ internal fun WorldRendererFrameLoopDelegate.syncMonoOffscreenTargetSizeImpl(widt
             targetsHaveViewportSize = refractionPass.hasViewportSize &&
                 planarMirrorPass.hasViewportSize &&
                 waterPlanarReflectionPass.hasViewportSize &&
-                sceneDepthPass.hasViewportSize,
+                sceneDepthPass.hasViewportSize &&
+                godRaysPass.hasViewportSize,
         ) { targetW, targetH ->
             // Unbind before resizing so no water, particle, or mirror MaterialInstance retains a
             // reference to a texture destroyed inside RefractionPass.resize(), SceneDepthPass.resize(),
@@ -521,6 +522,8 @@ internal fun WorldRendererFrameLoopDelegate.syncMonoOffscreenTargetSizeImpl(widt
             sceneDepthLastPose = null
             sceneDepthFramesSinceRedraw = 0
             sceneDepthPass.resize(targetW, targetH)
+            godRaysPass.resize(targetW, targetH)
+            environmentRenderer.setGodRaysDirectFallbackSuppressed(false)
             materials.bindPlanarMirrorMap(null, null)
             planarMirrorTargetValid = false
             planarMirrorWasActive = false
@@ -918,6 +921,27 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
                     sceneDepthTexture = sceneDepthPass.depthTexture,
                 )
                 visionSphereOverlay.syncMainViewSceneDepth(host, nextParticleDepth)
+                val runHalfResGodRays = shouldRunFilamentHalfResGodRays(
+                    hasActiveGodRays = environmentRenderer.isGodRaysActive,
+                    godRaysStrength = environmentRenderer.activeGodRaysStrength,
+                    deviceTier = deviceTier,
+                    postProcessingSupported = postProcessingSupported,
+                    hasViewportSize = godRaysPass.hasViewportSize,
+                )
+                if (runHalfResGodRays) {
+                    val halfResActive = godRaysPass.renderAndBindComposite(
+                        renderer = renderer,
+                        depthTexture = nextParticleDepth,
+                        cameraNear = CAMERA_NEAR,
+                        cameraFar = CAMERA_FAR,
+                    )
+                    environmentRenderer.setGodRaysDirectFallbackSuppressed(halfResActive)
+                } else {
+                    if (godRaysPass.isReady || godRaysPass.isCompositeActive) {
+                        godRaysPass.releaseTarget()
+                    }
+                    environmentRenderer.setGodRaysDirectFallbackSuppressed(false)
+                }
                 if (arCoreSessionActive) {
                     arCoreSceneLayer?.renderCameraBackground(renderer, activeWidth, activeHeight)
                 }

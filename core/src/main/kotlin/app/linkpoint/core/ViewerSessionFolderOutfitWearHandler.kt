@@ -265,8 +265,7 @@ private fun ViewerSession.prepareFolderOutfitItems(
                 if (attachmentRlvaGate.canAttachInventoryItem(
                         itemId = rawItem.id,
                         targetId = targetId,
-                        attachmentPt = 0,
-                        add = true,
+                        intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
                     ).isAllowed
                 ) {
                     attachmentRawItems += rawItem
@@ -447,6 +446,8 @@ private fun ViewerSession.folderOutfitCommitResult(
     rlvaBlocked: Boolean,
     unsyncedWearablesSkipped: Boolean,
     limitNotified: Boolean,
+    attachmentBudget: BatchAttachmentBudgetResult<*>? = null,
+    attachmentLimitMessage: String? = null,
 ): OutfitActionResult = run {
     when {
         count > 0 -> {
@@ -456,6 +457,12 @@ private fun ViewerSession.folderOutfitCommitResult(
                 detail = "Wearing $count item${if (count == 1) "" else "s"} from $folderName…",
             )
         }
+
+        attachmentBudget != null && attachmentBudget.limitExceeded -> OutfitActionResult.AttachmentLimitReached(
+            currentCount = attachmentBudget.projectedWornCount,
+            maxCount = attachmentBudget.maxAttachments,
+            detail = attachmentLimitMessage,
+        ).withNoticeAlreadyEmitted()
 
         rlvaBlocked -> OutfitActionResult.BlockedByRlva("Outfit changes are restricted by RLVa")
 
@@ -490,12 +497,23 @@ private suspend fun ViewerSession.applyFolderOutfitItemsResult(
             notifyUnsyncedWearables = notifyUnsyncedWearables,
         )
         if (!containsLibraryItems(prepared.inv, prepared.appliedWearableEntries, prepared.attachmentRawItems)) {
+            val attachmentBudget = BatchAttachmentBudgeter.budget(
+                candidates = prepared.attachments,
+                occupancy = attachmentOccupancySnapshot(),
+                canonicalIdOf = { prepared.inv.linkTargetId(it) },
+                allIdsOf = { item -> setOf(item.id, prepared.inv.linkTargetId(item)) },
+            )
+            val attachmentLimitMessage = if (attachmentBudget.limitExceeded) {
+                emitBatchAttachmentLimitNotice(attachmentBudget)
+            } else {
+                null
+            }
             val count = commitFolderOutfitItems(
                 folderId = folderId,
                 updatedWearables = prepared.updatedWearables,
                 appliedWearables = prepared.appliedWearables,
                 appliedWearableSlots = prepared.appliedWearableEntries.mapTo(HashSet()) { it.first },
-                attachments = prepared.attachments,
+                attachments = attachmentBudget.admitted,
                 replacedIds = prepared.replacedIds,
                 modifiedStackableSlots = prepared.modifiedStackableSlots,
                 rlvaBlocked = prepared.rlvaBlocked,
@@ -507,6 +525,8 @@ private suspend fun ViewerSession.applyFolderOutfitItemsResult(
                     rlvaBlocked = prepared.rlvaBlocked,
                     unsyncedWearablesSkipped = prepared.unsyncedWearablesSkipped,
                     limitNotified = prepared.limitNotified,
+                    attachmentBudget = attachmentBudget,
+                    attachmentLimitMessage = attachmentLimitMessage,
                 ),
             )
         }
@@ -559,6 +579,17 @@ private suspend fun ViewerSession.applyFolderOutfitItemsResult(
                 ),
             )
         }
+        val attachmentBudget = BatchAttachmentBudgeter.budget(
+            candidates = freshPlan.validatedAttachmentItems,
+            occupancy = attachmentOccupancySnapshot(),
+            canonicalIdOf = { freshInv.linkTargetId(it) },
+            allIdsOf = { item -> setOf(item.id, freshInv.linkTargetId(item)) },
+        )
+        val attachmentLimitMessage = if (attachmentBudget.limitExceeded) {
+            emitBatchAttachmentLimitNotice(attachmentBudget)
+        } else {
+            null
+        }
         val effectiveModifiedStackableSlots = freshPlan.appliedWearableEntries
             .mapNotNullTo(LinkedHashSet()) { (slot, _) -> slot.takeIf { it.allowsMultipleLayers } }
         val rlvaBlocked = prepared.rlvaBlocked || freshPlan.rlvaBlockedCount > 0
@@ -567,7 +598,7 @@ private suspend fun ViewerSession.applyFolderOutfitItemsResult(
             updatedWearables = freshPlan.updatedWearables,
             appliedWearables = freshPlan.appliedWearableItems,
             appliedWearableSlots = freshPlan.appliedWearableEntries.mapTo(HashSet()) { it.first },
-            attachments = freshPlan.validatedAttachmentItems,
+            attachments = attachmentBudget.admitted,
             replacedIds = freshPlan.removedWearableIds,
             modifiedStackableSlots = effectiveModifiedStackableSlots,
             rlvaBlocked = rlvaBlocked,
@@ -578,6 +609,8 @@ private suspend fun ViewerSession.applyFolderOutfitItemsResult(
             rlvaBlocked = rlvaBlocked,
             unsyncedWearablesSkipped = prepared.unsyncedWearablesSkipped,
             limitNotified = prepared.limitNotified || freshPlan.limitExceeded,
+            attachmentBudget = attachmentBudget,
+            attachmentLimitMessage = attachmentLimitMessage,
         )
     }
 }

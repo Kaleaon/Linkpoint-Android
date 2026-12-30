@@ -59,6 +59,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
@@ -85,6 +86,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -786,10 +788,10 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             labelSmallLineHeightSp = 22f,
         )
         assertEquals(72.dp, header10)
-        assertEquals(80.dp, header15)
-        assertEquals(88.dp, header20)
-        assertEquals(89.dp, largeType15)
-        assertEquals(100.dp, largeType20)
+        assertEquals(78.dp, header15)
+        assertEquals(78.dp, header20)
+        assertEquals(86.dp, largeType15)
+        assertEquals(86.dp, largeType20)
         assertEquals(
             0.dp,
             resolveLcarsRailBaseHeaderHeight(
@@ -3442,6 +3444,265 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             viewportWidthInt = 720,
             viewportHeightInt = 800,
         )
+    }
+
+    private fun exactCircularCapInsetDp(
+        cornerRadiusDp: Float,
+        containerHeightDp: Float,
+        verticalOffsetFromEdgeDp: Float,
+    ): Float {
+        if (cornerRadiusDp <= 0f || containerHeightDp <= 0f) return 0f
+        val r = minOf(cornerRadiusDp, containerHeightDp / 2f)
+        val v = verticalOffsetFromEdgeDp.coerceIn(0f, r)
+        val span = sqrt((v * (2f * r - v)).toDouble()).toFloat()
+        return (r - span).coerceAtLeast(0f)
+    }
+
+    @Test
+    fun lcarsRailIconsLabelsAndSubViews_clearTrailingSemicircularClipCurve() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        RuntimeEnvironment.setQualifiers("w1024dp-h768dp-land")
+        val lcarsLayout = LayoutPacks.LCARS
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (dest in listOf(NavDestination.CHAT, NavDestination.WORLD, NavDestination.FRIENDS)) {
+            val pillNode = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}")
+            val pillBounds = pillNode.getUnclippedBoundsInRoot()
+            assertTrue("Rail pill ${dest.testTagKey} width must be >= 48.dp", pillBounds.width >= 48.dp)
+            assertTrue("Rail pill ${dest.testTagKey} height must be >= 48.dp", pillBounds.height >= 48.dp)
+
+            val iconBounds = composeRule
+                .onNodeWithTag("lcars_rail_icon_${dest.testTagKey}", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            val iconVerticalClearance = minOf(
+                (iconBounds.top - pillBounds.top).value,
+                (pillBounds.bottom - iconBounds.bottom).value,
+            )
+            val iconRequiredInset = exactCircularCapInsetDp(
+                cornerRadiusDp = 999f,
+                containerHeightDp = pillBounds.height.value,
+                verticalOffsetFromEdgeDp = iconVerticalClearance,
+            )
+            val iconActualTrailingInset = (pillBounds.right - iconBounds.right).value
+            assertTrue(
+                "Rail icon ${dest.testTagKey} trailing inset ($iconActualTrailingInset dp) must clear semicircular arc ($iconRequiredInset dp)",
+                iconActualTrailingInset + 0.5f >= iconRequiredInset,
+            )
+
+            val labelNode = composeRule.onNode(
+                hasAnyAncestor(hasTestTag("nav_tab_${dest.testTagKey}")) and
+                    androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
+                useUnmergedTree = true,
+            )
+            val labelBounds = labelNode.getUnclippedBoundsInRoot()
+            val labelVerticalClearance = minOf(
+                (labelBounds.top - pillBounds.top).value,
+                (pillBounds.bottom - labelBounds.bottom).value,
+            )
+            val labelRequiredInset = exactCircularCapInsetDp(
+                cornerRadiusDp = 999f,
+                containerHeightDp = pillBounds.height.value,
+                verticalOffsetFromEdgeDp = labelVerticalClearance,
+            )
+            val labelActualTrailingInset = (pillBounds.right - labelBounds.right).value
+            assertTrue(
+                "Rail label ${dest.testTagKey} trailing inset ($labelActualTrailingInset dp) must clear semicircular arc ($labelRequiredInset dp)",
+                labelActualTrailingInset + 0.5f >= labelRequiredInset,
+            )
+        }
+
+        val subEntries = host.subViews.entriesFor("CHAT")
+        assertTrue("Expected CHAT sub-views to be registered for LCARS rail verification", subEntries.isNotEmpty())
+        for (entry in subEntries) {
+            val tileTag = "lcars_subview_chat_${entry.id}"
+            val tileBounds = composeRule.onNodeWithTag(tileTag).getUnclippedBoundsInRoot()
+            assertTrue("Sub-view $tileTag height must be >= 48.dp", tileBounds.height >= 48.dp)
+            if (entry.code.isNotBlank()) {
+                val codeBounds = composeRule
+                    .onNodeWithTag("${tileTag}_code", useUnmergedTree = true)
+                    .getUnclippedBoundsInRoot()
+                val codeVerticalClearance = minOf(
+                    (codeBounds.top - tileBounds.top).value,
+                    (tileBounds.bottom - codeBounds.bottom).value,
+                )
+                val codeRequiredInset = exactCircularCapInsetDp(
+                    cornerRadiusDp = 999f,
+                    containerHeightDp = tileBounds.height.value,
+                    verticalOffsetFromEdgeDp = codeVerticalClearance,
+                )
+                val codeActualTrailingInset = (tileBounds.right - codeBounds.right).value
+                assertTrue(
+                    "Sub-view code ${entry.id} trailing inset ($codeActualTrailingInset dp) must clear semicircular arc ($codeRequiredInset dp)",
+                    codeActualTrailingInset + 0.5f >= codeRequiredInset,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun lcarsMergedWorldRailBadge_clearsWorldBadgeArcAcross1x15x2xFontScales() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        RuntimeEnvironment.setQualifiers("w800dp-h480dp-land")
+        val lcarsLayout = LayoutPacks.LCARS
+        val activeFontScale = mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = activeFontScale.floatValue,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                    Box(Modifier.size(width = 800.dp, height = 480.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = true,
+                                viewportWidthDp = 800.dp,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+
+        val density = composeRule.density
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnUiThread { activeFontScale.floatValue = scale }
+            composeRule.waitForIdle()
+
+            val badgeNode = composeRule.onNodeWithTag("shell_lcars_rail_badge")
+            val badgeBounds = badgeNode.getUnclippedBoundsInRoot()
+            val semanticsNode = badgeNode.fetchSemanticsNode()
+            val textLayout = semanticsNode.config.getOrNull(LcarsDecorativeTextLayoutKey)
+            assertNotNull("Expected LcarsDecorativeTextLayoutKey on shell_lcars_rail_badge at ${scale}x", textLayout)
+            val layout = textLayout!!
+            assertFalse("Badge text must not visually overflow at ${scale}x", layout.hasVisualOverflow)
+
+            val textWidthDp = with(density) { layout.size.width.toDp().value }
+            val textHeightDp = with(density) { layout.size.height.toDp().value }
+            val badgeHeightDp = badgeBounds.height.value
+            val badgeWidthDp = badgeBounds.width.value
+            val verticalClearanceDp = ((badgeHeightDp - textHeightDp) / 2f).coerceAtLeast(0f)
+            val requiredLeadingInsetDp = exactCircularCapInsetDp(
+                cornerRadiusDp = lcarsLayout.cornerMedium.value,
+                containerHeightDp = badgeHeightDp,
+                verticalOffsetFromEdgeDp = verticalClearanceDp,
+            )
+            // Text is centered inside the padded badge (start >= chordInset, end = 4.dp), so its
+            // left edge is at least startPadding + (innerWidth - textWidth) / 2 >= startPadding.
+            val expectedStartPad = LookResolver.resolveRoundedCapHorizontalInset(
+                cornerRadius = lcarsLayout.cornerMedium,
+                containerHeight = badgeBounds.height,
+                verticalPadding = LCARS_RAIL_MERGED_BADGE_VERTICAL_PADDING,
+            ).value.coerceAtLeast(4f)
+            val centeredLeftDp = expectedStartPad + ((badgeWidthDp - expectedStartPad - 4f - textWidthDp) / 2f).coerceAtLeast(0f)
+            assertTrue(
+                "Badge text left ($centeredLeftDp dp) at ${scale}x must clear 22dp worldBadgeShape arc ($requiredLeadingInsetDp dp)",
+                centeredLeftDp + 0.5f >= requiredLeadingInsetDp,
+            )
+            assertTrue(
+                "Capped badge height ($badgeHeightDp dp) at ${scale}x must stay compact (<= 30dp)",
+                badgeHeightDp <= 30f,
+            )
+        }
+    }
+
+    @Test
+    fun lcarsCompactBottomBar_clearsSemicircularClipAndEntersScrollableModeWhenNarrow() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        val lcarsLayout = LayoutPacks.LCARS
+        var viewportWidth by mutableStateOf(360.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = viewportWidth, height = 800.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = false,
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. At 360dp phone width, chord-safe trailing padding exceeds single-row slot budget,
+        //    so shell_lcars_bar must automatically enter scrollable mode.
+        val narrowScrollNodes = composeRule.onAllNodes(
+            hasScrollAction() and hasAnyAncestor(hasTestTag("shell_lcars_bar")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes()
+        assertTrue(
+            "Narrow 360dp LCARS bottom bar must switch to scrollable mode when chord-safe padding exceeds single-row width",
+            narrowScrollNodes.isNotEmpty(),
+        )
+
+        // 2. Verify tabs on wide compact bar (540dp) fit without clipping against the semicircular end-cap.
+        composeRule.runOnUiThread { viewportWidth = 540.dp }
+        composeRule.waitForIdle()
+
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabTag = "nav_tab_${dest.testTagKey}"
+            val tabBounds = composeRule.onNodeWithTag(tabTag).getUnclippedBoundsInRoot()
+            assertTrue("Compact tab $tabTag width must be >= 48.dp", tabBounds.width >= 48.dp)
+            assertTrue("Compact tab $tabTag height must be >= 48.dp", tabBounds.height >= 48.dp)
+
+            val labelText = app.getString(dest.labelRes).uppercase()
+            val labelBounds = composeRule.onNode(
+                hasAnyAncestor(hasTestTag(tabTag)) and androidx.compose.ui.test.hasText(labelText),
+                useUnmergedTree = true,
+            ).getUnclippedBoundsInRoot()
+            val labelVerticalClearance = minOf(
+                (labelBounds.top - tabBounds.top).value,
+                (tabBounds.bottom - labelBounds.bottom).value,
+            )
+            val requiredInset = exactCircularCapInsetDp(
+                cornerRadiusDp = 999f,
+                containerHeightDp = tabBounds.height.value,
+                verticalOffsetFromEdgeDp = labelVerticalClearance,
+            )
+            val actualTrailingInset = (tabBounds.right - labelBounds.right).value
+            assertTrue(
+                "Compact tab ${dest.testTagKey} label trailing inset ($actualTrailingInset dp) must clear semicircular arc ($requiredInset dp)",
+                actualTrailingInset + 0.5f >= requiredInset,
+            )
+        }
     }
 }
 
