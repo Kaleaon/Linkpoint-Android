@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.LookAtTargetState
+import app.linkpoint.core.PointAtTargetState
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderMetadataOverlay
@@ -38,6 +39,9 @@ class SharedProjectedWorldLabelCoordinator {
 
     private val _projectedLookAtCrosshairs = MutableStateFlow<List<ProjectedLookAtCrosshair>>(emptyList())
     val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>> = _projectedLookAtCrosshairs.asStateFlow()
+
+    private val _projectedPointAtBeams = MutableStateFlow<List<ProjectedPointAtBeam>>(emptyList())
+    val projectedPointAtBeams: StateFlow<List<ProjectedPointAtBeam>> = _projectedPointAtBeams.asStateFlow()
 
     @Volatile private var lastProjectedLabelsNanos = 0L
 
@@ -168,6 +172,17 @@ class SharedProjectedWorldLabelCoordinator {
                 lastProjectedLabelsNanos = 0L
                 if (!value && _projectedLookAtCrosshairs.value.isNotEmpty()) {
                     _projectedLookAtCrosshairs.value = emptyList()
+                }
+            }
+        }
+
+    @Volatile var showSelectionBeam: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                lastProjectedLabelsNanos = 0L
+                if (!value && _projectedPointAtBeams.value.isNotEmpty()) {
+                    _projectedPointAtBeams.value = emptyList()
                 }
             }
         }
@@ -350,6 +365,9 @@ class SharedProjectedWorldLabelCoordinator {
         if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
             _projectedLookAtCrosshairs.value = emptyList()
         }
+        if (_projectedPointAtBeams.value.isNotEmpty()) {
+            _projectedPointAtBeams.value = emptyList()
+        }
     }
 
     /**
@@ -422,6 +440,7 @@ class SharedProjectedWorldLabelCoordinator {
             hideSelfHeadOnly = hideSelfHeadOnly,
             scriptDebugGroups = session.scriptDebugState.value.groups,
             lookAtTargets = session.lookAtTargets.value,
+            pointAtTargets = session.pointAtTargets.value,
             regionHandle = session.region.value?.handle ?: 0L,
             minUpdateIntervalNanos = minUpdateIntervalNanos,
             maxLabels = maxLabels,
@@ -468,6 +487,7 @@ class SharedProjectedWorldLabelCoordinator {
         hideSelfHeadOnly: Boolean = false,
         scriptDebugGroups: List<ScriptDebugObjectGroup> = emptyList(),
         lookAtTargets: List<LookAtTargetState> = emptyList(),
+        pointAtTargets: List<PointAtTargetState> = emptyList(),
         regionHandle: Long = 0L,
         minUpdateIntervalNanos: Long = WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
         maxLabels: Int = WorldLabelProjector.MAX_VISIBLE_LABELS,
@@ -510,6 +530,7 @@ class SharedProjectedWorldLabelCoordinator {
             activeRenderMetadataRange > 0f
         val hasScriptErrors = scriptDebugGroups.any { it.errorCount > 0 }
         val wantLookAt = showLookAtCrosshairs && lookAtTargets.isNotEmpty()
+        val wantPointAt = showSelectionBeam && pointAtTargets.isNotEmpty()
         if (destroyed || cubemapPoseOverride != null || viewportWidth <= 0 || viewportHeight <= 0) {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
@@ -519,6 +540,9 @@ class SharedProjectedWorldLabelCoordinator {
             }
             if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
                 _projectedLookAtCrosshairs.value = emptyList()
+            }
+            if (_projectedPointAtBeams.value.isNotEmpty()) {
+                _projectedPointAtBeams.value = emptyList()
             }
             return
         }
@@ -533,12 +557,15 @@ class SharedProjectedWorldLabelCoordinator {
             if (_projectedWorldLabels.value.isNotEmpty()) {
                 _projectedWorldLabels.value = emptyList()
             }
-            if (!hasScriptErrors && !wantLookAt) {
+            if (!hasScriptErrors && !wantLookAt && !wantPointAt) {
                 if (_projectedScriptErrorBadges.value.isNotEmpty()) {
                     _projectedScriptErrorBadges.value = emptyList()
                 }
                 if (_projectedLookAtCrosshairs.value.isNotEmpty()) {
                     _projectedLookAtCrosshairs.value = emptyList()
+                }
+                if (_projectedPointAtBeams.value.isNotEmpty()) {
+                    _projectedPointAtBeams.value = emptyList()
                 }
                 return
             }
@@ -721,6 +748,28 @@ class SharedProjectedWorldLabelCoordinator {
         }
         if (WorldLabelProjector.lookAtCrosshairsChanged(_projectedLookAtCrosshairs.value, nextCrosshairs)) {
             _projectedLookAtCrosshairs.value = nextCrosshairs
+        }
+        val nextBeams = if (wantPointAt) {
+            WorldLabelProjector.projectPointAtBeams(
+                scene = scene,
+                targets = pointAtTargets,
+                selfAvatarId = selfAvatarId,
+                regionHandle = regionHandle,
+                pose = activePose,
+                fovDegrees = fovDegrees,
+                nearPlane = nearPlane,
+                farPlane = farPlane,
+                width = viewportWidth,
+                height = viewportHeight,
+                nowNanos = nowNanos,
+                viewportOffsetX = 0,
+                viewportWidth = vpWidth,
+            )
+        } else {
+            emptyList()
+        }
+        if (WorldLabelProjector.pointAtBeamsChanged(_projectedPointAtBeams.value, nextBeams)) {
+            _projectedPointAtBeams.value = nextBeams
         }
     }
 

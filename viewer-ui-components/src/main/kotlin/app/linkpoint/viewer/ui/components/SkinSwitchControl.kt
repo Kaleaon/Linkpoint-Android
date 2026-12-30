@@ -281,7 +281,12 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(4.dp)
-            val stargateSwitchColors = resolveStargateSwitchColors(cs, stateTokens, checked)
+            val stargateSwitchColors = resolveStargateSwitchColors(
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                checked = checked,
+                chromeFloor = resolved.chromeFloor,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)

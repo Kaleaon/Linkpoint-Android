@@ -627,8 +627,24 @@ fun SettingsLookAtPrivacySection(host: ViewerHost) {
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
     val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
+    val privatePointAtTarget by host.privatePointAtTarget.collectAsStateWithLifecycle()
 
     ThemedSectionTitle(viewerStringResource("settings_privacy_lookat_section_title", "LookAt privacy & crosshairs"))
+    ThemedSwitchRow(
+        title = viewerStringResource("world_quick_prefs_pointat_show_beam_title", "Show selection beam"),
+        summary = viewerStringResource("world_quick_prefs_pointat_show_beam_summary", "Display selection beams when editing objects"),
+        checked = showSelectionBeam,
+        onCheckedChange = host::setShowSelectionBeam,
+        modifier = Modifier.testTag("settings_pointat_show_beam_toggle"),
+    )
+    ThemedSwitchRow(
+        title = viewerStringResource("world_quick_prefs_pointat_private_title", "Don't send selection target hints"),
+        summary = viewerStringResource("world_quick_prefs_pointat_private_summary", "Hide your selection beam from nearby residents"),
+        checked = privatePointAtTarget,
+        onCheckedChange = host::setPrivatePointAtTarget,
+        modifier = Modifier.testTag("settings_pointat_private_toggle"),
+    )
     ThemedSwitchRow(
         title = viewerStringResource("world_quick_prefs_lookat_hide_others_title", "Hide LookAt from others"),
         summary = viewerStringResource("world_quick_prefs_lookat_hide_others_summary", "Broadcast neutral forward camera focus"),

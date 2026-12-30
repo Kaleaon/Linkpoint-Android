@@ -262,7 +262,7 @@ internal fun shouldPreferNonScrollFloatingDock(
 }
 
 @Composable
-internal fun shouldPreferNonScrollMicroFloatingDock(
+fun shouldPreferNonScrollMicroFloatingDock(
     bookDockWidthDp: Dp?,
     dockAvailableWidthDp: Dp,
     itemCount: Int,

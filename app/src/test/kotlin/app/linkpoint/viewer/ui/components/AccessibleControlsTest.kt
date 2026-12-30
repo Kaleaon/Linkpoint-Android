@@ -1780,7 +1780,7 @@ class AccessibleControlsTest {
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
-                "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/InventoryTexturePreviewDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceSettingsDialog.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/AltAccountSwitcherDialog.kt",

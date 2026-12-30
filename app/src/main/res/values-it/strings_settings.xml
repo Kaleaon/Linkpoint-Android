@@ -1771,9 +1771,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">Sagoma semplice</string>
     <string name="settings_graphics_avatar_silhouette_title">Sagoma di caricamento avatar</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La scalatura dinamica della risoluzione richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">L’illuminazione dinamica del cielo basata su immagini (IBL) richiede il motore PBR Filament</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 attivo · Risoluzione dinamica, proiettori spot e post-FX richiedono ES 3.0+; Sky IBL e anti-aliasing richiedono Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES attivo · Sky IBL e anti-aliasing richiedono Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">L’illuminazione dinamica del cielo basata su immagini (IBL) richiede OpenGL ES 3.0+ (non disponibile su OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 attivo · Risoluzione dinamica, proiettori spot, Sky IBL e post-FX richiedono ES 3.0+; l\'anti-aliasing richiede Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES attivo · L\'anti-aliasing richiede Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direzionale + ombre di contatto + proiettori spot</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Ombre direzionali PCF a mappa singola e proiettori spot su OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU rilevata: %1$s · Attivo: %2$s · %3$s</string>

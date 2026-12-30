@@ -969,12 +969,38 @@ internal fun resolveStringResChunk18(name: String): Int = when (name) {
     "shell_help_android_os" -> R.string.shell_help_android_os
     "shell_help_capabilities_count" -> R.string.shell_help_capabilities_count
     "shell_help_copy_system_info" -> R.string.shell_help_copy_system_info
+    "shell_help_grid_health_degraded" -> R.string.shell_help_grid_health_degraded
+    "shell_help_grid_health_latency_ms" -> R.string.shell_help_grid_health_latency_ms
+    "shell_help_grid_health_offline" -> R.string.shell_help_grid_health_offline
+    "shell_help_grid_health_online" -> R.string.shell_help_grid_health_online
+    "shell_help_grid_health_unknown" -> R.string.shell_help_grid_health_unknown
     "shell_help_grid_label" -> R.string.shell_help_grid_label
+    "shell_help_hypergrid_passport_clip_label" -> R.string.shell_help_hypergrid_passport_clip_label
+    "shell_help_hypergrid_passport_copied_notice" -> R.string.shell_help_hypergrid_passport_copied_notice
+    "shell_help_hypergrid_passport_copy_hop" -> R.string.shell_help_hypergrid_passport_copy_hop
+    "shell_help_hypergrid_passport_empty_message" -> R.string.shell_help_hypergrid_passport_empty_message
+    "shell_help_hypergrid_passport_empty_title" -> R.string.shell_help_hypergrid_passport_empty_title
+    "shell_help_hypergrid_passport_hop_back" -> R.string.shell_help_hypergrid_passport_hop_back
+    "shell_help_hypergrid_passport_pin_cd" -> R.string.shell_help_hypergrid_passport_pin_cd
+    "shell_help_hypergrid_passport_pinned_badge" -> R.string.shell_help_hypergrid_passport_pinned_badge
+    "shell_help_hypergrid_passport_remove_cd" -> R.string.shell_help_hypergrid_passport_remove_cd
+    "shell_help_hypergrid_passport_reset" -> R.string.shell_help_hypergrid_passport_reset
+    "shell_help_hypergrid_passport_reset_confirm_action" -> R.string.shell_help_hypergrid_passport_reset_confirm_action
+    "shell_help_hypergrid_passport_reset_confirm_message" -> R.string.shell_help_hypergrid_passport_reset_confirm_message
+    "shell_help_hypergrid_passport_reset_confirm_title" -> R.string.shell_help_hypergrid_passport_reset_confirm_title
+    "shell_help_hypergrid_passport_subtitle" -> R.string.shell_help_hypergrid_passport_subtitle
+    "shell_help_hypergrid_passport_title" -> R.string.shell_help_hypergrid_passport_title
+    "shell_help_hypergrid_passport_unpin_cd" -> R.string.shell_help_hypergrid_passport_unpin_cd
+    "shell_help_hypergrid_passport_visits" -> R.string.shell_help_hypergrid_passport_visits
     "shell_help_link_destinations" -> R.string.shell_help_link_destinations
     "shell_help_link_splash" -> R.string.shell_help_link_splash
     "shell_help_link_status_page" -> R.string.shell_help_link_status_page
     "shell_help_link_terms" -> R.string.shell_help_link_terms
     "shell_help_live_grid_status_title" -> R.string.shell_help_live_grid_status_title
+    "shell_help_multi_grid_health_empty_message" -> R.string.shell_help_multi_grid_health_empty_message
+    "shell_help_multi_grid_health_empty_title" -> R.string.shell_help_multi_grid_health_empty_title
+    "shell_help_multi_grid_health_refresh_all" -> R.string.shell_help_multi_grid_health_refresh_all
+    "shell_help_multi_grid_health_title" -> R.string.shell_help_multi_grid_health_title
     "shell_help_no_region" -> R.string.shell_help_no_region
     "shell_help_no_support_links" -> R.string.shell_help_no_support_links
     "shell_help_no_support_links_title" -> R.string.shell_help_no_support_links_title
@@ -1077,6 +1103,7 @@ internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "shell_login_qr_pay_signin_hint" -> R.string.shell_login_qr_pay_signin_hint
     "shell_login_qr_routine_hint" -> R.string.shell_login_qr_routine_hint
     "shell_login_read_the_terms_of_service" -> R.string.shell_login_read_the_terms_of_service
+    "shell_login_refresh_grid_health_cd" -> R.string.shell_login_refresh_grid_health_cd
     "shell_login_region_region_x_y_z" -> R.string.shell_login_region_region_x_y_z
     "shell_login_remember_name" -> R.string.shell_login_remember_name
     "shell_login_remove_account_cd" -> R.string.shell_login_remove_account_cd

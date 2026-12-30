@@ -14,6 +14,7 @@ import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SliderThumbStyle
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import kotlin.math.roundToInt
 
@@ -130,25 +131,26 @@ fun resolveStargateSwitchColors(
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     checked: Boolean,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateSwitchColors {
     val trackFill = (if (checked) colorScheme.primaryContainer else colorScheme.surfaceContainerHigh).copy(alpha = 1f)
     val border = ColorContrast.ensureMinContrast(
         fg = if (checked) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
         bg = trackFill,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val thumb = if (checked) {
         ColorContrast.ensureMinContrast(
             fg = colorScheme.primary,
             bg = trackFill,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     } else {
         ColorContrast.bestOnColor(
             container = trackFill,
             preferred = colorScheme.onSurfaceVariant,
             alternate = colorScheme.onSurface,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     return StargateSwitchColors(
@@ -162,13 +164,15 @@ fun resolveStargateCheckboxColors(
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     checked: Boolean,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateCheckboxColors {
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     val boxFill = if (checked) {
         ColorContrast.ensureMinContrast(
             fg = colorScheme.primary,
             bg = surfaceOpaque,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     } else {
         colorScheme.surfaceContainerLow.copy(alpha = 1f)
@@ -179,14 +183,14 @@ fun resolveStargateCheckboxColors(
         ColorContrast.ensureMinContrast(
             fg = stateTokens.switchUncheckedOutlineColor,
             bg = boxFill,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
     }
     val checkTint = ColorContrast.bestOnColor(
         container = boxFill,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return StargateCheckboxColors(
         boxFill = boxFill,
@@ -199,17 +203,18 @@ fun resolveStargateRadioColors(
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     selected: Boolean,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateRadioColors {
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     val ringBorder = ColorContrast.ensureMinContrast(
         fg = if (selected) colorScheme.primary else stateTokens.switchUncheckedOutlineColor,
         bg = surfaceOpaque,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val dotFill = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = surfaceOpaque,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return StargateRadioColors(
         ringBorder = ringBorder,
@@ -219,17 +224,18 @@ fun resolveStargateRadioColors(
 
 fun resolveStargateSliderThumbColors(
     colorScheme: ColorScheme,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
 ): StargateSliderThumbColors {
     val fill = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = colorScheme.surface.copy(alpha = 1f),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val border = ColorContrast.bestOnColor(
         container = fill,
         preferred = colorScheme.onPrimary,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     return StargateSliderThumbColors(
         fill = fill,
@@ -673,7 +679,7 @@ private fun resolveFrostedNativeSurface(
     val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
     val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
 
-    if (!glassEnabled) {
+    if (!glassEnabled || look.highContrast || look.surfaceTreatment != SurfaceTreatment.FROSTED) {
         return FrostedNativeSurfaceResolution(
             useLiquidGlassSurface = false,
             surfaceTint = opaqueBase,
@@ -878,7 +884,7 @@ fun resolveFrostedNativeSwitchColors(
         baseSurface = baseTrackColor,
         requestedAlpha = if (checked) FROSTED_NATIVE_SWITCH_CHECKED_ALPHA else FROSTED_NATIVE_SWITCH_UNCHECKED_ALPHA,
         activeFill = checked,
-        minContrast = ColorContrast.WCAG_AA_TEXT,
+        minContrast = look.textFloor,
         look = look,
         colorScheme = colorScheme,
         highlight = highlight,
@@ -889,18 +895,18 @@ fun resolveFrostedNativeSwitchColors(
     val trackBorderColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = if (checked) colorScheme.primary else look.controlBorder,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val rawThumbColor = if (checked) look.controlThumbOn else look.controlThumbOff
     val thumbFillColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = rawThumbColor,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val thumbBorderColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = if (checked) colorScheme.primary else look.controlBorder,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedNativeSwitchColors(
         useLiquidGlassSurface = surface.useLiquidGlassSurface,
@@ -942,7 +948,7 @@ fun resolveFrostedNativeCheckboxColors(
         baseSurface = baseFill,
         requestedAlpha = if (checked) FROSTED_NATIVE_CHECKBOX_CHECKED_ALPHA else FROSTED_NATIVE_CHECKBOX_UNCHECKED_ALPHA,
         activeFill = checked,
-        minContrast = ColorContrast.WCAG_AA_TEXT,
+        minContrast = look.textFloor,
         look = look,
         colorScheme = colorScheme,
         highlight = highlight,
@@ -953,12 +959,12 @@ fun resolveFrostedNativeCheckboxColors(
     val borderColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = if (checked) colorScheme.primary else look.controlBorder,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val checkTint = ColorContrast.ensureMinContrastAgainstAll(
         fg = look.controlThumbOn,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = look.textFloor,
     )
     return FrostedNativeCheckboxColors(
         useLiquidGlassSurface = surface.useLiquidGlassSurface,
@@ -999,7 +1005,7 @@ fun resolveFrostedNativeRadioColors(
         baseSurface = baseFill,
         requestedAlpha = if (selected) FROSTED_NATIVE_RADIO_SELECTED_ALPHA else FROSTED_NATIVE_RADIO_UNSELECTED_ALPHA,
         activeFill = selected,
-        minContrast = ColorContrast.WCAG_AA_TEXT,
+        minContrast = look.textFloor,
         look = look,
         colorScheme = colorScheme,
         highlight = highlight,
@@ -1010,12 +1016,12 @@ fun resolveFrostedNativeRadioColors(
     val ringBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = if (selected) colorScheme.primary else look.controlBorder,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     val dotColor = ColorContrast.ensureMinContrastAgainstAll(
         fg = look.controlThumbOn,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedNativeRadioColors(
         useLiquidGlassSurface = surface.useLiquidGlassSurface,
@@ -1053,7 +1059,7 @@ fun resolveFrostedNativeSliderThumbColors(
         baseSurface = look.controlThumbOn,
         requestedAlpha = FROSTED_NATIVE_SLIDER_THUMB_ALPHA,
         activeFill = true,
-        minContrast = ColorContrast.WCAG_AA_TEXT,
+        minContrast = look.textFloor,
         look = look,
         colorScheme = colorScheme,
         highlight = highlight,
@@ -1064,7 +1070,7 @@ fun resolveFrostedNativeSliderThumbColors(
     val thumbBorder = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.primary,
         backgrounds = surface.compositeEnvelope,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = look.chromeFloor,
     )
     return FrostedNativeSliderThumbColors(
         useLiquidGlassSurface = surface.useLiquidGlassSurface,
