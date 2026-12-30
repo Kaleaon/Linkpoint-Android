@@ -58,6 +58,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -82,6 +84,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -91,9 +94,6 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 enum class TerrainSurfaceMode {
     DIFFUSE,
@@ -1142,7 +1142,7 @@ private fun TerrainSurfaceSwatch(
     val look = LocalLinkpointLook.current
     ThemedCard(
         onClick = if (enabled || mode == TerrainSurfaceMode.PBR) onSelectOrEdit else null,
-        borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+        borderColor = if (isSelected) cs.primary else null,
         allowRuleBorderRouting = !isSelected,
         // guardrail-allow-zero-padding: full-bleed terrain preview swatch tile
         contentPadding = PaddingValues(0.dp),
@@ -1192,7 +1192,7 @@ private fun TerrainSurfaceSwatch(
                     onClick = onEditClick,
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = cs.hudOverlaySurface(look),
-                    borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+                    borderColor = if (isSelected) cs.primary else null,
                     contentPadding = PaddingValues(6.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)

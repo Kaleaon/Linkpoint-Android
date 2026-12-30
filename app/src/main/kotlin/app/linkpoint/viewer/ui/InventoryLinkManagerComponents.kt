@@ -444,7 +444,7 @@ internal fun LinkManagerItemCard(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .background(
                             when {
                                 isBroken -> cs.themedSubtleContainerTint(ContainerTone.ERROR)

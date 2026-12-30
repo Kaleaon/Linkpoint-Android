@@ -1226,7 +1226,6 @@ private fun AoTransportBar(
     }
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
@@ -1374,7 +1373,7 @@ private fun AoSelectedSlotPane(
                 val isPlaying = runtime.playingAssetId == anim.assetId
                 val isPreviewing = activePreviewAnimId == anim.assetId
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = if (isPlaying) playingColors.container else cs.surfaceContainerLow,
                     contentColor = if (isPlaying) playingColors.content else cs.onSurface,
                     useDefaultBorder = isPlaying || isPreviewing,

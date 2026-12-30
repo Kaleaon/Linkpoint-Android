@@ -239,13 +239,12 @@ internal fun ScriptAutocompleteStrip(
             ThemedSurface(
                 onClick = { onSelectSuggestion(item) },
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = cs.surfaceContainerHigh,
                 contentColor = cs.onSurface,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(LocalLinkpointLook.current.tileShape)
                     .semantics {
                         role = Role.Button
                         contentDescription = insertCd

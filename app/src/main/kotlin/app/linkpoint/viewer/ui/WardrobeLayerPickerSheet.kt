@@ -297,9 +297,8 @@ fun WardrobeLayerPickerSheet(
 
                 if (unloadedFolders.isNotEmpty()) {
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
@@ -366,7 +365,7 @@ fun WardrobeLayerPickerSheet(
 
                 if (currentCandidates.isEmpty()) {
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         containerColor = cs.surfaceContainerLow,
                         modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     ) {
@@ -479,9 +478,9 @@ private fun WardrobeCandidateRow(
     val cs = MaterialTheme.colorScheme
     val canStack = candidate.wearableType?.allowsMultipleLayers == true
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = if (candidate.isAlreadyWorn) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = if (candidate.isAlreadyWorn) cs.primary else cs.outlineVariant),
+        borderColor = if (candidate.isAlreadyWorn) cs.primary else null,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
@@ -518,7 +517,7 @@ private fun WardrobeCandidateRow(
                 }
                 if (candidate.isAlreadyWorn) {
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = LocalLinkpointLook.current.badgeShape,
                         containerColor = cs.primaryContainer,
                     ) {
                         Row(
