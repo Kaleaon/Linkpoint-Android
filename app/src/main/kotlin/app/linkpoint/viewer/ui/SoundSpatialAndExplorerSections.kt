@@ -483,7 +483,7 @@ internal fun SoundExplorerSection(
                     } else {
                         MaterialTheme.colorScheme.surface
                     },
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(

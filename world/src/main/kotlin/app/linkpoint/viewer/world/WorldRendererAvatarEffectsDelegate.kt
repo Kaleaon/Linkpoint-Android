@@ -15,6 +15,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_VIRTUAL_SCENE_NODE
 import app.linkpoint.viewer.world.WorldRenderer.Companion.WHITE_APPEARANCE
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
@@ -1377,6 +1378,8 @@ internal class WorldRendererAvatarEffectsDelegate(
         shouldSyncNow: Boolean,
         regionHandle: Long = host.session.region.value?.handle ?: 0L,
         nowNanos: Long = host.session.scene.currentTimeNanos(),
+        effectsBudget: ResolvedEffectsBudget = host.resolveEffectsBudget(),
+        maxWorldLocalLights: Int = effectsBudget.maxFilamentLocalLights,
     ) {
         with(host) {
             if (regionHandle != lastLightRegionHandle) {
@@ -1403,7 +1406,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 }
                 return
             }
-            val effectsBudget = resolveEffectsBudget()
+            val effectiveMaxWorldLocalLights = maxWorldLocalLights.coerceIn(0, effectsBudget.maxFilamentLocalLights)
             val gpuOverloaded = framePacing.isGpuOverloaded
             val powerLoadPolicy = currentPowerLoadPolicy()
             val effectiveSpotShadowDetail = if (!currentBudget.allowSpotShadows || gpuOverloaded || effectiveBatterySaver) {
@@ -1480,7 +1483,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     targetX = lookX,
                     targetY = lookY,
                     targetZ = lookZ,
-                    maxLocalLights = effectsBudget.maxFilamentLocalLights,
+                    maxLocalLights = effectiveMaxWorldLocalLights,
                     maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
                     allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
                     effectiveSpotShadowDetail = effectiveSpotShadowDetail,
@@ -1527,7 +1530,7 @@ internal class WorldRendererAvatarEffectsDelegate(
             LocalLightBudgeter.selectTopLightsInto(
                 candidates = candidates,
                 cameraPos = cam,
-                maxLights = effectsBudget.maxFilamentLocalLights,
+                maxLights = effectiveMaxWorldLocalLights,
                 maxRangeMeters = effectsBudget.maxLightRangeMeters,
                 out = budgetedCandidates,
                 scratch = lightBudgetScratch,
@@ -1820,7 +1823,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 targetX = lookX,
                 targetY = lookY,
                 targetZ = lookZ,
-                maxLocalLights = effectsBudget.maxFilamentLocalLights,
+                maxLocalLights = effectiveMaxWorldLocalLights,
                 maxLightRangeMeters = effectsBudget.maxLightRangeMeters,
                 allowProjectorPrefetch = effectsBudget.allowProjectorPrefetch,
                 effectiveSpotShadowDetail = effectiveSpotShadowDetail,

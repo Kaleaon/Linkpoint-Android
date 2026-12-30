@@ -573,7 +573,7 @@ fun OfflineBuildStudioLinksetOutlinerSection(
 
     ThemedSurface(
         containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -599,7 +599,6 @@ fun OfflineBuildStudioLinksetOutlinerSection(
             ThemedSurface(
                 onClick = { expanded = !expanded },
                 containerColor = cs.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.large,
                 useDefaultBorder = true,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,

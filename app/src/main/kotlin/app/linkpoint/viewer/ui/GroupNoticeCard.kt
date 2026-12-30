@@ -167,7 +167,7 @@ internal fun GroupNoticeCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     useDefaultBorder = false,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.fillMaxWidth(),

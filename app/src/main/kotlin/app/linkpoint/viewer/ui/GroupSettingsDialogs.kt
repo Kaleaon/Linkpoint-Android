@@ -400,9 +400,8 @@ internal fun CreateGroupDialog(
         ) {
             val feeNoticeColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             ThemedSurface(
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = feeNoticeColors.container,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             ) {
                 Text(
                     text = stringResource(R.string.group_create_fee_notice),
@@ -638,7 +637,6 @@ private fun GroupInsigniaEditCard(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

@@ -478,13 +478,13 @@ internal fun AlphaBodyMapSheet(
                                 Box(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                                        .clip(MaterialTheme.shapes.small)
+                                        .clip(look.tileShape)
                                         .background(tabBg)
                                         .themedAudioSelectable(
                                             selected = selected,
                                             enabled = !saving,
                                             role = Role.Tab,
-                                            shape = MaterialTheme.shapes.small,
+                                            shape = look.tileShape,
                                             stateTokens = stateTokens,
                                             onClick = {
                                                 state = state.withView(view)
@@ -513,12 +513,12 @@ internal fun AlphaBodyMapSheet(
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(look.tileShape)
                             .themedAudioToggleable(
                                 value = state.mirrorLR,
                                 enabled = !saving,
                                 role = Role.Switch,
-                                shape = MaterialTheme.shapes.small,
+                                shape = look.tileShape,
                                 stateTokens = stateTokens,
                                 interactionSource = mirrorInteractionSource,
                                 onValueChange = { enabled -> state = state.withMirrorLR(enabled) },

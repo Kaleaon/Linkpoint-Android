@@ -663,7 +663,6 @@ fun ChatVoiceBar(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("chat_voice_bar"),

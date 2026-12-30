@@ -9,7 +9,8 @@
     "viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
-    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui"
+    "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
+    "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui"
   ],
   "inline_exemption_markers": {
     "hardcoded_color": "guardrail-allow-hardcoded-color",

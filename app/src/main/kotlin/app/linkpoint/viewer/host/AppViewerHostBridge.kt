@@ -76,6 +76,12 @@ object AppViewerHostBridge {
                 processDueScheduledGroupNotices = { context: Context ->
                     val _ = ScheduledGroupNoticeCoordinator.processDueNotices(context)
                 },
+                registerScheduledGroupNoticeHost = { host ->
+                    ScheduledGroupNoticeCoordinator.registerActiveHost(host)
+                },
+                unregisterScheduledGroupNoticeHost = { host ->
+                    ScheduledGroupNoticeCoordinator.unregisterActiveHost(host)
+                },
                 clearScheduledGroupNoticeSession = {
                     ScheduledGroupNoticeCoordinator.clearActiveHost()
                 },

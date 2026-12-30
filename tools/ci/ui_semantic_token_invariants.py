@@ -1173,6 +1173,134 @@ def find_themed_button_or_surface_circle_shape_violations(source: str, display_p
     return violations
 
 
+_THEMED_SURFACE_OR_CLICKABLE_CALL_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(ThemedSurface|ThemedClickableSurface)\s*\("
+)
+_THEMED_SURFACE_BORDER_GUARDED_CALL_RE = re.compile(
+    r"(?<![A-Za-z0-9_])(ThemedSurface|ThemedClickableSurface|ThemedCard)\s*\("
+)
+_MATERIAL_THEME_SHAPES_REF_RE = re.compile(r"\bMaterialTheme\s*\.\s*shapes\s*\.")
+_OUTLINE_VARIANT_TOKEN_RE = re.compile(r"\boutlineVariant\b")
+_CLIP_CALL_RE = re.compile(r"\.\s*clip\s*\(")
+
+
+def _extract_named_arg_from_call(args_masked: str, param_name: str) -> str:
+    """Extract the top-level named argument value for ``param_name = ...`` from masked call args."""
+    depth_p = depth_b = depth_s = 0
+    start = 0
+    parts: list[str] = []
+    for idx, ch in enumerate(args_masked):
+        if ch == "(":
+            depth_p += 1
+        elif ch == ")":
+            depth_p -= 1
+        elif ch == "{":
+            depth_b += 1
+        elif ch == "}":
+            depth_b -= 1
+        elif ch == "[":
+            depth_s += 1
+        elif ch == "]":
+            depth_s -= 1
+        elif ch == "," and depth_p == 0 and depth_b == 0 and depth_s == 0:
+            parts.append(args_masked[start:idx])
+            start = idx + 1
+    parts.append(args_masked[start:])
+    named_re = re.compile(rf"^\s*{re.escape(param_name)}\s*=\s*(.*)$", re.DOTALL)
+    for part in parts:
+        match = named_re.match(part)
+        if match is not None:
+            return match.group(1)
+    return ""
+
+
+def find_themed_surface_material_shapes_violations(source: str, display_path: str) -> list[str]:
+    """Flag ThemedSurface/ThemedClickableSurface calls passing shape = MaterialTheme.shapes.*."""
+    if "MaterialTheme.shapes" not in source and "shapes." not in source:
+        return []
+    if "ThemedSurface" not in source and "ThemedClickableSurface" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _THEMED_SURFACE_OR_CLICKABLE_CALL_RE.finditer(masked):
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        shape_arg = _extract_named_arg_from_call(masked[match.end() : close_idx], "shape")
+        if _MATERIAL_THEME_SHAPES_REF_RE.search(shape_arg) is not None:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            control = match.group(1)
+            violations.append(
+                f"{display_path}:{line_idx + 1}: {control} overrides layout-pack shape with "
+                f"MaterialTheme.shapes.* (omit shape to inherit ThemedSurfaceRole defaults or "
+                f"use look.*Shape): {trimmed}"
+            )
+    return violations
+
+
+def find_themed_surface_outline_variant_border_violations(source: str, display_path: str) -> list[str]:
+    """Flag ThemedSurface/ThemedClickableSurface/ThemedCard calls passing outlineVariant borders."""
+    if "outlineVariant" not in source:
+        return []
+    if (
+        "ThemedSurface" not in source
+        and "ThemedClickableSurface" not in source
+        and "ThemedCard" not in source
+    ):
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _THEMED_SURFACE_BORDER_GUARDED_CALL_RE.finditer(masked):
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        args_text = masked[match.end() : close_idx]
+        border_arg = _extract_named_arg_from_call(args_text, "border")
+        border_color_arg = _extract_named_arg_from_call(args_text, "borderColor")
+        if (
+            _OUTLINE_VARIANT_TOKEN_RE.search(border_arg) is not None
+            or _OUTLINE_VARIANT_TOKEN_RE.search(border_color_arg) is not None
+        ):
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            control = match.group(1)
+            violations.append(
+                f"{display_path}:{line_idx + 1}: {control} overrides look.cardBorder with "
+                f"outlineVariant (omit border/borderColor or pass null to inherit layout-pack "
+                f"border tokens): {trimmed}"
+            )
+    return violations
+
+
+def find_clip_material_shapes_violations(source: str, display_path: str) -> list[str]:
+    """Flag .clip(MaterialTheme.shapes.*) calls that bypass layout-pack geometry."""
+    if "clip" not in source or "shapes" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    violations: list[str] = []
+    for match in _CLIP_CALL_RE.finditer(masked):
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        inner = masked[match.end() : close_idx]
+        if _MATERIAL_THEME_SHAPES_REF_RE.search(inner) is not None:
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            trimmed = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: .clip(MaterialTheme.shapes.*) bypasses "
+                f"layout-pack geometry (use look.tileShape, look.cardShape, or look.badgeShape): "
+                f"{trimmed}"
+            )
+    return violations
+
+
 def find_corner_large_clamp_and_percent_shape_violations(source: str, display_path: str) -> list[str]:
     masked = mask_kotlin_strings_and_comments_fast(source)
     has_clamp = "cornerLarge" in masked
@@ -3635,6 +3763,7 @@ def _evaluate_ratcheted_count_map(
     display_prefix_for_key,
     strict_manifest_checks: bool,
     enforce_count_ceiling: bool = False,
+    prune_stale_entries: bool = False,
 ) -> list[str]:
     """Evaluate a per-file allowlist map.
 
@@ -3642,14 +3771,25 @@ def _evaluate_ratcheted_count_map(
     enforces exact-count zero-slack ratcheting: unlisted files, growth above
     budget, stale zero-hit entries, and over-sized budgets all fail.
     Otherwise, rejects hits in unlisted files while exempting listed files
-    without a count ceiling (preserving commit a8f7389877 policy).
+    without a count ceiling (preserving commit a8f7389877 policy); when
+    ``prune_stale_entries`` is True (and ``strict_manifest_checks`` is True),
+    also fails on allowlisted entries that have reached 0 remaining hits so
+    cleaned-up files are pruned promptly.
     """
     violations: list[str] = []
     if not enforce_count_ceiling:
-        _ = (allowlist_name, label, display_prefix_for_key, strict_manifest_checks)
         for key, hits in sorted(observed_by_key.items()):
             if hits and key not in allowlist:
                 violations.extend(hits)
+        if strict_manifest_checks and prune_stale_entries:
+            for key in sorted(allowlist):
+                if len(observed_by_key.get(key, ())) == 0:
+                    display = display_prefix_for_key(key)
+                    violations.append(
+                        f"{display}:1: stale {allowlist_name} entry "
+                        f"(0 remaining {label} sites; remove entry from "
+                        f"{UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH.as_posix()})"
+                    )
         return violations
 
     for key, hits in sorted(observed_by_key.items()):
@@ -4236,6 +4376,11 @@ def check_ui_semantic_token_invariants(
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
             observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
+
+        # Zero-exemption layout-pack shape, outlineVariant border, and .clip(MaterialTheme.shapes.*) bans
+        violations.extend(find_themed_surface_material_shapes_violations(source, display))
+        violations.extend(find_themed_surface_outline_variant_border_violations(source, display))
+        violations.extend(find_clip_material_shapes_violations(source, display))
 
         # Interactive state guardrails: zero raw click modifiers on SafeListItem,
         # zero missing themedInteractiveState in audited shared component wrappers,

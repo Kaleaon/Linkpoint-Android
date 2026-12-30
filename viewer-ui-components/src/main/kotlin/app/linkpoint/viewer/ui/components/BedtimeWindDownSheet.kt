@@ -468,7 +468,6 @@ fun BedtimeWindDownSheetContent(
             )
             ThemedSurface(
                 containerColor = cs.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -523,7 +522,6 @@ fun BedtimeWindDownSheetContent(
             )
             ThemedSurface(
                 containerColor = cs.surfaceContainerHigh,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {}

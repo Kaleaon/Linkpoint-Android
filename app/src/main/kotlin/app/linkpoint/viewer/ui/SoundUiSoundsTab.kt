@@ -131,6 +131,7 @@ internal fun UiSoundEffect.labelRes(): Int = when (this) {
     UiSoundEffect.INVENTORY_UNPACKED -> R.string.sound_ui_event_inventory_unpacked
     UiSoundEffect.TELEPORT -> R.string.sound_ui_event_teleport
     UiSoundEffect.SNAPSHOT_SHUTTER -> R.string.sound_ui_event_snapshot_shutter
+    UiSoundEffect.RADAR_ALERT -> R.string.sound_ui_event_radar_alert
     UiSoundEffect.ALERT -> R.string.sound_ui_event_alert
     UiSoundEffect.KEYWORD_ALERT -> R.string.sound_ui_event_keyword_alert
     UiSoundEffect.HEALTH_REDUCTION -> R.string.world_combat_damage_alert_sound_label

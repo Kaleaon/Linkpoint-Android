@@ -515,7 +515,7 @@ private fun ExperienceRowCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(LocalLinkpointLook.current.cardShape)
                     .audioClickable(role = Role.Button, onClick = onInspect)
                     .semantics { contentDescription = inspectCd }
                     .padding(vertical = 2.dp)

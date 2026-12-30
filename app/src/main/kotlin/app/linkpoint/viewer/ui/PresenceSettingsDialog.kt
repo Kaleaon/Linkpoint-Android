@@ -235,13 +235,13 @@ fun PresenceSettingsDialog(
             }
             ThemedSurface(
                 onClick = { awayBusyMessagesExpanded = !awayBusyMessagesExpanded },
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = cs.surfaceContainerLow,
                 useDefaultBorder = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(LocalLinkpointLook.current.tileShape)
                     .semantics {
                         role = Role.Button
                         onClick(label = awayBusyToggleLabel, action = null)

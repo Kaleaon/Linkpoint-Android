@@ -555,9 +555,7 @@ internal fun OutfitsWornSubView(
             item(key = "sec_appearance_diagnostics", span = { GridItemSpan(maxLineSpan) }) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -882,9 +880,7 @@ private fun CurrentlyWornWearableRow(
         }
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
     ) {
         AdaptiveContentActionRow(
             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
