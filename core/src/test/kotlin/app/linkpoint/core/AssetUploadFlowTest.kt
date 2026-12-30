@@ -937,7 +937,7 @@ class AssetUploadFlowTest {
 
         FakeSim().use { sim ->
             val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
-            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
                     LoginResult(
