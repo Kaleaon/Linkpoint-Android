@@ -22,16 +22,19 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.wireOverrideSlot
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import java.util.UUID
 import kotlin.io.encoding.Base64
 
@@ -686,184 +689,117 @@ object OutfitAppearanceSnapshotCodec {
         explicitNulls = false
     }
 
-    @Serializable
-    private data class PrimParamsDto(
-        val pc: Int,
-        val prc: Int,
-        val pb: Double,
-        val pe: Double,
-        val psx: Double,
-        val psy: Double,
-        val sx: Double,
-        val sy: Double,
-        val tw: Double,
-        val twb: Double,
-        val ro: Double,
-        val tx: Double,
-        val ty: Double,
-        val rev: Double,
-        val sk: Double,
-        val prb: Double,
-        val pre: Double,
-        val prh: Double,
-    )
-
-    @Serializable
-    private data class TextureTransformOverrideDto(
-        val ou: Double? = null,
-        val ov: Double? = null,
-        val su: Double? = null,
-        val sv: Double? = null,
-        val r: Double? = null,
-    )
-
-    @Serializable
-    private data class MaterialOverrideDto(
-        val bc: List<Double>? = null,
-        val ec: List<Double>? = null,
-        val mf: Double? = null,
-        val rf: Double? = null,
-        val am: String? = null,
-        val ac: Double? = null,
-        val ds: Boolean? = null,
-        val tex: List<String?>? = null,
-        val ti: Map<String, TextureTransformOverrideDto>? = null,
-        val ior: Double? = null,
-        val sf: Double? = null,
-        val sc: List<Double>? = null,
-    )
-
-    @Serializable
-    private data class AttachmentDto(
-        val localId: Long,
-        val parentId: Long,
-        val fullId: String? = null,
-        val attachPt: Int,
-        val attachItemId: String? = null,
-        val pos: List<Double>,
-        val rot: List<Double>,
-        val scale: List<Double>,
-        val sculptId: String? = null,
-        val sculptType: Int? = null,
-        val te: String? = null,
-        val mats: List<String>? = null,
-        val matOverrides: Map<String, MaterialOverrideDto>? = null,
-        val prim: PrimParamsDto? = null,
-        val animesh: Boolean? = null,
-    )
-
-    @Serializable
-    private data class LegacyTextureTransformDto(
-        val ou: Double? = null,
-        val ov: Double? = null,
-        val su: Double? = null,
-        val sv: Double? = null,
-        val r: Double? = null,
-    )
-
-    @Serializable
-    private data class LegacyMaterialDto(
-        val am: String? = null,
-        val ac: Int? = null,
-        val nm: String? = null,
-        val nt: LegacyTextureTransformDto? = null,
-        val sm: String? = null,
-        val st: LegacyTextureTransformDto? = null,
-        val sc: List<Double>? = null,
-        val se: Int? = null,
-        val ei: Int? = null,
-    )
-
-    @Serializable
-    private data class SnapshotDto(
-        val v: Int,
-        val folderId: String,
-        val gridKey: String,
-        val capturedAtMs: Long,
-        val avatarId: String,
-        val avatarScale: List<Double>,
-        val appearanceVersion: Int,
-        val cofVersion: Int,
-        val hoverHeight: List<Double>,
-        val visualParams: String? = null,
-        val persistedVisualParams: String? = null,
-        val textureEntry: String? = null,
-        val bakedSlots: Map<String, String>? = null,
-        val animations: List<String>? = null,
-        val attachments: List<AttachmentDto>,
-        val legacyMaterials: Map<String, LegacyMaterialDto>? = null,
-    )
-
     fun encode(snapshot: OutfitAppearanceSnapshot): String {
-        val dto = SnapshotDto(
-            v = snapshot.schemaVersion,
-            folderId = snapshot.folderId.toString(),
-            gridKey = snapshot.gridKey,
-            capturedAtMs = snapshot.capturedAtMs,
-            avatarId = snapshot.avatarId.toString(),
-            avatarScale = encodeVec3(snapshot.avatarScale),
-            appearanceVersion = snapshot.appearanceVersion,
-            cofVersion = snapshot.cofVersion,
-            hoverHeight = encodeVec3(snapshot.hoverHeight),
-            visualParams = snapshot.visualParams
+        val root = buildJsonObject {
+            put("v", snapshot.schemaVersion)
+            put("folderId", snapshot.folderId.toString())
+            put("gridKey", snapshot.gridKey)
+            put("capturedAtMs", snapshot.capturedAtMs)
+            put("avatarId", snapshot.avatarId.toString())
+            put("avatarScale", encodeVec3(snapshot.avatarScale))
+            put("appearanceVersion", snapshot.appearanceVersion)
+            put("cofVersion", snapshot.cofVersion)
+            put("hoverHeight", encodeVec3(snapshot.hoverHeight))
+            snapshot.visualParams
                 .takeIf { it.isNotEmpty() }
-                ?.let { Base64.Default.encode(it) },
-            persistedVisualParams = snapshot.persistedVisualParams
+                ?.let { put("visualParams", Base64.Default.encode(it)) }
+            snapshot.persistedVisualParams
                 .takeIf { it.isNotEmpty() && !it.contentEquals(snapshot.visualParams) }
-                ?.let { Base64.Default.encode(it) },
-            textureEntry = snapshot.textureEntryBytes
+                ?.let { put("persistedVisualParams", Base64.Default.encode(it)) }
+            snapshot.textureEntryBytes
                 .takeIf { it.isNotEmpty() }
-                ?.let { Base64.Default.encode(it) },
-            bakedSlots = snapshot.bakedSlotTextures
-                .takeIf { it.isNotEmpty() }
-                ?.entries
-                ?.associateTo(LinkedHashMap()) { (slot, uuid) -> slot.toString() to uuid.toString() },
-            animations = snapshot.animations
-                .takeIf { it.isNotEmpty() }
-                ?.map { it.toString() },
-            attachments = snapshot.attachments
-                .take(OutfitAppearanceSnapshot.MAX_SNAPSHOT_ATTACHMENTS)
-                .map { att ->
-                    AttachmentDto(
-                        localId = att.localId,
-                        parentId = att.parentId,
-                        fullId = att.fullId?.toString(),
-                        attachPt = att.attachmentPoint,
-                        attachItemId = att.attachItemId?.toString(),
-                        pos = encodeVec3(att.position),
-                        rot = encodeQuat(att.rotation),
-                        scale = encodeVec3(att.scale),
-                        sculptId = att.sculptAssetId?.toString(),
-                        sculptType = if (att.sculptAssetId != null) att.sculptType else null,
-                        te = att.textureEntryBytes
-                            .takeIf { it.isNotEmpty() }
-                            ?.let { Base64.Default.encode(it) },
-                        mats = att.materialIds
-                            .takeIf { it.isNotEmpty() }
-                            ?.map { it.toString() },
-                        matOverrides = att.materialOverrides
-                            .takeIf { it.isNotEmpty() }
-                            ?.entries
-                            ?.filter { (faceIdx, _) -> faceIdx >= 0 }
-                            ?.associateTo(LinkedHashMap()) { (faceIdx, ov) ->
-                                faceIdx.toString() to encodeMaterialOverride(ov)
-                            }
-                            ?.takeIf { it.isNotEmpty() },
-                        prim = if (att.primParams != PrimParams()) encodePrimParams(att.primParams) else null,
-                        animesh = if (att.isAnimesh) true else null,
-                    )
+                ?.let { put("textureEntry", Base64.Default.encode(it)) }
+            if (snapshot.bakedSlotTextures.isNotEmpty()) {
+                put(
+                    "bakedSlots",
+                    buildJsonObject {
+                        for ((slot, uuid) in snapshot.bakedSlotTextures) {
+                            put(slot.toString(), uuid.toString())
+                        }
+                    },
+                )
+            }
+            if (snapshot.animations.isNotEmpty()) {
+                put(
+                    "animations",
+                    buildJsonArray {
+                        for (animId in snapshot.animations) {
+                            add(animId.toString())
+                        }
+                    },
+                )
+            }
+            put(
+                "attachments",
+                buildJsonArray {
+                    for (att in snapshot.attachments.take(OutfitAppearanceSnapshot.MAX_SNAPSHOT_ATTACHMENTS)) {
+                        add(encodeAttachment(att))
+                    }
                 },
-            legacyMaterials = snapshot.legacyMaterials
+            )
+            val legacyEntries = snapshot.legacyMaterials
                 .entries
                 .asSequence()
                 .filter { (id, _) -> id != FaceAppearance.NULL_ID }
                 .take(OutfitAppearanceSnapshot.MAX_SNAPSHOT_LEGACY_MATERIALS)
-                .associateTo(LinkedHashMap()) { (id, mat) ->
-                    id.toString() to encodeLegacyMaterial(mat)
-                }
-                .takeIf { it.isNotEmpty() },
-        )
-        return json.encodeToString(SnapshotDto.serializer(), dto)
+                .toList()
+            if (legacyEntries.isNotEmpty()) {
+                put(
+                    "legacyMaterials",
+                    buildJsonObject {
+                        for ((id, mat) in legacyEntries) {
+                            put(id.toString(), encodeLegacyMaterial(mat))
+                        }
+                    },
+                )
+            }
+        }
+        return json.encodeToString(JsonObject.serializer(), root)
+    }
+
+    private fun encodeAttachment(att: SnapshotAttachment): JsonObject = buildJsonObject {
+        put("localId", att.localId)
+        put("parentId", att.parentId)
+        att.fullId?.let { put("fullId", it.toString()) }
+        put("attachPt", att.attachmentPoint)
+        att.attachItemId?.let { put("attachItemId", it.toString()) }
+        put("pos", encodeVec3(att.position))
+        put("rot", encodeQuat(att.rotation))
+        put("scale", encodeVec3(att.scale))
+        att.sculptAssetId?.let {
+            put("sculptId", it.toString())
+            put("sculptType", att.sculptType)
+        }
+        att.textureEntryBytes
+            .takeIf { it.isNotEmpty() }
+            ?.let { put("te", Base64.Default.encode(it)) }
+        if (att.materialIds.isNotEmpty()) {
+            put(
+                "mats",
+                buildJsonArray {
+                    for (matId in att.materialIds) {
+                        add(matId.toString())
+                    }
+                },
+            )
+        }
+        val validOverrides = att.materialOverrides.entries.filter { (faceIdx, _) -> faceIdx >= 0 }
+        if (validOverrides.isNotEmpty()) {
+            put(
+                "matOverrides",
+                buildJsonObject {
+                    for ((faceIdx, ov) in validOverrides) {
+                        put(faceIdx.toString(), encodeMaterialOverride(ov))
+                    }
+                },
+            )
+        }
+        if (att.primParams != PrimParams()) {
+            put("prim", encodePrimParams(att.primParams))
+        }
+        if (att.isAnimesh) {
+            put("animesh", true)
+        }
     }
 
     fun decode(raw: String?): OutfitAppearanceSnapshot? {
@@ -997,11 +933,11 @@ object OutfitAppearanceSnapshotCodec {
         return runCatching { Base64.Default.decode(raw) }.getOrElse { ByteArray(0) }
     }
 
-    private fun encodeVec3(v: SnapshotVec3): List<Double> = listOf(
-        v.x.toDouble(),
-        v.y.toDouble(),
-        v.z.toDouble(),
-    )
+    private fun encodeVec3(v: SnapshotVec3): JsonArray = buildJsonArray {
+        add(v.x.toDouble())
+        add(v.y.toDouble())
+        add(v.z.toDouble())
+    }
 
     private fun decodeVec3(arr: JsonArray?, fallback: SnapshotVec3): SnapshotVec3 {
         if (arr == null || arr.size < 3) return fallback
@@ -1015,12 +951,12 @@ object OutfitAppearanceSnapshotCodec {
         )
     }
 
-    private fun encodeQuat(q: SnapshotQuat): List<Double> = listOf(
-        q.x.toDouble(),
-        q.y.toDouble(),
-        q.z.toDouble(),
-        q.w.toDouble(),
-    )
+    private fun encodeQuat(q: SnapshotQuat): JsonArray = buildJsonArray {
+        add(q.x.toDouble())
+        add(q.y.toDouble())
+        add(q.z.toDouble())
+        add(q.w.toDouble())
+    }
 
     private fun decodeQuat(arr: JsonArray?): SnapshotQuat {
         if (arr == null || arr.size < 4) return SnapshotQuat.IDENTITY
@@ -1036,26 +972,26 @@ object OutfitAppearanceSnapshotCodec {
         )
     }
 
-    private fun encodePrimParams(p: PrimParams): PrimParamsDto = PrimParamsDto(
-        pc = p.pathCurve,
-        prc = p.profileCurve,
-        pb = p.pathBegin.toDouble(),
-        pe = p.pathEnd.toDouble(),
-        psx = p.pathScaleX.toDouble(),
-        psy = p.pathScaleY.toDouble(),
-        sx = p.shearX.toDouble(),
-        sy = p.shearY.toDouble(),
-        tw = p.twist.toDouble(),
-        twb = p.twistBegin.toDouble(),
-        ro = p.radiusOffset.toDouble(),
-        tx = p.taperX.toDouble(),
-        ty = p.taperY.toDouble(),
-        rev = p.revolutions.toDouble(),
-        sk = p.skew.toDouble(),
-        prb = p.profileBegin.toDouble(),
-        pre = p.profileEnd.toDouble(),
-        prh = p.profileHollow.toDouble(),
-    )
+    private fun encodePrimParams(p: PrimParams): JsonObject = buildJsonObject {
+        put("pc", p.pathCurve)
+        put("prc", p.profileCurve)
+        put("pb", p.pathBegin.toDouble())
+        put("pe", p.pathEnd.toDouble())
+        put("psx", p.pathScaleX.toDouble())
+        put("psy", p.pathScaleY.toDouble())
+        put("sx", p.shearX.toDouble())
+        put("sy", p.shearY.toDouble())
+        put("tw", p.twist.toDouble())
+        put("twb", p.twistBegin.toDouble())
+        put("ro", p.radiusOffset.toDouble())
+        put("tx", p.taperX.toDouble())
+        put("ty", p.taperY.toDouble())
+        put("rev", p.revolutions.toDouble())
+        put("sk", p.skew.toDouble())
+        put("prb", p.profileBegin.toDouble())
+        put("pre", p.profileEnd.toDouble())
+        put("prh", p.profileHollow.toDouble())
+    }
 
     private fun decodePrimParams(o: JsonObject): PrimParams = PrimParams(
         pathCurve = o.optInt("pc", 0x10),
@@ -1078,16 +1014,17 @@ object OutfitAppearanceSnapshotCodec {
         profileHollow = o.optDouble("prh", 0.0).toFloat(),
     )
 
-    private fun encodeMaterialOverride(o: MaterialOverride): MaterialOverrideDto {
-        fun encodeFloatArray(arr: FloatArray?, expectedSize: Int): List<Double>? {
+    private fun encodeMaterialOverride(o: MaterialOverride): JsonObject {
+        fun encodeFloatArray(arr: FloatArray?, expectedSize: Int): JsonArray? {
             if (arr == null || arr.size < expectedSize) return null
-            val out = ArrayList<Double>(expectedSize)
             for (i in 0 until expectedSize) {
-                val v = arr[i]
-                if (!v.isFinite()) return null
-                val _ = out.add(v.toDouble())
+                if (!arr[i].isFinite()) return null
             }
-            return out
+            return buildJsonArray {
+                for (i in 0 until expectedSize) {
+                    add(arr[i].toDouble())
+                }
+            }
         }
 
         val encodedTransforms = o.transforms
@@ -1096,37 +1033,57 @@ object OutfitAppearanceSnapshotCodec {
                 if (xform.isEmpty) {
                     null
                 } else {
-                    val dto = TextureTransformOverrideDto(
-                        ou = xform.offsetU?.takeIf { it.isFinite() }?.toDouble(),
-                        ov = xform.offsetV?.takeIf { it.isFinite() }?.toDouble(),
-                        su = xform.scaleU?.takeIf { it.isFinite() }?.toDouble(),
-                        sv = xform.scaleV?.takeIf { it.isFinite() }?.toDouble(),
-                        r = xform.rotation?.takeIf { it.isFinite() }?.toDouble(),
-                    )
-                    if (dto.ou == null && dto.ov == null && dto.su == null && dto.sv == null && dto.r == null) {
+                    val ou = xform.offsetU?.takeIf { it.isFinite() }?.toDouble()
+                    val ov = xform.offsetV?.takeIf { it.isFinite() }?.toDouble()
+                    val su = xform.scaleU?.takeIf { it.isFinite() }?.toDouble()
+                    val sv = xform.scaleV?.takeIf { it.isFinite() }?.toDouble()
+                    val r = xform.rotation?.takeIf { it.isFinite() }?.toDouble()
+                    if (ou == null && ov == null && su == null && sv == null && r == null) {
                         null
                     } else {
-                        slot.name to dto
+                        slot.name to buildJsonObject {
+                            ou?.let { put("ou", it) }
+                            ov?.let { put("ov", it) }
+                            su?.let { put("su", it) }
+                            sv?.let { put("sv", it) }
+                            r?.let { put("r", it) }
+                        }
                     }
                 }
             }
-            .associateTo(LinkedHashMap()) { it }
-            .takeIf { it.isNotEmpty() }
 
-        return MaterialOverrideDto(
-            bc = encodeFloatArray(o.baseColor, 4),
-            ec = encodeFloatArray(o.emissive, 3),
-            mf = o.metallicFactor?.takeIf { it.isFinite() }?.toDouble(),
-            rf = o.roughnessFactor?.takeIf { it.isFinite() }?.toDouble(),
-            am = o.alphaMode?.name,
-            ac = o.alphaCutoff?.takeIf { it.isFinite() }?.toDouble(),
-            ds = o.doubleSided,
-            tex = o.textures.takeIf { it.isNotEmpty() }?.map { it?.toString() },
-            ti = encodedTransforms,
-            ior = o.ior?.takeIf { it.isFinite() }?.toDouble(),
-            sf = o.specularFactor?.takeIf { it.isFinite() }?.toDouble(),
-            sc = encodeFloatArray(o.specularColorFactor, 3),
-        )
+        return buildJsonObject {
+            encodeFloatArray(o.baseColor, 4)?.let { put("bc", it) }
+            encodeFloatArray(o.emissive, 3)?.let { put("ec", it) }
+            o.metallicFactor?.takeIf { it.isFinite() }?.let { put("mf", it.toDouble()) }
+            o.roughnessFactor?.takeIf { it.isFinite() }?.let { put("rf", it.toDouble()) }
+            o.alphaMode?.let { put("am", it.name) }
+            o.alphaCutoff?.takeIf { it.isFinite() }?.let { put("ac", it.toDouble()) }
+            o.doubleSided?.let { put("ds", it) }
+            if (o.textures.isNotEmpty()) {
+                put(
+                    "tex",
+                    buildJsonArray {
+                        for (uuid in o.textures) {
+                            add(if (uuid == null) JsonNull else JsonPrimitive(uuid.toString()))
+                        }
+                    },
+                )
+            }
+            if (encodedTransforms.isNotEmpty()) {
+                put(
+                    "ti",
+                    buildJsonObject {
+                        for ((slotName, xObj) in encodedTransforms) {
+                            put(slotName, xObj)
+                        }
+                    },
+                )
+            }
+            o.ior?.takeIf { it.isFinite() }?.let { put("ior", it.toDouble()) }
+            o.specularFactor?.takeIf { it.isFinite() }?.let { put("sf", it.toDouble()) }
+            encodeFloatArray(o.specularColorFactor, 3)?.let { put("sc", it) }
+        }
     }
 
     private fun decodeMaterialOverrides(obj: JsonObject): Map<Int, MaterialOverride> {
@@ -1217,15 +1174,15 @@ object OutfitAppearanceSnapshotCodec {
         )
     }
 
-    private fun encodeLegacyTransform(t: TextureTransform): LegacyTextureTransformDto? {
+    private fun encodeLegacyTransform(t: TextureTransform): JsonObject? {
         if (t == TextureTransform()) return null
-        return LegacyTextureTransformDto(
-            ou = t.offsetU.takeIf { it.isFinite() && it != 0f }?.toDouble(),
-            ov = t.offsetV.takeIf { it.isFinite() && it != 0f }?.toDouble(),
-            su = t.scaleU.takeIf { it.isFinite() && it != 1f }?.toDouble(),
-            sv = t.scaleV.takeIf { it.isFinite() && it != 1f }?.toDouble(),
-            r = t.rotation.takeIf { it.isFinite() && it != 0f }?.toDouble(),
-        )
+        return buildJsonObject {
+            t.offsetU.takeIf { it.isFinite() && it != 0f }?.let { put("ou", it.toDouble()) }
+            t.offsetV.takeIf { it.isFinite() && it != 0f }?.let { put("ov", it.toDouble()) }
+            t.scaleU.takeIf { it.isFinite() && it != 1f }?.let { put("su", it.toDouble()) }
+            t.scaleV.takeIf { it.isFinite() && it != 1f }?.let { put("sv", it.toDouble()) }
+            t.rotation.takeIf { it.isFinite() && it != 0f }?.let { put("r", it.toDouble()) }
+        }
     }
 
     private fun decodeLegacyTransform(o: JsonObject?): TextureTransform {
@@ -1239,7 +1196,7 @@ object OutfitAppearanceSnapshotCodec {
         )
     }
 
-    private fun encodeLegacyMaterial(m: LegacyMaterial): LegacyMaterialDto {
+    private fun encodeLegacyMaterial(m: LegacyMaterial): JsonObject {
         val r = m.specColorR.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
         val g = m.specColorG.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
         val b = m.specColorB.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
@@ -1247,24 +1204,29 @@ object OutfitAppearanceSnapshotCodec {
         val specColor = if (r == 1f && g == 1f && b == 1f && a == 1f) {
             null
         } else {
-            listOf(r.toDouble(), g.toDouble(), b.toDouble(), a.toDouble())
+            buildJsonArray {
+                add(r.toDouble())
+                add(g.toDouble())
+                add(b.toDouble())
+                add(a.toDouble())
+            }
         }
         val cutoff = m.alphaMaskCutoff.coerceIn(0, 255)
         val specExp = m.specExp.coerceIn(0, 255)
         val envIntensity = m.envIntensity.coerceIn(0, 255)
         val normMap = m.normMap?.takeUnless { it == FaceAppearance.NULL_ID }
         val specMap = m.specMap?.takeUnless { it == FaceAppearance.NULL_ID }
-        return LegacyMaterialDto(
-            am = m.diffuseAlphaMode.name,
-            ac = cutoff.takeIf { it != 0 },
-            nm = normMap?.toString(),
-            nt = encodeLegacyTransform(m.normTransform),
-            sm = specMap?.toString(),
-            st = encodeLegacyTransform(m.specTransform),
-            sc = specColor,
-            se = specExp.takeIf { it != LegacyMaterial.DEFAULT_SPEC_EXP },
-            ei = envIntensity.takeIf { it != LegacyMaterial.DEFAULT_ENV_INTENSITY },
-        )
+        return buildJsonObject {
+            put("am", m.diffuseAlphaMode.name)
+            cutoff.takeIf { it != 0 }?.let { put("ac", it) }
+            normMap?.let { put("nm", it.toString()) }
+            encodeLegacyTransform(m.normTransform)?.let { put("nt", it) }
+            specMap?.let { put("sm", it.toString()) }
+            encodeLegacyTransform(m.specTransform)?.let { put("st", it) }
+            specColor?.let { put("sc", it) }
+            specExp.takeIf { it != LegacyMaterial.DEFAULT_SPEC_EXP }?.let { put("se", it) }
+            envIntensity.takeIf { it != LegacyMaterial.DEFAULT_ENV_INTENSITY }?.let { put("ei", it) }
+        }
     }
 
     private fun decodeLegacyMaterials(obj: JsonObject): Map<UUID, LegacyMaterial> {

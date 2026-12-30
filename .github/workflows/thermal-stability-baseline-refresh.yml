@@ -83,7 +83,14 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           profile: debug-x86_64
-          fallback_profiles: benchmark-x86_64
+
+      - name: Set up external debug signing keystore (optional)
+        uses: ./.github/actions/setup-debug-keystore
+        with:
+          keystore_base64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          store_password: ${{ secrets.DEBUG_KEYSTORE_PASSWORD }}
+          key_alias: ${{ secrets.DEBUG_KEY_ALIAS }}
+          key_password: ${{ secrets.DEBUG_KEY_PASSWORD }}
 
       - name: Run canonical thermal stability instrumentation suite
         id: thermal-stability-tests

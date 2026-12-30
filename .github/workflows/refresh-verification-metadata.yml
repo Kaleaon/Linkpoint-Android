@@ -99,10 +99,6 @@ jobs:
         if: steps.validate.outputs.should_run == 'true'
         uses: ./.github/actions/setup-android-sdk
 
-      - name: Set up Filament matc
-        if: steps.validate.outputs.should_run == 'true'
-        uses: ./.github/actions/setup-filament-matc
-
       - name: Set up Gradle
         if: steps.validate.outputs.should_run == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -120,13 +116,6 @@ jobs:
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
-
-      - name: Set up and restore ccache (read-only)
-        id: restore-ccache
-        if: steps.validate.outputs.should_run == 'true'
-        uses: ./.github/actions/setup-ccache
-        with:
-          profile: release-arm
 
       - name: Refresh gradle/verification-metadata.xml across JVM and Android configurations
         if: steps.validate.outputs.should_run == 'true'
@@ -234,6 +223,8 @@ jobs:
             :wear:compileDebugUnitTestKotlin \
             :wear:compileReleaseKotlin \
             :macrobenchmark:compileBenchmarkKotlin \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             --write-verification-metadata pgp,sha256 \
             --export-keys \
             --no-configuration-cache \
@@ -309,6 +300,8 @@ jobs:
             :wear:compileReleaseKotlin \
             :macrobenchmark:compileBenchmarkKotlin \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            -Plinkpoint.skipFilamentMaterials=true \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \

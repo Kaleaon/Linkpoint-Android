@@ -1,11 +1,14 @@
 package app.linkpoint.viewer.wear
 
 import android.content.Context
+import app.linkpoint.core.acceptOfferResult
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.sendInstantMessageResult
+import app.linkpoint.core.teleportHomeResult
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
@@ -51,9 +54,7 @@ fun handleWearImReply(
     peerId: String,
     message: String,
     peerName: String?,
-    sendIm: (UUID, String, String?) -> Unit = { toId, text, name ->
-        host.session.sendInstantMessage(toId = toId, text = text, peerName = name)
-    },
+    sendIm: ((UUID, String, String?) -> Unit)? = null,
 ): Boolean {
     val targetUuid = runCatching { UUID.fromString(peerId) }.getOrNull() ?: return false
     if (host.session.state.value != ConnectionState.CONNECTED) return false
@@ -65,23 +66,27 @@ fun handleWearImReply(
     ) {
         return false
     }
-    return runCatching {
-        sendIm(targetUuid, message, peerName)
-    }.isSuccess
+    return if (sendIm != null) {
+        runCatching {
+            sendIm(targetUuid, message, peerName)
+        }.isSuccess
+    } else {
+        runCatching {
+            host.session.sendInstantMessageResult(toId = targetUuid, text = message, peerName = peerName).isExecuted
+        }.getOrDefault(false)
+    }
 }
+
+fun handleWearTeleportHome(host: ViewerHost): Boolean = runCatching {
+    host.session.teleportHomeResult().isExecuted
+}.getOrDefault(false)
 
 fun handleWearRespondToOffer(
     context: Context,
     host: ViewerHost,
     offerId: String,
     accept: Boolean,
-    respondAction: (PendingOffer, Boolean) -> Unit = { offer, shouldAccept ->
-        if (shouldAccept) {
-            host.session.acceptOffer(offer)
-        } else {
-            host.session.declineOffer(offer)
-        }
-    },
+    respondAction: ((PendingOffer, Boolean) -> Unit)? = null,
 ): Boolean {
     val session = host.session
     val state = session.state.value
@@ -101,9 +106,20 @@ fun handleWearRespondToOffer(
     }
     val targetUuid = runCatching { UUID.fromString(offerId) }.getOrNull() ?: return false
     val offer = session.offers.value.firstOrNull { it.id == targetUuid } ?: return false
-    val succeeded = runCatching {
-        respondAction(offer, accept)
-    }.isSuccess
+    val succeeded = if (respondAction != null) {
+        runCatching {
+            respondAction(offer, accept)
+        }.isSuccess
+    } else {
+        runCatching {
+            if (accept) {
+                host.session.acceptOfferResult(offer).isExecuted
+            } else {
+                host.session.declineOffer(offer)
+                true
+            }
+        }.getOrDefault(false)
+    }
     if (succeeded) {
         val updatedOffers = WearCompanionSnapshotMapper.mapPendingOffers(
             connectionState = session.state.value,
@@ -382,8 +398,8 @@ class LinkpointWearableListenerService : WearableListenerService() {
             readMutedAfterToggle = { host?.session?.voice?.microphoneMuted?.value ?: false },
             onSetPresenceStatus = { status -> host?.setPresenceStatus(status) },
             onTeleportHome = {
-                val session = host?.session
-                session != null && runCatching { session.teleportHome() }.isSuccess
+                val activeHost = host
+                activeHost != null && handleWearTeleportHome(activeHost)
             },
             onSendImReply = { peerId, message, peerName ->
                 val activeHost = host ?: return@execute false

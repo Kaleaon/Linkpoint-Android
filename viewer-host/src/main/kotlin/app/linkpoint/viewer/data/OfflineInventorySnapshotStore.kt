@@ -8,13 +8,21 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import java.io.File
 import java.util.UUID
 
 /** Read-only folder metadata persisted in [OfflineInventorySnapshot]. */
-@Serializable
 data class OfflineInventoryFolder(
     val id: String,
     val parentId: String? = null,
@@ -23,7 +31,6 @@ data class OfflineInventoryFolder(
 )
 
 /** Read-only inventory item metadata persisted in [OfflineInventorySnapshot]. */
-@Serializable
 data class OfflineInventoryItem(
     val id: String,
     val parentId: String,
@@ -36,7 +43,6 @@ data class OfflineInventoryItem(
 )
 
 /** Per-account read-only snapshot of loaded [InventoryState] folders and items. */
-@Serializable
 data class OfflineInventorySnapshot(
     val version: Int = OfflineInventorySnapshotStore.SCHEMA_VERSION,
     val savedAtMs: Long,
@@ -47,7 +53,6 @@ data class OfflineInventorySnapshot(
 )
 
 /** Metadata record for a notecard whose raw asset bytes were cached in `assetDiskCache`. */
-@Serializable
 data class CachedNotecardIndexEntry(
     val itemId: String? = null,
     val assetId: String,
@@ -56,7 +61,6 @@ data class CachedNotecardIndexEntry(
     val lastReadAtMs: Long,
 )
 
-@Serializable
 data class CachedNotecardIndex(
     val version: Int = OfflineInventorySnapshotStore.SCHEMA_VERSION,
     val updatedAtMs: Long,
@@ -324,7 +328,7 @@ class OfflineInventorySnapshotStore(
                 entries = ordered,
             )
             val encoded = runCatching {
-                json.encodeToString(CachedNotecardIndex.serializer(), payload)
+                json.encodeToString(JsonObject.serializer(), encodeNotecardIndex(payload))
             }.getOrNull() ?: return false
             val bytes = encoded.toByteArray(Charsets.UTF_8)
             if (bytes.size.toLong() > effectiveMaxBytesPerAccount) return false
@@ -508,7 +512,7 @@ class OfflineInventorySnapshotStore(
         val file = File(dir, SNAPSHOT_FILE_NAME)
         if (!file.isFile) return null
         val parsed = runCatching {
-            json.decodeFromString(OfflineInventorySnapshot.serializer(), file.readText(Charsets.UTF_8))
+            decodeSnapshot(file.readText(Charsets.UTF_8))
         }.getOrNull() ?: return null
         if (parsed.version != SCHEMA_VERSION) return null
         return parsed
@@ -527,14 +531,14 @@ class OfflineInventorySnapshotStore(
     }
 
     private fun encodeSnapshotBytes(snapshot: OfflineInventorySnapshot): ByteArray? = runCatching {
-        json.encodeToString(OfflineInventorySnapshot.serializer(), snapshot).toByteArray(Charsets.UTF_8)
+        json.encodeToString(JsonObject.serializer(), encodeSnapshot(snapshot)).toByteArray(Charsets.UTF_8)
     }.getOrNull()
 
     private fun loadNotecardsLocked(dir: File): List<CachedNotecardIndexEntry> {
         val file = File(dir, NOTECARDS_FILE_NAME)
         if (!file.isFile) return emptyList()
         val parsed = runCatching {
-            json.decodeFromString(CachedNotecardIndex.serializer(), file.readText(Charsets.UTF_8))
+            decodeNotecardIndex(file.readText(Charsets.UTF_8))
         }.getOrNull() ?: return emptyList()
         if (parsed.version != SCHEMA_VERSION) return emptyList()
         return parsed.entries
@@ -579,6 +583,213 @@ class OfflineInventorySnapshotStore(
         private val json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = false
+        }
+
+        private fun encodeSnapshot(snapshot: OfflineInventorySnapshot): JsonObject = buildJsonObject {
+            if (snapshot.version != SCHEMA_VERSION) {
+                put("version", snapshot.version)
+            }
+            put("savedAtMs", snapshot.savedAtMs)
+            snapshot.rootId?.let { put("rootId", it) }
+            if (snapshot.folders.isNotEmpty()) {
+                put(
+                    "folders",
+                    buildJsonArray {
+                        for (folder in snapshot.folders) {
+                            add(encodeFolder(folder))
+                        }
+                    },
+                )
+            }
+            if (snapshot.items.isNotEmpty()) {
+                put(
+                    "items",
+                    buildJsonArray {
+                        for (item in snapshot.items) {
+                            add(encodeItem(item))
+                        }
+                    },
+                )
+            }
+            if (snapshot.truncated) {
+                put("truncated", true)
+            }
+        }
+
+        private fun encodeFolder(folder: OfflineInventoryFolder): JsonObject = buildJsonObject {
+            put("id", folder.id)
+            folder.parentId?.let { put("parentId", it) }
+            put("name", folder.name)
+            if (folder.typeDefault != -1) {
+                put("typeDefault", folder.typeDefault)
+            }
+        }
+
+        private fun encodeItem(item: OfflineInventoryItem): JsonObject = buildJsonObject {
+            put("id", item.id)
+            put("parentId", item.parentId)
+            put("name", item.name)
+            put("assetType", item.assetType)
+            if (item.invType != 0) {
+                put("invType", item.invType)
+            }
+            if (item.description.isNotEmpty()) {
+                put("description", item.description)
+            }
+            item.assetId?.let { put("assetId", it) }
+            if (item.creationDate != 0) {
+                put("creationDate", item.creationDate)
+            }
+        }
+
+        private fun encodeNotecardIndex(index: CachedNotecardIndex): JsonObject = buildJsonObject {
+            if (index.version != SCHEMA_VERSION) {
+                put("version", index.version)
+            }
+            put("updatedAtMs", index.updatedAtMs)
+            if (index.entries.isNotEmpty()) {
+                put(
+                    "entries",
+                    buildJsonArray {
+                        for (entry in index.entries) {
+                            add(encodeNotecardEntry(entry))
+                        }
+                    },
+                )
+            }
+        }
+
+        private fun encodeNotecardEntry(entry: CachedNotecardIndexEntry): JsonObject = buildJsonObject {
+            entry.itemId?.let { put("itemId", it) }
+            put("assetId", entry.assetId)
+            put("title", entry.title)
+            if (entry.folderPath.isNotEmpty()) {
+                put("folderPath", entry.folderPath)
+            }
+            put("lastReadAtMs", entry.lastReadAtMs)
+        }
+
+        private fun decodeSnapshot(raw: String): OfflineInventorySnapshot {
+            val obj = json.parseToJsonElement(raw) as? JsonObject
+                ?: throw IllegalArgumentException("Expected snapshot JSON object")
+            val folders = obj["folders"]?.let { elem ->
+                val arr = elem as? JsonArray ?: throw IllegalArgumentException("Expected folders array")
+                ArrayList<OfflineInventoryFolder>(arr.size).apply {
+                    for (entry in arr) {
+                        val fObj = entry as? JsonObject ?: throw IllegalArgumentException("Expected folder object")
+                        val _ = add(
+                            OfflineInventoryFolder(
+                                id = fObj.reqString("id"),
+                                parentId = fObj.optNullableString("parentId"),
+                                name = fObj.reqString("name"),
+                                typeDefault = fObj.optInt("typeDefault", -1),
+                            ),
+                        )
+                    }
+                }
+            } ?: emptyList()
+            val items = obj["items"]?.let { elem ->
+                val arr = elem as? JsonArray ?: throw IllegalArgumentException("Expected items array")
+                ArrayList<OfflineInventoryItem>(arr.size).apply {
+                    for (entry in arr) {
+                        val iObj = entry as? JsonObject ?: throw IllegalArgumentException("Expected item object")
+                        val _ = add(
+                            OfflineInventoryItem(
+                                id = iObj.reqString("id"),
+                                parentId = iObj.reqString("parentId"),
+                                name = iObj.reqString("name"),
+                                assetType = iObj.reqInt("assetType"),
+                                invType = iObj.optInt("invType", 0),
+                                description = iObj.optString("description", ""),
+                                assetId = iObj.optNullableString("assetId"),
+                                creationDate = iObj.optInt("creationDate", 0),
+                            ),
+                        )
+                    }
+                }
+            } ?: emptyList()
+            return OfflineInventorySnapshot(
+                version = obj.optInt("version", SCHEMA_VERSION),
+                savedAtMs = obj.reqLong("savedAtMs"),
+                rootId = obj.optNullableString("rootId"),
+                folders = folders,
+                items = items,
+                truncated = obj.optBoolean("truncated", false),
+            )
+        }
+
+        private fun decodeNotecardIndex(raw: String): CachedNotecardIndex {
+            val obj = json.parseToJsonElement(raw) as? JsonObject
+                ?: throw IllegalArgumentException("Expected notecard index JSON object")
+            val entries = obj["entries"]?.let { elem ->
+                val arr = elem as? JsonArray ?: throw IllegalArgumentException("Expected entries array")
+                ArrayList<CachedNotecardIndexEntry>(arr.size).apply {
+                    for (entry in arr) {
+                        val eObj = entry as? JsonObject ?: throw IllegalArgumentException("Expected entry object")
+                        val _ = add(
+                            CachedNotecardIndexEntry(
+                                itemId = eObj.optNullableString("itemId"),
+                                assetId = eObj.reqString("assetId"),
+                                title = eObj.reqString("title"),
+                                folderPath = eObj.optString("folderPath", ""),
+                                lastReadAtMs = eObj.reqLong("lastReadAtMs"),
+                            ),
+                        )
+                    }
+                }
+            } ?: emptyList()
+            return CachedNotecardIndex(
+                version = obj.optInt("version", SCHEMA_VERSION),
+                updatedAtMs = obj.reqLong("updatedAtMs"),
+                entries = entries,
+            )
+        }
+
+        private fun JsonObject.reqString(key: String): String {
+            val prim = this[key] as? JsonPrimitive ?: throw IllegalArgumentException("Missing string $key")
+            if (!prim.isString) throw IllegalArgumentException("Expected string for $key")
+            return prim.content
+        }
+
+        private fun JsonObject.optString(key: String, default: String): String {
+            val elem = this[key] ?: return default
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected string for $key")
+            if (!prim.isString) throw IllegalArgumentException("Expected string for $key")
+            return prim.content
+        }
+
+        private fun JsonObject.optNullableString(key: String): String? {
+            val elem = this[key] ?: return null
+            if (elem is JsonNull) return null
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected nullable string for $key")
+            if (!prim.isString) throw IllegalArgumentException("Expected nullable string for $key")
+            return prim.content
+        }
+
+        private fun JsonObject.reqInt(key: String): Int {
+            val prim = this[key] as? JsonPrimitive ?: throw IllegalArgumentException("Missing int $key")
+            if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected int for $key")
+            return prim.intOrNull ?: throw IllegalArgumentException("Expected int for $key")
+        }
+
+        private fun JsonObject.optInt(key: String, default: Int): Int {
+            val elem = this[key] ?: return default
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected int for $key")
+            if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected int for $key")
+            return prim.intOrNull ?: throw IllegalArgumentException("Expected int for $key")
+        }
+
+        private fun JsonObject.reqLong(key: String): Long {
+            val prim = this[key] as? JsonPrimitive ?: throw IllegalArgumentException("Missing long $key")
+            if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected long for $key")
+            return prim.longOrNull ?: throw IllegalArgumentException("Expected long for $key")
+        }
+
+        private fun JsonObject.optBoolean(key: String, default: Boolean): Boolean {
+            val elem = this[key] ?: return default
+            val prim = elem as? JsonPrimitive ?: throw IllegalArgumentException("Expected boolean for $key")
+            if (prim.isString || prim is JsonNull) throw IllegalArgumentException("Expected boolean for $key")
+            return prim.booleanOrNull ?: throw IllegalArgumentException("Expected boolean for $key")
         }
 
         fun fallbackAccountDirName(accountScope: String): String = AccountGridStorageHelper.fallbackAccountDirName(accountScope)

@@ -1,14 +1,19 @@
 package app.linkpoint.viewer.audio
 
+import android.app.Application
 import android.app.NotificationManager
+import android.content.Context
 import android.media.AudioManager
 import android.os.Build
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.toNotificationChannel
@@ -29,6 +34,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -41,6 +48,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalUiSoundsTest {
@@ -989,14 +997,6 @@ class LocalUiSoundsTest {
             "ViewerHost must release uiSounds on scope completion",
             viewerHostSrc.contains("uiSounds.release()"),
         )
-        assertTrue(
-            "ViewerHost must wire notificationToneProvider into LocalUiSounds",
-            viewerHostSrc.contains("notificationToneProvider = { channel -> notificationToneUris.value[channel] }"),
-        )
-        assertTrue(
-            "ViewerHost must forward AlertBackgroundChannel to playUiSound for custom/silent per-channel tones",
-            viewerHostSrc.contains("channel = channel?.toNotificationChannel()"),
-        )
         val groupChatClassification = AlertEventClassifier.classifyGroupChat(
             GroupChatEntry(
                 id = 1L,
@@ -1135,7 +1135,7 @@ class LocalUiSoundsTest {
     }
 
     @Test
-    fun `LINDEN_SALES custom tone and Silent muting apply to MONEY_INCREASE while preserving SL UUID priority and isolating MONEY_DECREASE`() = withTempDir { dir ->
+    fun `LINDEN_SALES custom tone applies to MONEY_INCREASE, explicit SL UUID overrides Silent, and MONEY_DECREASE is isolated`() = withTempDir { dir ->
         val dispatcher = StandardTestDispatcher()
         val testScope = TestScope(dispatcher)
         val slSoundUuid = UUID.fromString("33333333-4444-4555-8666-777777777777")
@@ -1204,12 +1204,14 @@ class LocalUiSoundsTest {
         assertEquals(listOf(slSoundUuid), slPlayedUuids)
         assertEquals(1, createdPlayers.size)
 
-        // 3. Silent tone on LINDEN_SALES suppresses MONEY_INCREASE even when a custom SL UUID is set.
+        // 3. Explicit SL sound UUID overrides a Silent LINDEN_SALES tone
+        // (UiSoundRowEffectiveState precedence): the SL asset plays again
+        // and no Android tone player is created.
         clock.advance(500L)
         tones[BackgroundNotificationChannel.LINDEN_SALES] = Prefs.NOTIFICATION_TONE_SILENT
-        assertFalse(sounds.play(UiSoundEffect.MONEY_INCREASE))
+        assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
         testScope.runCurrent()
-        assertEquals(1, slPlayedUuids.size)
+        assertEquals(listOf(slSoundUuid, slSoundUuid), slPlayedUuids)
         assertEquals(1, createdPlayers.size)
 
         // 4. MONEY_DECREASE remains unaffected by LINDEN_SALES Silent and INVENTORY_OFFERS custom tone.
@@ -1720,29 +1722,37 @@ class LocalUiSoundsTest {
         )
         val scope = liveIoTestScope()
         val settings = MutableStateFlow(AudioSettings(masterVolume = 1.0f, uiSoundsVolume = 0.7f))
+        // Advancing clock: every read moves 1s past the previous one, beyond the
+        // longest per-effect cooldown (300ms), so no concurrent worker can be
+        // cooldown-rejected by a bucket-mate that synthesized and played first.
+        val advancingClockMs = AtomicLong(1_000L)
         val sounds = LocalUiSounds(
             scope = scope,
             settings = settings,
             cacheDir = dir,
             poolFactory = { pool },
-            clockMs = { 1_000L },
+            clockMs = { advancingClockMs.addAndGet(1_000L) },
             ioDispatcher = liveIoTestDispatcher(),
             synthesizer = LocalUiSounds::synthesize,
         )
 
-        // Each effect gets its own cooldown bucket. Several effects share a default
-        // bucket, and with the fixed clock a worker delayed until a bucket-mate has
-        // synthesized, loaded, and played is cooldown-rejected by play() before it
-        // ever stages its own synthesis, so its sample never loads. That coupling is
-        // not what this test measures (cache pruning versus temp-file writes), and
-        // cooldown behaviour is covered by its own tests.
+        // Spread effects across every cooldown bucket. There are more effects
+        // than buckets, so a few bucket-mates are unavoidable; the advancing
+        // clock above keeps a delayed worker from being cooldown-rejected by a
+        // bucket-mate that synthesized, loaded, and played first, which would
+        // stop it staging its own synthesis so its sample never loads. That
+        // coupling is not what this test measures (cache pruning versus temp
+        // file writes), and cooldown behaviour is covered by its own tests.
         val isolatedBuckets = mapOf(
             UiSoundEffect.IM_RECEIVED to UiSoundCooldownBucket.PRIVATE_IM,
+            UiSoundEffect.VIP_FRIEND_IM to UiSoundCooldownBucket.VIP_FRIEND_IM,
+            UiSoundEffect.GROUP_CHAT_MESSAGE to UiSoundCooldownBucket.IM_AND_GROUPS,
+            UiSoundEffect.CONFERENCE_CHAT_MESSAGE to UiSoundCooldownBucket.PRIVATE_IM,
             UiSoundEffect.CHAT_MESSAGE to UiSoundCooldownBucket.LOCAL_CHAT,
             UiSoundEffect.GROUP_NOTICE to UiSoundCooldownBucket.IM_AND_GROUPS,
             UiSoundEffect.OFFER_RECEIVED to UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
             UiSoundEffect.MONEY_INCREASE to UiSoundCooldownBucket.DEBIT_ALERT,
-            UiSoundEffect.MONEY_DECREASE to UiSoundCooldownBucket.VIP_FRIEND_IM,
+            UiSoundEffect.MONEY_DECREASE to UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
             UiSoundEffect.INVENTORY_UNPACKED to UiSoundCooldownBucket.EVENT_REMINDER,
             UiSoundEffect.TELEPORT to UiSoundCooldownBucket.WORLD_EVENTS,
             UiSoundEffect.SNAPSHOT_SHUTTER to UiSoundCooldownBucket.CAMERA_AND_UI,
@@ -1750,9 +1760,10 @@ class LocalUiSoundsTest {
             UiSoundEffect.FRIEND_OFFLINE to UiSoundCooldownBucket.RADAR_ALERT,
             UiSoundEffect.ALERT to UiSoundCooldownBucket.ALERT,
             UiSoundEffect.KEYWORD_ALERT to UiSoundCooldownBucket.KEYWORD_ALERT,
+            UiSoundEffect.HEALTH_REDUCTION to UiSoundCooldownBucket.COMBAT_DAMAGE,
         )
         assertEquals(UiSoundEffect.entries.toSet(), isolatedBuckets.keys)
-        assertEquals(effectCount, isolatedBuckets.values.toSet().size)
+        assertEquals(UiSoundCooldownBucket.entries.toSet(), isolatedBuckets.values.toSet())
 
         try {
             val startGate = CountDownLatch(1)
@@ -3893,5 +3904,42 @@ class LocalUiSoundsTest {
         assertEquals(allActiveStreamIds.sorted(), pool.stoppedStreams.sorted())
         sounds.release()
         testScope.runCurrent()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class LocalUiSoundsViewerHostWiringTest {
+
+    @Suppress("UNCHECKED_CAST")
+    private fun readNotificationToneProvider(sounds: LocalUiSounds): (BackgroundNotificationChannel) -> String? {
+        val field = sounds.javaClass.getDeclaredField("notificationToneProvider").apply { isAccessible = true }
+        return checkNotNull(field.get(sounds)) as (BackgroundNotificationChannel) -> String?
+    }
+
+    @Test
+    fun `ViewerHost wires notificationToneProvider into LocalUiSounds and reads live per-channel URIs`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("local_ui_sounds_wiring_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+        try {
+            val provider = readNotificationToneProvider(host.uiSounds)
+            val customUri = "content://settings/system/notification_sound/custom_im"
+            host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, customUri)
+            assertEquals(
+                "LocalUiSounds notificationToneProvider must read live URI from ViewerHost.notificationToneUris",
+                customUri,
+                provider(BackgroundNotificationChannel.PRIVATE_IM),
+            )
+
+            host.setNotificationTone(BackgroundNotificationChannel.GROUP_CHAT, Prefs.NOTIFICATION_TONE_SILENT)
+            assertEquals(
+                "LocalUiSounds notificationToneProvider must reflect silent channel overrides",
+                Prefs.NOTIFICATION_TONE_SILENT,
+                provider(BackgroundNotificationChannel.GROUP_CHAT),
+            )
+        } finally {
+            host.close()
+        }
     }
 }

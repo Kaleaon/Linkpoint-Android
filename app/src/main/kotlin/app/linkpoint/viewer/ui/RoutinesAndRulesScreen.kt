@@ -223,13 +223,15 @@ fun RoutinesAndRulesDialog(
 
     val connState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
+    val rlvaInventoryLocked = rememberRlvaInventoryLocked(host)
     val myOutfitsId = host.session.myOutfitsFolderId()
     LaunchedEffect(
         isConnected,
+        rlvaInventoryLocked,
         myOutfitsId,
         myOutfitsId != null && myOutfitsId in inv.loaded,
     ) {
-        if (!isConnected) return@LaunchedEffect
+        if (!isConnected || rlvaInventoryLocked) return@LaunchedEffect
         if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
             val _ = fetchOutfitScreenFolders(
                 cofId = null,
@@ -242,27 +244,36 @@ fun RoutinesAndRulesDialog(
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
-    val availableOutfits = remember(inv, myOutfitsId, activeLocaleTags, defaultLocale) {
-        buildRoutineOutfitOptions(
-            inventory = inv,
-            myOutfitsId = myOutfitsId,
-            locale = defaultLocale,
-        )
+    val availableOutfits = remember(rlvaInventoryLocked, inv, myOutfitsId, activeLocaleTags, defaultLocale) {
+        if (rlvaInventoryLocked) {
+            emptyList()
+        } else {
+            buildRoutineOutfitOptions(
+                inventory = inv,
+                myOutfitsId = myOutfitsId,
+                locale = defaultLocale,
+            )
+        }
     }
     val availableLandmarks = remember(
+        rlvaInventoryLocked,
         favoriteLandmarks,
         allLandmarks,
         resolvedLandmarks,
         recentTeleportLocations,
         inv,
     ) {
-        buildRoutineLandmarkOptions(
-            favoriteLandmarks = favoriteLandmarks,
-            allLandmarks = allLandmarks,
-            resolvedLandmarks = resolvedLandmarks,
-            recentTeleportLocations = recentTeleportLocations,
-            inventory = inv,
-        )
+        if (rlvaInventoryLocked) {
+            emptyList()
+        } else {
+            buildRoutineLandmarkOptions(
+                favoriteLandmarks = favoriteLandmarks,
+                allLandmarks = allLandmarks,
+                resolvedLandmarks = resolvedLandmarks,
+                recentTeleportLocations = recentTeleportLocations,
+                inventory = inv,
+            )
+        }
     }
 
     ThemedDialog(
@@ -281,6 +292,7 @@ fun RoutinesAndRulesDialog(
             availableAoSetNames = aoProfile.sets.map { it.name },
             availableOutfits = availableOutfits,
             availableLandmarks = availableLandmarks,
+            inventoryLockedByRlva = rlvaInventoryLocked,
             availableContactSets = contactSetState.sets,
             availableHudMacros = hudTapMacros,
             routineStatus = routineStatus,
@@ -334,6 +346,7 @@ fun RoutinesAndRulesContent(
     showTopBar: Boolean = true,
     availableOutfits: List<RoutineOutfitOption> = emptyList(),
     availableLandmarks: List<RoutineLandmarkOption> = emptyList(),
+    inventoryLockedByRlva: Boolean = false,
     availableContactSets: List<ContactSet> = emptyList(),
     availableHudMacros: List<HudTapMacro> = emptyList(),
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
@@ -746,6 +759,7 @@ fun RoutinesAndRulesContent(
             availableAoSetNames = availableAoSetNames,
             availableOutfits = availableOutfits,
             availableLandmarks = availableLandmarks,
+            inventoryLockedByRlva = inventoryLockedByRlva,
             availableHudMacros = availableHudMacros,
             onDismiss = {
                 showRoutineBuilder = false
