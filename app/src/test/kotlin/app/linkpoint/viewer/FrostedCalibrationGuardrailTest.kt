@@ -27,22 +27,12 @@ class FrostedCalibrationGuardrailTest {
     }
 
     @Test
-    fun noOuterColorSchemeForegroundCapturesInGuardedFrostedSurfaces() {
+    fun noOuterColorSchemeForegroundCapturesAcrossAllUiRoots() {
         val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots()
-        val guardedTargets = listOf(
-            "app/linkpoint/viewer/ui/NotificationBellAndToastHost.kt" to "AlertToastHost",
-            "app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt" to "RegionRestartCountdownBanner",
-            "app/linkpoint/viewer/ui/PrivacyShieldBanner.kt" to "PrivacyShieldScreenshotBanner",
-            "app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt" to "LiveDesignPreviewCard",
-            "app/linkpoint/viewer/ui/MoreScreens.kt" to "MoreProfileCard",
-        )
-        val violations = FrostedCalibrationScanner.scanGuardedOuterColorSchemeCaptures(
-            mainRoots = mainRoots,
-            guardedTargets = guardedTargets,
-        )
+        val violations = FrostedCalibrationScanner.scanOuterColorSchemeCapturesDirectories(mainRoots)
 
         assertTrue(
-            "Outer MaterialTheme.colorScheme foreground captures found inside guarded ThemedSurface content lambdas:\n" +
+            "Outer ColorScheme foreground captures found inside frosted host lambdas across manifest src/main/kotlin/ roots:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -204,8 +194,8 @@ class FrostedCalibrationGuardrailTest {
 
         val violations = FrostedCalibrationScanner.scanOuterColorSchemeCapturesSource("AllHostsAndSlots.kt", sample)
         assertEquals(
-            "Expected 17 outer ColorScheme violations (excluding nested sheetCs read and string title), got:\n${violations.joinToString("\n")}",
-            17,
+            "Expected 18 outer ColorScheme violations (excluding nested sheetCs read and string title), got:\n${violations.joinToString("\n")}",
+            18,
             violations.size,
         )
         assertTrue(violations.none { it.line.contains("NestedLegal") })
