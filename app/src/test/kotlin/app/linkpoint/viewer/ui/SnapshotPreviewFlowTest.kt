@@ -311,8 +311,22 @@ class SnapshotPreviewFlowTest {
             .substringAfter("val dockedViewportHostActive =")
             .substringBefore("val dockedHostLayout =")
         assertTrue(
-            "WorldScreen must gate docked tool host on !showSnapshotPreview",
-            dockedGate.contains("!showSnapshotPreview"),
+            "WorldScreen must gate docked tool host via shouldShowDockedViewportHost with showSnapshotPreview",
+            dockedGate.contains("shouldShowDockedViewportHost(") &&
+                dockedGate.contains("showSnapshotPreview = showSnapshotPreview"),
+        )
+        assertFalse(
+            "shouldShowDockedViewportHost must suppress docked host while SnapshotPreviewSheet is open",
+            shouldShowDockedViewportHost(
+                zenMode = false,
+                hasSelectedPick = false,
+                showSnapshotPreview = true,
+                isHidingCaptureOverlaysForSnapshot = false,
+                capturing360 = false,
+                hud2dEditLayoutMode = false,
+                activeTool = ActiveWorldTool.QUICK_PREFS,
+                camControlsExpanded = true,
+            ),
         )
         assertTrue(
             "WorldScreen must not restore tool trigger focus while SnapshotPreviewSheet is open",

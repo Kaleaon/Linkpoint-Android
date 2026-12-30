@@ -115,4 +115,177 @@ class WorldHudOverlayPoliciesTest {
             ),
         )
     }
+
+    @Test
+    fun shouldShowWorldDockedOverlayBandRequiresAtLeastOneContentSource() {
+        assertFalse(
+            "Band must stay hidden when no docked overlay content is active",
+            shouldShowWorldDockedOverlayBand(
+                zenMode = false,
+                showArPassthroughHud = false,
+                hud2dEditLayoutMode = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                showSnapshotPreview = false,
+                capturing360 = false,
+                isSeated = false,
+                hasQuickTouchBanner = false,
+                hasSelectedPick = false,
+                dockedViewportHostActive = false,
+            ),
+        )
+
+        val contentCases = listOf(
+            "isSeated" to listOf(true, false, false, false),
+            "hasQuickTouchBanner" to listOf(false, true, false, false),
+            "hasSelectedPick" to listOf(false, false, true, false),
+            "dockedViewportHostActive" to listOf(false, false, false, true),
+            "all content active" to listOf(true, true, true, true),
+        )
+        for ((label, flags) in contentCases) {
+            assertTrue(
+                "Band must show when $label is active and no suppression mode is active",
+                shouldShowWorldDockedOverlayBand(
+                    zenMode = false,
+                    showArPassthroughHud = false,
+                    hud2dEditLayoutMode = false,
+                    isHidingCaptureOverlaysForSnapshot = false,
+                    showSnapshotPreview = false,
+                    capturing360 = false,
+                    isSeated = flags[0],
+                    hasQuickTouchBanner = flags[1],
+                    hasSelectedPick = flags[2],
+                    dockedViewportHostActive = flags[3],
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun shouldShowWorldDockedOverlayBandSuppressesForEveryBlockingModeFlag() {
+        val blockingCases = listOf(
+            "zenMode" to listOf(true, false, false, false, false, false),
+            "showArPassthroughHud" to listOf(false, true, false, false, false, false),
+            "hud2dEditLayoutMode" to listOf(false, false, true, false, false, false),
+            "isHidingCaptureOverlaysForSnapshot" to listOf(false, false, false, true, false, false),
+            "showSnapshotPreview" to listOf(false, false, false, false, true, false),
+            "capturing360" to listOf(false, false, false, false, false, true),
+            "2D edit + snapshot preview" to listOf(false, false, true, false, true, false),
+            "snapshot hide + 360 capture" to listOf(false, false, false, true, false, true),
+            "all blocking flags" to listOf(true, true, true, true, true, true),
+        )
+
+        for ((label, flags) in blockingCases) {
+            assertFalse(
+                "Band must stay hidden when $label is true even if all docked content is active",
+                shouldShowWorldDockedOverlayBand(
+                    zenMode = flags[0],
+                    showArPassthroughHud = flags[1],
+                    hud2dEditLayoutMode = flags[2],
+                    isHidingCaptureOverlaysForSnapshot = flags[3],
+                    showSnapshotPreview = flags[4],
+                    capturing360 = flags[5],
+                    isSeated = true,
+                    hasQuickTouchBanner = true,
+                    hasSelectedPick = true,
+                    dockedViewportHostActive = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun shouldShowDockedViewportHostRequiresDockedToolOrCameraControls() {
+        val dockedTool = ActiveWorldTool.entries.first {
+            it.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT
+        }
+        val modalTool = ActiveWorldTool.entries.first {
+            it.presentationMode == WorldToolPresentationMode.MODAL_SHEET
+        }
+
+        assertFalse(
+            "Host must stay inactive when no tool or camera controls are active",
+            shouldShowDockedViewportHost(
+                zenMode = false,
+                hasSelectedPick = false,
+                showSnapshotPreview = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                capturing360 = false,
+                hud2dEditLayoutMode = false,
+                activeTool = ActiveWorldTool.NONE,
+                camControlsExpanded = false,
+            ),
+        )
+        assertFalse(
+            "Host must stay inactive for modal-sheet tools when camera controls are collapsed",
+            shouldShowDockedViewportHost(
+                zenMode = false,
+                hasSelectedPick = false,
+                showSnapshotPreview = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                capturing360 = false,
+                hud2dEditLayoutMode = false,
+                activeTool = modalTool,
+                camControlsExpanded = false,
+            ),
+        )
+        assertTrue(
+            "Host must activate for docked-viewport tools",
+            shouldShowDockedViewportHost(
+                zenMode = false,
+                hasSelectedPick = false,
+                showSnapshotPreview = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                capturing360 = false,
+                hud2dEditLayoutMode = false,
+                activeTool = dockedTool,
+                camControlsExpanded = false,
+            ),
+        )
+        assertTrue(
+            "Host must activate when camera controls are expanded",
+            shouldShowDockedViewportHost(
+                zenMode = false,
+                hasSelectedPick = false,
+                showSnapshotPreview = false,
+                isHidingCaptureOverlaysForSnapshot = false,
+                capturing360 = false,
+                hud2dEditLayoutMode = false,
+                activeTool = ActiveWorldTool.NONE,
+                camControlsExpanded = true,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldShowDockedViewportHostSuppressesForEveryBlockingModeFlag() {
+        val dockedTool = ActiveWorldTool.entries.first {
+            it.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT
+        }
+        val blockingCases = listOf(
+            "zenMode" to listOf(true, false, false, false, false, false),
+            "hasSelectedPick" to listOf(false, true, false, false, false, false),
+            "showSnapshotPreview" to listOf(false, false, true, false, false, false),
+            "isHidingCaptureOverlaysForSnapshot" to listOf(false, false, false, true, false, false),
+            "capturing360" to listOf(false, false, false, false, true, false),
+            "hud2dEditLayoutMode" to listOf(false, false, false, false, false, true),
+            "capturing360 + hud2dEditLayoutMode" to listOf(false, false, false, false, true, true),
+            "all blocking flags" to listOf(true, true, true, true, true, true),
+        )
+
+        for ((label, flags) in blockingCases) {
+            assertFalse(
+                "Host must stay inactive when $label is true",
+                shouldShowDockedViewportHost(
+                    zenMode = flags[0],
+                    hasSelectedPick = flags[1],
+                    showSnapshotPreview = flags[2],
+                    isHidingCaptureOverlaysForSnapshot = flags[3],
+                    capturing360 = flags[4],
+                    hud2dEditLayoutMode = flags[5],
+                    activeTool = dockedTool,
+                    camControlsExpanded = true,
+                ),
+            )
+        }
+    }
 }

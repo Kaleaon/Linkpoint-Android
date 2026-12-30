@@ -488,16 +488,17 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         val _ = standNode.assertIsDisplayed().assertIsEnabled()
         assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
 
-        // 2D HUD edit layout mode sets anyOverlayOpen = true and disables Stand Up without RLVa lock semantics.
+        // 2D HUD edit layout mode sets anyOverlayOpen = true and hides WorldDockedOverlayBand
+        // while preserving seated state so Stand Up returns on exit.
         composeRule.runOnUiThread {
             worldState.hud2dEditLayoutMode = true
         }
         composeRule.waitForIdle()
         assertTrue(worldState.anyOverlayOpen)
-        val _ = standNode.assertIsDisplayed().assertIsNotEnabled()
-        assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+        assertTrue(worldState.isSeated)
+        standNode.assertDoesNotExist()
 
-        // Modal overlays (such as the HUD menu) also disable Stand Up without RLVa lock semantics.
+        // Modal overlays (such as the HUD menu) keep Stand Up visible but disabled without RLVa lock semantics.
         composeRule.runOnUiThread {
             worldState.hud2dEditLayoutMode = false
             worldState.hudMenuOpen = true
@@ -527,5 +528,100 @@ class RlvaSitAndStandLocksComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = standNode.assertIsDisplayed().assertIsEnabled()
         assertNull(standNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription))
+    }
+
+    @Test
+    fun worldDockedOverlayBandHidesStandUpAndQuickTouchBannerDuringEditAndCaptureFlows() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111115")
+        val chairId = UUID.fromString("22222222-2222-4222-8222-222222222226")
+        val chair = SimObject(
+            localId = 205L,
+            fullId = chairId,
+            position = Vec3(129f, 128f, 25f),
+        )
+        configureSession(app, selfId, chair, seated = true, rlvaEnabled = false)
+        val renderer = FakeWorldRenderEngine(backend = RenderEngineBackend.FILAMENT)
+        lateinit var worldState: WorldScreenState
+        val touchHit = PickHit(
+            obj = chair,
+            distance = 1.5f,
+            worldPoint = chair.position,
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = chairId,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                worldState = rememberTestWorldScreenState(app = app, renderer = renderer)
+                val baseMetrics = createDockedOverlayTestMetrics()
+                Box(modifier = Modifier.size(411.dp, 891.dp)) {
+                    worldState.WorldDockedOverlayBand(
+                        boxScope = this,
+                        metrics = baseMetrics.copy(banner = worldState.quickTouchBanner),
+                    )
+                }
+            }
+        }
+        composeRule.runOnUiThread {
+            worldState.connectionState = ConnectionState.CONNECTED
+            worldState.isSeated = true
+            worldState.quickTouchBanner = touchHit to "Touched Chair"
+        }
+        composeRule.waitForIdle()
+
+        val standNode = composeRule.onNodeWithTag("world_stand_up_button")
+        val bannerNode = composeRule.onNodeWithTag("world_quick_touch_banner")
+        val _ = standNode.assertIsDisplayed()
+        val _ = bannerNode.assertIsDisplayed()
+
+        // 1. 2D HUD edit layout mode hides both while preserving isSeated and quickTouchBanner.
+        composeRule.runOnUiThread { worldState.hud2dEditLayoutMode = true }
+        composeRule.waitForIdle()
+        standNode.assertDoesNotExist()
+        bannerNode.assertDoesNotExist()
+        assertTrue(worldState.isSeated)
+        assertEquals("Touched Chair", worldState.quickTouchBanner?.second)
+
+        composeRule.runOnUiThread { worldState.hud2dEditLayoutMode = false }
+        composeRule.waitForIdle()
+        val _ = standNode.assertIsDisplayed()
+        val _ = bannerNode.assertIsDisplayed()
+
+        // 2. UI snapshot overlay hiding hides both.
+        composeRule.runOnUiThread { worldState.isHidingCaptureOverlaysForSnapshot = true }
+        composeRule.waitForIdle()
+        standNode.assertDoesNotExist()
+        bannerNode.assertDoesNotExist()
+
+        composeRule.runOnUiThread { worldState.isHidingCaptureOverlaysForSnapshot = false }
+        composeRule.waitForIdle()
+        val _ = standNode.assertIsDisplayed()
+        val _ = bannerNode.assertIsDisplayed()
+
+        // 3. Snapshot preview hides both.
+        composeRule.runOnUiThread { worldState.showSnapshotPreview = true }
+        composeRule.waitForIdle()
+        standNode.assertDoesNotExist()
+        bannerNode.assertDoesNotExist()
+
+        composeRule.runOnUiThread { worldState.showSnapshotPreview = false }
+        composeRule.waitForIdle()
+        val _ = standNode.assertIsDisplayed()
+        val _ = bannerNode.assertIsDisplayed()
+
+        // 4. 360 panorama capture hides both and restores on exit.
+        composeRule.runOnUiThread { worldState.capturing360 = true }
+        composeRule.waitForIdle()
+        standNode.assertDoesNotExist()
+        bannerNode.assertDoesNotExist()
+
+        composeRule.runOnUiThread { worldState.capturing360 = false }
+        composeRule.waitForIdle()
+        val _ = standNode.assertIsDisplayed()
+        val _ = bannerNode.assertIsDisplayed()
     }
 }

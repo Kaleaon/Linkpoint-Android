@@ -883,6 +883,58 @@ fun shouldShowHud2dSnapGridOverlay(
     !chatMiniFeedExpanded
 
 /**
+ * Pure, JVM-testable visibility guard for `WorldDockedOverlayBand`.
+ *
+ * Suppresses bottom-center docked gameplay chrome (Stand Up button, quick-touch banner, object
+ * action sheet, and docked tool host) whenever Zen mode, AR camera passthrough, 2D HUD layout
+ * editing, UI snapshot overlay hiding, snapshot preview, or 360 panorama capture is active,
+ * or when no docked overlay content is active.
+ */
+fun shouldShowWorldDockedOverlayBand(
+    zenMode: Boolean,
+    showArPassthroughHud: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    showSnapshotPreview: Boolean,
+    capturing360: Boolean,
+    isSeated: Boolean,
+    hasQuickTouchBanner: Boolean,
+    hasSelectedPick: Boolean,
+    dockedViewportHostActive: Boolean,
+): Boolean = !zenMode &&
+    !showArPassthroughHud &&
+    !hud2dEditLayoutMode &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !showSnapshotPreview &&
+    !capturing360 &&
+    (isSeated || hasQuickTouchBanner || hasSelectedPick || dockedViewportHostActive)
+
+/**
+ * Pure, JVM-testable visibility guard for `dockedViewportHostActive` (docked viewport tool
+ * sheets, trailing side drawers, and hoisted desktop docked drawers).
+ *
+ * Suppresses the docked viewport host whenever Zen mode, an active object pick, snapshot
+ * preview, UI snapshot overlay hiding, 360 panorama capture, or 2D HUD layout editing is
+ * active, or when neither a docked viewport tool nor expanded camera controls are active.
+ */
+fun shouldShowDockedViewportHost(
+    zenMode: Boolean,
+    hasSelectedPick: Boolean,
+    showSnapshotPreview: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    capturing360: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    activeTool: ActiveWorldTool,
+    camControlsExpanded: Boolean,
+): Boolean = !zenMode &&
+    !hasSelectedPick &&
+    !showSnapshotPreview &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !capturing360 &&
+    !hud2dEditLayoutMode &&
+    (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
+
+/**
  * Single-item priority banner kinds rendered in the Top-Center HUD slot of [WorldScreen].
  * Ordered strictly from highest to lowest priority so overlapping status banners never stack.
  */
