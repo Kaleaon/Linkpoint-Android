@@ -67,9 +67,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
@@ -280,7 +280,7 @@ internal fun MyLandScreenContent(
 
             if (searchVisible) {
                 item(key = "my_land_parcels_search") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         singleLine = true,

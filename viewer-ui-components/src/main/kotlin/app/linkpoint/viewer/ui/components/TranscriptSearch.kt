@@ -872,7 +872,7 @@ fun ImInboxFilterBar(
     horizontalPadding: Dp = LocalLinkpointDensity.current.screenPadding,
 ) {
     val filterLabel = viewerStringResource("chat_im_inbox_filter_placeholder", "Filter conversations…")
-    ThemedTextField(
+    ThemedSearchTextField(
         value = query,
         onValueChange = onQueryChange,
         placeholder = { Text(filterLabel) },

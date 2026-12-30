@@ -55,7 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -212,7 +212,7 @@ internal fun ProtectedFoldersSheetContent(
             }
 
             // Filter search field
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,

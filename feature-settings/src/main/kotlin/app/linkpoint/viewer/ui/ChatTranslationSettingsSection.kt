@@ -58,8 +58,8 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -325,7 +325,7 @@ fun TranslationTargetLanguageSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
-        ThemedTextField(
+        ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
             label = { Text(viewerStringResource("settings_chat_translation_search_hint", "Search language or code…")) },
@@ -476,7 +476,7 @@ fun OfflineLanguagePacksSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
         val contentCs = MaterialTheme.colorScheme
-        ThemedTextField(
+        ThemedSearchTextField(
             value = query,
             onValueChange = { query = it },
             label = { Text(viewerStringResource("settings_chat_translation_search_hint", "Search language or code…")) },

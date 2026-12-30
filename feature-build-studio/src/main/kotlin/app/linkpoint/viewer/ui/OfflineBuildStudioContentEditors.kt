@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
@@ -714,9 +715,14 @@ private fun OfflineScriptSearchBar(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
-        ThemedTextField(
+        ThemedSearchTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
+            onSearch = {
+                if (matches.isNotEmpty()) {
+                    onStepMatch(1)
+                }
+            },
             singleLine = true,
             accessibilityLabel = viewerStringResource("world_lsl_script_editor_find_placeholder", "Find…"),
             placeholder = { Text(viewerStringResource("world_lsl_script_editor_find_placeholder", "Find…")) },

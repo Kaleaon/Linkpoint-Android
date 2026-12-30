@@ -916,7 +916,7 @@ internal fun resolveNonWorldDetailSelectionKey(
     NavDestination.CHAT -> selectionState.selectedChatThread
     NavDestination.INVENTORY -> selectionState.selectedInventoryItemId
     NavDestination.RADAR -> selectionState.selectedRadarAvatarId
-    NavDestination.OUTFITS -> selectionState.selectedOutfitFolderId
+    NavDestination.OUTFITS -> selectionState.selectedOutfitsKey
     NavDestination.OBJECTS -> selectionState.selectedObjectLocalId
     NavDestination.PARCEL -> selectionState.selectedParcelKey
     NavDestination.TRANSACTIONS -> selectionState.selectedTransactionId
