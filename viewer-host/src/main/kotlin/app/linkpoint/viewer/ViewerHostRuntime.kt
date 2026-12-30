@@ -410,6 +410,9 @@ internal class ViewerHostRuntime(
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
+    internal var streamLibraryStoreRef: StreamLibraryStore? = null
+
+    @Volatile
     internal var snapshotJournalStoreRef: SnapshotJournalStore? = null
 
     @Volatile

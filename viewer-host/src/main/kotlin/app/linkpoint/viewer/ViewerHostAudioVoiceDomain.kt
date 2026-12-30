@@ -383,6 +383,11 @@ internal class ViewerHostAudioVoiceDomainImpl(
         TrackJournalStore.defaultRootDir(app),
     ).also { trackJournalStoreRef = it }
 
+    /** Bounded disk store for resident stream bookmarks shared with [ParcelAudioPlayer] and cache governance. */
+    private val streamLibraryStore = StreamLibraryStore(
+        StreamLibraryStore.defaultFile(app),
+    ).also { runtime.streamLibraryStoreRef = it }
+
     /** Reactive media domain filter snapshot observed by SoundScreen, SharedMediaSheet, and Root. */
     override val mediaDomainFilter: StateFlow<MediaFilterSnapshot> = mediaDomainFilterStore.state
 
@@ -408,6 +413,7 @@ internal class ViewerHostAudioVoiceDomainImpl(
         dataSaverActive = cellularDataSaverActive,
         mediaPlayerFactory = mediaPlayerFactory,
         hideLocation = parcelAudioHideLocation,
+        streamLibraryStore = streamLibraryStore,
         trackJournalStore = trackJournalStore,
         autoReconnectActive = parcelAudioAutoReconnectActive,
         musicBeatProcessor = danceDeckController.parcelAudioBeatProcessor,

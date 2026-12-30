@@ -76,6 +76,9 @@ object AppViewerHostBridge {
                 processDueScheduledGroupNotices = { context: Context ->
                     val _ = ScheduledGroupNoticeCoordinator.processDueNotices(context)
                 },
+                groupNoticeComposerStoreProvider = { context: Context ->
+                    ScheduledGroupNoticeCoordinator.store(context)
+                },
                 resolvePaletteKey = { key -> Palettes.byKey(key).key },
                 isKnownPaletteKey = { key -> key == Palettes.MATERIAL_YOU_KEY || Palettes.ALL.any { it.key == key } },
                 resolveLayoutPackKey = { key -> LayoutPacks.byKey(key).key },

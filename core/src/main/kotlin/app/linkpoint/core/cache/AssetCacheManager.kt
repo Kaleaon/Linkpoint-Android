@@ -88,6 +88,9 @@ class AssetCacheManager(
         gridDirectoryLocked(activeGridKey)
     }
     private var externalLocation: Boolean = initialExternalLocation
+
+    /** Returns an immutable snapshot of all registered [ExternalStorageContributor] descriptors. */
+    fun registeredExternalStorageContributors(): List<ExternalStorageContributor> = externalStorageContributors.toList()
     internal var totalLimitBytes: Long = initialTotalLimitBytes.coerceIn(0L, MAX_TOTAL_CACHE_BYTES)
     internal var policy: DiskSpacePolicy = initialPolicy
     private val bucketEnabled = CacheBucket.entries.associateWith { bucket ->
@@ -969,6 +972,8 @@ class AssetCacheManager(
         const val CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS: String = "inventory_smart_collections"
         const val CONTRIBUTOR_INVENTORY_ITEM_TAGS: String = "inventory_item_tags"
         const val CONTRIBUTOR_HYPERGRID_PASSPORT: String = "hypergrid_passport"
+        const val CONTRIBUTOR_GROUP_NOTICE_COMPOSER: String = "group_notice_composer"
+        const val CONTRIBUTOR_STREAM_LIBRARY: String = "stream_library"
         internal const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         internal val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

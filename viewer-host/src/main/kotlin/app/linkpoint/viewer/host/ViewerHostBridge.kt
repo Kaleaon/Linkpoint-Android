@@ -11,6 +11,7 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
@@ -20,6 +21,7 @@ import app.linkpoint.viewer.McpUiInteractRequest
 import app.linkpoint.viewer.McpUiInteractResult
 import app.linkpoint.viewer.McpUiTreeResult
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.theme.MotionProfile
 import app.linkpoint.viewer.ui.UiText
 import java.io.File
@@ -76,6 +78,11 @@ object ViewerHostBridge {
     private var processDueScheduledGroupNoticesImpl: (Context) -> Unit = { _ -> }
 
     @Volatile
+    private var groupNoticeComposerStoreProviderImpl: (Context) -> GroupNoticeComposerStore = { context ->
+        GroupNoticeComposerStore(File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME))
+    }
+
+    @Volatile
     private var resolvePaletteKeyImpl: (String) -> String = { it }
 
     @Volatile
@@ -116,6 +123,7 @@ object ViewerHostBridge {
             id = AssetCacheManager.CONTRIBUTOR_OFFLINE_STUDIO_PROJECT,
             purgePriority = 14,
             bytesUsedProvider = { 0L },
+            reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("Offline build studio bridge is not installed"),
         )
     }
 
@@ -162,6 +170,7 @@ object ViewerHostBridge {
         updateRuntimeDeviceTier: (Context, DeviceHardwareProfile, DeviceTier) -> Unit = { _, _, _ -> },
         pushPresenceWidgetUpdate: (Context) -> Unit = { _ -> },
         processDueScheduledGroupNotices: (Context) -> Unit = { _ -> },
+        groupNoticeComposerStoreProvider: (Context) -> GroupNoticeComposerStore = groupNoticeComposerStoreProviderImpl,
         resolvePaletteKey: (String) -> String = { it },
         isKnownPaletteKey: (String) -> Boolean = { true },
         resolveLayoutPackKey: (String) -> String = { it },
@@ -207,6 +216,7 @@ object ViewerHostBridge {
         updateRuntimeDeviceTierImpl = updateRuntimeDeviceTier
         pushPresenceWidgetUpdateImpl = pushPresenceWidgetUpdate
         processDueScheduledGroupNoticesImpl = processDueScheduledGroupNotices
+        groupNoticeComposerStoreProviderImpl = groupNoticeComposerStoreProvider
         resolvePaletteKeyImpl = resolvePaletteKey
         resolveLayoutPackKeyImpl = resolveLayoutPackKey
         resolveLayoutPackMotionProfileImpl = resolveLayoutPackMotionProfile
@@ -439,6 +449,11 @@ object ViewerHostBridge {
     ): ExternalStorageContributor {
         ensureDiscovered()
         return offlineBuildStudioStorageContributorImpl(filesDir, tierDefaultsProvider)
+    }
+
+    fun groupNoticeComposerStore(context: Context): GroupNoticeComposerStore {
+        ensureDiscovered()
+        return groupNoticeComposerStoreProviderImpl(context)
     }
 
     fun flushOfflineBuildStudioAutosave(host: ViewerHost) {
