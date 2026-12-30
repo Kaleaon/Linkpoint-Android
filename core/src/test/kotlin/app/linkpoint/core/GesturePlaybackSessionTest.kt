@@ -3,9 +3,13 @@ package app.linkpoint.core
 import app.linkpoint.core.chat.LocalChatCommandParser
 import app.linkpoint.core.chat.ParsedLocalChat
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
@@ -1680,6 +1684,65 @@ class GesturePlaybackSessionTest {
                     session.logout()
                     sc.cancel()
                 }
+            }
+        }
+    }
+
+    @Test
+    fun activateGestureAndPlayGestureItemThrowInventoryGuardExceptionForTrashedGesture() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                val rootId = UUID.randomUUID()
+                val trashId = UUID.randomUUID()
+                val trashedGesture = InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = trashId,
+                    name = "Trashed Wave",
+                    assetType = ViewerSession.AT_GESTURE,
+                    invType = 20,
+                    description = "",
+                    assetId = UUID.randomUUID(),
+                )
+                session._inventory.value = InventoryState(
+                    rootId = rootId,
+                    folders = mapOf(
+                        rootId to InventoryFolder(id = rootId, parentId = null, name = "My Inventory", typeDefault = 8, version = 1),
+                        trashId to InventoryFolder(id = trashId, parentId = rootId, name = "Trash", typeDefault = 14, version = 1),
+                    ),
+                    items = mapOf(trashId to listOf(trashedGesture)),
+                )
+
+                val activateError = runCatching { session.activateGesture(trashedGesture) }.exceptionOrNull()
+                assertTrue(
+                    "Expected InventoryGuardException from activateGesture, got $activateError",
+                    activateError is InventoryGuardException,
+                )
+                assertEquals(
+                    SessionNoticeReason.ItemInTrashBeforeAction(
+                        itemName = "Trashed Wave",
+                        action = TrashBlockedAction.ACTIVATE_GESTURE,
+                    ),
+                    (activateError as InventoryGuardException).noticeReason,
+                )
+
+                val playError = runCatching { session.playGestureItem(trashedGesture) }.exceptionOrNull()
+                assertTrue(
+                    "Expected InventoryGuardException from playGestureItem, got $playError",
+                    playError is InventoryGuardException,
+                )
+                assertEquals(
+                    SessionNoticeReason.ItemInTrashBeforeAction(
+                        itemName = "Trashed Wave",
+                        action = TrashBlockedAction.PLAY_GESTURE,
+                    ),
+                    (playError as InventoryGuardException).noticeReason,
+                )
+            } finally {
+                session.logout()
+                sc.cancel()
             }
         }
     }

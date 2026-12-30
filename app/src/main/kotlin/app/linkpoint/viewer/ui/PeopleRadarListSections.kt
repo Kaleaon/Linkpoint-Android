@@ -116,11 +116,21 @@ internal fun resolveRadarCardBorderStyle(
             accentBarColor = accentBarColor,
         )
     }
+    val border = if (selectedColor != null) {
+        val selectedWidth = if (look.highContrast) {
+            look.controlBorderWidth + 1.dp
+        } else {
+            look.emphasisBorderWidth()
+        }
+        look.borderStroke(
+            color = selectedColor,
+            width = selectedWidth,
+        )
+    } else {
+        look.cardBorder
+    }
     return RadarCardBorderStyle(
-        border = look.borderStroke(
-            color = selectedColor ?: colorScheme.outlineVariant,
-            width = if (isSelected) 1.5.dp else 1.dp,
-        ),
+        border = border,
         borderColor = null,
         accentBarColor = null,
     )

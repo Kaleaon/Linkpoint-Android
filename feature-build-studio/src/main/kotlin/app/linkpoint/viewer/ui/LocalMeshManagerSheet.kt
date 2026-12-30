@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -990,8 +991,13 @@ fun LocalMeshManagerSheet(
                 }
             }
 
+            val latestHeaderChrome by rememberUpdatedState(headerChrome)
+            val movableHeaderChrome = remember {
+                movableContentOf { latestHeaderChrome() }
+            }
+
             if (unifiedScroll) {
-                headerChrome()
+                movableHeaderChrome()
             }
 
             // Scrollable list of registered Local Meshes (with header chrome scrolled inside the
@@ -1017,7 +1023,7 @@ fun LocalMeshManagerSheet(
                                 .fillMaxWidth()
                                 .padding(bottom = headerExtraBottomSpace),
                         ) {
-                            headerChrome()
+                            movableHeaderChrome()
                         }
                     }
                 }

@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
@@ -79,9 +80,45 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private const val NON_MODAL_PANEL_FOCUS_MAX_ATTEMPTS = 10
+
+/**
+ * Requests focus on this [FocusRequester] without throwing if the target modifier node is not
+ * initialized, detached, disabled, or conditionally omitted from composition. Rethrows
+ * [CancellationException] so structured coroutine cancellation is preserved.
+ */
+fun FocusRequester.requestFocusSafely(
+    focusDirection: FocusDirection = FocusDirection.Enter,
+): Boolean = runCatching {
+    requestFocus(focusDirection)
+}.onFailure { error ->
+    if (error is CancellationException) throw error
+}.getOrDefault(false)
+
+/**
+ * Restores focus to a previously saved child of this [FocusRequester] without throwing if the
+ * focus group is uninitialized or detached. Rethrows [CancellationException].
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+fun FocusRequester.restoreFocusedChildSafely(): Boolean = runCatching {
+    restoreFocusedChild()
+}.onFailure { error ->
+    if (error is CancellationException) throw error
+}.getOrDefault(false)
+
+/**
+ * Saves the currently focused child of this [FocusRequester] without throwing if the focus group
+ * is uninitialized or detached. Rethrows [CancellationException].
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+fun FocusRequester.saveFocusedChildSafely(): Boolean = runCatching {
+    saveFocusedChild()
+}.onFailure { error ->
+    if (error is CancellationException) throw error
+}.getOrDefault(false)
 
 /**
  * Transfers keyboard/TalkBack focus into a non-modal panel header when mounted or when [focusKey]
@@ -107,9 +144,7 @@ fun NonModalPanelFocusEffect(
         // descendant receives focus.
         repeat(NON_MODAL_PANEL_FOCUS_MAX_ATTEMPTS) {
             if (currentPanelHasFocus()) return@LaunchedEffect
-            val focusGranted = runCatching {
-                panelFocusRequester.requestFocus(FocusDirection.Enter)
-            }.getOrDefault(false)
+            val focusGranted = panelFocusRequester.requestFocusSafely(FocusDirection.Enter)
             if (focusGranted || currentPanelHasFocus()) return@LaunchedEffect
             withFrameNanos { }
         }
@@ -117,7 +152,7 @@ fun NonModalPanelFocusEffect(
     DisposableEffect(restoreFocusRequester) {
         onDispose {
             restoreFocusRequester?.let { requester ->
-                val _ = runCatching { requester.requestFocus() }
+                val _ = requester.requestFocusSafely()
             }
         }
     }

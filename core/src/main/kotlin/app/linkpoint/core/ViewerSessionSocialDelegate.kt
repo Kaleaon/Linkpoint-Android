@@ -344,6 +344,7 @@ internal class ViewerSessionSocialDelegate(
         forceRefresh: Boolean,
     ): Int = with(session) { requestMapBlocksForViewportImpl(minX, maxX, minY, maxY, centerX, centerY, forceRefresh) }
     override suspend fun searchRegionsByName(query: String, timeoutMs: Long): List<MapBlockInfo> = with(session) { searchRegionsByNameImpl(query, timeoutMs) }
+    override suspend fun queryTrackedRegionByNameIfIdle(regionName: String, timeoutMs: Long): RegionTrackerLookupResult = with(session) { queryTrackedRegionByNameIfIdleImpl(regionName, timeoutMs) }
     override fun saveClassified(
         name: String,
         description: String,

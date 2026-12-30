@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -62,18 +63,19 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveUiAudioProfile
 import kotlinx.coroutines.launch
@@ -785,7 +787,8 @@ fun SoundScreen(host: ViewerHost) {
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                 )
-                                Text(
+                                ThemedInlineStatusBanner(
+                                    message =
                                     stringResource(
                                         R.string.world_sound_region_command,
                                         when (playback.state) {
@@ -799,9 +802,10 @@ fun SoundScreen(host: ViewerHost) {
                                         } else {
                                             ""
                                         },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.linkpointPoliteStatus(),
+                                    tone = StatusBadgeTone.NEUTRAL,
+                                    textStyle = MaterialTheme.typography.labelSmall,
+                                    liveRegionMode = LiveRegionMode.Polite,
+                                    modifier = Modifier.testTag("sound_region_command_status"),
                                 )
                                 if (media.isAudioOnly && media.url.isNotBlank()) {
                                     val isMediaPlaying = audio.isMediaPlaying

@@ -9,21 +9,26 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -660,5 +665,243 @@ class ThemedToolPanelCompactHeightRobolectricTest {
         composeRule.waitForIdle()
 
         assertEquals(1, closeCount)
+    }
+
+    @Test
+    fun themedToolPanelNonCollapsiblePreservesTextFieldFocusAndIdentityAcrossCompactThreshold() {
+        var containerHeight by mutableStateOf(640.dp)
+        var observedUnifiedScroll by mutableStateOf(false)
+        var mountCount = 0
+        var disposeCount = 0
+        var latestText = ""
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = containerHeight)) {
+                    ThemedToolPanel(
+                        title = "Movable Slot Panel",
+                        subtitle = "Transitions between custom Layout and unified scroll Column",
+                        onClose = {},
+                        scrollableBody = true,
+                        fillHeight = false,
+                        collapsible = false,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp),
+                            ) {
+                                Text("Footer Action")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                        DisposableEffect(Unit) {
+                            mountCount += 1
+                            onDispose { disposeCount += 1 }
+                        }
+                        var value by remember { mutableStateOf("hello") }
+                        latestText = value
+                        TextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("panel_non_collapsible_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Expected pinned mode at 640dp height", observedUnifiedScroll)
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+
+        val input = composeRule.onNodeWithTag("panel_non_collapsible_input")
+        val _ = input.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput(" world")
+        composeRule.waitForIdle()
+        assertEquals("hello world", latestText)
+
+        composeRule.runOnIdle { containerHeight = 200.dp }
+        composeRule.waitForIdle()
+        assertTrue("Expected unified scroll when height shrinks to 200dp", observedUnifiedScroll)
+        assertEquals("Body must not remount across Layout -> Column switch", 1, mountCount)
+        assertEquals("Body must not dispose across Layout -> Column switch", 0, disposeCount)
+        val _ = input.assertIsFocused()
+        input.performTextInput("!")
+        composeRule.waitForIdle()
+        assertEquals("hello world!", latestText)
+
+        composeRule.runOnIdle { containerHeight = 640.dp }
+        composeRule.waitForIdle()
+        assertFalse("Expected pinned mode after expanding back to 640dp", observedUnifiedScroll)
+        assertEquals("Body must not remount across Column -> Layout switch", 1, mountCount)
+        assertEquals("Body must not dispose across Column -> Layout switch", 0, disposeCount)
+        val _ = input.assertIsFocused()
+        assertEquals("hello world!", latestText)
+    }
+
+    @Test
+    fun themedToolPanelFillHeightPreservesTextFieldFocusAndIdentityAcrossCompactThreshold() {
+        var containerHeight by mutableStateOf(640.dp)
+        var observedUnifiedScroll by mutableStateOf(false)
+        var mountCount = 0
+        var disposeCount = 0
+        var latestText = ""
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = containerHeight)) {
+                    ThemedToolPanel(
+                        title = "Fill Height Panel",
+                        subtitle = "Persistent Column preserves focus on IME shrink",
+                        onClose = {},
+                        scrollableBody = true,
+                        fillHeight = true,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp),
+                            ) {
+                                Text("Footer Action")
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                        DisposableEffect(Unit) {
+                            mountCount += 1
+                            onDispose { disposeCount += 1 }
+                        }
+                        var value by remember { mutableStateOf("note") }
+                        latestText = value
+                        TextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("panel_fill_height_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Expected pinned mode at 640dp height", observedUnifiedScroll)
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+
+        val input = composeRule.onNodeWithTag("panel_fill_height_input")
+        val _ = input.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput("pad")
+        composeRule.waitForIdle()
+        assertEquals("notepad", latestText)
+
+        composeRule.runOnIdle { containerHeight = 200.dp }
+        composeRule.waitForIdle()
+        assertTrue("Expected unified scroll when fillHeight panel shrinks to 200dp", observedUnifiedScroll)
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = input.assertIsFocused()
+        input.performTextInput("!")
+        composeRule.waitForIdle()
+        assertEquals("notepad!", latestText)
+
+        composeRule.runOnIdle { containerHeight = 640.dp }
+        composeRule.waitForIdle()
+        assertFalse("Expected pinned mode after expanding back to 640dp", observedUnifiedScroll)
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = input.assertIsFocused()
+        assertEquals("notepad!", latestText)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun titledThemedBottomSheetPreservesTextFieldFocusAndIdentityAcrossCompactThreshold() {
+        var sheetMaxHeight by mutableStateOf(640.dp)
+        var observedUnifiedScroll by mutableStateOf(false)
+        var mountCount = 0
+        var disposeCount = 0
+        var latestText = ""
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 720.dp)) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        title = "Search Sheet",
+                        subtitle = "Backed by ThemedToolPanel",
+                        scrollableBody = true,
+                        footer = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(110.dp),
+                            ) {
+                                Text("Apply")
+                            }
+                        },
+                        modifier = Modifier.heightIn(max = sheetMaxHeight),
+                    ) {
+                        observedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+                        DisposableEffect(Unit) {
+                            mountCount += 1
+                            onDispose { disposeCount += 1 }
+                        }
+                        var value by remember { mutableStateOf("query") }
+                        latestText = value
+                        TextField(
+                            value = value,
+                            onValueChange = { value = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("titled_sheet_input"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Expected pinned chrome on 640dp sheet", observedUnifiedScroll)
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+
+        val input = composeRule.onNodeWithTag("titled_sheet_input")
+        val _ = input.performClick()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+        input.performTextInput(" text")
+        composeRule.waitForIdle()
+        assertEquals("query text", latestText)
+
+        composeRule.runOnIdle { sheetMaxHeight = 210.dp }
+        composeRule.waitForIdle()
+        assertTrue("Expected unified scroll when titled sheet shrinks to 210dp", observedUnifiedScroll)
+        assertEquals("Titled sheet body must not remount on compact shrink", 1, mountCount)
+        assertEquals("Titled sheet body must not dispose on compact shrink", 0, disposeCount)
+        val _ = input.assertIsFocused()
+        input.performTextInput("!")
+        composeRule.waitForIdle()
+        assertEquals("query text!", latestText)
+
+        composeRule.runOnIdle { sheetMaxHeight = 640.dp }
+        composeRule.waitForIdle()
+        assertFalse("Expected pinned chrome after titled sheet expands back to 640dp", observedUnifiedScroll)
+        assertEquals(1, mountCount)
+        assertEquals(0, disposeCount)
+        val _ = input.assertIsFocused()
+        assertEquals("query text!", latestText)
     }
 }

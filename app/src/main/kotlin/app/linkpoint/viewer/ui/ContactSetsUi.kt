@@ -52,8 +52,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
-import app.linkpoint.core.net.truncateUtf8Bytes
-import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -85,8 +83,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedTintedBadge
@@ -250,109 +246,6 @@ internal fun ContactSetBatchActionBar(
                         modifier = Modifier.testTag("contact_set_batch_teleport_btn"),
                     )
                 }
-            }
-        }
-    }
-}
-
-/**
- * Confirmation prompt before sending rate-limited batch teleport offers to online friends,
- * with an opt-in (default OFF) offline SLURL IM fallback toggle for skipped offline members.
- */
-@Composable
-internal fun BatchTeleportConfirmDialog(
-    setName: String,
-    recipients: List<Friend>,
-    resolveDisplayName: (Friend) -> String,
-    onConfirm: (message: String, sendOfflineSlurl: Boolean) -> Unit,
-    onDismiss: () -> Unit,
-    offlineRecipients: List<Friend> = emptyList(),
-    hostSlurl: String = "",
-) {
-    val defaultMessage = stringResource(R.string.social_teleport_default_offer_message)
-    var message by remember(setName, defaultMessage) { mutableStateOf(defaultMessage) }
-    var sendOfflineSlurl by remember(setName, offlineRecipients) { mutableStateOf(false) }
-    val previewNames = remember(recipients) {
-        val shown = recipients.take(5).map { resolveDisplayName(it) }
-        val extra = recipients.size - shown.size
-        if (extra > 0) "${shown.joinToString(", ")} +$extra" else shown.joinToString(", ")
-    }
-    val canOfferOfflineSlurl = offlineRecipients.isNotEmpty() && hostSlurl.isNotBlank()
-    val canConfirm = recipients.isNotEmpty() || (sendOfflineSlurl && canOfferOfflineSlurl)
-    ThemedDialog(
-        title = stringResource(R.string.social_contact_sets_teleport_confirm_title, setName),
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            ThemedButton(
-                onClick = { onConfirm(message, sendOfflineSlurl && canOfferOfflineSlurl) },
-                enabled = canConfirm,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("contact_set_batch_tp_confirm_btn"),
-            ) {
-                Text(stringResource(R.string.social_contact_sets_teleport_send))
-            }
-        },
-        dismissButton = {
-            ThemedButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                variant = ThemedButtonVariant.TEXT,
-            ) {
-                Text(stringResource(R.string.social_info_cancel))
-            }
-        },
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-            if (recipients.isNotEmpty()) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.social_contact_sets_teleport_confirm_body,
-                        recipients.size,
-                        recipients.size,
-                        setName,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            } else if (offlineRecipients.isNotEmpty()) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.social_batch_teleport_offline_only_body,
-                        offlineRecipients.size,
-                        offlineRecipients.size,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (previewNames.isNotBlank()) {
-                Text(
-                    text = previewNames,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            ThemedTextField(
-                value = message,
-                onValueChange = { message = truncateUtf8Bytes(it, 254) },
-                label = { Text(stringResource(R.string.social_contact_sets_teleport_message_label)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("contact_set_batch_tp_message_input"),
-            )
-            if (offlineRecipients.isNotEmpty()) {
-                ThemedSwitchRow(
-                    title = pluralStringResource(
-                        R.plurals.social_batch_teleport_offline_skipped_toggle,
-                        offlineRecipients.size,
-                        offlineRecipients.size,
-                    ),
-                    summary = stringResource(R.string.social_batch_teleport_offline_slurl_hint),
-                    checked = sendOfflineSlurl,
-                    enabled = canOfferOfflineSlurl,
-                    onCheckedChange = { sendOfflineSlurl = it },
-                    modifier = Modifier.testTag("contact_set_batch_tp_offline_slurl_toggle"),
-                )
             }
         }
     }
@@ -1085,114 +978,6 @@ internal fun contactSetSwatchCheckTint(
     alternate = alternate,
     minRatio = ColorContrast.WCAG_AA_TEXT,
 )
-
-@StringRes
-internal fun MiniMapMarkColor.labelRes(): Int = when (this) {
-    MiniMapMarkColor.RED -> R.string.world_minimap_mark_color_red
-    MiniMapMarkColor.GREEN -> R.string.world_minimap_mark_color_green
-    MiniMapMarkColor.BLUE -> R.string.world_minimap_mark_color_blue
-    MiniMapMarkColor.PURPLE -> R.string.world_minimap_mark_color_purple
-    MiniMapMarkColor.YELLOW -> R.string.world_minimap_mark_color_yellow
-}
-
-private fun MiniMapMarkColor.testTagSuffix(): String = when (this) {
-    MiniMapMarkColor.RED -> "red"
-    MiniMapMarkColor.GREEN -> "green"
-    MiniMapMarkColor.BLUE -> "blue"
-    MiniMapMarkColor.PURPLE -> "purple"
-    MiniMapMarkColor.YELLOW -> "yellow"
-}
-
-/**
- * Inline reflowing Mark color swatch strip (five 48dp circular swatches with contrast-safe
- * checkmark state plus a Clear chip) shared by Mini-Map callout and Radar action bar.
- */
-@Composable
-internal fun AvatarMarkColorPickerStrip(
-    selectedColor: MiniMapMarkColor?,
-    onSelectColor: (MiniMapMarkColor) -> Unit,
-    onClearColor: () -> Unit,
-    testTagPrefix: String,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val stripSurface = cs.surfaceContainerLowest
-    ThemedSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("${testTagPrefix}_picker_strip"),
-        role = ThemedSurfaceRole.TILE,
-        containerColor = MaterialTheme.colorScheme.themedSurfaceTint(stripSurface, alpha = 0.90f, opaqueFallback = stripSurface),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        ThemedFlowActionRow(
-            horizontalSpacing = 2.dp,
-            verticalSpacing = 2.dp,
-        ) {
-            val swatchShape = LocalLinkpointLook.current.swatchShape
-            for (preset in MiniMapMarkColor.entries) {
-                val isSelected = selectedColor == preset
-                val swatchLabel = stringResource(preset.labelRes())
-                val swatchColor = rememberContrastSafeContactColor(
-                    colorArgb = preset.argb,
-                    surface = stripSurface,
-                    minRatio = ColorContrast.WCAG_AA_CHROME,
-                )
-                val checkTint = remember(swatchColor, contentCs.onPrimary, contentCs.onSurface) {
-                    contactSetSwatchCheckTint(swatchColor, contentCs.onPrimary, contentCs.onSurface)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(swatchShape)
-                        .audioClickable(
-                            role = Role.Button,
-                            sound = UiInteractionSound.SELECTION_TICK,
-                        ) { onSelectColor(preset) }
-                        .semantics {
-                            this.selected = isSelected
-                            contentDescription = swatchLabel
-                        }
-                        .testTag("${testTagPrefix}_swatch_${preset.testTagSuffix()}"),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(swatchShape)
-                            .background(swatchColor)
-                            .themedBorder(
-                                color = if (isSelected) contentCs.onSurface else contentCs.outlineVariant,
-                                width = if (isSelected) 2.dp else 1.dp,
-                                shape = swatchShape,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelected) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.Confirm,
-                                contentDescription = null,
-                                tint = checkTint,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-            }
-            val clearLabel = stringResource(R.string.world_minimap_mark_clear)
-            ThemedChip(
-                label = clearLabel,
-                onClick = onClearColor,
-                enabled = selectedColor != null,
-                accent = contentCs.secondary,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("${testTagPrefix}_clear_button"),
-            )
-        }
-    }
-}
 
 internal data class PendingBatchTeleport(
     val title: String,
