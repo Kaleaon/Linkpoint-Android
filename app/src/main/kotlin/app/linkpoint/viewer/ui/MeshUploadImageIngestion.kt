@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.graphics.Bitmap
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kEncodeOptions
@@ -44,12 +48,12 @@ import app.linkpoint.core.scene.MeshLodSourceMode
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshPhysicsSource
 import app.linkpoint.core.scene.MeshUploadOptions
-import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.security.findActivity
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -84,6 +88,18 @@ import java.util.UUID
  */
 private const val UPLOAD_CAMERA_ACTION_CAPTURE = "capture_camera"
 private const val UPLOAD_CAMERA_ACTION_SCAN_PBR = "scan_pbr_material"
+
+/**
+ * Returns `true` when [AssetUploadScreen] is leaving composition due to a true exit
+ * (explicit close/navigation, finishing Activity, or non-Activity host) rather than
+ * Activity recreation from a configuration change or background destruction.
+ */
+internal fun shouldDisposeBulkUploadControllerOnDispose(
+    activity: Activity?,
+    lifecycleState: Lifecycle.State,
+): Boolean = activity == null ||
+    activity.isFinishing ||
+    (!activity.isChangingConfigurations && lifecycleState.isAtLeast(Lifecycle.State.STARTED))
 
 @Composable
 fun AssetUploadScreen(
@@ -144,10 +160,14 @@ fun AssetUploadScreen(
     var sharedBannerKind by remember { mutableStateOf<UploadAssetKind?>(null) }
     var sharedSourceLabel by remember { mutableStateOf<String?>(null) }
 
-    // Multi-asset bulk upload controller
+    // Multi-asset bulk upload controller (retained per ViewerHost across Activity recreation)
     val bulkMaxQueueItems = host.prefs.deviceTierDefaults.bulkUploadMaxQueueItems
-    val bulkController = remember(host, ctx, scope, audioTranscoder) {
-        BulkUploadController(host = host, ctx = ctx, scope = scope, audioTranscoder = audioTranscoder)
+    val bulkController = remember(host) {
+        BulkUploadControllerStore.getOrCreate(
+            host = host,
+            context = ctx,
+            audioTranscoder = audioTranscoder,
+        )
     }
     var bulkPickerAutoLaunched by rememberSaveable { mutableStateOf(false) }
 
@@ -178,22 +198,32 @@ fun AssetUploadScreen(
         host.lindenLedger.ensureHydrated()
     }
 
+    val bulkUiCallbacks = remember(bulkController) {
+        BulkUploadUiCallbacks(
+            onStartUploading = { uploading = true },
+            onFinishUploading = { uploading = false },
+            onStatusNotice = { statusNotice = it },
+            onClearUploadError = { uploadError = null },
+            onReceiptAdded = { receipt -> receipts = listOf(receipt) + receipts.take(19) },
+        )
+    }
+    SideEffect {
+        bulkController.bindUiCallbacks(bulkUiCallbacks)
+    }
+
     fun clearBulkQueue() {
         bulkController.clear()
     }
 
-    DisposableEffect(bulkController.batchDirPath) {
-        val currentBatchDir = bulkController.batchDirPath
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(host, bulkController, lifecycleOwner) {
         onDispose {
-            if (!currentBatchDir.isNullOrBlank()) {
-                val _ = InboundShareStager.deleteBatchDirectory(currentBatchDir)
+            val activity = ctx.findActivity()
+            if (shouldDisposeBulkUploadControllerOnDispose(activity, lifecycleOwner.lifecycle.currentState)) {
+                BulkUploadControllerStore.dispose(host, bulkController)
+            } else {
+                bulkController.unbindUiCallbacks(bulkUiCallbacks)
             }
-        }
-    }
-
-    DisposableEffect(bulkController) {
-        onDispose {
-            bulkController.dispose()
         }
     }
 
@@ -1697,7 +1727,10 @@ fun AssetUploadScreen(
                         )
                     }
                     if (isBulkMode) {
-                        val bulkBusy = uploading || bulkController.preparing || bulkController.quoteState is BatchUploadQuoteState.Quoting
+                        val bulkBusy = uploading ||
+                            bulkController.preparing ||
+                            bulkController.quoteState is BatchUploadQuoteState.Quoting ||
+                            bulkController.quoteState is BatchUploadQuoteState.Uploading
                         BulkUploadStudioPane(
                             items = bulkController.queue,
                             thumbnails = bulkController.thumbnails,

@@ -819,13 +819,17 @@ internal class ViewerHostRenderDomainImpl(
 
     /** Live non-destructive 3D diagnostic filter (category beacons, Highlight Transparent, and visibility overrides). */
     override val renderDebugFilter = MutableStateFlow(
-        RenderDebugFilter(
-            mouselookSelfVisibility = prefs.mouselookSelfVisibility,
-            renderFriendsOnly = prefs.renderFriendsOnly,
-            showPropertyLines = prefs.showPropertyLines,
-            showLandOwners = prefs.showLandOwners,
-            banLineMode = prefs.banLineMode,
-        ),
+        prefs.loadBuildGridSettings().let { buildGrid ->
+            RenderDebugFilter(
+                mouselookSelfVisibility = prefs.mouselookSelfVisibility,
+                renderFriendsOnly = prefs.renderFriendsOnly,
+                showPropertyLines = prefs.showPropertyLines,
+                showLandOwners = prefs.showLandOwners,
+                banLineMode = prefs.banLineMode,
+                showLightRadius = buildGrid.showLightRadius,
+                showHiddenSelection = buildGrid.showHiddenSelection,
+            )
+        },
     )
 
     override fun captureLslFolderSelectionVersion(): Long = with(host) {

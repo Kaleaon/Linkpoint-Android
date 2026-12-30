@@ -2,13 +2,14 @@ package app.linkpoint.core.tools
 
 import app.linkpoint.core.WornAttachmentTracker
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.model.isHiddenRlvFolderName
 import kotlin.math.PI
 
 /**
  * Explicit allowlist of restriction-only RLVa behaviours enforced by [RlvaEngine].
  *
  * Commands handled by dedicated branches in [RlvaEngine.processCommand] (such as `@clear`,
- * `@version*`, `@getstatus*`, `@sit`, `@attach*`, `@detach*`, `@setsphere*`, `@camdraw*`,
+ * `@notify`, `@version*`, `@getstatus*`, `@sit`, `@attach*`, `@detach*`, `@setsphere*`, `@camdraw*`,
  * `@findfolder*`, `@getpath*`, `@*this`) are dispatched directly; any other behaviour must
  * appear here to be written to [RlvaRestrictionStore], otherwise it is recorded as
  * [RlvaAuditOutcome.UNSUPPORTED].
@@ -139,6 +140,18 @@ internal fun parseGetStatusOption(option: String): Pair<String, String> {
     val filter = option.substring(0, sepIdx).trim().lowercase()
     val sep = option.substring(sepIdx + 1).ifEmpty { "/" }
     return filter to sep
+}
+
+/**
+ * Parse `@notify:<channel>[;<filter>]` option into `(channel, lowercaseFilter)`.
+ * Returns `null` when `<channel>` is missing, non-numeric, or not strictly positive (`<= 0`).
+ */
+internal fun parseRlvaNotifyOption(option: String): Pair<Int, String>? {
+    val sepIdx = option.indexOf(';')
+    val channelToken = (if (sepIdx < 0) option else option.substring(0, sepIdx)).trim()
+    val channel = channelToken.toIntOrNull()?.takeIf { it > 0 } ?: return null
+    val filter = if (sepIdx < 0) "" else option.substring(sepIdx + 1).trim().lowercase()
+    return channel to filter
 }
 
 /** Format `@getstatus` / `@getstatusall` reply keys using [separator]. */
@@ -300,6 +313,7 @@ internal fun classifyRlvaCommandBehaviour(behaviour: String): RlvaCommandCategor
     "setsphere_origin",
     -> RlvaCommandCategory.CAMERA_AND_VISION
 
+    "notify",
     "permissive",
     "getgroup",
     "setgroup",
@@ -392,7 +406,7 @@ internal fun formatRlvaSharedFolderReply(
     selfWornMask: String,
     childWornMasks: Map<String, String>,
 ): String {
-    val clean = subFolderNames.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith(".") }.sorted()
+    val clean = subFolderNames.map { it.trim() }.filter { !isHiddenRlvFolderName(it) }.sorted()
     return if (!includeWornState) {
         clean.joinToString(",")
     } else {

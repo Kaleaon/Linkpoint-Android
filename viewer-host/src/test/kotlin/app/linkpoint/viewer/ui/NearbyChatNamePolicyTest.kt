@@ -84,4 +84,76 @@ class NearbyChatNamePolicyTest {
         assertEquals(candidates, NearbyChatNamePolicy.mentionCandidates(candidates, true))
         assertEquals(emptyList<String>(), NearbyChatNamePolicy.mentionCandidates(candidates, false))
     }
+
+    @Test
+    fun displayChatEntrySenderRedactsOtherResidentsAndExemptsSelfObjectAndSystem() {
+        val otherEntry = app.linkpoint.core.model.ChatEntry(
+            id = 1L,
+            kind = app.linkpoint.core.model.ChatKind.LOCAL,
+            fromId = other,
+            fromName = "Ada Lovelace",
+            text = "Hello there",
+            timestampMs = 1L,
+        )
+        assertEquals(
+            fallback,
+            NearbyChatNamePolicy.displayChatEntrySender(
+                entry = otherEntry,
+                selfId = self,
+                canShowNames = false,
+                localizedFallback = fallback,
+            ),
+        )
+        assertEquals(
+            "Ada Lovelace",
+            NearbyChatNamePolicy.displayChatEntrySender(
+                entry = otherEntry,
+                selfId = self,
+                canShowNames = true,
+                localizedFallback = fallback,
+            ),
+        )
+
+        val selfEntry = otherEntry.copy(id = 2L, fromId = self, fromName = "Me Myself", outgoing = true)
+        assertEquals(
+            "Me Myself",
+            NearbyChatNamePolicy.displayChatEntrySender(
+                entry = selfEntry,
+                selfId = self,
+                canShowNames = false,
+                localizedFallback = fallback,
+            ),
+        )
+
+        val objectEntry = otherEntry.copy(id = 3L, kind = app.linkpoint.core.model.ChatKind.OBJECT_IM, fromName = "Vendor Box")
+        assertEquals(
+            "Vendor Box",
+            NearbyChatNamePolicy.displayChatEntrySender(
+                entry = objectEntry,
+                selfId = self,
+                canShowNames = false,
+                localizedFallback = fallback,
+            ),
+        )
+
+        val systemEntry = otherEntry.copy(id = 4L, kind = app.linkpoint.core.model.ChatKind.SYSTEM, fromName = "System")
+        assertEquals(
+            "System",
+            NearbyChatNamePolicy.displayChatEntrySender(
+                entry = systemEntry,
+                selfId = self,
+                canShowNames = false,
+                localizedFallback = fallback,
+            ),
+        )
+    }
+
+    @Test
+    fun agentUriNameResolverReturnsNullWhenNamesHidden() {
+        val resolver = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = false) { "Ada Lovelace" }
+        assertNull(resolver)
+
+        val openResolver = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = true) { "Ada Lovelace" }
+        assertEquals("Ada Lovelace", openResolver?.invoke(other))
+    }
 }
