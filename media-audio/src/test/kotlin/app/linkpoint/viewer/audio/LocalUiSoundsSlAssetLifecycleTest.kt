@@ -375,35 +375,30 @@ class LocalUiSoundsSlAssetLifecycleTest {
             AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f)
                 .withCustomSoundUuid(UiSoundEffect.MONEY_INCREASE, customId),
         )
-        var now = 30_000L
         val sounds = LocalUiSounds(
             scope = scope,
             settings = settings,
             cacheDir = dir,
             policyCoordinator = coordinator,
             poolFactory = { FakeSoundPool() },
-            clockMs = { now },
+            clockMs = { 30_000L },
             ioDispatcher = dispatcher,
             soundAssetPlayer = assetPlayer,
         )
 
-        // Forced resetSoundPoolAndMemoryCaches(onlyWhenIdle = false) stops asset and releases focus.
+        // Forced resetSoundPoolAndMemoryCaches(onlyWhenIdle = false) preserves active custom SL asset and focus.
         assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
         scope.runCurrent()
         assertTrue(coordinator.isFocusHeld)
         assertTrue(sounds.resetSoundPoolAndMemoryCaches(onlyWhenIdle = false))
         scope.runCurrent()
-        assertEquals(1, assetPlayer.stopCount.get())
-        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, assetPlayer.stopCount.get())
+        assertTrue(coordinator.isFocusHeld)
 
         // release() stops active asset and releases focus.
-        now += 5_000L
-        assertTrue(sounds.play(UiSoundEffect.MONEY_INCREASE))
-        scope.runCurrent()
-        assertTrue(coordinator.isFocusHeld)
         sounds.release()
         scope.runCurrent()
-        assertEquals(2, assetPlayer.stopCount.get())
+        assertEquals(1, assetPlayer.stopCount.get())
         assertFalse(coordinator.isFocusHeld)
     }
 

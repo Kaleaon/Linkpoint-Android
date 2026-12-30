@@ -583,11 +583,12 @@ internal fun OfflineGridServerHeroCard(
         }
 
         clipboardNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier.linkpointPoliteStatus(),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("offline_grid_clipboard_notice"),
             )
         }
     }
@@ -738,11 +739,12 @@ internal fun OfflineGridRecoveryCard(
             verticalSpacing = density.listSpacing,
         )
         recoveryNotice?.let { msg ->
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.primary,
-                modifier = Modifier.linkpointPoliteStatus(),
+            ThemedInlineStatusBanner(
+                message = msg,
+                tone = StatusBadgeTone.PRIMARY,
+                textStyle = MaterialTheme.typography.labelSmall,
+                liveRegionMode = LiveRegionMode.Polite,
+                modifier = Modifier.testTag("offline_grid_recovery_notice"),
             )
         }
     }

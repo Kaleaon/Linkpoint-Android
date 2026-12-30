@@ -89,7 +89,7 @@ class BuildStudioUndoJournal(
     private val pendingBefore = ConcurrentHashMap<Long, BuildObjectSnapshot>()
 
     /** Current monotonic sequence counter value (hydrated asynchronously via [hydrate]). */
-    internal fun currentSequence(): Long = sequenceCounter.get()
+    fun currentSequence(): Long = sequenceCounter.get()
 
     /**
      * Debounces rapid edits for [localId] and flushes the coalesced `(before -> after)` transition
@@ -198,9 +198,9 @@ class BuildStudioUndoJournal(
     companion object {
         const val DEFAULT_DEBOUNCE_MS = 250L
 
-        internal fun encodeSnapshot(snapshot: BuildObjectSnapshot): String = encodeJournalBuildObjectSnapshotDto(snapshotToDto(snapshot))
+        fun encodeSnapshot(snapshot: BuildObjectSnapshot): String = encodeJournalBuildObjectSnapshotDto(snapshotToDto(snapshot))
 
-        internal fun decodeSnapshot(rawJson: String): BuildObjectSnapshot? = runCatching {
+        fun decodeSnapshot(rawJson: String): BuildObjectSnapshot? = runCatching {
             dtoToSnapshot(decodeJournalBuildObjectSnapshotDto(rawJson))
         }.getOrNull()
 

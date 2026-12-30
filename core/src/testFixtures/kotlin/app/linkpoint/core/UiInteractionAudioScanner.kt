@@ -729,7 +729,7 @@ object UiInteractionAudioScanner {
             val identStart = i
             while (i < n && (sanitized[i].isLetterOrDigit() || sanitized[i] == '_')) i++
             val ident = sanitized.substring(identStart, i)
-            if (ident == "audioClickable" || ident == "audioCombinedClickable") {
+            if (ident == "audioClickable" || ident == "audioCombinedClickable" || ident == "themedAudioClickable") {
                 return true
             }
             while (i < n && sanitized[i].isWhitespace()) i++
@@ -759,7 +759,7 @@ object UiInteractionAudioScanner {
             val identEnd = back + 1
             while (back >= 0 && (sanitized[back].isLetterOrDigit() || sanitized[back] == '_')) back--
             val ident = sanitized.substring(back + 1, identEnd)
-            if (ident == "audioClickable" || ident == "audioCombinedClickable") {
+            if (ident == "audioClickable" || ident == "audioCombinedClickable" || ident == "themedAudioClickable") {
                 return true
             }
             while (back >= 0 && sanitized[back].isWhitespace()) back--

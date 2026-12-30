@@ -1314,7 +1314,7 @@ sealed interface OxpUriLoadResult {
     ) : OxpUriLoadResult
 }
 
-internal suspend fun loadOxpArchiveFromUri(
+suspend fun loadOxpArchiveFromUri(
     context: Context,
     uri: Uri,
     limits: OxpReadLimits = OxpReadLimits(),
