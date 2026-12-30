@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,9 +49,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun BuildStudioPbrColorCards(
@@ -139,8 +143,6 @@ fun PbrColorCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
@@ -166,12 +168,13 @@ fun PbrColorCard(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = swatchColor,
                         shape = swatchShape,
-                        borderColor = cs.outlineVariant,
                         allowRuleBorderRouting = false,
                         modifier = Modifier.size(26.dp),
                     ) {}
                     Text(
-                        text = viewerStringResource("world_build_studio_rgb_channels", "R %1\$d G %2\$d B %3\$d",
+                        text = viewerStringResource(
+                            "world_build_studio_rgb_channels",
+                            "R %1\$d G %2\$d B %3\$d",
                             BuildStudioTextureLogic.channelTo255(r),
                             BuildStudioTextureLogic.channelTo255(g),
                             BuildStudioTextureLogic.channelTo255(b),
@@ -269,6 +272,8 @@ private fun PbrColorEyedropperActionRow(
             verticalSpacing = density.listSpacing,
         )
         if (colorSampler.recentSwatches.isNotEmpty()) {
+            val stateTokens = rememberThemedControlStateTokens()
+            val swatchShape = LocalLinkpointLook.current.tileShape
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -278,16 +283,30 @@ private fun PbrColorEyedropperActionRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 colorSampler.recentSwatches.forEachIndexed { index, swatch ->
-                    val swatchDesc = viewerStringResource("world_build_studio_eyedropper_swatch_cd", "Apply color swatch %1\$s",
+                    val swatchDesc = viewerStringResource(
+                        "world_build_studio_eyedropper_swatch_cd",
+                        "Apply color swatch %1\$s",
                         swatch.toHexString(),
                     )
+                    val swatchInteractionSource = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(swatchShape)
                             .linkpointBringIntoViewOnFocus()
-                            .audioClickable(enabled = enabled, role = Role.Button) {
+                            .themedInteractiveState(
+                                interactionSource = swatchInteractionSource,
+                                enabled = enabled,
+                                shape = swatchShape,
+                                stateTokens = stateTokens,
+                            )
+                            .audioClickable(
+                                interactionSource = swatchInteractionSource,
+                                indication = LocalIndication.current,
+                                enabled = enabled,
+                                role = Role.Button,
+                            ) {
                                 onApplySrgb(swatch)
                             }
                             .semantics { contentDescription = swatchDesc }
@@ -295,10 +314,15 @@ private fun PbrColorEyedropperActionRow(
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
-                            containerColor = Color(swatch.r, swatch.g, swatch.b, 1f),
+                            containerColor = if (enabled) {
+                                Color(swatch.r, swatch.g, swatch.b, 1f)
+                            } else {
+                                stateTokens.disabledContainerColor
+                            },
                             shape = LocalLinkpointLook.current.badgeShape,
-                            borderColor = cs.outline,
+                            borderColor = if (enabled) cs.outline else stateTokens.disabledBorderColor,
                             allowRuleBorderRouting = false,
+                            enabled = enabled,
                             modifier = Modifier.size(30.dp),
                         ) {}
                     }

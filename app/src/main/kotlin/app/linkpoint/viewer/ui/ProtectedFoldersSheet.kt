@@ -356,7 +356,7 @@ private fun ProtectedFolderRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(MaterialTheme.shapes.medium)
+                .clip(LocalLinkpointLook.current.cardShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
         ) {

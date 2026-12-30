@@ -557,7 +557,7 @@ private fun InventoryAssetPickerList(
                         val selected = item.assetId == selectedAssetId
                         ThemedSurface(
                             onClick = { onSelect(item) },
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = if (selected) cs.primaryContainer else null,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -842,7 +842,7 @@ private fun GestureShortcutControls(
             val warningColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = warningColors.container,
                 contentColor = warningColors.content,
                 modifier = Modifier

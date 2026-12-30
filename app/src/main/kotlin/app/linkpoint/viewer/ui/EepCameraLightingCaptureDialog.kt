@@ -290,7 +290,7 @@ internal fun EepCameraLightingCaptureDialog(
                         compactHeightFraction = EEP_CAMERA_VIEWFINDER_COMPACT_HEIGHT_FRACTION,
                         minHeight = 140.dp,
                     )
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(LocalLinkpointLook.current.cardShape)
                     .background(Color.Black) // guardrail-allow-hardcoded-color: camera viewfinder backdrop stays black over the live preview in both themes
                     .testTag("eep_camera_match_viewfinder"),
             ) {

@@ -112,9 +112,7 @@ internal fun ScheduledNoticesSummaryStrip(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("group_scheduled_notices_summary_strip"),

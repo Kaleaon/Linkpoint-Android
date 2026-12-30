@@ -574,7 +574,6 @@ internal fun InventoryTargetFolderBanner(
         role = ThemedSurfaceRole.PANEL,
         shape = RectangleShape,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .shellOverlayBottomPadding()
