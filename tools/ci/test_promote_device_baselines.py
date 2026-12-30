@@ -506,6 +506,12 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             guardrails_text,
             flags=re.MULTILINE,
         )
+        guardrails_text = re.sub(
+            r'(if kind == "jvm":\n\s+commit = data\.get\("commit"\) if isinstance\(data\.get\("commit"\), dict\) else \{\}\n\s+return any\(bool\(str\(commit\.get\(k\) or ""\)\.strip\(\)\) for k in )\("workflow", "runId", "benchmarksSha256"\)(\))',
+            r'\1("workflow", "runId")\2',
+            guardrails_text,
+            flags=re.MULTILINE,
+        )
         guardrails_copy.write_text(guardrails_text, encoding="utf-8")
 
     def tearDown(self) -> None:
@@ -1544,7 +1550,13 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             guardrails,
         )
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
-        self.assertEqual(ratchets, ["check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1"])
+        self.assertEqual(
+            ratchets,
+            [
+                "check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1",
+                "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256",
+            ],
+        )
         self.assertEqual(
             (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
             original_macro,
@@ -1698,7 +1710,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
 
         self.assertEqual(len(validated), 11)
-        self.assertEqual(len(ratchets), 12)
+        self.assertEqual(len(ratchets), 13)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
