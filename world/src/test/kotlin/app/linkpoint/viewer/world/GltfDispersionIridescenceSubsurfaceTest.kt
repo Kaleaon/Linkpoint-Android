@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.MatFileParser
@@ -60,8 +61,8 @@ class GltfDispersionIridescenceSubsurfaceTest {
     }
 
     @Test
-    fun `resolveSubsurfaceUniforms preserves skin defaults when diffuseTransmissionFactor is zero`() {
-        val skinUniforms = resolveSubsurfaceUniforms(LitMaterial.AVATAR_SKIN_PBR)
+    fun `resolveSubsurfaceUniforms exclusively returns skin defaults for classic and BoM skin`() {
+        val skinUniforms = resolveSubsurfaceUniforms()
         assertEquals(Materials.DEFAULT_SKIN_SUBSURFACE_THICKNESS, skinUniforms.thickness, 1e-6f)
         assertEquals(Materials.DEFAULT_SKIN_SUBSURFACE_POWER, skinUniforms.power, 1e-6f)
         assertEquals(Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_R, skinUniforms.colorR, 1e-6f)
@@ -70,50 +71,61 @@ class GltfDispersionIridescenceSubsurfaceTest {
     }
 
     @Test
-    fun `resolveSubsurfaceUniforms derives thickness power and color from PBR diffuse transmission`() {
-        val thinLeaf = ResolvedPbr.resolve(
+    fun `resolveDiffuseTransmission helpers clamp and sanitize non-finite inputs`() {
+        val valid = ResolvedPbr.resolve(
             GltfMaterial(
-                diffuseTransmissionFactor = 0.8f,
+                diffuseTransmissionFactor = 0.75f,
                 diffuseTransmissionColorFactor = floatArrayOf(0.25f, 0.85f, 0.2f),
-                thicknessFactor = 0f,
             ),
             null,
         )
-        val thinUniforms = resolveSubsurfaceUniforms(thinLeaf)
-        assertEquals(0.2f, thinUniforms.thickness, 1e-5f)
-        assertEquals(2.0f, thinUniforms.power, 1e-5f)
-        assertEquals(0.25f, thinUniforms.colorR, 1e-5f)
-        assertEquals(0.85f, thinUniforms.colorG, 1e-5f)
-        assertEquals(0.2f, thinUniforms.colorB, 1e-5f)
-        assertNotEquals(Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_R, thinUniforms.colorR)
+        assertEquals(0.75f, resolveDiffuseTransmissionFactor(valid), 1e-6f)
+        assertEquals(0.25f, resolveDiffuseTransmissionColorChannel(valid, 0), 1e-6f)
+        assertEquals(0.85f, resolveDiffuseTransmissionColorChannel(valid, 1), 1e-6f)
+        assertEquals(0.2f, resolveDiffuseTransmissionColorChannel(valid, 2), 1e-6f)
 
-        val thickWax = ResolvedPbr.resolve(
+        val outOfBounds = ResolvedPbr.resolve(
             GltfMaterial(
-                diffuseTransmissionFactor = 0.8f,
-                diffuseTransmissionColorFactor = floatArrayOf(0.95f, 0.85f, 0.6f),
-                thicknessFactor = 1.0f,
+                diffuseTransmissionFactor = 2.5f,
+                diffuseTransmissionColorFactor = floatArrayOf(-0.5f, Float.NaN, 3.0f),
             ),
             null,
         )
-        val thickUniforms = resolveSubsurfaceUniforms(thickWax)
-        assertTrue("Thicker volume must increase uSubsurfaceThickness", thickUniforms.thickness > thinUniforms.thickness)
-        assertTrue("Thicker volume must increase uSubsurfacePower", thickUniforms.power > thinUniforms.power)
-        assertEquals(0.6f, thickUniforms.thickness, 1e-5f)
-        assertEquals(4.5f, thickUniforms.power, 1e-5f)
+        assertEquals(1f, resolveDiffuseTransmissionFactor(outOfBounds), 1e-6f)
+        assertEquals(0f, resolveDiffuseTransmissionColorChannel(outOfBounds, 0), 1e-6f)
+        assertEquals(1f, resolveDiffuseTransmissionColorChannel(outOfBounds, 1), 1e-6f)
+        assertEquals(1f, resolveDiffuseTransmissionColorChannel(outOfBounds, 2), 1e-6f)
+
+        val nonFinite = ResolvedPbr.resolve(
+            GltfMaterial(
+                diffuseTransmissionFactor = Float.NaN,
+                diffuseTransmissionColorFactor = floatArrayOf(Float.POSITIVE_INFINITY),
+            ),
+            null,
+        )
+        assertEquals(0f, resolveDiffuseTransmissionFactor(nonFinite), 0f)
+        assertEquals(1f, resolveDiffuseTransmissionColorChannel(nonFinite, 0), 1e-6f)
+        assertEquals(1f, resolveDiffuseTransmissionColorChannel(nonFinite, 1), 1e-6f)
+        assertEquals(1f, resolveDiffuseTransmissionColorChannel(nonFinite, 2), 1e-6f)
     }
 
     @Test
-    fun `isPbrDiffuseTransmissionSubsurfaceFace routes opaque and masked PBR diffuse transmission faces`() {
+    fun `isNonPbrBomSkinFace excludes explicit PBR diffuse transmission faces while preserving BoM skin`() {
         val dtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.5f), null)
-        val zeroDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0f), null)
-        val unlitDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.5f, unlit = true), null)
-
-        assertTrue(isPbrDiffuseTransmissionSubsurfaceFace(pbr = dtPbr, hud = false, fullbright = false))
-        assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(pbr = null, hud = false, fullbright = false))
-        assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(pbr = zeroDtPbr, hud = false, fullbright = false))
-        assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(pbr = unlitDtPbr, hud = false, fullbright = false))
-        assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(pbr = dtPbr, hud = true, fullbright = false))
-        assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(pbr = dtPbr, hud = false, fullbright = true))
+        assertTrue(
+            isNonPbrBomSkinFace(
+                isBom = true,
+                bomSlot = AvatarTextureSlots.UPPER_BAKED,
+                pbr = null,
+            ),
+        )
+        assertFalse(
+            isNonPbrBomSkinFace(
+                isBom = true,
+                bomSlot = AvatarTextureSlots.UPPER_BAKED,
+                pbr = dtPbr,
+            ),
+        )
     }
 
     @Test
@@ -176,43 +188,20 @@ class GltfDispersionIridescenceSubsurfaceTest {
             emissiveNative = 0L,
             khrEmissive = identity,
         )
-        assertNotEquals(opaqueKey(iridA), opaqueKey(iridB))
-        assertNotEquals(opaqueKey(iridA), opaqueKey(iridC))
-        assertNotEquals(opaqueKey(iridA), opaqueKey(iridD))
-
-        val sssA = ResolvedPbr.resolve(
-            GltfMaterial(
-                diffuseTransmissionFactor = 0.4f,
-                diffuseTransmissionColorFactor = floatArrayOf(0.2f, 0.8f, 0.3f),
-                thicknessFactor = 0.2f,
-            ),
-            null,
+        fun maskedKey(r: ResolvedPbr) = LitMaterialKey.ofMasked(
+            app = defaultApp,
+            textureNative = 1L,
+            resolved = r,
+            khrBase = identity,
+            normalNative = 0L,
+            khrNormal = identity,
+            mrNative = 0L,
+            khrMr = identity,
+            emissiveNative = 0L,
+            khrEmissive = identity,
+            cutoff = 0.5f,
         )
-        val sssB = ResolvedPbr.resolve(
-            GltfMaterial(
-                diffuseTransmissionFactor = 0.8f,
-                diffuseTransmissionColorFactor = floatArrayOf(0.2f, 0.8f, 0.3f),
-                thicknessFactor = 0.2f,
-            ),
-            null,
-        )
-        val sssC = ResolvedPbr.resolve(
-            GltfMaterial(
-                diffuseTransmissionFactor = 0.4f,
-                diffuseTransmissionColorFactor = floatArrayOf(0.9f, 0.2f, 0.3f),
-                thicknessFactor = 0.2f,
-            ),
-            null,
-        )
-        val sssD = ResolvedPbr.resolve(
-            GltfMaterial(
-                diffuseTransmissionFactor = 0.4f,
-                diffuseTransmissionColorFactor = floatArrayOf(0.2f, 0.8f, 0.3f),
-                thicknessFactor = 1.5f,
-            ),
-            null,
-        )
-        fun sssKey(r: ResolvedPbr) = LitMaterialKey.ofSubsurface(
+        fun blendKey(r: ResolvedPbr) = LitMaterialKey.ofBlend(
             app = defaultApp,
             textureNative = 1L,
             resolved = r,
@@ -224,13 +213,53 @@ class GltfDispersionIridescenceSubsurfaceTest {
             emissiveNative = 0L,
             khrEmissive = identity,
         )
-        assertNotEquals(sssKey(sssA), sssKey(sssB))
-        assertNotEquals(sssKey(sssA), sssKey(sssC))
-        assertNotEquals(sssKey(sssA), sssKey(sssD))
+        assertNotEquals(opaqueKey(iridA), opaqueKey(iridB))
+        assertNotEquals(opaqueKey(iridA), opaqueKey(iridC))
+        assertNotEquals(opaqueKey(iridA), opaqueKey(iridD))
+
+        val dtA = ResolvedPbr.resolve(
+            GltfMaterial(
+                diffuseTransmissionFactor = 0.4f,
+                diffuseTransmissionColorFactor = floatArrayOf(0.2f, 0.8f, 0.3f),
+            ),
+            null,
+        )
+        val dtB = ResolvedPbr.resolve(
+            GltfMaterial(
+                diffuseTransmissionFactor = 0.8f,
+                diffuseTransmissionColorFactor = floatArrayOf(0.2f, 0.8f, 0.3f),
+            ),
+            null,
+        )
+        val dtC = ResolvedPbr.resolve(
+            GltfMaterial(
+                diffuseTransmissionFactor = 0.4f,
+                diffuseTransmissionColorFactor = floatArrayOf(0.9f, 0.2f, 0.3f),
+            ),
+            null,
+        )
+
+        val opaqueA = opaqueKey(dtA)
+        assertEquals(0.4f, opaqueA.diffuseTransmissionFactor, 1e-6f)
+        assertEquals(0.2f, opaqueA.diffuseTransmissionColorR, 1e-6f)
+        assertEquals(0.8f, opaqueA.diffuseTransmissionColorG, 1e-6f)
+        assertEquals(0.3f, opaqueA.diffuseTransmissionColorB, 1e-6f)
+        assertNotEquals(opaqueA, opaqueKey(dtB))
+        assertNotEquals(opaqueA, opaqueKey(dtC))
+
+        val maskedA = maskedKey(dtA)
+        assertEquals(0.4f, maskedA.diffuseTransmissionFactor, 1e-6f)
+        assertNotEquals(maskedA, maskedKey(dtB))
+        assertNotEquals(maskedA, maskedKey(dtC))
+
+        val blendA = blendKey(dtA)
+        assertEquals(0.4f, blendA.diffuseTransmissionFactor, 1e-6f)
+        assertNotEquals(blendA, blendKey(dtB))
+        assertNotEquals(blendA, blendKey(dtC))
     }
 
     @Test
-    fun `filament material definitions expose dispersion and iridescence within FL1 9-sampler cap`() {
+    fun `filament material definitions expose dispersion iridescence and diffuse transmission within FL1 9-sampler cap`() {
         val repoRoot = generateSequence(File(System.getProperty("user.dir") ?: ".")) { it.parentFile }
             .first { File(it, "materials/prim_lit_refract.mat").isFile }
         val materialsDir = File(repoRoot, "materials")
@@ -247,18 +276,37 @@ class GltfDispersionIridescenceSubsurfaceTest {
         assertTrue(refract.parameters.any { it.name == "uIridescenceFactor" })
         assertTrue(refract.parameters.any { it.name == "uIridescenceIor" })
         assertTrue(refract.parameters.any { it.name == "uIridescenceThickness" })
+        assertTrue(refract.parameters.any { it.name == "uDiffuseTransmissionFactor" })
+        assertTrue(refract.parameters.any { it.name == "uDiffuseTransmissionColor" })
         assertTrue(
             "prim_lit_refract must stay within FL1 9-sampler cap",
             refract.parameters.count { it.type.startsWith("sampler") } <= 9,
         )
 
-        val litExt = parseExpanded("prim_lit_ext.mat")
-        assertTrue(litExt.parameters.any { it.name == "uIridescenceFactor" })
-        assertTrue(litExt.parameters.any { it.name == "uIridescenceIor" })
-        assertTrue(litExt.parameters.any { it.name == "uIridescenceThickness" })
-        assertTrue(
-            "prim_lit_ext must stay within FL1 9-sampler cap",
-            litExt.parameters.count { it.type.startsWith("sampler") } <= 9,
-        )
+        for (fileName in listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_low.mat",
+            "prim_lit_instanced.mat",
+            "prim_lit_ext.mat",
+        )) {
+            val parsed = parseExpanded(fileName)
+            assertTrue("$fileName must expose uIridescenceFactor", parsed.parameters.any { it.name == "uIridescenceFactor" })
+            assertTrue("$fileName must expose uIridescenceIor", parsed.parameters.any { it.name == "uIridescenceIor" })
+            assertTrue("$fileName must expose uIridescenceThickness", parsed.parameters.any { it.name == "uIridescenceThickness" })
+            assertTrue(
+                "$fileName must expose uDiffuseTransmissionFactor",
+                parsed.parameters.any { it.name == "uDiffuseTransmissionFactor" && it.type == "float" },
+            )
+            assertTrue(
+                "$fileName must expose uDiffuseTransmissionColor",
+                parsed.parameters.any { it.name == "uDiffuseTransmissionColor" && it.type == "float3" },
+            )
+            assertTrue(
+                "$fileName must stay within FL1 9-sampler cap",
+                parsed.parameters.count { it.type.startsWith("sampler") } <= 9,
+            )
+        }
     }
 }

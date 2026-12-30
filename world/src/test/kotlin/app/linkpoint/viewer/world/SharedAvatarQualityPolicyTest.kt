@@ -371,14 +371,19 @@ class SharedAvatarQualityPolicyTest {
         assertEquals(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT, fullRefractShader)
         assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, downgradedRefractShader)
 
-        // 2. Filament PBR diffuse-transmission subsurface is disabled, while non-PBR BoM skin remains enabled.
-        assertTrue(isPbrDiffuseTransmissionSubsurfaceFace(richPbr, allowExtendedPbrPasses = fullMode.avatarPbrExtendedPassesAllowed))
-        assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(richPbr, allowExtendedPbrPasses = baseColorOnly.avatarPbrExtendedPassesAllowed))
+        // 2. Non-PBR BoM skin remains eligible for avatar_skin_sss, while explicit PBR faces stay on lit shaders.
         assertTrue(
             isNonPbrBomSkinFace(
                 isBom = true,
                 bomSlot = AvatarTextureSlots.UPPER_BAKED,
                 pbr = null,
+            ),
+        )
+        assertFalse(
+            isNonPbrBomSkinFace(
+                isBom = true,
+                bomSlot = AvatarTextureSlots.UPPER_BAKED,
+                pbr = richPbr,
             ),
         )
 
@@ -406,6 +411,7 @@ class SharedAvatarQualityPolicyTest {
         assertEquals(0f, strippedEffective.transmissionFactor, 1e-4f)
         assertEquals(0f, strippedEffective.thicknessFactor, 1e-4f)
         assertEquals(0f, strippedEffective.iridescenceFactor, 1e-4f)
+        assertEquals(0.45f, fullEffective.diffuseTransmissionFactor, 1e-4f)
         assertEquals(0f, strippedEffective.diffuseTransmissionFactor, 1e-4f)
         assertEquals(0f, strippedEffective.dispersion, 1e-4f)
         assertNotEquals(fullEffective.clearcoatFactor, strippedEffective.clearcoatFactor)
