@@ -92,14 +92,26 @@ internal suspend fun ViewerSession.executeTeleportByNameResult(
 }
 
 internal fun ViewerSession.executeTeleportHome() {
+    val _ = executeTeleportHomeResult()
+}
+
+internal fun ViewerSession.executeTeleportHomeResult(): SessionActionResult {
     if (_state.value != ConnectionState.CONNECTED) {
         failTeleportSession("Not connected to Second Life")
-        return
+        return SessionActionResult.Skipped("Not connected to Second Life")
     }
-    if (!checkManualTeleportAllowedWhileSeated()) return
+    if (!checkManualTeleportAllowedWhileSeated()) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting while seated is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted,
+        )
+    }
     if (!rlva.canTeleportLocation() || !rlva.canTeleportLandmark()) {
-        _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))
-        return
+        val _ = _notices.tryEmit(ViewerNotice.Error("Teleporting home is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted))
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting home is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportHomeRestricted,
+        )
     }
     recordDepartureForHistory()
     startTeleportSession("Home", TeleportPresentationMode.BANNER_REMOTE)
@@ -110,6 +122,7 @@ internal fun ViewerSession.executeTeleportHome() {
         if (_state.value != ConnectionState.CONNECTED) return@launch
         sendTeleportRequest(Messages.teleportHome(currentAgentId, currentSessionId))
     }
+    return SessionActionResult.Executed
 }
 
 internal fun ViewerSession.rlvaTeleportRetryBlockNotice(destination: String): ViewerNotice.Error? = when {
