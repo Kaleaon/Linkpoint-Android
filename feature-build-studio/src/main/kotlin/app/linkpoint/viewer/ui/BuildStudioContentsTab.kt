@@ -46,6 +46,9 @@ import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.TaskItemCopyResult
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerHostPluralKey
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -65,14 +68,11 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerHostPluralKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 private enum class BulkScriptAction {
     RESET_ALL,
@@ -287,7 +287,10 @@ fun BuildStudioContentsTab(
         )
     }
     if (scriptItems.isNotEmpty() && objId != null) {
-        val runAllStatusMsg = viewerPluralStringResource("world_build_studio_scripts_run_all_status", "Started %1\$d script in %2\$s", "Started %1\$d scripts in %2\$s",
+        val runAllStatusMsg = viewerPluralStringResource(
+            "world_build_studio_scripts_run_all_status",
+            "Started %1\$d script in %2\$s",
+            "Started %1\$d scripts in %2\$s",
             scriptItems.size,
             scriptItems.size,
             boxName,
@@ -295,7 +298,6 @@ fun BuildStudioContentsTab(
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             containerColor = cs.surfaceContainerLow,
-            shape = MaterialTheme.shapes.small,
             modifier = Modifier.fillMaxWidth().testTag("contents_scripts_strip"),
         ) {
             Column(
@@ -635,7 +637,7 @@ fun BuildStudioContentsTab(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = if (itemAudit?.hasCopyTransferLeak == true) cs.errorContainer else cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth().testTag("contents_item_row_${item.itemId}"),
                 ) {
                     Column(
@@ -981,13 +983,19 @@ fun BuildStudioContentsTab(
     if (pendingFixReport != null && objId != null && pendingFixReport.fixableItems.isNotEmpty()) {
         val fixable = pendingFixReport.fixableItems
         val presetLabel = presetLabel(pendingFixReport.preset)
-        val confirmMessage = viewerPluralStringResource("world_build_studio_preflight_fix_all_confirm_message", "Update next-owner permissions on %1\$d eligible item in \"%2\$s\" to match %3\$s?", "Update next-owner permissions on %1\$d eligible items in \"%2\$s\" to match %3\$s?",
+        val confirmMessage = viewerPluralStringResource(
+            "world_build_studio_preflight_fix_all_confirm_message",
+            "Update next-owner permissions on %1\$d eligible item in \"%2\$s\" to match %3\$s?",
+            "Update next-owner permissions on %1\$d eligible items in \"%2\$s\" to match %3\$s?",
             fixable.size,
             fixable.size,
             boxName,
             presetLabel,
         )
-        val successStatusMsg = viewerPluralStringResource("world_build_studio_preflight_fix_all_status", "Requested next-owner permission update for %1\$d item in %2\$s; verify after contents refresh.", "Requested next-owner permission update for %1\$d items in %2\$s; verify after contents refresh.",
+        val successStatusMsg = viewerPluralStringResource(
+            "world_build_studio_preflight_fix_all_status",
+            "Requested next-owner permission update for %1\$d item in %2\$s; verify after contents refresh.",
+            "Requested next-owner permission update for %1\$d items in %2\$s; verify after contents refresh.",
             fixable.size,
             fixable.size,
             boxName,
@@ -1088,13 +1096,19 @@ private fun BuildStudioBulkScriptConfirmDialog(
             BulkScriptAction.STOP_ALL -> viewerStringResource("world_build_studio_scripts_stop_all_confirm_title", "Stop all scripts?")
         }
         val message = when (bulkAction) {
-            BulkScriptAction.RESET_ALL -> viewerPluralStringResource("world_build_studio_scripts_reset_all_confirm_message", "Reset %1\$d script in %2\$s?", "Reset %1\$d scripts in %2\$s?",
+            BulkScriptAction.RESET_ALL -> viewerPluralStringResource(
+                "world_build_studio_scripts_reset_all_confirm_message",
+                "Reset %1\$d script in %2\$s?",
+                "Reset %1\$d scripts in %2\$s?",
                 count,
                 count,
                 boxName,
             )
 
-            BulkScriptAction.STOP_ALL -> viewerPluralStringResource("world_build_studio_scripts_stop_all_confirm_message", "Stop %1\$d script in %2\$s?", "Stop %1\$d scripts in %2\$s?",
+            BulkScriptAction.STOP_ALL -> viewerPluralStringResource(
+                "world_build_studio_scripts_stop_all_confirm_message",
+                "Stop %1\$d script in %2\$s?",
+                "Stop %1\$d scripts in %2\$s?",
                 count,
                 count,
                 boxName,
@@ -1105,13 +1119,19 @@ private fun BuildStudioBulkScriptConfirmDialog(
             BulkScriptAction.STOP_ALL -> viewerStringResource("world_build_studio_scripts_stop_all", "Stop All")
         }
         val statusMsg = when (bulkAction) {
-            BulkScriptAction.RESET_ALL -> viewerPluralStringResource("world_build_studio_scripts_reset_all_status", "Reset %1\$d script in %2\$s", "Reset %1\$d scripts in %2\$s",
+            BulkScriptAction.RESET_ALL -> viewerPluralStringResource(
+                "world_build_studio_scripts_reset_all_status",
+                "Reset %1\$d script in %2\$s",
+                "Reset %1\$d scripts in %2\$s",
                 count,
                 count,
                 boxName,
             )
 
-            BulkScriptAction.STOP_ALL -> viewerPluralStringResource("world_build_studio_scripts_stop_all_status", "Stopped %1\$d script in %2\$s", "Stopped %1\$d scripts in %2\$s",
+            BulkScriptAction.STOP_ALL -> viewerPluralStringResource(
+                "world_build_studio_scripts_stop_all_status",
+                "Stopped %1\$d script in %2\$s",
+                "Stopped %1\$d scripts in %2\$s",
                 count,
                 count,
                 boxName,
@@ -1265,7 +1285,6 @@ private fun BuildStudioPreflightSummaryStrip(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth().testTag("contents_preflight_strip"),
     ) {
         Column(
@@ -1358,7 +1377,10 @@ private fun BuildStudioPreflightSummaryStrip(
                 }
                 if (report.hasCriticalLeak) {
                     ThemedInlineStatusBanner(
-                        message = viewerPluralStringResource("world_build_studio_preflight_leak_alert", "Copy+Transfer leak detected on %1\$d item. Buyers could both copy and resell it.", "Copy+Transfer leaks detected on %1\$d items. Buyers could both copy and resell them.",
+                        message = viewerPluralStringResource(
+                            "world_build_studio_preflight_leak_alert",
+                            "Copy+Transfer leak detected on %1\$d item. Buyers could both copy and resell it.",
+                            "Copy+Transfer leaks detected on %1\$d items. Buyers could both copy and resell them.",
                             report.leakCount,
                             report.leakCount,
                         ),
@@ -1494,7 +1516,7 @@ private fun PermissionBitBadge(
     Box(
         modifier = Modifier
             .defaultMinSize(minWidth = 22.dp, minHeight = 20.dp)
-            .clip(MaterialTheme.shapes.extraSmall)
+            .clip(LocalLinkpointLook.current.badgeShape)
             .background(bg)
             .padding(horizontal = 5.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
@@ -1520,7 +1542,7 @@ private fun PreflightInlineTag(
 ) {
     Box(
         modifier = Modifier
-            .clip(MaterialTheme.shapes.extraSmall)
+            .clip(LocalLinkpointLook.current.badgeShape)
             .background(containerColor)
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .testTag(testTag),

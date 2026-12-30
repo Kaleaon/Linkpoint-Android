@@ -230,10 +230,12 @@ internal fun ContactSetFilterBar(
                 },
                 shape = look.badgeShape,
                 containerColor = chipColors?.containerColor ?: cs.surfaceContainerHigh,
-                border = look.borderStroke(
-                    color = chipColors?.borderColor ?: cs.outlineVariant,
-                    width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
-                ),
+                border = chipColors?.borderColor?.let {
+                    look.borderStroke(
+                        color = it,
+                        width = if (selected) look.emphasisBorderWidth(1.5.dp) else look.controlBorderWidth,
+                    )
+                },
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)

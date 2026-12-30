@@ -52,6 +52,7 @@ import app.linkpoint.core.image.LocalTextureEntry
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -72,6 +73,7 @@ import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveUndoSnackbarTimeoutMs
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -80,8 +82,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
  * Local Texture picker sheet for Build Studio and Offline Studio (Firestorm Local Texture parity).
@@ -411,7 +411,9 @@ fun LocalTexturePickerSheet(
 
                 pendingRemoval?.let { removedEntry ->
                     ThemedInlineStatusBanner(
-                        message = viewerStringResource("world_build_studio_local_texture_removed_pending", "Removed \"%1\$s\"",
+                        message = viewerStringResource(
+                            "world_build_studio_local_texture_removed_pending",
+                            "Removed \"%1\$s\"",
                             removedEntry.displayName,
                         ),
                         tone = StatusBadgeTone.NEUTRAL,
@@ -639,9 +641,8 @@ private fun LocalTextureEntryRow(
         }
     }
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerHigh,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("local_texture_entry_${entry.id}"),
@@ -658,7 +659,7 @@ private fun LocalTextureEntryRow(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
+                        .clip(LocalLinkpointLook.current.badgeShape)
                         .background(cs.surfaceContainerHighest)
                         .testTag("local_texture_thumb_${entry.id}"),
                     contentAlignment = Alignment.Center,

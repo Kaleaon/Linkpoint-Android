@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -291,6 +292,12 @@ fun AvatarQualityBudgetControls(
     safetyCeilingActive: Boolean,
     testTagPrefix: String,
     modifier: Modifier = Modifier,
+    pbrAutoDisabledForVulkan: Boolean = false,
+    pbrMaterialsBadgeKey: GraphicsCapabilityBadgeKey? = if (pbrAutoDisabledForVulkan) {
+        GraphicsCapabilityBadgeKey.VULKAN_BELOW_1_2
+    } else {
+        null
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -359,6 +366,7 @@ fun AvatarQualityBudgetControls(
             }
         }
 
+        val pbrBadgeLabel = pbrMaterialsBadgeKey?.localizedLabel()
         ThemedCard(
             containerColor = cs.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),
@@ -367,16 +375,36 @@ fun AvatarQualityBudgetControls(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(lookDensity.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = viewerStringResource("settings_graphics_avatar_pbr_mode_label", "Avatar PBR Materials"),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = cs.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (pbrBadgeLabel != null) {
+                        BackendCapabilityBadge(
+                            label = pbrBadgeLabel,
+                            modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_vulkan_badge"),
+                        )
+                    }
+                }
                 Text(
-                    text = viewerStringResource("settings_graphics_avatar_pbr_mode_label", "Avatar PBR Materials"),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = if (safetyCeilingActive && (avatarPbrMaterialsMode == AvatarPbrMaterialsMode.MATCH_WORLD || avatarPbrMaterialsMode == AvatarPbrMaterialsMode.FULL)) {
-                        viewerStringResource("settings_graphics_avatar_pbr_mode_summary_ceiling", "Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.")
-                    } else {
-                        viewerStringResource("settings_graphics_avatar_pbr_mode_summary", "Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.")
+                    text = when {
+                        pbrAutoDisabledForVulkan -> viewerStringResource(
+                            "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2",
+                            "Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.",
+                        )
+
+                        safetyCeilingActive && (avatarPbrMaterialsMode == AvatarPbrMaterialsMode.MATCH_WORLD || avatarPbrMaterialsMode == AvatarPbrMaterialsMode.FULL) ->
+                            viewerStringResource("settings_graphics_avatar_pbr_mode_summary_ceiling", "Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.")
+
+                        else ->
+                            viewerStringResource("settings_graphics_avatar_pbr_mode_summary", "Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
@@ -390,8 +418,9 @@ fun AvatarQualityBudgetControls(
                 ) {
                     for (mode in AvatarPbrMaterialsMode.entries) {
                         ThemedChip(
-                            label = stringResource(mode.shortLabelRes),
+                            label = if (ViewerResourceBridge.isInstalled) stringResource(mode.shortLabelRes) else mode.shortLabel,
                             selected = avatarPbrMaterialsMode == mode,
+                            enabled = !pbrAutoDisabledForVulkan || mode == AvatarPbrMaterialsMode.OFF,
                             role = Role.RadioButton,
                             onClick = { onAvatarPbrMaterialsModeChange(mode) },
                             modifier = Modifier.testTag("${testTagPrefix}_avatar_pbr_mode_${mode.name.lowercase()}"),

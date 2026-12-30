@@ -1184,6 +1184,17 @@ class WorldRenderer(
 
     internal var lastPbrMaterialsEnabled: Boolean = true
 
+    /** Whether glTF 2.0 PBR materials are auto-disabled due to a Vulkan driver below 1.2. */
+    @Volatile override var pbrAutoDisabledForVulkan: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal var lastPbrAutoDisabledForVulkan: Boolean = false
+
     @Volatile override var avatarLodFactor: Float = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
         set(value) {
             val clamped = RenderSettingBounds.clampAvatarLodFactor(value)
@@ -1236,6 +1247,7 @@ class WorldRenderer(
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
         batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
+        pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan,
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
@@ -1244,6 +1256,16 @@ class WorldRenderer(
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
             pbrMaterialsEnabled
+        }
+    }
+
+    internal fun resolveExtendedPbrPassesAllowed(o: SimObject, hud: Boolean = false): Boolean {
+        if (hud || o.isAvatar) return true
+        val attachRoot = session.scene.attachmentRoot(o)
+        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+            resolveAvatarQualityPolicy().avatarPbrExtendedPassesAllowed
+        } else {
+            true
         }
     }
 

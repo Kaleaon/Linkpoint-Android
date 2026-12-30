@@ -32,6 +32,24 @@ internal fun shouldCancelActiveTouchGestures(
     hudLoupeActive: Boolean,
 ): Boolean = (!isActive || isInPip) || (anyOverlayOpen && !hudLoupeActive)
 
+internal fun shouldShowDofTapFocusReticleOverlay(
+    activeTool: ActiveWorldTool,
+    dofEnabled: Boolean,
+    zenMode: Boolean,
+    capturingPhoto: Boolean,
+    capturing360: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    showSnapshotPreview: Boolean,
+): Boolean = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+    dofEnabled &&
+    !zenMode &&
+    !capturingPhoto &&
+    !capturing360 &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !hud2dEditLayoutMode &&
+    !showSnapshotPreview
+
 @Composable
 internal fun WorldScreenState.WorldViewportAndOverlayHost(
     onHudSharedMediaHostChanged: (ViewGroup) -> Unit,
@@ -185,7 +203,17 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         val showStandardWorldHud = isActive && !isInPip && !theaterCockpitActive
         if (showStandardWorldHud) {
             WorldViewportLabelsAndReticle(boxScope = this)
-            if (activeTool == ActiveWorldTool.PHOTOTOOLS && cinematicLook.dofEnabled) {
+            if (shouldShowDofTapFocusReticleOverlay(
+                    activeTool = activeTool,
+                    dofEnabled = cinematicLook.dofEnabled,
+                    zenMode = zenMode,
+                    capturingPhoto = capturingPhoto,
+                    capturing360 = capturing360,
+                    isHidingCaptureOverlaysForSnapshot = isHidingCaptureOverlaysForSnapshot,
+                    hud2dEditLayoutMode = hud2dEditLayoutMode,
+                    showSnapshotPreview = showSnapshotPreview,
+                )
+            ) {
                 val liveDofDist by renderer.liveDofFocusDistanceMeters.collectAsStateWithLifecycle()
                 DofTapFocusReticleOverlay(
                     cinematicLook = cinematicLook,
@@ -219,6 +247,8 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             ),
                         )
                     },
+                    safeAreaInsets = WindowInsets.safeDrawing,
+                    shellOverlayInsets = shellOverlayInsets,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -240,7 +270,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 keypadActive = keypadActive,
             )
             WorldRadialAndCaptureOverlays(boxScope = this)
-            if (hudLoupeActive) {
+            if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
                     reticleX = hudLoupeX,

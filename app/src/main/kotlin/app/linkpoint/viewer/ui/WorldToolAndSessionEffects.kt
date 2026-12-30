@@ -590,6 +590,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             camControlsExpanded = false
             activeTool = ActiveWorldTool.NONE
             hudMenuOpen = false
+            clearHudLoupeSession()
+            renderer.cancelActiveTouchGestures()
             selectedPick = null
             sharedMediaTarget = null
             inspectAvatarAttachmentsTarget = null

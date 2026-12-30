@@ -727,9 +727,7 @@ internal fun ParcelGroupAccessCard(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -804,9 +802,7 @@ internal fun ParcelAccountVerificationGatesCard(
     val denyAgeUnverified = (draft.flags and ParcelFlags.DENY_AGEUNVERIFIED) != 0L
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()

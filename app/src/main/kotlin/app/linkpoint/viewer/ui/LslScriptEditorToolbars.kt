@@ -757,12 +757,11 @@ private fun SymbolAccessoryKey(
     ThemedSurface(
         onClick = onClick,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+        shape = LocalLinkpointLook.current.tileShape,
         useDefaultBorder = false,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(LocalLinkpointLook.current.tileShape)
             .semantics {
                 role = Role.Button
                 onClick(label = contentDesc, action = null)
@@ -877,7 +876,7 @@ internal fun LslScriptDiagnosticsList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .audioClickable(
                             role = Role.Button,
                             onClickLabel = jumpLabel,
@@ -953,7 +952,7 @@ internal fun LslScriptDiagnosticsList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .clip(MaterialTheme.shapes.small)
+                        .clip(LocalLinkpointLook.current.tileShape)
                         .audioClickable(
                             role = Role.Button,
                             onClickLabel = jumpLabel,
@@ -1000,7 +999,7 @@ internal fun LslScriptDiagnosticsList(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(LocalLinkpointLook.current.tileShape)
                     .audioClickable(
                         role = Role.Button,
                         onClickLabel = jumpLabel,

@@ -784,7 +784,6 @@ private fun TeleportSlurlResolverCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("teleport_resolver_card"),
@@ -935,7 +934,6 @@ internal fun TeleportLandmarkCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("teleport_landmark_card_${item.id}"),
@@ -1073,7 +1071,6 @@ private fun TeleportHistoryCard(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.borderStroke(cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("teleport_history_card_${entry.regionName}_${entry.timestampMs}"),
@@ -1161,7 +1158,6 @@ internal fun TeleportMetadataBadgesRow(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.tileShape,
                 containerColor = cs.surfaceContainerHigh,
-                border = look.borderStroke(cs.outlineVariant),
                 modifier = Modifier.testTag("${tagPrefix}_maturity_$itemKey"),
             ) {
                 Text(

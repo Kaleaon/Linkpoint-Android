@@ -91,6 +91,7 @@ import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.theme.resolveSegmentedTextActiveUnderlineWidth
 import app.linkpoint.viewer.theme.resolveSegmentedTextHairlineWidth
 import app.linkpoint.viewer.ui.LocalCompactNavBarAvailableWidth
+import app.linkpoint.viewer.ui.StargateChevronLockBar
 import app.linkpoint.viewer.ui.currentLinkpointWindowClass
 import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
@@ -116,8 +117,11 @@ fun resolveSegmentedSubViewBarContainerBorder(
     useFrostedGlass: Boolean = false,
     nestedInFrostedHost: Boolean = false,
     useHudScrim: Boolean = false,
+    isStargateCommand: Boolean = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.STARGATE_COMMAND,
 ): BorderStroke? = when {
     isPipBoy -> null
+
+    isStargateCommand -> null
 
     useFrostedGlass -> null
 
@@ -530,6 +534,7 @@ data class SegmentedSelectorVisualTokens(
     val isCompactMetroPivot: Boolean,
     val isRetroBevel: Boolean,
     val isSkeuomorphBevel: Boolean,
+    val isStargateCommand: Boolean,
     val segShape: Shape,
     val containerColor: Color,
     val containerBorder: BorderStroke?,
@@ -548,6 +553,8 @@ data class SegmentedSelectorVisualTokens(
     val frostedActiveBorder: Color,
     val pipBoyRuleWidth: Dp,
     val pipBoyDividerColor: Color,
+    val stargateActiveLockBarColor: Color,
+    val stargateInactiveLockBarColor: Color,
 )
 
 fun resolveSegmentedSelectorVisualTokens(
@@ -571,6 +578,7 @@ fun resolveSegmentedSelectorVisualTokens(
     val segShape = if (isPipBoy) RectangleShape else look.segShape
     val isRetroBevel = !isPipBoy && look.usesRetroBevelChrome()
     val isSkeuomorphBevel = !isPipBoy && look.usesSkeuomorphTactileBevel()
+    val isStargateCommand = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.STARGATE_COMMAND
     val pipBoyRuleWidth = look.panelBorder?.width ?: 1.5.dp
     val pipBoySurface = colorScheme.surface
     val activeContainer = if (isPipBoy) colorScheme.primary else look.segActiveContainer
@@ -648,6 +656,22 @@ fun resolveSegmentedSelectorVisualTokens(
         useFrostedGlass = useFrostedGlass,
         nestedInFrostedHost = nestedInFrostedHost,
         useHudScrim = useHudScrim,
+        isStargateCommand = isStargateCommand,
+    )
+    val stargateOpaqueContainerColor = if (containerColor.alpha > 0f) {
+        containerColor.copy(alpha = 1f)
+    } else {
+        colorScheme.surfaceContainer.copy(alpha = 1f)
+    }
+    val stargateActiveLockBarColor = ColorContrast.ensureMinContrast(
+        fg = activeContent,
+        bg = activeContainer.copy(alpha = 1f),
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    val stargateInactiveLockBarColor = ColorContrast.ensureMinContrast(
+        fg = colorScheme.outlineVariant,
+        bg = stargateOpaqueContainerColor,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
     )
     val containerShape = when {
         isPipBoy -> RectangleShape
@@ -694,6 +718,7 @@ fun resolveSegmentedSelectorVisualTokens(
         isCompactMetroPivot = isCompactMetroPivot,
         isRetroBevel = isRetroBevel,
         isSkeuomorphBevel = isSkeuomorphBevel,
+        isStargateCommand = isStargateCommand,
         segShape = segShape,
         containerColor = containerColor,
         containerBorder = containerBorder,
@@ -712,6 +737,8 @@ fun resolveSegmentedSelectorVisualTokens(
         frostedActiveBorder = frostedActiveBorder,
         pipBoyRuleWidth = pipBoyRuleWidth,
         pipBoyDividerColor = pipBoyContrastTokens?.sectionDivider ?: colorScheme.primary,
+        stargateActiveLockBarColor = stargateActiveLockBarColor,
+        stargateInactiveLockBarColor = stargateInactiveLockBarColor,
     )
 }
 
@@ -775,6 +802,7 @@ fun <T> ThemedSegmentedSelector(
     val segShape = tokens.segShape
     val isRetroBevel = tokens.isRetroBevel
     val isSkeuomorphBevel = tokens.isSkeuomorphBevel
+    val isStargateCommand = tokens.isStargateCommand
     val pipBoyRuleWidth = tokens.pipBoyRuleWidth
     val activeContainer = tokens.activeContainer
     val activeContent = tokens.activeContent
@@ -805,6 +833,18 @@ fun <T> ThemedSegmentedSelector(
         .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding)
         .then(
             when {
+                isStargateCommand -> Modifier.stargateTacticalFrameForSurface(
+                    accentColor = cs.primary,
+                    containerColor = if (containerColor.alpha > 0f) {
+                        containerColor.copy(alpha = 1f)
+                    } else {
+                        cs.surfaceContainer.copy(alpha = 1f)
+                    },
+                    colorScheme = cs,
+                    chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+                    showChevronNotches = false,
+                )
+
                 isRetroBevel && segStyle == SegStyle.FILL -> Modifier.retroBevelChrome(
                     look = look,
                     polarity = RetroBevelPolarity.SUNKEN,
@@ -1255,6 +1295,10 @@ fun <T> ThemedSegmentedSelector(
                                     .semantics(mergeDescendants = true) {}
                                     .clip(segShape)
                                     .then(segmentFillModifier)
+                                    .linkpointFocusRingIndicator(
+                                        segmentInteractionSource,
+                                        shape = segShape,
+                                    )
                                     .retroBevelChrome(
                                         look = look,
                                         polarity = segmentBevelPolarity,
@@ -1273,10 +1317,6 @@ fun <T> ThemedSegmentedSelector(
                                         },
                                     )
                                     .then(underlineModifier)
-                                    .linkpointFocusRingIndicator(
-                                        segmentInteractionSource,
-                                        shape = segShape,
-                                    )
                                     .then(
                                         if (optionContentDescription != null) {
                                             Modifier.semantics {
@@ -1317,37 +1357,70 @@ fun <T> ThemedSegmentedSelector(
                                     else -> Alignment.Center
                                 },
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                ) {
-                                    val indicatorColor = option.leadingIndicatorColor
-                                    if (indicatorColor != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(SEGMENTED_OPTION_INDICATOR_SIZE_DP)
-                                                .clip(look.hudStatusIndicatorShape)
-                                                .background(indicatorColor),
-                                        )
-                                    }
-                                    val optionIcon = option.icon
-                                    if (optionIcon != null && segStyle != SegStyle.PIVOT) {
-                                        Icon(
-                                            imageVector = optionIcon,
-                                            contentDescription = null,
-                                            tint = segFg,
-                                            modifier = Modifier.size(SEGMENTED_OPTION_ICON_SIZE_DP),
-                                        )
-                                    }
-                                    val optionSubtitle = option.subtitle
-                                    if (optionSubtitle != null) {
-                                        Column(
-                                            horizontalAlignment = if (isCompactMetroPivot || segStyle == SegStyle.PIVOT) {
-                                                Alignment.Start
-                                            } else {
-                                                Alignment.CenterHorizontally
-                                            },
-                                        ) {
+                                val segmentContentRow: @Composable () -> Unit = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                    ) {
+                                        val indicatorColor = option.leadingIndicatorColor
+                                        if (indicatorColor != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(SEGMENTED_OPTION_INDICATOR_SIZE_DP)
+                                                    .clip(look.hudStatusIndicatorShape)
+                                                    .background(indicatorColor),
+                                            )
+                                        }
+                                        val optionIcon = option.icon
+                                        if (optionIcon != null && segStyle != SegStyle.PIVOT) {
+                                            Icon(
+                                                imageVector = optionIcon,
+                                                contentDescription = null,
+                                                tint = segFg,
+                                                modifier = Modifier.size(SEGMENTED_OPTION_ICON_SIZE_DP),
+                                            )
+                                        }
+                                        val optionSubtitle = option.subtitle
+                                        if (optionSubtitle != null) {
+                                            Column(
+                                                horizontalAlignment = if (isCompactMetroPivot || segStyle == SegStyle.PIVOT) {
+                                                    Alignment.Start
+                                                } else {
+                                                    Alignment.CenterHorizontally
+                                                },
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (isPipBoy && selected) {
+                                                        PipBoyTerminalPromptPrefix(
+                                                            glyph = "> ",
+                                                            style = textStyle,
+                                                            fontWeight = textWeight,
+                                                            letterSpacing = textLetterSpacing,
+                                                            color = segFg,
+                                                            testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = baseLabel,
+                                                        style = textStyle,
+                                                        fontWeight = textWeight,
+                                                        letterSpacing = textLetterSpacing,
+                                                        color = segFg,
+                                                        maxLines = 1,
+                                                        softWrap = !useScroll,
+                                                        overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                                Text(
+                                                    text = optionSubtitle,
+                                                    style = subtitleTextStyle,
+                                                    color = segFg,
+                                                    maxLines = 1,
+                                                    softWrap = !useScroll,
+                                                    overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        } else {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 if (isPipBoy && selected) {
                                                     PipBoyTerminalPromptPrefix(
@@ -1370,42 +1443,42 @@ fun <T> ThemedSegmentedSelector(
                                                     overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
                                                 )
                                             }
-                                            Text(
-                                                text = optionSubtitle,
-                                                style = subtitleTextStyle,
-                                                color = segFg,
-                                                maxLines = 1,
-                                                softWrap = !useScroll,
-                                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                            )
                                         }
+                                        if (option.badgeCount > 0) {
+                                            LinkpointBadge(count = option.badgeCount, tag = option.badgeTag)
+                                        }
+                                    }
+                                }
+                                if (isStargateCommand) {
+                                    val lockActiveColor = if (enabled) {
+                                        tokens.stargateActiveLockBarColor
                                     } else {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            if (isPipBoy && selected) {
-                                                PipBoyTerminalPromptPrefix(
-                                                    glyph = "> ",
-                                                    style = textStyle,
-                                                    fontWeight = textWeight,
-                                                    letterSpacing = textLetterSpacing,
-                                                    color = segFg,
-                                                    testTagValue = option.testTag?.let { "${it}_pipboy_prompt" },
-                                                )
-                                            }
-                                            Text(
-                                                text = baseLabel,
-                                                style = textStyle,
-                                                fontWeight = textWeight,
-                                                letterSpacing = textLetterSpacing,
-                                                color = segFg,
-                                                maxLines = 1,
-                                                softWrap = !useScroll,
-                                                overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                            )
-                                        }
+                                        stateTokens.chipDisabledSelectedContentColor
                                     }
-                                    if (option.badgeCount > 0) {
-                                        LinkpointBadge(count = option.badgeCount, tag = option.badgeTag)
+                                    val lockInactiveColor = if (enabled) {
+                                        tokens.stargateInactiveLockBarColor
+                                    } else {
+                                        stateTokens.chipDisabledContentColor
                                     }
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(
+                                            look.densityTokens.microSpacing,
+                                            Alignment.CenterVertically,
+                                        ),
+                                    ) {
+                                        StargateChevronLockBar(
+                                            active = selected,
+                                            activeColor = lockActiveColor,
+                                            inactiveColor = lockInactiveColor,
+                                            modifier = option.testTag?.let {
+                                                Modifier.testTag("${it}_stargate_chevron_lock")
+                                            } ?: Modifier,
+                                        )
+                                        segmentContentRow()
+                                    }
+                                } else {
+                                    segmentContentRow()
                                 }
                             }
                         }
