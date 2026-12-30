@@ -155,7 +155,12 @@ fun ColumnScope.LoginGridSelectorField(
                     enabled = !working,
                     onClick = { onSelectGrid(g.key) },
                     stateDescription = if (latencyMs != null) {
-                        "$healthLabel, ${viewerStringResource("shell_help_grid_health_latency_ms", "%1\$d ms", latencyMs)}"
+                        val latencyText = viewerStringResource(
+                            "shell_help_grid_health_latency_ms",
+                            "%1\$d ms",
+                            latencyMs,
+                        )
+                        "$healthLabel, $latencyText"
                     } else {
                         healthLabel
                     },
@@ -168,7 +173,11 @@ fun ColumnScope.LoginGridSelectorField(
                     trailingContent = if (latencyMs != null) {
                         {
                             Text(
-                                text = viewerStringResource("shell_help_grid_health_latency_ms", "%1\$d ms", latencyMs),
+                                text = viewerStringResource(
+                                    "shell_help_grid_health_latency_ms",
+                                    "%1\$d ms",
+                                    latencyMs,
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),
@@ -196,7 +205,12 @@ fun ColumnScope.LoginGridSelectorField(
                         enabled = !working,
                         onClick = { onSelectGrid(g.key) },
                         stateDescription = if (latencyMs != null) {
-                            "$healthLabel, ${viewerStringResource("shell_help_grid_health_latency_ms", "%1\$d ms", latencyMs)}"
+                            val latencyText = viewerStringResource(
+                                "shell_help_grid_health_latency_ms",
+                                "%1\$d ms",
+                                latencyMs,
+                            )
+                            "$healthLabel, $latencyText"
                         } else {
                             healthLabel
                         },
@@ -209,7 +223,11 @@ fun ColumnScope.LoginGridSelectorField(
                         trailingContent = if (latencyMs != null) {
                             {
                                 Text(
-                                    text = viewerStringResource("shell_help_grid_health_latency_ms", "%1\$d ms", latencyMs),
+                                    text = viewerStringResource(
+                                        "shell_help_grid_health_latency_ms",
+                                        "%1\$d ms",
+                                        latencyMs,
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = cs.onSurfaceVariant,
                                     modifier = Modifier.testTag("login_grid_health_latency_${g.key}"),

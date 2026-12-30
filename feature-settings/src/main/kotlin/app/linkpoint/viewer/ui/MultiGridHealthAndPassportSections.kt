@@ -15,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +71,6 @@ fun gridHealthBadgeTone(status: GridHealthStatus?): StatusBadgeTone = when (stat
 }
 
 @Composable
-@ReadOnlyComposable
 fun gridHealthStatusLabel(status: GridHealthStatus?): String = when (status) {
     GridHealthStatus.ONLINE -> viewerStringResource("shell_help_grid_health_online", "Online")
     GridHealthStatus.DEGRADED -> viewerStringResource("shell_help_grid_health_degraded", "Degraded")
@@ -392,10 +390,7 @@ fun HypergridPassportPanel(
                                 )
                                 if (entry.pinned) {
                                     ThemedStatusBadge(
-                                        label = viewerStringResource(
-                                            "shell_help_hypergrid_passport_pinned_badge",
-                                            "Pinned",
-                                        ),
+                                        label = viewerStringResource("shell_help_hypergrid_passport_pinned_badge", "Pinned"),
                                         tone = StatusBadgeTone.PRIMARY,
                                     )
                                 }

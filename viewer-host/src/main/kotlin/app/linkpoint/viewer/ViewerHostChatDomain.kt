@@ -161,6 +161,7 @@ interface ViewerHostChatDomain {
     fun activeChatSessionGridKey(): String?
     fun activeChatSessionAccountId(): UUID?
     fun canSendImTo(targetId: UUID?, targetName: String? = null): Boolean
+    fun canStartImTo(targetId: UUID?, targetName: String? = null): Boolean
     fun enqueuePrivateIm(
         peerId: UUID,
         text: String,
@@ -888,6 +889,14 @@ internal class ViewerHostChatDomainImpl(
      */
     override fun canSendImTo(targetId: UUID?, targetName: String?): Boolean = with(host) {
         canSendImToImpl(targetId = targetId, targetName = targetName)
+    }
+
+    /**
+     * Returns `true` if starting an IM thread with [targetId] / [targetName] is permitted under
+     * the active RLVa `@startim` rules (respecting `rlvaEnabled` and Linden Lab staff exemptions).
+     */
+    override fun canStartImTo(targetId: UUID?, targetName: String?): Boolean = with(host) {
+        canStartImToImpl(targetId = targetId, targetName = targetName)
     }
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */

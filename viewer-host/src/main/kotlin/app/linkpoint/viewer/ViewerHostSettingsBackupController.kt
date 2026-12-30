@@ -5,7 +5,6 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.env.AuroraRenderSettings
-import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.viewer.audio.AudioSettings
@@ -19,7 +18,6 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.TypedPrefValue
-import app.linkpoint.viewer.data.alwaysShowFriends
 import app.linkpoint.viewer.data.antiSpamEnabled
 import app.linkpoint.viewer.data.antiSpamEventThreshold
 import app.linkpoint.viewer.data.antiSpamIncludeOwnObjects
@@ -35,10 +33,6 @@ import app.linkpoint.viewer.data.autoResponseMutedMessage
 import app.linkpoint.viewer.data.autoResponseNonFriendsEnabled
 import app.linkpoint.viewer.data.autoResponseNonFriendsMessage
 import app.linkpoint.viewer.data.autoSendDictatedChat
-import app.linkpoint.viewer.data.avatarGroupTitleMode
-import app.linkpoint.viewer.data.avatarNameplateBriefSeconds
-import app.linkpoint.viewer.data.avatarNameplateMode
-import app.linkpoint.viewer.data.avatarPhysicsDetail
 import app.linkpoint.viewer.data.awayMessage
 import app.linkpoint.viewer.data.batterySaverEnabled
 import app.linkpoint.viewer.data.biometricPaymentConfirmEnabled
@@ -65,23 +59,17 @@ import app.linkpoint.viewer.data.chatTranslationAutoThreadIds
 import app.linkpoint.viewer.data.chatTranslationLocalAuto
 import app.linkpoint.viewer.data.chatTranslationTargetLanguage
 import app.linkpoint.viewer.data.chatTranslationWifiOnly
-import app.linkpoint.viewer.data.colorizeContactSetNameplates
 import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.developerModeEnabled
 import app.linkpoint.viewer.data.disableCameraConstraints
 import app.linkpoint.viewer.data.displayNameFormat
-import app.linkpoint.viewer.data.drawDistanceMeters
-import app.linkpoint.viewer.data.dynamicResolutionEnabled
 import app.linkpoint.viewer.data.exportSettingsBackup
-import app.linkpoint.viewer.data.frameRateCapKey
 import app.linkpoint.viewer.data.friendPresenceLocalChat
 import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.gamepadRumbleEnabled
-import app.linkpoint.viewer.data.gpuSkinningEnabled
 import app.linkpoint.viewer.data.handheldGyroEnabled
 import app.linkpoint.viewer.data.hapticFeedbackEnabled
-import app.linkpoint.viewer.data.highlightFriendsNameplates
 import app.linkpoint.viewer.data.hudToolbarLayoutSettings
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.inputConfigRaw
@@ -105,9 +93,6 @@ import app.linkpoint.viewer.data.loadRlvaTrustedOwners
 import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.loadSavedGraphicsPresets
 import app.linkpoint.viewer.data.loadVoiceProcessingSettings
-import app.linkpoint.viewer.data.lodFactor
-import app.linkpoint.viewer.data.maxAvatarComplexity
-import app.linkpoint.viewer.data.maxDrawnObjects
 import app.linkpoint.viewer.data.maxTextureDimension
 import app.linkpoint.viewer.data.migrateUnifiedLindenSalesThresholdIfNeeded
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
@@ -129,7 +114,6 @@ import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.data.performanceMonitorEnabled
 import app.linkpoint.viewer.data.playTypingAnimation
-import app.linkpoint.viewer.data.predictiveTexturePreloading
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.quickTouchEnabled
 import app.linkpoint.viewer.data.radarAlertChatRange
@@ -151,35 +135,26 @@ import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
 import app.linkpoint.viewer.data.sendImTypingIndicators
 import app.linkpoint.viewer.data.sendLocalTypingIndicators
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
-import app.linkpoint.viewer.data.shadowResolutionScale
 import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
-import app.linkpoint.viewer.data.showOwnNameplate
-import app.linkpoint.viewer.data.showRenderStats
-import app.linkpoint.viewer.data.stereoPreviewEnabled
 import app.linkpoint.viewer.data.syncAndroidDndToBusy
 import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
 import app.linkpoint.viewer.data.vramBudgetMb
-import app.linkpoint.viewer.data.vsyncModeKey
 import app.linkpoint.viewer.data.wayfindingHapticsEnabled
 import app.linkpoint.viewer.data.wayfindingHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsEnabled
 import app.linkpoint.viewer.data.worldHapticsIntensity
 import app.linkpoint.viewer.data.worldHapticsQuietMode
 import app.linkpoint.viewer.data.writeDebugSetting
-import app.linkpoint.viewer.data.xrHeadTrackingEnabled
-import app.linkpoint.viewer.data.xrIpdMm
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.CustomThemeJsonCodec
 import app.linkpoint.viewer.wear.WearPresencePublisher
 import app.linkpoint.viewer.world.FilamentGraphicsApi
-import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
-import app.linkpoint.viewer.world.VSyncMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -289,29 +264,10 @@ class ViewerHostSettingsBackupController(
         if (cachedVulkanCapability.gpuRenderer.isBlank()) {
             host.refreshRenderBackendCapabilityAsync()
         }
-        host.dynamicSkyIbl.value = prefs.dynamicSkyIbl
-        host.pbrMaterialsEnabled.value = prefs.pbrMaterialsEnabled
-        host.shadowDetail.value = prefs.shadowDetail
-        host.shadowResolutionScale.value = prefs.shadowResolutionScale
-        host.glowOn.value = prefs.glowOn
-        host.showHoverText.value = prefs.showHoverText
-        host.showAvatarNameplates.value = prefs.showAvatarNameplates
-        host.avatarNameplateMode.value = prefs.avatarNameplateMode
-        host.avatarNameplateBriefSeconds.value = prefs.avatarNameplateBriefSeconds
-        host.avatarGroupTitleMode.value = prefs.avatarGroupTitleMode
-        host.showOwnNameplate.value = prefs.showOwnNameplate
-        host.highlightFriendsNameplates.value = prefs.highlightFriendsNameplates
-        host.colorizeContactSetNameplates.value = prefs.colorizeContactSetNameplates
-        host.showChatBubbles.value = prefs.showChatBubbles
-        host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
-        host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds
-        host.showObjectChatBubbles.value = prefs.showObjectChatBubbles
+        RenderingPrefBindings.rehydrateAll(host, prefs)
         host.chatFontSize.value = prefs.chatFontSize
         host.showChatTimestamps.value = prefs.showChatTimestamps
         host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
-        host.showPropertyLines.value = prefs.showPropertyLines
-        host.showLandOwners.value = prefs.showLandOwners
-        host.banLineMode.value = prefs.banLineMode
         host.renderDebugFilter.value = host.renderDebugFilter.value.copy(
             renderFriendsOnly = prefs.renderFriendsOnly,
             showPropertyLines = prefs.showPropertyLines,
@@ -319,37 +275,13 @@ class ViewerHostSettingsBackupController(
             banLineMode = prefs.banLineMode,
         )
         host.syncPrivacyShieldFromPrefs()
-        host.antiAliasingMode.value = prefs.antiAliasingMode
-        host.ssaoQuality.value = prefs.ssaoQuality
-        host.ssrEnabled.value = prefs.ssrEnabled
         host.vramBudgetMb.value = prefs.vramBudgetMb
         host.applyRenderMemoryBudget(prefs.vramBudgetMb)
         host.applyMaxTextureDimension(prefs.maxTextureDimension)
-        host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
-        host.avatarPhysicsDetail.value = prefs.avatarPhysicsDetail
-        host.alwaysShowFriends.value = prefs.alwaysShowFriends
-        host.renderFriendsOnly.value = prefs.renderFriendsOnly
         val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
         host.avatarOverrideRecords.value = reloadedAvatarOverrides
         host.avatarOverrides.value = reloadedAvatarOverrides.mapValues { it.value.override }
-        host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
-        host.gpuSkinningEnabled.value = prefs.gpuSkinningEnabled
-        host.drawDistanceMeters.value = prefs.drawDistanceMeters
-        host.maxDrawnObjects.value = prefs.maxDrawnObjects
-        host.lodFactor.value = prefs.lodFactor
-        host.dynamicResolutionEnabled.value = prefs.dynamicResolutionEnabled
-        host.batterySaverEnabled.value = prefs.batterySaverEnabled
         host.displayPowerMonitor.updateAppBatterySaver(prefs.batterySaverEnabled)
-        host.vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
-        host._frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
-        host.predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
-        host.keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
-        host.pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
-        host.showRenderStats.value = prefs.showRenderStats
-        host.showLagMeter.value = prefs.showLagMeter
-        host.telemetryVerbosity.value = prefs.telemetryVerbosity
-        host.xrIpdMm.value = prefs.xrIpdMm
-        host.xrHeadTrackingEnabled.value = prefs.xrHeadTrackingEnabled
         host.savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()
         host.cameraBookmarks.value = prefs.loadCameraBookmarks()
         host.cameraRails.value = prefs.loadCameraRails()
@@ -364,7 +296,6 @@ class ViewerHostSettingsBackupController(
             progressiveAvatarStreaming = prefs.auroraProgressiveAvatarStreaming,
             avatarLoadingSilhouetteMode = prefs.auroraAvatarLoadingSilhouetteMode,
         ).normalized()
-        host.weatherSettings.value = WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings()
         host.phototoolsSkyState.value = prefs.loadPhototoolsSkyState()
         host.cinematicLook.value = prefs.loadCinematicLook()
         host.savedLookPresets.value = prefs.loadSavedLookPresets()

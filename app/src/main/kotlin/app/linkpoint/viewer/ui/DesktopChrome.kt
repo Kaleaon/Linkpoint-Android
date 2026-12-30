@@ -726,6 +726,7 @@ internal fun DesktopMenuButtonsRow(
             floaters = desktopChrome.floaters,
             canUndo = desktopChrome.canUndoBuild,
             canRedo = desktopChrome.canRedoBuild,
+            isConnected = desktopChrome.isConnected,
         )
         if (nextState != navState) {
             navState = nextState
@@ -1739,6 +1740,7 @@ internal fun DesktopTaskbar(
                                 minWidth = widthCaps.chatMinWidth,
                                 maxWidth = widthCaps.chatMaxWidth,
                                 height = DESKTOP_CHAT_INPUT_HEIGHT,
+                                enabled = desktop.isConnected,
                                 onReturnFocusToViewport = desktop.onReturnFocusToViewport,
                                 shape = quickChatShape,
                             )

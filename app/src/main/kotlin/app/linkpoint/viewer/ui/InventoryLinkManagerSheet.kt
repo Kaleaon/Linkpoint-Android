@@ -23,9 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -779,6 +781,10 @@ internal fun InventoryLinkManagerSheetContent(
                         }
                     }
                 }
+                val latestSourceCard by rememberUpdatedState(sourceCard)
+                val movableSourceCard = remember {
+                    movableContentOf { latestSourceCard() }
+                }
                 if (unifiedScroll && linkMatches.size <= LINK_MANAGER_UNIFIED_NON_LAZY_CAP) {
                     Column(
                         modifier = Modifier
@@ -786,7 +792,7 @@ internal fun InventoryLinkManagerSheetContent(
                             .padding(horizontal = density.screenPadding),
                         verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
                     ) {
-                        sourceCard()
+                        movableSourceCard()
                         if (source == null) {
                             EmptyStateNote(text = stringResource(R.string.link_manager_empty_find_no_source))
                         } else if (linkMatches.isEmpty()) {
@@ -824,7 +830,7 @@ internal fun InventoryLinkManagerSheetContent(
                         verticalArrangement = Arrangement.spacedBy(cardStackSpacing),
                     ) {
                         item(key = "find_source_card") {
-                            sourceCard()
+                            movableSourceCard()
                         }
 
                         if (source == null) {

@@ -1949,7 +1949,7 @@ fun ThemedSectionTitle(
                     metallic = LocalLinkpoint.current.metallic,
                     fallbackAccent = titleColor,
                     showSteppedTicks = true,
-                    surfaceBackground = cs.surface,
+                    surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: cs.surface,
                 )
             }
 
