@@ -571,10 +571,13 @@ internal class GlesPlanarReflectionCullingState {
     val mainOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val mainTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val reflOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val reflTransmissiveScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(64)
     val reflTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val planarMirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val planarMirrorTransmissiveScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(64)
     val planarMirrorTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val localProbeOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val localProbeTransmissiveScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(64)
     val transparentSortScratch = GlesTransparentSortScratch(128)
 
     private var cacheValid = false
@@ -752,6 +755,19 @@ internal class GlesPlanarReflectionCullingState {
         allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
     )
 
+    fun filterReflectionTransmissive(
+        transmissive: List<GlesDrawItem<GlesMeshBuffer>>,
+        cameraPos: FloatArray? = null,
+    ): List<GlesDrawItem<GlesMeshBuffer>> = filterTransparentDrawItemsForReflectionPass(
+        transparentItems = transmissive,
+        reflectionCuller = reflectionFrustumCuller,
+        reflectionOnlyLocalIds = waterReflectionOnlyLocalIds,
+        out = reflTransmissiveScratch,
+        allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        cameraPos = cameraPos,
+        sortScratch = transparentSortScratch,
+    )
+
     fun filterReflectionTransparent(
         transparent: List<GlesDrawItem<GlesMeshBuffer>>,
         cameraPos: FloatArray? = null,
@@ -773,6 +789,19 @@ internal class GlesPlanarReflectionCullingState {
         planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
     )
 
+    fun filterPlanarMirrorTransmissive(
+        transmissive: List<GlesDrawItem<GlesMeshBuffer>>,
+        cameraPos: FloatArray? = null,
+    ): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterTransmissiveDrawItemsForMirrorPass(
+        transmissiveItems = transmissive,
+        out = planarMirrorTransmissiveScratch,
+        frustumCuller = planarMirrorFrustumCuller,
+        allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        planarMirrorOnlyLocalIds = planarMirrorOnlyLocalIds,
+        cameraPos = cameraPos,
+        sortScratch = transparentSortScratch,
+    )
+
     fun filterPlanarMirrorTransparent(
         transparent: List<GlesDrawItem<GlesMeshBuffer>>,
         cameraPos: FloatArray? = null,
@@ -792,6 +821,19 @@ internal class GlesPlanarReflectionCullingState {
         probeVolume = localProbeCullingVolume,
         allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
         localProbeOnlyLocalIds = localProbeOnlyLocalIds,
+    )
+
+    fun filterLocalProbeTransmissive(
+        transmissive: List<GlesDrawItem<GlesMeshBuffer>>,
+        cameraPos: FloatArray? = null,
+    ): List<GlesDrawItem<GlesMeshBuffer>> = GlesPlanarMirrorPass.filterTransmissiveDrawItemsForLocalProbePass(
+        transmissiveItems = transmissive,
+        out = localProbeTransmissiveScratch,
+        probeVolume = localProbeCullingVolume,
+        allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        localProbeOnlyLocalIds = localProbeOnlyLocalIds,
+        cameraPos = cameraPos,
+        sortScratch = transparentSortScratch,
     )
 
     fun reset() {
@@ -988,6 +1030,7 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                 scratch = filteredOpaqueBatchScratch,
                 instancingEnabled = instancingEnabled,
             )
+            val reflTransmissive = reflectionCulling.filterReflectionTransmissive(buckets.transmissive, reflCamPos)
             val reflTransparent =
                 if (GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
                         deviceTier = deviceTier,
@@ -1013,6 +1056,17 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
                 viewProj = reflectionCulling.reflViewProjMat,
                 batches = reflOpaqueBatches,
                 counters = frameCounters,
+                suppressUnderwaterCamFog = suppressReflUnderwaterFog,
+            )
+            drawTransmissiveReflectionBucket(
+                items = reflTransmissive,
+                lib = lib,
+                tex = tex,
+                env = env,
+                aurora = aurora,
+                directToneMap = directToneMap,
+                cameraPos = reflCamPos,
+                viewProj = reflectionCulling.reflViewProjMat,
                 suppressUnderwaterCamFog = suppressReflUnderwaterFog,
             )
             if (reflTransparent.isNotEmpty()) {
@@ -1073,4 +1127,49 @@ internal fun GlesWorldRenderer.renderWaterPlanarReflectionPass(
         GLES20.glDepthMask(true)
     }
     return true
+}
+
+/**
+ * Draw filtered `buckets.transmissive` items inside an offscreen reflection pass using the IBL
+ * fallback blend state (`GL_SRC_ALPHA`, `GL_ONE_MINUS_SRC_ALPHA`), disabled depth writes, and
+ * `isTransparentPass = false`, restoring GL blend/depth/cull state in `finally`.
+ */
+internal fun GlesWorldRenderer.drawTransmissiveReflectionBucket(
+    items: List<GlesDrawItem<GlesMeshBuffer>>,
+    lib: GlesShaderLibrary,
+    tex: GlesTextureCache,
+    env: GlesEnvironmentPasses,
+    aurora: AuroraAtmosphereFrame,
+    directToneMap: Boolean,
+    cameraPos: FloatArray,
+    viewProj: FloatArray,
+    suppressUnderwaterCamFog: Boolean = false,
+) {
+    if (items.isEmpty()) return
+    GLES20.glEnable(GLES20.GL_BLEND)
+    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+    GLES20.glDepthMask(false)
+    GLES20.glEnable(GLES20.GL_CULL_FACE)
+    GLES20.glCullFace(GLES20.GL_BACK)
+    try {
+        drawBucket(
+            items,
+            lib,
+            tex,
+            env,
+            aurora,
+            directToneMap,
+            isTransparentPass = false,
+            cameraPos = cameraPos,
+            viewProj = viewProj,
+            counters = frameCounters,
+            suppressUnderwaterCamFog = suppressUnderwaterCamFog,
+        )
+    } finally {
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glCullFace(GLES20.GL_BACK)
+    }
 }
