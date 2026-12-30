@@ -40,11 +40,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.host.ViewerHostStringKey
 
 /**
  * Shared 48dp Undo and Redo icon buttons for [ThemedToolPanel] `headerActions` across

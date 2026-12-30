@@ -2319,11 +2319,10 @@ class RlvaSharedFolderAndVisionTest {
                 session.regionTransitionAttachmentGraceMs = 50L
                 session.connect(login)
                 session.setRlvaEnabled(true)
-                kotlinx.coroutines.withTimeout(5_000L) {
-                    while (session.attachmentStateReconciler.hasActiveRegionTransition()) {
-                        delay(10L)
-                    }
-                }
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "region transition settled",
+                ) { active -> !active }
 
                 val repo = InventoryRepository(aisClient = ais, udpDataSource = UdpInventoryDataSource())
                 ViewerSession::class.java.getDeclaredField("inventoryRepoOverrideForTest").apply { isAccessible = true }.set(session, repo)

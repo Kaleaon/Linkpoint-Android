@@ -26,11 +26,9 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -193,7 +191,7 @@ class BatchWearAttachmentBudgetTest {
                 for ((idx, item) in wornItems.withIndex()) {
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = idx + 1, add = true).isSuccess)
                 }
-                awaitCondition("initial attach packets drained") {
+                sim.awaitCondition("initial attach packets drained") {
                     sim.allRezzedAttachmentIds().size >= wornItems.size &&
                         sim.linkedInventoryTargetIds().size >= wornItems.size
                 }
@@ -265,7 +263,7 @@ class BatchWearAttachmentBudgetTest {
                 for ((idx, item) in wornItems.withIndex()) {
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = idx + 1, add = true).isSuccess)
                 }
-                awaitCondition("initial attach packets drained") {
+                sim.awaitCondition("initial attach packets drained") {
                     sim.allRezzedAttachmentIds().size >= wornItems.size &&
                         sim.linkedInventoryTargetIds().size >= wornItems.size
                 }
@@ -323,7 +321,7 @@ class BatchWearAttachmentBudgetTest {
                 for ((idx, item) in wornItems.withIndex()) {
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = idx + 1, add = true).isSuccess)
                 }
-                awaitCondition("initial attach packets drained") {
+                sim.awaitCondition("initial attach packets drained") {
                     sim.allRezzedAttachmentIds().size >= wornItems.size &&
                         sim.linkedInventoryTargetIds().size >= wornItems.size
                 }
@@ -375,7 +373,7 @@ class BatchWearAttachmentBudgetTest {
                 for ((idx, item) in wornItems.withIndex()) {
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = idx + 1, add = true).isSuccess)
                 }
-                awaitCondition("initial attach packets drained") {
+                sim.awaitCondition("initial attach packets drained") {
                     sim.allRezzedAttachmentIds().size >= wornItems.size &&
                         sim.linkedInventoryTargetIds().size >= wornItems.size
                 }
@@ -451,7 +449,7 @@ class BatchWearAttachmentBudgetTest {
                 for ((idx, item) in wornItems.withIndex()) {
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = idx + 1, add = true).isSuccess)
                 }
-                awaitCondition("initial attach packets drained") {
+                sim.awaitCondition("initial attach packets drained") {
                     sim.allRezzedAttachmentIds().size >= wornItems.size &&
                         sim.linkedInventoryTargetIds().size >= wornItems.size
                 }
@@ -546,7 +544,7 @@ class BatchWearAttachmentBudgetTest {
                 for ((idx, item) in wornItems.withIndex()) {
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = idx + 1, add = true).isSuccess)
                 }
-                awaitCondition("initial attach packets drained") {
+                sim.awaitCondition("initial attach packets drained") {
                     sim.allRezzedAttachmentIds().size >= wornItems.size &&
                         sim.linkedInventoryTargetIds().size >= wornItems.size
                 }
@@ -559,11 +557,11 @@ class BatchWearAttachmentBudgetTest {
                 assertEquals(4, (partialResult as OutfitActionResult.Success).itemCount)
                 val expectedAdmitted = packAttachments.take(3).map { it.id }
                 val expectedSkipped = packAttachments.drop(3).map { it.id }.toSet()
-                awaitCondition("folder wear rez packets") { sim.allRezzedAttachmentIds().size >= 3 }
+                sim.awaitCondition("folder wear rez packets") { sim.allRezzedAttachmentIds().size >= 3 }
                 assertEquals(expectedAdmitted, sim.allRezzedAttachmentIds())
                 assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
 
-                awaitCondition("folder wear COF links") { sim.linkedInventoryTargetIds().size >= 4 }
+                sim.awaitCondition("folder wear COF links") { sim.linkedInventoryTargetIds().size >= 4 }
                 val linkedIds = sim.linkedInventoryTargetIds()
                 assertTrue(packShirt.id in linkedIds)
                 for (id in expectedAdmitted) assertTrue(id in linkedIds)
@@ -684,7 +682,7 @@ class BatchWearAttachmentBudgetTest {
                 for ((idx, item) in wornItems.withIndex()) {
                     assertTrue(session.attachInventoryItemResult(item, attachmentPt = idx + 1, add = true).isSuccess)
                 }
-                awaitCondition("initial attach packets drained") {
+                sim.awaitCondition("initial attach packets drained") {
                     sim.allRezzedAttachmentIds().size >= wornItems.size &&
                         sim.linkedInventoryTargetIds().size >= wornItems.size
                 }
@@ -698,8 +696,8 @@ class BatchWearAttachmentBudgetTest {
                 // 1) @attachallover:PackOver=force -> 35 worn + 2 known + 3 unknown -> 2 known + 1 unknown fit (total = 38), 2 skipped.
                 val overEffects = session.rlva.processCommand(controllerId, "Controller", "@attachallover:PackOver=force")
                 session.dispatchRlvaEffects(overEffects)
-                awaitCondition("RLVa attachoverall rez packets") { sim.allRezzedAttachmentIds().size >= 3 }
-                awaitCondition("RLVa attachoverall COF links") { sim.linkedInventoryTargetIds().size >= 3 }
+                sim.awaitCondition("RLVa attachoverall rez packets") { sim.allRezzedAttachmentIds().size >= 3 }
+                sim.awaitCondition("RLVa attachoverall COF links") { sim.linkedInventoryTargetIds().size >= 3 }
 
                 assertEquals(listOf(known1.id, known2.id, unk1.id), sim.allRezzedAttachmentIds())
                 assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
@@ -722,8 +720,8 @@ class BatchWearAttachmentBudgetTest {
                 notices.clear()
                 val replaceEffects = session.rlva.processCommand(controllerId, "Controller", "@attachall:PackReplace=force")
                 session.dispatchRlvaEffects(replaceEffects)
-                awaitCondition("RLVa attachall rez packets") { sim.allRezzedAttachmentIds().size >= 3 }
-                awaitCondition("RLVa attachall COF links") { sim.linkedInventoryTargetIds().size >= 3 }
+                sim.awaitCondition("RLVa attachall rez packets") { sim.allRezzedAttachmentIds().size >= 3 }
+                sim.awaitCondition("RLVa attachall COF links") { sim.linkedInventoryTargetIds().size >= 3 }
 
                 assertEquals(listOf(repKnown.id, repUnk1.id, repUnk2.id), sim.allRezzedAttachmentIds())
                 assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
@@ -741,7 +739,7 @@ class BatchWearAttachmentBudgetTest {
                 notices.clear()
                 val alreadyEffects = session.rlva.processCommand(controllerId, "Controller", "@attachover:PackAlready=force")
                 session.dispatchRlvaEffects(alreadyEffects)
-                awaitCondition("RLVa already-worn rez packet") { sim.allRezzedAttachmentIds().size >= 1 }
+                sim.awaitCondition("RLVa already-worn rez packet") { sim.allRezzedAttachmentIds().size >= 1 }
                 assertEquals(listOf(wornItems[0].id), sim.allRezzedAttachmentIds())
                 assertEquals(38, session.attachmentOccupancySnapshot().totalWorn)
                 val alreadyNotices = notices.filterIsInstance<ViewerNotice.Error>()
@@ -785,12 +783,12 @@ class BatchWearAttachmentBudgetTest {
         val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
     }
 
-    private suspend fun awaitCondition(what: String, timeoutMs: Long = 5_000L, predicate: () -> Boolean) {
-        withTimeout(timeoutMs) {
-            while (!predicate()) {
-                delay(20L)
-            }
-        }
+    private suspend fun CapturingTestSim.awaitCondition(
+        what: String,
+        timeoutMs: Long = 5_000L,
+        predicate: () -> Boolean,
+    ) {
+        recordedSignal.awaitCondition(timeoutMs = timeoutMs, what = what, predicate = predicate)
         assertTrue("Condition timed out: $what", predicate())
     }
 
@@ -798,6 +796,9 @@ class BatchWearAttachmentBudgetTest {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val rezzedAttachmentIds = CopyOnWriteArrayList<UUID>()
         val linkedTargetIds = CopyOnWriteArrayList<UUID>()
+
+        /** Signalled whenever a recorded packet list changes, for event-driven awaits. */
+        val recordedSignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -807,6 +808,7 @@ class BatchWearAttachmentBudgetTest {
         fun clearRecorded() {
             rezzedAttachmentIds.clear()
             linkedTargetIds.clear()
+            recordedSignal.signal()
         }
 
         fun allRezzedAttachmentIds(): List<UUID> = rezzedAttachmentIds.toList()
@@ -834,6 +836,7 @@ class BatchWearAttachmentBudgetTest {
                         val _ = r.uuid() // SessionID
                         val itemId = r.uuid()
                         rezzedAttachmentIds += itemId
+                        recordedSignal.signal()
                     }
 
                     Msg.RezMultipleAttachmentsFromInv -> {
@@ -855,6 +858,7 @@ class BatchWearAttachmentBudgetTest {
                             val _ = r.str1()
                             val _ = r.str1()
                             rezzedAttachmentIds += itemId
+                            recordedSignal.signal()
                         }
                     }
 
@@ -871,6 +875,7 @@ class BatchWearAttachmentBudgetTest {
                         val name = r.str1()
                         val description = r.str1()
                         linkedTargetIds += targetId
+                        recordedSignal.signal()
                         val linkId = UUID.randomUUID()
                         send(
                             Outgoing(

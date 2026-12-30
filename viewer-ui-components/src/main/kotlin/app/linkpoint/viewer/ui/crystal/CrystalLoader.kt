@@ -23,8 +23,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import kotlin.math.min
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.min
 
 enum class CrystalLoaderVariant {
     Inline,
