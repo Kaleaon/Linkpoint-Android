@@ -118,6 +118,10 @@
         "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/",
         "**/Mcp*.kt",
         "**/*Rlva*.kt"
+      ],
+      "exclude_paths": [
+        "tools/ci/test_*.py",
+        "**/src/test/**"
       ]
     }
   }

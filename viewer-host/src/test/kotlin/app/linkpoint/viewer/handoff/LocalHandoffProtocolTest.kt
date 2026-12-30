@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.handoff
 
+import app.linkpoint.core.TestTimeoutRule
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -8,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -19,6 +21,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 class LocalHandoffProtocolTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private class FakeAdvertiser : LocalHandoffServiceAdvertiser {
         var registeredName: String? = null
         var registeredType: String? = null
