@@ -602,9 +602,7 @@ internal fun GroupMemberCard(
         if (isProtected) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 64.dp)
@@ -855,8 +853,11 @@ internal fun PostGroupNoticeDialog(
     }
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val accountScope = remember(host) { ScheduledGroupNoticeCoordinator.resolveAccountScope(host) }
-    val composerStore = remember(ctx) { ScheduledGroupNoticeCoordinator.store(ctx) }
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val accountScope = remember(host, activeGridCacheKey, connectionState) {
+        ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+    }
+    val composerStore = remember(host) { host.groupNoticeComposerStore }
     val storeRevision by composerStore.revision.collectAsStateWithLifecycle()
     val initialDraft = remember(group.id, accountScope) {
         composerStore.loadDraft(accountScope, group.id)
@@ -1625,9 +1626,9 @@ internal fun InviteGroupMemberDialog(
                         val candidateInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+                            borderColor = if (isSelected) cs.primary else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

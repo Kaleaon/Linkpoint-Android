@@ -39,6 +39,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -59,6 +60,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LayoutPackStateController
+import app.linkpoint.viewer.layout.LpDockSlot
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
@@ -72,6 +74,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -2986,6 +2989,83 @@ class DesktopFloatersComposeRobolectricTest {
             panelsBeforeEdit,
             host.layoutState.value.panels,
         )
+    }
+
+    @Test
+    fun defaultOpenChatFriendsAndRadarShadeAndUnshadeOnFirstClickAndTitlebarDoubleTap() {
+        // Fresh default state: chat (BOTTOM), friends (LEFT), radar (RIGHT) are open in docked slots
+        // without any prior drag, resize, or floatLayoutPanel call.
+        assertEquals(LpDockSlot.BOTTOM, host.layoutState.value.panels["chat"]?.slot)
+        assertEquals(LpDockSlot.LEFT, host.layoutState.value.panels["friends"]?.slot)
+        assertEquals(LpDockSlot.RIGHT, host.layoutState.value.panels["radar"]?.slot)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = false,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ -> },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // First-attempt Shade button click collapses and expands each default-open floater while keeping floatRectDp == null.
+        for (panelId in listOf("chat", "friends", "radar")) {
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_shade_$panelId").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("floater_body_$panelId").assertDoesNotExist()
+            val shadedPanel = requireNotNull(host.layoutState.value.panels[panelId])
+            assertEquals("$panelId should promote to FLOATING on shade", LpDockSlot.FLOATING, shadedPanel.slot)
+            assertTrue("$panelId should be marked shaded", shadedPanel.shaded)
+            assertNull("$panelId must keep floatRectDp == null when shaded unmoved", shadedPanel.floatRectDp)
+
+            val _ = composeRule.onNodeWithTag("floater_shade_$panelId").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            val unshadedPanel = requireNotNull(host.layoutState.value.panels[panelId])
+            assertFalse("$panelId should be unshaded", unshadedPanel.shaded)
+            assertNull("$panelId must keep floatRectDp == null after unshading", unshadedPanel.floatRectDp)
+        }
+
+        // Reset back to docked slots and verify first-attempt titlebar double-tap collapses and expands each panel.
+        composeRule.runOnIdle {
+            val _ = host.layoutPackController.dockPanel("chat", LpDockSlot.BOTTOM)
+            val _ = host.layoutPackController.dockPanel("friends", LpDockSlot.LEFT)
+            val _ = host.layoutPackController.dockPanel("radar", LpDockSlot.RIGHT)
+        }
+        composeRule.waitForIdle()
+
+        for (panelId in listOf("chat", "friends", "radar")) {
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_$panelId").performTouchInput {
+                doubleClick(position = Offset(24f, centerY))
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("floater_body_$panelId").assertDoesNotExist()
+            assertEquals(LpDockSlot.FLOATING, host.layoutState.value.panels[panelId]?.slot)
+            assertNull(host.layoutState.value.panels[panelId]?.floatRectDp)
+
+            val _ = composeRule.onNodeWithTag("floater_titlebar_$panelId").performTouchInput {
+                doubleClick(position = Offset(24f, centerY))
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("floater_body_$panelId").assertIsDisplayed()
+            assertFalse(host.layoutState.value.panels[panelId]?.shaded == true)
+            assertNull(host.layoutState.value.panels[panelId]?.floatRectDp)
+        }
     }
 
     private companion object {

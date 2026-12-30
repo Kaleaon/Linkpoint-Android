@@ -163,9 +163,8 @@ internal fun WorldMapLandmarksPanel(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_map_landmarks_panel"),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),

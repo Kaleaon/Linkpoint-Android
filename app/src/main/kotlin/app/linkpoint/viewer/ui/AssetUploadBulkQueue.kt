@@ -164,9 +164,7 @@ internal fun BulkUploadQueueSection(
         }
 
         ThemedSurface(
-            shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("bulk_queue_list"),
@@ -542,9 +540,7 @@ internal fun BulkUploadSharedSettingsCard(
 ) {
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier
             .fillMaxWidth()
             .testTag("bulk_shared_settings_card"),
@@ -651,12 +647,11 @@ internal fun BulkUploadBottomTray(
             .fillMaxWidth()
             .testTag("bulk_upload_bottom_tray"),
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerHigh,
         borderColor = when {
             shortfall > 0 || batchQuoteState is BatchUploadQuoteState.Failed -> cs.error
             quotedTotalFee != null -> lp.ok
-            else -> cs.outlineVariant
+            else -> null
         },
     ) {
         Column(

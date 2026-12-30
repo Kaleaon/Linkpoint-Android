@@ -283,7 +283,9 @@ internal class WorldRendererAvatarEffectsDelegate(
             val avatars = session.scene.avatars()
             val animesh = session.scene.animeshObjects()
             if (avatars.isEmpty() && animesh.isEmpty() && animatedDrawnIds.isEmpty()) return
-            val skinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
+            val avatarQuality = resolveAvatarQualityPolicy()
+            val isolatedLocalId = renderDebugFilter.isolatedLocalId
+            val worldSkinDistances = WorldRenderOptimization.resolveAvatarSkinDistances(
                 deviceTier = deviceTier,
                 budgetTier = currentBudget.tier,
                 batterySaverEnabled = effectiveBatterySaver,
@@ -291,6 +293,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                 baseCpuDistanceMeters = AVATAR_SKIN_DISTANCE,
                 baseGpuDistanceMeters = AVATAR_GPU_SKIN_DISTANCE,
             )
+            val avatarSkinDistances = worldSkinDistances.clampedToMaxDistance(avatarQuality.effectiveAvatarDrawDistanceMeters)
             if (!posesAlreadyUpdated) {
                 val effectiveMaxArc = effectiveMaxAvatarComplexity()
                 lastEffectiveMaxAvatarComplexity = effectiveMaxArc
@@ -315,7 +318,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                     frustumCuller = frustumCuller,
                     batterySaverEnabled = effectiveBatterySaver,
                     governorTier = currentBudget.tier,
-                    maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
+                    maxSkinDistanceMeters = worldSkinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                     nameLookup = attachmentNameLookup,
                     effectiveMaxAvatarComplexity = effectiveMaxArc,
                     faceCountLookup = attachmentFaceCountLookup,
@@ -329,11 +332,15 @@ internal class WorldRendererAvatarEffectsDelegate(
                     animeshCullRadiusLookup = refreshAnimeshCullRadii(),
                     deviceTier = deviceTier,
                     secondaryVisibility = secondaryPassVisibility,
+                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                    isolatedLocalId = isolatedLocalId,
                 )
             }
             ownerTransformCache.beginFrame()
-            val maxSkinD2 = skinDistances.cpuDistanceSq
-            val maxGpuSkinD2 = skinDistances.gpuDistanceSq
+            val worldMaxSkinD2 = worldSkinDistances.cpuDistanceSq
+            val worldMaxGpuSkinD2 = worldSkinDistances.gpuDistanceSq
+            val avatarMaxSkinD2 = avatarSkinDistances.cpuDistanceSq
+            val avatarMaxGpuSkinD2 = avatarSkinDistances.gpuDistanceSq
             if (animatedDrawnIds.isEmpty()) return
             avatarRenderer.beginSkinningFrame()
             try {
@@ -402,15 +409,18 @@ internal class WorldRendererAvatarEffectsDelegate(
                                     }
                                 }
                                 val prevPoseRev = d.appliedPoseRevision
+                                val isSelfOwner = d.ownerAvatarLocalId == ownLocalId
+                                val isDistanceExempt = isSelfOwner ||
+                                    (isolatedLocalId != null && (d.ownerAvatarLocalId == isolatedLocalId || localId == isolatedLocalId))
                                 reskinRiggedIfWithinDistance(
                                     ownerLocalId = animeshRootId,
                                     isAnimesh = true,
                                     worldPos = d.worldCenterPos,
                                     d = d,
-                                    maxSkinD2 = maxSkinD2,
-                                    maxGpuSkinD2 = maxGpuSkinD2,
+                                    maxSkinD2 = if (isDistanceExempt) worldMaxSkinD2 else avatarMaxSkinD2,
+                                    maxGpuSkinD2 = if (isDistanceExempt) worldMaxGpuSkinD2 else avatarMaxGpuSkinD2,
                                     cullRadius = drawnBoundRadius(d, isAvatarOrAnimesh = true).coerceAtLeast(1.0f),
-                                    isSelf = d.ownerAvatarLocalId == ownLocalId,
+                                    isSelf = isSelfOwner,
                                 )
                                 if (d.appliedPoseRevision != prevPoseRev) {
                                     markProjectorShadowDirtyIfInFrustum(
@@ -430,8 +440,8 @@ internal class WorldRendererAvatarEffectsDelegate(
                                     isAnimesh = true,
                                     worldPos = wt.first,
                                     d = d,
-                                    maxSkinD2 = maxSkinD2,
-                                    maxGpuSkinD2 = maxGpuSkinD2,
+                                    maxSkinD2 = worldMaxSkinD2,
+                                    maxGpuSkinD2 = worldMaxGpuSkinD2,
                                     cullRadius = drawnBoundRadius(d, isAvatarOrAnimesh = true).coerceAtLeast(1.0f),
                                 )
                                 if (d.appliedPoseRevision != prevPoseRev) {
@@ -478,8 +488,14 @@ internal class WorldRendererAvatarEffectsDelegate(
                             val dy = avPos.y - camPos[1]
                             val dz = avPos.z - camPos[2]
                             val prevPoseRev = d.appliedPoseRevision
-                            val limitD2 = avatarReskinMaxDistanceSq(d.isGpuSkinned, maxSkinD2, maxGpuSkinD2)
-                            if (dx * dx + dy * dy + dz * dz <= limitD2) {
+                            val isSelfAvatar = o.localId == ownLocalId
+                            val isDistanceExempt = isSelfAvatar || (isolatedLocalId != null && o.localId == isolatedLocalId)
+                            val limitD2 = avatarReskinMaxDistanceSq(
+                                isGpuSkinned = d.isGpuSkinned,
+                                maxSkinD2 = if (isDistanceExempt) worldMaxSkinD2 else avatarMaxSkinD2,
+                                maxGpuSkinD2 = if (isDistanceExempt) worldMaxGpuSkinD2 else avatarMaxGpuSkinD2,
+                            )
+                            if (isSelfAvatar || dx * dx + dy * dy + dz * dz <= limitD2) {
                                 avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
                             }
                             if (d.appliedPoseRevision != prevPoseRev) {
@@ -519,15 +535,18 @@ internal class WorldRendererAvatarEffectsDelegate(
                             val prevPoseRev = d.appliedPoseRevision
                             val avatarCullRadius = conservativeAvatarCullRadius(owner.scale.z)
                             if (d.isRiggedAttachment && d.riggedSkin != null) {
+                                val isSelfOwner = owner.localId == ownLocalId
+                                val isDistanceExempt = isSelfOwner ||
+                                    (isolatedLocalId != null && (owner.localId == isolatedLocalId || localId == isolatedLocalId))
                                 reskinRiggedIfWithinDistance(
                                     ownerLocalId = owner.localId,
                                     isAnimesh = false,
                                     worldPos = ownerEntry.worldPos,
                                     d = d,
-                                    maxSkinD2 = maxSkinD2,
-                                    maxGpuSkinD2 = maxGpuSkinD2,
+                                    maxSkinD2 = if (isDistanceExempt) worldMaxSkinD2 else avatarMaxSkinD2,
+                                    maxGpuSkinD2 = if (isDistanceExempt) worldMaxGpuSkinD2 else avatarMaxGpuSkinD2,
                                     cullRadius = avatarCullRadius,
-                                    isSelf = owner.localId == ownLocalId,
+                                    isSelf = isSelfOwner,
                                 )
                             }
                             if (d.appliedPoseRevision != prevPoseRev) {
@@ -1020,6 +1039,7 @@ internal class WorldRendererAvatarEffectsDelegate(
             }
 
             syncCategoryBeacons(renderDebugFilter, now)
+            syncObjectUpdateBlips(renderDebugFilter, now)
             physicsOverlayRenderer.sync(
                 engine = engine,
                 scene = scene,
@@ -1320,6 +1340,10 @@ internal class WorldRendererAvatarEffectsDelegate(
                 }
             }
         }
+    }
+
+    fun destroyObjectUpdateBlipResources() {
+        host.destroyObjectUpdateBlipResourcesImpl()
     }
 
     /**

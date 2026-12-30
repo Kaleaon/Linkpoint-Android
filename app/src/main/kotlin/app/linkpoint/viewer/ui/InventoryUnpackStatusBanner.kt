@@ -72,7 +72,6 @@ fun InventoryUnpackStatusBanner(
     )
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = container,
         contentColor = content,
         border = look.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(border, alpha = 0.65f)),

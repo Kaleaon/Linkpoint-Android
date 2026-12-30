@@ -313,10 +313,14 @@ internal fun ScriptDialogInteractionContent(
                                     } else {
                                         cs.onSurface.copy(alpha = 0.38f)
                                     },
-                                    border = look.borderStroke(
-                                        color = if (isPinned) cs.primary else cs.outlineVariant,
-                                        enforceContrast = isConnected,
-                                    ),
+                                    border = if (isPinned) {
+                                        look.borderStroke(
+                                            color = cs.primary,
+                                            enforceContrast = isConnected,
+                                        )
+                                    } else {
+                                        null
+                                    },
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)

@@ -62,7 +62,7 @@ internal fun WorldChatDictationStatusBanner(
     }
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.primaryContainer,
         contentColor = cs.onPrimaryContainer,
         modifier = modifier
