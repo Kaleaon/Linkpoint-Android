@@ -642,9 +642,13 @@
     <string name="hud_visibility_voice_captions_summary">Живые субтитры речи на экране во время голосовых сеансов</string>
     <string name="hud_visibility_voice_captions_title">Живые голосовые субтитры</string>
     <string name="land_watchdog_action_calendar">Календарь</string>
+    <string name="land_watchdog_action_calendar_cd">Экспортировать %1$s в календарь</string>
     <string name="land_watchdog_action_delete">Удалить</string>
+    <string name="land_watchdog_action_delete_cd">Удалить %1$s</string>
     <string name="land_watchdog_action_edit">Изменить</string>
+    <string name="land_watchdog_action_edit_cd">Изменить %1$s</string>
     <string name="land_watchdog_action_teleport">Телепорт</string>
+    <string name="land_watchdog_action_teleport_cd">Телепортироваться к %1$s</string>
     <string name="land_watchdog_add_lease">Добавить аренду</string>
     <string name="land_watchdog_add_lease_title">Добавить аренду участка</string>
     <string name="land_watchdog_confirm_subtitle">Отслеживайте этот терминал аренды с офлайн-напоминаниями за 48 ч, 24 ч и 2 ч до истечения.</string>
@@ -682,6 +686,7 @@
     <string name="land_watchdog_stage_48h">За 48 ч</string>
     <string name="land_watchdog_stages_summary">Автоматически планирует напоминания за 48 ч, 24 ч и 2 ч до истечения.</string>
     <string name="land_watchdog_track_lease">Отслеживать аренду</string>
+    <string name="land_watchdog_urgent_badge">Срочно</string>
     <string name="my_land_action_map">Карта</string>
     <string name="my_land_action_refresh">Обновить</string>
     <string name="my_land_action_retry">Повторить</string>
