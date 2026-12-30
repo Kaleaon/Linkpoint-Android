@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,6 +17,8 @@ import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaTrustPreset
+import app.linkpoint.core.tools.SUPPORTED_RESTRICTION_BEHAVIOURS
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.rlvaOwnerVerificationMode
@@ -23,6 +26,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -328,6 +332,100 @@ class RlvaSafetyHubComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithText("Hovertext hidden", substring = true).assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Hide All Hovertext", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun everySupportedRestrictionBehaviourHasNonGenericDescription() {
+        val unmapped = SUPPORTED_RESTRICTION_BEHAVIOURS
+            .filter { rlvaRestrictionDescriptionRes(it) == R.string.social_rlva_desc_generic }
+            .sorted()
+        assertTrue(
+            "Every behaviour in SUPPORTED_RESTRICTION_BEHAVIOURS must map to a dedicated description, missing: $unmapped",
+            unmapped.isEmpty(),
+        )
+        assertEquals(R.string.social_rlva_desc_generic, rlvaRestrictionDescriptionRes("unknown_future_behaviour"))
+        assertEquals(R.string.social_rlva_desc_generic, rlvaRestrictionDescriptionRes("   "))
+    }
+
+    @Test
+    fun secSuffixNormalizationResolvesSameDescriptionAsBaseBehaviour() {
+        val secBehaviours = SUPPORTED_RESTRICTION_BEHAVIOURS.filter { it.endsWith("_sec") }
+        assertTrue("Expected *_sec behaviours in SUPPORTED_RESTRICTION_BEHAVIOURS", secBehaviours.isNotEmpty())
+        for (secBehaviour in secBehaviours) {
+            val baseBehaviour = secBehaviour.removeSuffix("_sec")
+            val secRes = rlvaRestrictionDescriptionRes(secBehaviour)
+            val baseRes = rlvaRestrictionDescriptionRes(baseBehaviour)
+            assertNotEquals(R.string.social_rlva_desc_generic, secRes)
+            assertEquals("Expected $secBehaviour to match $baseBehaviour", baseRes, secRes)
+            assertEquals(
+                "Expected whitespace/case normalization for $secBehaviour",
+                baseRes,
+                rlvaRestrictionDescriptionRes("  ${secBehaviour.uppercase()}  "),
+            )
+        }
+    }
+
+    @Test
+    fun activeLocksTabShowsModernRestrictionFlagsAndDescriptions() {
+        val host = createHost("rlva_hub_modern_flags_prefs")
+        host.setRlvaEnabled(true)
+        val lockId = UUID.fromString("60000000-0000-4000-8000-000000000001")
+
+        fun summaryText(): String = composeRule
+            .onNodeWithTag("rlva_active_guards_summary")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Modern Guard Controller",
+            "@viewtexture=n,share=n,rez=n,edit_sec=n,pay=n,buy=n",
+        )
+        host.session.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstSummary = summaryText()
+        assertTrue(firstSummary.contains("Textures locked"))
+        assertTrue(firstSummary.contains("Sharing locked"))
+        assertTrue(firstSummary.contains("Rezzing locked"))
+        assertTrue(firstSummary.contains("Editing locked"))
+        assertTrue(firstSummary.contains("Payments locked"))
+        assertTrue(firstSummary.contains("Purchases locked"))
+        val _ = composeRule.onNodeWithText("Block Editing Objects", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@edit_sec=n)", substring = true).assertIsDisplayed()
+
+        // Verify @interact=n, outfit/unshared locks, and folder-scoped @sharedwear/@sharedunwear locks.
+        val _ = host.session.rlva.processCommand(lockId, "Modern Guard Controller", "@clear")
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Modern Guard Controller",
+            "@interact=n,defaultwear=n,unsharedwear=n,unsharedunwear=n,sharedwear:outfits=n,sharedunwear:outfits=n",
+        )
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val secondSummary = summaryText()
+        assertTrue(secondSummary.contains("Interaction locked"))
+        assertTrue(secondSummary.contains("Default wear locked"))
+        assertTrue(secondSummary.contains("Unshared wear locked"))
+        assertTrue(secondSummary.contains("Unshared unwear locked"))
+        assertTrue(secondSummary.contains("Shared wear locked"))
+        assertTrue(secondSummary.contains("Shared unwear locked"))
+        val _ = composeRule.onNodeWithText("Block Wearing Shared Folders", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Block Removing Shared Folders", substring = true).assertIsDisplayed()
     }
 
     @Test
