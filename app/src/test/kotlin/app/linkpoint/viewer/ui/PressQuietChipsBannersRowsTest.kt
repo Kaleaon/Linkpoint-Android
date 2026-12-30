@@ -2,11 +2,15 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -33,6 +37,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -287,5 +293,95 @@ class PressQuietChipsBannersRowsTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
 
         assertEquals(1, retryClicks)
+    }
+
+    @Test
+    fun pressInlineStatusBannerTitleHeadingAndBoundedMessageAcrossPalettes() {
+        for (palette in Palettes.ALL) {
+            val pressCs = buildLinkpointColorScheme(palette, pressPack)
+            val pressExtra = buildLinkpointExtraColors(palette, pressPack)
+            val pressLook = LookResolver.resolve(pressPack, pressCs, pressExtra)
+            for (tone in listOf(
+                StatusBadgeTone.ERROR,
+                StatusBadgeTone.WARNING,
+                StatusBadgeTone.PRIMARY,
+                StatusBadgeTone.NEUTRAL,
+            )) {
+                val style = resolveThemedInlineStatusBannerSurfaceStyle(
+                    tone = tone,
+                    look = pressLook,
+                    colorScheme = pressCs,
+                    linkpointColors = pressExtra,
+                )
+                assertEquals("${palette.key}/$tone: Press banner role", ThemedSurfaceRole.CARD, style.role)
+                assertEquals("${palette.key}/$tone: Press banner shape", RectangleShape, style.shape)
+                val ruleStyle = resolveThemedCardRuleStyle(
+                    look = pressLook,
+                    accentBarColor = null,
+                    colorScheme = pressCs,
+                    border = null,
+                    borderColor = style.borderColor,
+                )
+                assertEquals("${palette.key}/$tone: Press banner bottom rule", 1.dp, ruleStyle.bottomRuleWidth)
+            }
+        }
+
+        var clearClicks = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Column {
+                    ThemedInlineStatusBanner(
+                        title = "Re-enable Do Not Disturb override",
+                        message = "Open each channel in Android settings to turn Override Do Not Disturb back on.",
+                        tone = StatusBadgeTone.WARNING,
+                        liveRegionMode = LiveRegionMode.Assertive,
+                        markTitleAsHeading = true,
+                        modifier = Modifier.testTag("test_titled_heading_banner"),
+                    )
+                    ThemedInlineStatusBanner(
+                        title = "Start destination selected",
+                        titleStyle = MaterialTheme.typography.labelSmall,
+                        message = "Second Life Main Grid — Sandcastle Island (128, 128, 24)",
+                        messageMaxLines = 1,
+                        tone = StatusBadgeTone.PRIMARY,
+                        icon = null,
+                        liveRegionMode = LiveRegionMode.Polite,
+                        modifier = Modifier.testTag("test_bounded_destination_banner"),
+                        trailingAction = {
+                            ThemedButton(
+                                onClick = { clearClicks++ },
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier.testTag("test_bounded_destination_clear"),
+                            ) {
+                                Text("Clear")
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val headingBanner = composeRule.onNodeWithTag("test_titled_heading_banner")
+        val _ = headingBanner
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
+        assertTrue(
+            "Expected Heading semantics on titled banner when markTitleAsHeading = true",
+            composeRule.onNodeWithText("Re-enable Do Not Disturb override")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.Heading) != null,
+        )
+
+        val destinationBanner = composeRule.onNodeWithTag("test_bounded_destination_banner")
+        val _ = destinationBanner
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithText("Start destination selected").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("test_bounded_destination_clear")
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(1, clearClicks)
     }
 }
