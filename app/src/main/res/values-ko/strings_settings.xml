@@ -1689,9 +1689,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">단순 실루엣</string>
     <string name="settings_graphics_avatar_silhouette_title">아바타 로딩 실루엣</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">동적 해상도 스케일링에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 Filament PBR 엔진이 필요합니다</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도, 스팟 프로젝터 및 후처리 효과는 ES 3.0+가 필요하며, Sky IBL과 안티앨리어싱은 Filament PBR이 필요합니다</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · Sky IBL과 안티앨리어싱은 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도, 스팟 프로젝터, Sky IBL 및 후처리 효과는 ES 3.0+가 필요하며, 안티앨리어싱은 Filament PBR이 필요합니다</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · 안티앨리어싱은 Filament PBR이 필요합니다</string>
     <string name="settings_graphics_backend_projectors_summary_filament">방향성 CSM + 접촉 그림자 + 스폿 프로젝터</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0의 단일 맵 PCF 방향성 및 스팟 프로젝터 그림자</string>
     <string name="settings_graphics_backend_status_line">감지된 GPU: %1$s · 활성: %2$s · %3$s</string>

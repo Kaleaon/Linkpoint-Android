@@ -11,10 +11,15 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.NotificationDeepLink
+import app.linkpoint.viewer.NotificationDestination
+import app.linkpoint.viewer.NotificationPrivacyPolicy
+import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.calendar.EventReminderNotification
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -41,7 +46,7 @@ class ViewerHostScheduledNoticeAdapter(
     private val host: ViewerHost,
 ) : ScheduledNoticeSessionAdapter {
     override val accountScope: String
-        get() = host.activeAccountKey().trim()
+        get() = ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
 
     override val isConnected: Boolean
         get() = host.session.state.value == ConnectionState.CONNECTED
@@ -103,6 +108,9 @@ object ScheduledGroupNoticeCoordinator {
     internal var activeSessionProvider: (() -> ScheduledNoticeSessionAdapter?)? = null
 
     @Volatile
+    internal var hostAdapterFactory: (ViewerHost) -> ScheduledNoticeSessionAdapter = ::ViewerHostScheduledNoticeAdapter
+
+    @Volatile
     internal var notificationPoster: (Context, ScheduledGroupNotice) -> Boolean = ::postOfflineReminderNotification
 
     @Volatile
@@ -135,6 +143,7 @@ object ScheduledGroupNoticeCoordinator {
             registeredHost = null
             activeSessionProvider = null
         }
+        hostAdapterFactory = ::ViewerHostScheduledNoticeAdapter
         notificationPoster = ::postOfflineReminderNotification
         workEnqueuer = ::enqueueWorkManagerJob
         workCanceller = ::cancelWorkManagerJob
@@ -143,7 +152,7 @@ object ScheduledGroupNoticeCoordinator {
     fun registerActiveHost(host: ViewerHost) {
         synchronized(hostLock) {
             registeredHost = host
-            activeSessionProvider = { ViewerHostScheduledNoticeAdapter(host) }
+            activeSessionProvider = { hostAdapterFactory(host) }
         }
     }
 
@@ -156,8 +165,16 @@ object ScheduledGroupNoticeCoordinator {
         }
     }
 
+    fun clearActiveHost() {
+        synchronized(hostLock) {
+            registeredHost = null
+            activeSessionProvider = null
+        }
+    }
+
     fun resolveAccountScope(host: ViewerHost): String = host.activeAccountKey()
-        .takeIf { it.isNotBlank() }
+        .trim()
+        .takeIf { it.isNotEmpty() }
         ?: GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
 
     /**
@@ -227,11 +244,9 @@ object ScheduledGroupNoticeCoordinator {
         }
         if (dueNotices.isEmpty()) return ScheduledNoticeDispatchReport()
 
-        val provider = activeSessionProvider
-        val activeSession = when {
-            sessionOverride != null -> sessionOverride
-            provider != null -> provider()
-            else -> ViewerHostBridge.hostOrNull(context)?.let(::ViewerHostScheduledNoticeAdapter)
+        val activeSession = sessionOverride ?: when (val provider = activeSessionProvider) {
+            null -> ViewerHostBridge.hostOrNull(context)?.let(hostAdapterFactory)
+            else -> provider()
         }
         var sentCount = 0
         var queuedOfflineCount = 0
@@ -364,6 +379,47 @@ object ScheduledGroupNoticeCoordinator {
 
     internal fun notificationIdFor(noticeId: String): Int = NOTIFICATION_ID_BASE + (noticeId.hashCode() and NOTIFICATION_ID_MASK)
 
+    internal fun resolveOfflineReminderPrivacyPolicy(context: Context): NotificationPrivacyPolicy {
+        ViewerHostBridge.hostOrNull(context)?.let { host ->
+            return host.currentNotificationPrivacyPolicy()
+        }
+        val persistedPrivacyShield = runCatching {
+            context.applicationContext
+                .getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(Prefs.KEY_PRIVACY_SHIELD_MANUAL_ENABLED, false)
+        }.getOrDefault(false)
+        return PrivacyShieldPolicy.resolveNotificationPrivacy(
+            privacyShieldActive = persistedPrivacyShield,
+            canShowNames = true,
+            canShowLocation = true,
+        )
+    }
+
+    internal fun buildOfflineReminderLaunchIntent(
+        context: Context,
+        notice: ScheduledGroupNotice,
+        shouldRedact: Boolean,
+    ): Intent {
+        val groupUuid = runCatching { UUID.fromString(notice.groupId) }.getOrNull()
+        return ViewerHostBridge.mainActivityIntent(context).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+            if (groupUuid != null) {
+                val _ = NotificationDeepLink(
+                    destination = NotificationDestination.GROUP_CHAT,
+                    targetId = groupUuid,
+                    displayName = if (shouldRedact) null else notice.groupName.trim().takeIf { it.isNotEmpty() },
+                    showNotices = true,
+                ).applyToIntent(this)
+            }
+            putExtra(EXTRA_SCHEDULED_NOTICE_GROUP_ID, notice.groupId)
+            putExtra(EXTRA_SCHEDULED_NOTICE_ID, notice.id)
+        }
+    }
+
     private fun postOfflineReminderNotification(
         context: Context,
         notice: ScheduledGroupNotice,
@@ -377,15 +433,13 @@ object ScheduledGroupNoticeCoordinator {
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
         val channelId = EventReminderNotification.ensureChannel(context)
-        val launchIntent = ViewerHostBridge.mainActivityIntent(context).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
-            )
-            putExtra(EXTRA_SCHEDULED_NOTICE_GROUP_ID, notice.groupId)
-            putExtra(EXTRA_SCHEDULED_NOTICE_ID, notice.id)
-        }
+        val privacyPolicy = resolveOfflineReminderPrivacyPolicy(context)
+        val shouldRedact = privacyPolicy.hideNames
+        val launchIntent = buildOfflineReminderLaunchIntent(
+            context = context,
+            notice = notice,
+            shouldRedact = shouldRedact,
+        )
         val requestCode = REQUEST_CODE_BASE + (notice.id.hashCode() and NOTIFICATION_ID_MASK)
         val contentIntent = PendingIntent.getActivity(
             context,
@@ -393,17 +447,30 @@ object ScheduledGroupNoticeCoordinator {
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val groupLabel = notice.groupName.ifBlank { context.getString(R.string.cmd_palette_shortcut_open_groups_title) }
-        val title = context.getString(R.string.group_scheduled_notice_reminder_title, groupLabel)
-        val body = context.getString(R.string.group_scheduled_notice_reminder_body, notice.subject)
-        val notification = NotificationCompat.Builder(context, channelId)
+        val title = if (shouldRedact) {
+            context.getString(R.string.privacy_shield_redacted_notification_title)
+        } else {
+            val groupLabel = notice.groupName.ifBlank { context.getString(R.string.cmd_palette_shortcut_open_groups_title) }
+            context.getString(R.string.group_scheduled_notice_reminder_title, groupLabel)
+        }
+        val body = if (shouldRedact) {
+            context.getString(R.string.privacy_shield_redacted_notification_body)
+        } else {
+            context.getString(R.string.group_scheduled_notice_reminder_body, notice.subject)
+        }
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
-            .build()
+        PrivacyShieldPolicy.resolveNotificationVisibility(
+            shouldRedact = privacyPolicy.requiresPrivateVisibility,
+        )?.let { visibility ->
+            val _ = builder.setVisibility(visibility)
+        }
+        val notification = builder.build()
         nm.notify(notificationIdFor(notice.id), notification)
         return true
     }

@@ -82,6 +82,9 @@ object ViewerHostBridge {
     private var unregisterScheduledGroupNoticeHostImpl: (ViewerHost) -> Unit = { _ -> }
 
     @Volatile
+    private var clearScheduledGroupNoticeSessionImpl: () -> Unit = {}
+
+    @Volatile
     private var resolvePaletteKeyImpl: (String) -> String = { it }
 
     @Volatile
@@ -170,6 +173,7 @@ object ViewerHostBridge {
         processDueScheduledGroupNotices: (Context) -> Unit = { _ -> },
         registerScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
         unregisterScheduledGroupNoticeHost: (ViewerHost) -> Unit = { _ -> },
+        clearScheduledGroupNoticeSession: () -> Unit = {},
         resolvePaletteKey: (String) -> String = { it },
         isKnownPaletteKey: (String) -> Boolean = { true },
         resolveLayoutPackKey: (String) -> String = { it },
@@ -217,6 +221,7 @@ object ViewerHostBridge {
         processDueScheduledGroupNoticesImpl = processDueScheduledGroupNotices
         registerScheduledGroupNoticeHostImpl = registerScheduledGroupNoticeHost
         unregisterScheduledGroupNoticeHostImpl = unregisterScheduledGroupNoticeHost
+        clearScheduledGroupNoticeSessionImpl = clearScheduledGroupNoticeSession
         resolvePaletteKeyImpl = resolvePaletteKey
         resolveLayoutPackKeyImpl = resolveLayoutPackKey
         resolveLayoutPackMotionProfileImpl = resolveLayoutPackMotionProfile
@@ -380,6 +385,11 @@ object ViewerHostBridge {
     fun unregisterScheduledGroupNoticeHost(host: ViewerHost) {
         ensureDiscovered()
         val _ = runCatching { unregisterScheduledGroupNoticeHostImpl(host) }
+    }
+
+    fun clearScheduledGroupNoticeSession() {
+        ensureDiscovered()
+        val _ = runCatching { clearScheduledGroupNoticeSessionImpl() }
     }
 
     fun resolvePaletteKey(key: String): String {

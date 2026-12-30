@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +31,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +53,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -76,12 +80,12 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 private const val DEFAULT_EXPORT_FILENAME = "autoreplace.xml"
 
@@ -467,7 +471,9 @@ fun AutoReplaceSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             ThemedSectionTitle(
-                                title = viewerStringResource("settings_auto_replace_entries_in_list", "Entries in %1\$s",
+                                title = viewerStringResource(
+                                    "settings_auto_replace_entries_in_list",
+                                    "Entries in %1\$s",
                                     selectedList.name,
                                 ),
                                 modifier = Modifier.weight(1f),
@@ -609,7 +615,10 @@ private fun AutoReplaceListCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = viewerPluralStringResource("settings_auto_replace_entry_count", "%1\$d entry", "%1\$d entries",
+                    text = viewerPluralStringResource(
+                        "settings_auto_replace_entry_count",
+                        "%1\$d entry",
+                        "%1\$d entries",
                         list.entries.size,
                         list.entries.size,
                     ),
@@ -626,7 +635,9 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Nav.ArrowUpward,
-                    contentDescription = viewerStringResource("settings_auto_replace_move_up_cd", "Move %1\$s up",
+                    contentDescription = viewerStringResource(
+                        "settings_auto_replace_move_up_cd",
+                        "Move %1\$s up",
                         list.name,
                     ),
                 )
@@ -640,7 +651,9 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Nav.ArrowDownward,
-                    contentDescription = viewerStringResource("settings_auto_replace_move_down_cd", "Move %1\$s down",
+                    contentDescription = viewerStringResource(
+                        "settings_auto_replace_move_down_cd",
+                        "Move %1\$s down",
                         list.name,
                     ),
                 )
@@ -653,7 +666,9 @@ private fun AutoReplaceListCard(
             ) {
                 Icon(
                     imageVector = LinkpointIcons.Action.Trash,
-                    contentDescription = viewerStringResource("settings_auto_replace_delete_list_cd", "Delete %1\$s",
+                    contentDescription = viewerStringResource(
+                        "settings_auto_replace_delete_list_cd",
+                        "Delete %1\$s",
                         list.name,
                     ),
                 )
@@ -694,11 +709,20 @@ private fun AutoReplaceEntriesCard(
                     if (rowIdx > 0) {
                         ThemedHorizontalDivider()
                     }
+                    val rowInteractionSource = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 56.dp)
-                            .audioClickable(role = Role.Button) {
+                            .themedInteractiveState(
+                                interactionSource = rowInteractionSource,
+                                shape = RectangleShape,
+                            )
+                            .audioClickable(
+                                interactionSource = rowInteractionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Button,
+                            ) {
                                 onEditEntry(keyword, replacement)
                             }
                             .padding(start = densityTokens.sectionSpacing, end = 4.dp, top = 4.dp, bottom = 4.dp)
@@ -735,7 +759,9 @@ private fun AutoReplaceEntriesCard(
                         ) {
                             Icon(
                                 imageVector = LinkpointIcons.Action.Edit,
-                                contentDescription = viewerStringResource("settings_auto_replace_edit_entry_cd", "Edit %1\$s",
+                                contentDescription = viewerStringResource(
+                                    "settings_auto_replace_edit_entry_cd",
+                                    "Edit %1\$s",
                                     keyword,
                                 ),
                             )
@@ -758,7 +784,9 @@ private fun AutoReplaceDeleteListDialog(
         title = { Text(viewerStringResource("settings_auto_replace_delete_list_title", "Delete Replacement List")) },
         text = {
             Text(
-                viewerStringResource("settings_auto_replace_delete_list_message", "Delete “%1\$s” and all of its entries?",
+                viewerStringResource(
+                    "settings_auto_replace_delete_list_message",
+                    "Delete “%1\$s” and all of its entries?",
                     candidate.name,
                 ),
             )

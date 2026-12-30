@@ -1689,9 +1689,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">シンプルシルエット</string>
     <string name="settings_graphics_avatar_silhouette_title">アバター読み込みシルエット</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">動的解像度スケーリングには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には Filament PBR エンジンが必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、ポストエフェクトには ES 3.0+ が必要です。Sky IBL とアンチエイリアスには Filament PBR が必要です</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · Sky IBL とアンチエイリアスには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、Sky IBL、ポストエフェクトには ES 3.0+ が必要です。アンチエイリアスには Filament PBR が必要です</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · アンチエイリアスには Filament PBR が必要です</string>
     <string name="settings_graphics_backend_projectors_summary_filament">指向性 CSM + コンタクトシャドウ + スポットプロジェクター</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 でのシングルマップ PCF 指向性およびスポットプロジェクターシャドウ</string>
     <string name="settings_graphics_backend_status_line">検出 GPU: %1$s · 有効: %2$s · %3$s</string>
