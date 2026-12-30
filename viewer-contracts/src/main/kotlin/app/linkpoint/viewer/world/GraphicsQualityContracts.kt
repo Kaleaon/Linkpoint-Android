@@ -416,11 +416,12 @@ fun clampMaxTextureDimension(dimension: Int): Int = RenderSettingBounds.clampMax
  * Domain scope controlling which fields of a [GraphicsQualitySnapshot] are applied or compared
  * during preset switching and preset matching.
  *
- * - [ALL]: Applies or compares all 24 world and avatar fields.
- * - [WORLD_ONLY]: Applies or compares the 20 world/rendering fields while preserving the 4 avatar
+ * - [ALL]: Applies or compares all 34 world and avatar fields.
+ * - [WORLD_ONLY]: Applies or compares the 26 world/rendering fields while preserving the 8 avatar
  *   fields (`gpuSkinningEnabled`, `maxAvatarComplexity`, `maxNonImpostorAvatars`,
- *   `avatarPhysicsDetail`).
- * - [AVATAR_ONLY]: Applies or compares only the 4 avatar fields.
+ *   `avatarPhysicsDetail`, `avatarLodFactor`, `avatarPbrMaterialsMode`,
+ *   `avatarDrawDistanceMeters`, `maxAttachmentsPerAvatar`).
+ * - [AVATAR_ONLY]: Applies or compares only the 8 avatar fields.
  */
 enum class GraphicsPresetApplyScope {
     ALL,

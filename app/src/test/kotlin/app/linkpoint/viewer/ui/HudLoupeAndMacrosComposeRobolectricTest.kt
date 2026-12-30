@@ -1377,6 +1377,215 @@ class HudLoupeAndMacrosComposeRobolectricTest {
     }
 
     @Test
+    fun worldScreenClearsAndBlocksHudLoupeSessionInZenMode() {
+        RuntimeEnvironment.setQualifiers("w800dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val macrosField = host.javaClass.getDeclaredField("_hudTapMacros").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val macrosFlow = macrosField.get(host) as MutableStateFlow<List<HudTapMacro>>
+        val originalMacros = macrosFlow.value
+        val originalMacroStripVisible = host.hudMacroStripVisible.value
+        var cancelTouchGestureCalls = 0
+        val fakeRenderer = object : FakeWorldRenderEngine() {
+            override var hudLoupeModeEnabled: Boolean = false
+            override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
+            override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
+            override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
+            override var onHudLoupeCancel: (() -> Unit)? = null
+
+            override fun cancelActiveTouchGestures() {
+                cancelTouchGestureCalls++
+            }
+        }
+        var zenMode by mutableStateOf(false)
+        val sampleMacro = HudTapMacro(
+            id = "zen-loupe-m1",
+            label = "AO Sit",
+            hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+            hudLabel = "AO HUD",
+        )
+
+        try {
+            macrosFlow.value = listOf(sampleMacro)
+            host.setHudMacroStripVisible(true)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val selection = remember { fakeRenderer to RenderBackendStatus() }
+                    WorldScreenHudTestHost(
+                        host = host,
+                        selection = selection,
+                        isActive = true,
+                        zenMode = zenMode,
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Enable macro record mode so renderer.hudLoupeModeEnabled is active before entering zen mode.
+            composeRule.onNodeWithTag("world_hud_macro_strip_add").performClick()
+            composeRule.waitForIdle()
+            assertTrue(
+                "renderer.hudLoupeModeEnabled must be true when macro record mode is enabled",
+                fakeRenderer.hudLoupeModeEnabled,
+            )
+
+            // Start an active precision loupe session.
+            composeRule.runOnUiThread {
+                assertEquals(true, fakeRenderer.onHudLoupeStart?.invoke(200f, 300f))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+            assertTrue("Active loupe must mark overlayOpen true", host.worldInput.overlayOpen)
+
+            // Entering zen mode must hide and clear the loupe, cancel touch gestures, and disable loupe mode.
+            val cancelsBeforeZen = cancelTouchGestureCalls
+            composeRule.runOnUiThread {
+                zenMode = true
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+            assertFalse("Clearing loupe in zen mode must clear overlayOpen", host.worldInput.overlayOpen)
+            assertFalse(
+                "renderer.hudLoupeModeEnabled must be disabled in zen mode",
+                fakeRenderer.hudLoupeModeEnabled,
+            )
+            assertTrue(
+                "Entering zen mode must cancel active touch gestures",
+                cancelTouchGestureCalls > cancelsBeforeZen,
+            )
+
+            // New loupe activations must be rejected while zen mode is active.
+            composeRule.runOnUiThread {
+                assertEquals(false, fakeRenderer.onHudLoupeStart?.invoke(220f, 320f))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+            assertFalse("Rejected loupe start in zen mode must keep overlayOpen false", host.worldInput.overlayOpen)
+
+            // Exiting zen mode must not restore the cleared session, while restoring the loupe mode toggle.
+            composeRule.runOnUiThread {
+                zenMode = false
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+            assertTrue(
+                "renderer.hudLoupeModeEnabled must resume after exiting zen mode",
+                fakeRenderer.hudLoupeModeEnabled,
+            )
+            composeRule.runOnUiThread {
+                assertEquals(true, fakeRenderer.onHudLoupeStart?.invoke(240f, 340f))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+        } finally {
+            macrosFlow.value = originalMacros
+            host.setHudMacroStripVisible(originalMacroStripVisible)
+            host.worldInput.overlayOpen = false
+        }
+    }
+
+    @Test
+    fun worldScreenClearsAndBlocksHudLoupeSessionInHud2dEditLayoutMode() {
+        RuntimeEnvironment.setQualifiers("w800dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val macrosField = host.javaClass.getDeclaredField("_hudTapMacros").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val macrosFlow = macrosField.get(host) as MutableStateFlow<List<HudTapMacro>>
+        val originalMacros = macrosFlow.value
+        val originalMacroStripVisible = host.hudMacroStripVisible.value
+        val fakeRenderer = object : FakeWorldRenderEngine() {
+            override var hudLoupeModeEnabled: Boolean = false
+            override var onHudLoupeStart: ((xPx: Float, yPx: Float) -> Boolean)? = null
+            override var onHudLoupeMove: ((xPx: Float, yPx: Float) -> Unit)? = null
+            override var onHudLoupeCommit: ((xPx: Float, yPx: Float) -> Unit)? = null
+            override var onHudLoupeCancel: (() -> Unit)? = null
+        }
+        var hud2dEditActive = false
+        val sampleMacro = HudTapMacro(
+            id = "edit-loupe-m1",
+            label = "AO Sit",
+            hudKey = HudStableKey.ObjectUuid(UUID.randomUUID()),
+            hudLabel = "AO HUD",
+        )
+
+        try {
+            macrosFlow.value = listOf(sampleMacro)
+            host.setHudMacroStripVisible(true)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val selection = remember { fakeRenderer to RenderBackendStatus() }
+                    WorldScreenHudTestHost(
+                        host = host,
+                        selection = selection,
+                        isActive = true,
+                        onHud2dEditLayoutModeChanged = { hud2dEditActive = it },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Enable macro record mode so renderer.hudLoupeModeEnabled is active before entering layout edit mode.
+            composeRule.onNodeWithTag("world_hud_macro_strip_add").performClick()
+            composeRule.waitForIdle()
+            assertTrue(
+                "renderer.hudLoupeModeEnabled must be true when macro record mode is enabled",
+                fakeRenderer.hudLoupeModeEnabled,
+            )
+
+            // Start an active precision loupe session.
+            composeRule.runOnUiThread {
+                assertEquals(true, fakeRenderer.onHudLoupeStart?.invoke(200f, 300f))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+
+            // Entering 2D HUD layout editing mode must hide and clear the loupe and disable loupe mode.
+            composeRule.runOnUiThread {
+                host.requestHud2dEditLayoutMode()
+            }
+            composeRule.waitForIdle()
+            assertTrue("2D HUD layout edit mode must be active", hud2dEditActive)
+            composeRule.onNodeWithTag("world_hud_2d_edit_bar").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+            assertFalse(
+                "renderer.hudLoupeModeEnabled must be disabled in 2D HUD layout edit mode",
+                fakeRenderer.hudLoupeModeEnabled,
+            )
+
+            // New loupe activations must be rejected while 2D HUD layout edit mode is active.
+            composeRule.runOnUiThread {
+                assertEquals(false, fakeRenderer.onHudLoupeStart?.invoke(220f, 320f))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+
+            // Exiting layout edit mode must keep the cleared session dismissed while restoring loupe mode.
+            composeRule.onNodeWithTag("world_hud_2d_edit_done").performClick()
+            composeRule.waitForIdle()
+            assertFalse("2D HUD layout edit mode must exit after clicking Done", hud2dEditActive)
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertDoesNotExist()
+            assertTrue(
+                "renderer.hudLoupeModeEnabled must resume after exiting 2D HUD layout edit mode",
+                fakeRenderer.hudLoupeModeEnabled,
+            )
+            composeRule.runOnUiThread {
+                assertEquals(true, fakeRenderer.onHudLoupeStart?.invoke(240f, 340f))
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("world_hud_loupe_overlay").assertIsDisplayed()
+        } finally {
+            macrosFlow.value = originalMacros
+            host.pendingHud2dEditLayoutRequest.value = null
+            host.setHudMacroStripVisible(originalMacroStripVisible)
+            host.worldInput.overlayOpen = false
+        }
+    }
+
+    @Test
     fun hudLoupeOverlaySuppressesWorldInputWithoutCancellingActiveDragLifecycle() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

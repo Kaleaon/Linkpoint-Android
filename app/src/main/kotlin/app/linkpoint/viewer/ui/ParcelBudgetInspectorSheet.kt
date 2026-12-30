@@ -733,9 +733,7 @@ internal fun ParcelBudgetInspectorContent(
         // Parcel budget totals card
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("parcel_budget_summary_card"),
@@ -990,9 +988,8 @@ private fun ParcelBudgetObjectRowCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cardContainerColor,
-        borderColor = if (isHighlighted) cs.primary else cs.outlineVariant,
+        borderColor = if (isHighlighted) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("parcel_budget_row_${row.localId}"),
@@ -1019,7 +1016,7 @@ private fun ParcelBudgetObjectRowCard(
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = badgeColors.containerColor,
                     borderColor = badgeColors.borderColor,
                     modifier = Modifier.testTag("parcel_budget_severity_${row.localId}"),

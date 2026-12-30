@@ -166,6 +166,23 @@ class Heightmap {
         version++
     }
 
+    /**
+     * Atomically replace this heightmap's samples and patch availability from [other], marking all
+     * patches dirty so renderers refresh seamlessly without a zero-patch blank flash.
+     */
+    fun copyFrom(other: Heightmap) {
+        if (this === other) return
+        val (srcHeights, srcHave) = other.snapshotHeightsAndHaveOrEmpty()
+        synchronized(this) {
+            srcHeights.copyInto(heights)
+            srcHave.copyInto(have)
+            dirtyPatches.fill(true)
+            version++
+        }
+    }
+
+    @Synchronized private fun snapshotHeightsAndHaveOrEmpty(): Pair<FloatArray, BooleanArray> = heights.copyOf() to have.copyOf()
+
     fun has(px: Int, py: Int) = have[py * PATCHES_PER_EDGE + px]
 
     @Synchronized fun isPatchDirty(px: Int, py: Int): Boolean = dirtyPatches[py * PATCHES_PER_EDGE + px]

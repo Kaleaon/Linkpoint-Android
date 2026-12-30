@@ -242,6 +242,7 @@ class WorldRenderer(
     // owns every world skybox transition (initial flat -> cubemap -> uninstalled flat).
 
     internal val drawn = HashMap<Long, Drawn>()
+    internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, Drawn>()
     internal val ownedDrawnGeometryTracker = OwnedDrawnGeometryTracker()
     internal val staticInstancePool = StaticInstancePool(this)
     internal val preparedStaticCandidateCache = PreparedStaticCandidateCache<CachedPreparedStaticCandidate>()
@@ -700,6 +701,7 @@ class WorldRenderer(
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
     internal val terrain = createTerrainRenderer()
+    internal val neighborTerrains = HashMap<Long, TerrainRenderer>()
 
     internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
         textureFetcherRef.maxDimension
@@ -754,6 +756,7 @@ class WorldRenderer(
                 dynamicResDirty = true
                 forceSync = true
                 terrain.setVisible(value.showTerrain)
+                setNeighborTerrainsVisible(value.showTerrain && value.isolatedLocalId == null)
                 environmentRenderer.setLayerVisibility(
                     showSky = value.showSky,
                     showWater = value.showWater,
@@ -1184,6 +1187,17 @@ class WorldRenderer(
 
     internal var lastPbrMaterialsEnabled: Boolean = true
 
+    /** Whether glTF 2.0 PBR materials are auto-disabled due to a Vulkan driver below 1.2. */
+    @Volatile override var pbrAutoDisabledForVulkan: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal var lastPbrAutoDisabledForVulkan: Boolean = false
+
     @Volatile override var avatarLodFactor: Float = RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
         set(value) {
             val clamped = RenderSettingBounds.clampAvatarLodFactor(value)
@@ -1236,6 +1250,7 @@ class WorldRenderer(
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
         batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
+        pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan,
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
@@ -1244,6 +1259,16 @@ class WorldRenderer(
             resolveAvatarQualityPolicy().avatarPbrEnabled
         } else {
             pbrMaterialsEnabled
+        }
+    }
+
+    internal fun resolveExtendedPbrPassesAllowed(o: SimObject, hud: Boolean = false): Boolean {
+        if (hud || o.isAvatar) return true
+        val attachRoot = session.scene.attachmentRoot(o)
+        return if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
+            resolveAvatarQualityPolicy().avatarPbrExtendedPassesAllowed
+        } else {
+            true
         }
     }
 

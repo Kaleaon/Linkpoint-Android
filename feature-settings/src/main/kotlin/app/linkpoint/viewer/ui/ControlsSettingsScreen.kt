@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.DoubleTapLandAction
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.CapturedInput
 import app.linkpoint.viewer.input.GamepadButtonCatalog
@@ -77,10 +78,9 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private enum class ControlsSectionFilter(
     val label: String,
@@ -261,7 +261,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     if (gamepads.isEmpty()) {
                         viewerStringResource("settings_controls_hardware_input_no_gamepad", "Keyboard ready · No physical game controller connected")
                     } else {
-                        viewerStringResource("settings_controls_hardware_input_connected", "Connected: %1\$s",
+                        viewerStringResource(
+                            "settings_controls_hardware_input_connected",
+                            "Connected: %1\$s",
                             gamepads.joinToString(", "),
                         )
                     },
@@ -294,8 +296,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
                     ThemedSwitchRow(
-                        title = viewerStringResource("settings_controls_settings_game_controller_second_life_twin", "Game Controller (Second Life Twin-Stick)",
-                        ),
+                        title = viewerStringResource("settings_controls_settings_game_controller_second_life_twin", "Game Controller (Second Life Twin-Stick)"),
                         summary = viewerStringResource("settings_controls_settings_left_stick_moves_right_stick", "Left stick moves, Right stick rotates camera, A jump, B crouch, Y fly, LT/RT zoom"),
                         checked = config.gamepadEnabled,
                         onCheckedChange = { host.updateInputConfig(config.copy(gamepadEnabled = it)) },
@@ -386,7 +387,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val sensitivityFormatted = viewerStringResource("settings_controls_unit_multiplier", "%1\$s×", LocaleFormatters.formatDecimal(config.lookSensitivity, decimals = 2))
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
-                                viewerStringResource("settings_controls_settings_camera_look_sensitivity", "Camera Look Sensitivity: %1\$s",
+                                viewerStringResource(
+                                    "settings_controls_settings_camera_look_sensitivity",
+                                    "Camera Look Sensitivity: %1\$s",
                                     sensitivityFormatted,
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
@@ -406,7 +409,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         val turnSpeedFormatted = viewerStringResource("settings_controls_unit_rad_per_sec", "%1\$s rad/s", LocaleFormatters.formatDecimal(config.turnSpeedRadPerSec, decimals = 1))
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
-                                viewerStringResource("settings_controls_settings_keyboard_stick_turn_speed", "Keyboard / Stick Turn Speed: %1\$s",
+                                viewerStringResource(
+                                    "settings_controls_settings_keyboard_stick_turn_speed",
+                                    "Keyboard / Stick Turn Speed: %1\$s",
                                     turnSpeedFormatted,
                                 ),
                                 style = MaterialTheme.typography.labelMedium,
@@ -582,14 +587,18 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 ViewerResourceBridge.stringResByName("settings_controls_capture_slot_alt", "Alt")
                             },
                         )
-                    viewerStringResource("settings_controls_capture_action_keyboard", "%1\$s (%2\$s Key)",
+                    viewerStringResource(
+                        "settings_controls_capture_action_keyboard",
+                        "%1\$s (%2\$s Key)",
                         stringResource(activeCapture.action.labelRes),
                         slotLabel,
                     )
                 }
 
                 is CaptureTarget.GamepadSlot -> {
-                    viewerStringResource("settings_controls_capture_action_controller", "%1\$s (Controller Button)",
+                    viewerStringResource(
+                        "settings_controls_capture_action_controller",
+                        "%1\$s (Controller Button)",
                         stringResource(activeCapture.action.labelRes),
                     )
                 }
@@ -760,7 +769,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 val conflictingAction = activeConflict.conflictingAction
                 if (conflictingAction != null) {
                     Text(
-                        viewerStringResource("settings_controls_settings_is_already_assigned_to_reassign", "%1\$s is already assigned to “%2\$s”. Reassign it?",
+                        viewerStringResource(
+                            "settings_controls_settings_is_already_assigned_to_reassign",
+                            "%1\$s is already assigned to “%2\$s”. Reassign it?",
                             inputDesc,
                             stringResource(conflictingAction.labelRes),
                         ),
@@ -770,7 +781,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 val conflictingDesktop = activeConflict.conflictingDesktopShortcut
                 if (conflictingDesktop != null) {
                     Text(
-                        viewerStringResource("settings_controls_settings_desktop_shortcut_conflict", "%1\$s is reserved for the “%2\$s” desktop shortcut and will intercept it while the 3D viewport has focus. Bind anyway?",
+                        viewerStringResource(
+                            "settings_controls_settings_desktop_shortcut_conflict",
+                            "%1\$s is reserved for the “%2\$s” desktop shortcut and will intercept it while the 3D viewport has focus. Bind anyway?",
                             inputDesc,
                             stringResource(conflictingDesktop.labelRes),
                         ),
@@ -807,9 +820,8 @@ private fun BindingRow(
 
     ThemedSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
@@ -881,7 +893,9 @@ private fun BindingRow(
             if (desktopConflictPair != null) {
                 val (conflictChord, conflictEntry) = desktopConflictPair
                 Text(
-                    text = viewerStringResource("settings_controls_settings_desktop_shortcut_conflict_inline", "Conflicts with desktop shortcut: %1\$s (%2\$s)",
+                    text = viewerStringResource(
+                        "settings_controls_settings_desktop_shortcut_conflict_inline",
+                        "Conflicts with desktop shortcut: %1\$s (%2\$s)",
                         conflictChord.displayLabel(),
                         stringResource(conflictEntry.labelRes),
                     ),

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -325,6 +326,11 @@ interface SpokenReadoutTtsEngine {
         onError: (String, Int) -> Unit,
     ): Boolean
     fun stop()
+    fun stopUtterance(utteranceId: String) {
+        stop()
+    }
+    fun unbind(): Boolean = false
+    fun setOnUnboundListener(listener: (() -> Unit)?) = Unit
     fun shutdown()
 }
 
@@ -341,18 +347,23 @@ class AndroidSpokenReadoutTtsEngine(
     private val scope: CoroutineScope,
     private val initDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val effectiveLocaleProvider: () -> Locale = { MediaAudioHostBridge.resolveEffectiveLocale(appContext) },
+    private val ttsFactory: (Context, TextToSpeech.OnInitListener) -> TextToSpeech = { context, listener ->
+        TextToSpeech(context, listener)
+    },
 ) : SpokenReadoutTtsEngine {
     private val lock = Any()
     private var tts: TextToSpeech? = null
     private var initialized = false
     private var initializing = false
     private var shutDown = false
+    private var initGeneration = 0L
+    private var activeUtteranceId: String? = null
     private val pendingCallbacks = mutableListOf<(SpokenReadoutEngineStatus) -> Unit>()
     private val doneCallbacks = ConcurrentHashMap<String, (String) -> Unit>()
     private val errorCallbacks = ConcurrentHashMap<String, (String, Int) -> Unit>()
 
     override fun initialize(onReady: (SpokenReadoutEngineStatus) -> Unit) {
-        val shouldStart = synchronized(lock) {
+        val startGeneration: Long? = synchronized(lock) {
             if (shutDown) {
                 onReady(SpokenReadoutEngineStatus.UNAVAILABLE)
                 return
@@ -365,27 +376,38 @@ class AndroidSpokenReadoutTtsEngine(
             }
             pendingCallbacks += onReady
             if (initializing) {
-                false
+                null
             } else {
                 initializing = true
-                true
+                initGeneration
             }
         }
-        if (!shouldStart) return
+        if (startGeneration == null) return
 
         val _ = scope.launch(initDispatcher) {
             var instance: TextToSpeech? = null
+            var syncStatus: Int? = null
             try {
-                instance = TextToSpeech(appContext) { status ->
-                    handleInitResult(instance, status)
+                val created = ttsFactory(appContext) { status ->
+                    val current = instance
+                    if (current != null) {
+                        handleInitResult(startGeneration, current, status)
+                    } else {
+                        syncStatus = status
+                    }
+                }
+                instance = created
+                syncStatus?.let { status ->
+                    handleInitResult(startGeneration, created, status)
                 }
             } catch (_: RuntimeException) {
-                handleInitResult(null, TextToSpeech.ERROR)
+                handleInitResult(startGeneration, null, TextToSpeech.ERROR)
             }
         }
     }
 
     private fun handleInitResult(
+        generation: Long,
         instance: TextToSpeech?,
         status: Int,
     ) {
@@ -393,52 +415,74 @@ class AndroidSpokenReadoutTtsEngine(
         val resolvedStatus: SpokenReadoutEngineStatus
         var shutdownOrphan = false
         synchronized(lock) {
-            initializing = false
-            callbacks = pendingCallbacks.toList()
-            pendingCallbacks.clear()
-            if (shutDown || instance == null || status != TextToSpeech.SUCCESS) {
+            if (shutDown || generation != initGeneration) {
                 shutdownOrphan = instance != null
-                tts = null
-                initialized = false
+                callbacks = emptyList()
                 resolvedStatus = SpokenReadoutEngineStatus.UNAVAILABLE
             } else {
-                tts = instance
-                initialized = true
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-                val _ = runCatching { instance.setAudioAttributes(attrs) }
-                val _ = runCatching {
-                    instance.setOnUtteranceProgressListener(
-                        object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) = Unit
+                initializing = false
+                callbacks = pendingCallbacks.toList()
+                pendingCallbacks.clear()
+                if (instance == null || status != TextToSpeech.SUCCESS) {
+                    shutdownOrphan = instance != null
+                    tts = null
+                    initialized = false
+                    activeUtteranceId = null
+                    resolvedStatus = SpokenReadoutEngineStatus.UNAVAILABLE
+                } else {
+                    tts = instance
+                    initialized = true
+                    val attrs = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                    val _ = runCatching { instance.setAudioAttributes(attrs) }
+                    val _ = runCatching {
+                        instance.setOnUtteranceProgressListener(
+                            object : UtteranceProgressListener() {
+                                override fun onStart(utteranceId: String?) = Unit
 
-                            override fun onDone(utteranceId: String?) {
-                                val id = utteranceId ?: return
-                                val _ = errorCallbacks.remove(id)
-                                doneCallbacks.remove(id)?.invoke(id)
-                            }
+                                override fun onDone(utteranceId: String?) {
+                                    val id = utteranceId ?: return
+                                    synchronized(lock) {
+                                        if (activeUtteranceId == id) {
+                                            activeUtteranceId = null
+                                        }
+                                    }
+                                    val _ = errorCallbacks.remove(id)
+                                    doneCallbacks.remove(id)?.invoke(id)
+                                }
 
-                            @Deprecated("Deprecated in Android API 21")
-                            override fun onError(utteranceId: String?) {
-                                val id = utteranceId ?: return
-                                val _ = doneCallbacks.remove(id)
-                                errorCallbacks.remove(id)?.invoke(id, TextToSpeech.ERROR)
-                            }
+                                @Deprecated("Deprecated in Android API 21")
+                                override fun onError(utteranceId: String?) {
+                                    val id = utteranceId ?: return
+                                    synchronized(lock) {
+                                        if (activeUtteranceId == id) {
+                                            activeUtteranceId = null
+                                        }
+                                    }
+                                    val _ = doneCallbacks.remove(id)
+                                    errorCallbacks.remove(id)?.invoke(id, TextToSpeech.ERROR)
+                                }
 
-                            override fun onError(
-                                utteranceId: String?,
-                                errorCode: Int,
-                            ) {
-                                val id = utteranceId ?: return
-                                val _ = doneCallbacks.remove(id)
-                                errorCallbacks.remove(id)?.invoke(id, errorCode)
-                            }
-                        },
-                    )
+                                override fun onError(
+                                    utteranceId: String?,
+                                    errorCode: Int,
+                                ) {
+                                    val id = utteranceId ?: return
+                                    synchronized(lock) {
+                                        if (activeUtteranceId == id) {
+                                            activeUtteranceId = null
+                                        }
+                                    }
+                                    val _ = doneCallbacks.remove(id)
+                                    errorCallbacks.remove(id)?.invoke(id, errorCode)
+                                }
+                            },
+                        )
+                    }
+                    resolvedStatus = evaluateLanguageStatus(instance, effectiveLocaleProvider())
                 }
-                resolvedStatus = evaluateLanguageStatus(instance, effectiveLocaleProvider())
             }
         }
         if (shutdownOrphan && instance != null) {
@@ -496,7 +540,11 @@ class AndroidSpokenReadoutTtsEngine(
         onDone: (String) -> Unit,
         onError: (String, Int) -> Unit,
     ): Boolean {
-        val engine = synchronized(lock) { tts } ?: return false
+        val engine = synchronized(lock) {
+            val current = tts ?: return false
+            activeUtteranceId = utteranceId
+            current
+        }
         doneCallbacks[utteranceId] = onDone
         errorCallbacks[utteranceId] = onError
         val targetLocale = localeTag?.let { Locale.forLanguageTag(it) }?.takeIf { !it.language.isNullOrBlank() }
@@ -512,13 +560,21 @@ class AndroidSpokenReadoutTtsEngine(
         if (result != TextToSpeech.SUCCESS) {
             val _ = doneCallbacks.remove(utteranceId)
             val _ = errorCallbacks.remove(utteranceId)
+            synchronized(lock) {
+                if (activeUtteranceId == utteranceId) {
+                    activeUtteranceId = null
+                }
+            }
             return false
         }
         return true
     }
 
     override fun stop() {
-        val engine = synchronized(lock) { tts }
+        val engine = synchronized(lock) {
+            activeUtteranceId = null
+            tts
+        }
         doneCallbacks.clear()
         errorCallbacks.clear()
         if (engine != null) {
@@ -526,12 +582,53 @@ class AndroidSpokenReadoutTtsEngine(
         }
     }
 
+    override fun stopUtterance(utteranceId: String) {
+        val _ = doneCallbacks.remove(utteranceId)
+        val _ = errorCallbacks.remove(utteranceId)
+        val engineToStop = synchronized(lock) {
+            if (activeUtteranceId == utteranceId) {
+                activeUtteranceId = null
+                tts
+            } else {
+                null
+            }
+        }
+        if (engineToStop != null) {
+            val _ = runCatching { engineToStop.stop() }
+        }
+    }
+
+    override fun unbind(): Boolean {
+        val engine: TextToSpeech?
+        synchronized(lock) {
+            if (shutDown) return false
+            initGeneration++
+            initialized = false
+            initializing = false
+            activeUtteranceId = null
+            pendingCallbacks.clear()
+            engine = tts
+            tts = null
+        }
+        doneCallbacks.clear()
+        errorCallbacks.clear()
+        if (engine != null) {
+            val _ = runCatching {
+                engine.stop()
+                engine.shutdown()
+            }
+        }
+        return true
+    }
+
     override fun shutdown() {
         val engine: TextToSpeech?
         synchronized(lock) {
             shutDown = true
+            initGeneration++
             initialized = false
             initializing = false
+            activeUtteranceId = null
             pendingCallbacks.clear()
             engine = tts
             tts = null
@@ -664,6 +761,10 @@ class SpokenReadoutCoordinator(
 
     private val _state = MutableStateFlow(SpokenReadoutState())
     val state: StateFlow<SpokenReadoutState> = _state.asStateFlow()
+
+    init {
+        engine.setOnUnboundListener { onEngineUnbound() }
+    }
 
     /** Lazily warms up the TTS engine in the background when Commute Mode is enabled. */
     fun warmUpIfEnabled() {
@@ -1229,9 +1330,35 @@ class SpokenReadoutCoordinator(
         notifyInterrupted(interrupted)
     }
 
+    /**
+     * Releases this coordinator's claim on the backing TTS engine under [MemoryTrimTier.NORMAL] and
+     * [MemoryTrimTier.AGGRESSIVE] pressure when idle, without interrupting active or queued speech.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        if (released.get() || tier == MemoryTrimTier.MODERATE) return
+        val isIdle = synchronized(lock) {
+            activeUtterance == null && queue.isEmpty()
+        }
+        if (!isIdle) return
+        if (engine.unbind()) {
+            onEngineUnbound()
+        }
+    }
+
+    private fun onEngineUnbound() {
+        if (released.get()) return
+        synchronized(lock) {
+            if (activeUtterance == null && queue.isEmpty() && engineStatus != SpokenReadoutEngineStatus.UNINITIALIZED) {
+                engineStatus = SpokenReadoutEngineStatus.UNINITIALIZED
+                publishStateLocked()
+            }
+        }
+    }
+
     /** Releases TTS resources and abandons audio focus cleanly. Idempotent. */
     fun release() {
         if (!released.compareAndSet(false, true)) return
+        engine.setOnUnboundListener(null)
         val shouldAbandonFocus: Boolean
         val interrupted = ArrayList<QueuedUtterance>()
         synchronized(lock) {

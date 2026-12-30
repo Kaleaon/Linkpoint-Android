@@ -267,9 +267,9 @@ internal fun GroupListCard(
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = if (isTagActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-        borderColor = if (isTagActive) cs.primary else cs.outlineVariant,
+        borderColor = if (isTagActive) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)

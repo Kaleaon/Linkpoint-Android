@@ -202,13 +202,51 @@ object AlertEventClassifier {
         )
     }
 
-    fun classifyGroupNotice(notice: GroupNotice): AlertClassification = AlertClassification(
-        soundEffect = UiSoundEffect.GROUP_NOTICE,
-        backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
-        senderId = notice.groupId,
-        priority = AlertPriority.NORMAL,
-        cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
-    )
+    fun classifyGroupNotice(
+        notice: GroupNotice,
+        keywordMatcher: KeywordAlertMatcher? = null,
+        policyDecision: GroupNotificationDecision? = null,
+    ): AlertClassification? {
+        if (policyDecision != null) {
+            if (!policyDecision.shouldAlertImmediately) return null
+            if (policyDecision.isCritical) {
+                return AlertClassification(
+                    soundEffect = UiSoundEffect.KEYWORD_ALERT,
+                    backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                    senderId = notice.groupId,
+                    priority = AlertPriority.CRITICAL,
+                    cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
+                )
+            }
+            return AlertClassification(
+                soundEffect = UiSoundEffect.GROUP_NOTICE,
+                backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
+                senderId = notice.groupId,
+                priority = AlertPriority.NORMAL,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            )
+        }
+        if (keywordMatcher != null) {
+            val noticeText = "${notice.subject} ${notice.body}".trim()
+            if (keywordMatcher.matchesNegative(noticeText)) return null
+            if (keywordMatcher.matches(noticeText, KeywordAlertScope.GROUP_CHAT)) {
+                return AlertClassification(
+                    soundEffect = UiSoundEffect.KEYWORD_ALERT,
+                    backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                    senderId = notice.groupId,
+                    priority = AlertPriority.CRITICAL,
+                    cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
+                )
+            }
+        }
+        return AlertClassification(
+            soundEffect = UiSoundEffect.GROUP_NOTICE,
+            backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
+            senderId = notice.groupId,
+            priority = AlertPriority.NORMAL,
+            cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+        )
+    }
 
     fun classifyOffer(offer: PendingOffer): AlertClassification = when (offer) {
         is PendingOffer.InventoryOffer -> AlertClassification(
@@ -271,7 +309,7 @@ object AlertEventClassifier {
     )
 
     fun classifyRadarPresence(event: RadarPresenceEvent): AlertClassification = AlertClassification(
-        soundEffect = UiSoundEffect.ALERT,
+        soundEffect = UiSoundEffect.RADAR_ALERT,
         backgroundChannel = AlertBackgroundChannel.RADAR_ALERTS,
         senderId = event.avatarId,
         respectDoNotDisturb = true,
