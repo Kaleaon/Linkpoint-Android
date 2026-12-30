@@ -215,9 +215,12 @@ internal fun PspXmbShell(
                                     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
                                         viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                                     )
-                                    val xmbPivotMaxWidthDp = bookLeadingPaneWidthDp?.let {
-                                        (it - xmbHeaderHorizontalPadding).coerceAtLeast(0.dp)
-                                    }
+                                    val xmbPivotAvailableWidthDp = rememberFloatingDockAvailableWidthDp(
+                                        outerHorizontalMarginDp = xmbHeaderHorizontalPadding,
+                                        bookDockWidthDp = bookLeadingPaneWidthDp,
+                                        viewportWidthDp = state.viewportWidthDp,
+                                    )
+                                    val xmbPivotMaxWidthDp = bookLeadingPaneWidthDp?.let { xmbPivotAvailableWidthDp }
                                     val xmbPivotStripContent: @Composable () -> Unit = {
                                         Column(
                                             modifier = Modifier
@@ -242,6 +245,7 @@ internal fun PspXmbShell(
                                             AdaptiveCompactNavBar(
                                                 items = state.navLayout.pivotItems,
                                                 selectedItem = state.selectedDestination.takeIf { it in state.navLayout.pivotItems },
+                                                availableWidthDp = xmbPivotAvailableWidthDp,
                                                 overflowFadeColor = cs.surfaceContainerLow,
                                                 contentPadding = PaddingValues(
                                                     horizontal = (spacingUnit * 0.25f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),

@@ -72,6 +72,15 @@ class OverlayChromeTokensTest {
         assertEquals(DialogFooterBackgroundRole.TRANSPARENT, artDecoFooter.backgroundRole)
         assertEquals(2.dp, artDecoFooter.horizontalInsetOffset)
 
+        // Cyberpunk keeps 12.dp header start and 2.dp footer inset, and uses the Cyberpunk telemetry rule over a transparent footer.
+        val cyberpunkHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.CYBERPUNK)
+        assertEquals(OverlayHeaderPaddingTokens(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), cyberpunkHeader)
+        val cyberpunkFooter = LookResolver.dialogFooterChromeFor(LayoutPacks.CYBERPUNK)
+        assertTrue(cyberpunkFooter.showDivider)
+        assertEquals(DialogFooterDividerKind.CYBERPUNK_RULE, cyberpunkFooter.dividerKind)
+        assertEquals(DialogFooterBackgroundRole.TRANSPARENT, cyberpunkFooter.backgroundRole)
+        assertEquals(2.dp, cyberpunkFooter.horizontalInsetOffset)
+
         // Brutalist keeps 12.dp header start, Brutalist footer divider, transparent footer, and 2.dp inset offset.
         val brutalistHeader = LookResolver.overlayHeaderPaddingFor(LayoutPacks.BRUTALIST)
         assertEquals(OverlayHeaderPaddingTokens(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp), brutalistHeader)

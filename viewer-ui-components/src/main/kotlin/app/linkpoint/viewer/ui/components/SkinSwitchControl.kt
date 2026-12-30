@@ -50,6 +50,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SwitchControlStyle
 
@@ -376,6 +377,7 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.AQUA_GEL -> {
             val pillShape = resolved.controlTrackShape
+            val aquaPolicy = MacAquaAccessibilityPolicy.from(resolved, glassEnabled = glassEnabled)
             val aquaColors = resolveMacAquaSwitchColors(
                 resolved = resolved,
                 colorScheme = cs,
@@ -383,6 +385,7 @@ private fun SkinSwitchIndicatorContent(
                 switchUncheckedOutlineColor = stateTokens.switchUncheckedOutlineColor,
                 checked = checked,
                 glassEnabled = glassEnabled,
+                policy = aquaPolicy,
             )
             Box(
                 modifier = modifier
@@ -411,7 +414,7 @@ private fun SkinSwitchIndicatorContent(
                         .size(20.dp)
                         .clip(CircleShape)
                         .then(
-                            if (glassEnabled) {
+                            if (aquaPolicy.allowGelSpecular) {
                                 Modifier
                                     .background(
                                         Brush.verticalGradient(

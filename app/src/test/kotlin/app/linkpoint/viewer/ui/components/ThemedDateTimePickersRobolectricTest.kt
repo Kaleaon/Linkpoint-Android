@@ -1,9 +1,19 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DatePickerColors
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TimePickerColors
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,17 +24,25 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -239,5 +257,474 @@ class ThemedDateTimePickersRobolectricTest {
         composeRule.onNodeWithTag("cancel_date_trigger_dialog").assertDoesNotExist()
         assertEquals(0, callbackCount)
         assertEquals(initial, currentDateTime)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun dateAndTimePickerColors_resolveFromPackTokensAndSatisfyContrastFloorsInStandardAndHighContrastModes() {
+        val packs = listOf(
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.WIN95,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.SWISS,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.PIP_BOY,
+        )
+        var activePack by mutableStateOf(packs.first())
+        var highContrast by mutableStateOf(false)
+        var inFrostedHost by mutableStateOf(false)
+
+        var observedLook: ResolvedLook? = null
+        var observedScheme: ColorScheme? = null
+        var observedDateColors: DatePickerColors? = null
+        var observedTimeColors: TimePickerColors? = null
+        var observedDefaultDateColors: DatePickerColors? = null
+        var observedDefaultTimeColors: TimePickerColors? = null
+        var observedExpectedFieldColors: TextFieldColors? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                CompositionLocalProvider(LocalFrostedBackdropHost provides inFrostedHost) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+                    val useFrosted = !effectiveHighContrast &&
+                        (LocalFrostedBackdropHost.current || look.surfaceTreatment == SurfaceTreatment.FROSTED)
+                    observedLook = look
+                    observedScheme = cs
+                    observedDateColors = resolveThemedDatePickerColors()
+                    observedTimeColors = resolveThemedTimePickerColors()
+                    observedDefaultDateColors = DatePickerDefaults.colors()
+                    observedDefaultTimeColors = TimePickerDefaults.colors()
+                    observedExpectedFieldColors = resolveThemedTextFieldColors(
+                        look = look,
+                        colorScheme = cs,
+                        useFrostedGlass = false,
+                        forceOpaqueContainer = effectiveHighContrast,
+                        useNestedFrostedInset = useFrosted,
+                    )
+                }
+            }
+        }
+
+        for (pack in packs) {
+            for (hc in listOf(false, true)) {
+                activePack = pack
+                highContrast = hc
+                inFrostedHost = !hc && pack == LayoutPacks.LIQUID_GLASS
+                composeRule.waitForIdle()
+
+                val look = requireNotNull(observedLook)
+                val cs = requireNotNull(observedScheme)
+                val dateColors = requireNotNull(observedDateColors)
+                val timeColors = requireNotNull(observedTimeColors)
+                val defaultDateColors = requireNotNull(observedDefaultDateColors)
+                val defaultTimeColors = requireNotNull(observedDefaultTimeColors)
+                val expectedFieldColors = requireNotNull(observedExpectedFieldColors)
+
+                assertTrue(
+                    "${pack.key} hc=$hc resolved DatePickerColors must override raw DatePickerDefaults.colors()",
+                    dateColors != defaultDateColors,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc resolved TimePickerColors must override raw TimePickerDefaults.colors()",
+                    timeColors != defaultTimeColors,
+                )
+
+                val textFloor = ColorContrast.textFloor(hc)
+                val chromeFloor = ColorContrast.chromeFloor(hc)
+                val modalSurface = when {
+                    look.chromeProfile == ChromeProfile.TERMINAL_CRT -> cs.background.copy(alpha = 1f)
+
+                    !hc && (inFrostedHost || look.surfaceTreatment == SurfaceTreatment.FROSTED || look.surfaceTreatment == SurfaceTreatment.GLOSS) ->
+                        cs.surfaceContainerHigh.copy(alpha = 1f)
+
+                    else -> look.panelSurface.copy(alpha = 1f)
+                }
+
+                // DatePicker container must remain transparent so ThemedDialog surface shows through.
+                assertEquals("${pack.key} hc=$hc DatePicker containerColor", Color.Transparent, dateColors.containerColor)
+                assertEquals("${pack.key} hc=$hc TimePicker containerColor", Color.Transparent, timeColors.containerColor)
+
+                // Verify DatePicker text/content contrast floors against modal surface and selected fills.
+                val dateModalTextSlots = listOf(
+                    "titleContentColor" to dateColors.titleContentColor,
+                    "headlineContentColor" to dateColors.headlineContentColor,
+                    "weekdayContentColor" to dateColors.weekdayContentColor,
+                    "subheadContentColor" to dateColors.subheadContentColor,
+                    "navigationContentColor" to dateColors.navigationContentColor,
+                    "yearContentColor" to dateColors.yearContentColor,
+                    "currentYearContentColor" to dateColors.currentYearContentColor,
+                    "dayContentColor" to dateColors.dayContentColor,
+                    "todayContentColor" to dateColors.todayContentColor,
+                )
+                for ((slotName, fg) in dateModalTextSlots) {
+                    val ratio = ColorContrast.contrastRatio(fg, modalSurface)
+                    assertTrue(
+                        "${pack.key} hc=$hc DatePicker.$slotName contrast $ratio < $textFloor",
+                        ratio >= textFloor - 0.05,
+                    )
+                }
+                assertTrue(
+                    "${pack.key} hc=$hc selectedDay contrast",
+                    ColorContrast.contrastRatio(dateColors.selectedDayContentColor, dateColors.selectedDayContainerColor) >= textFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc selectedYear contrast",
+                    ColorContrast.contrastRatio(dateColors.selectedYearContentColor, dateColors.selectedYearContainerColor) >= textFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc dayInSelectionRange contrast",
+                    ColorContrast.contrastRatio(dateColors.dayInSelectionRangeContentColor, dateColors.dayInSelectionRangeContainerColor) >= textFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc todayDateBorderColor contrast",
+                    ColorContrast.contrastRatio(dateColors.todayDateBorderColor, modalSurface) >= chromeFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc dividerColor contrast",
+                    ColorContrast.contrastRatio(dateColors.dividerColor, modalSurface) >= chromeFloor - 0.05,
+                )
+                assertEquals(
+                    "${pack.key} hc=$hc dateTextFieldColors must match resolveThemedTextFieldColors",
+                    expectedFieldColors,
+                    dateColors.dateTextFieldColors,
+                )
+
+                // Verify TimePicker clock dial, selector, period selector, and time selector contrast floors.
+                assertEquals("${pack.key} hc=$hc clockDialColor must be opaque", 1f, timeColors.clockDialColor.alpha, 0.001f)
+                assertEquals("${pack.key} hc=$hc selectorColor must be opaque", 1f, timeColors.selectorColor.alpha, 0.001f)
+                assertTrue(
+                    "${pack.key} hc=$hc clockDialSelected contrast",
+                    ColorContrast.contrastRatio(timeColors.clockDialSelectedContentColor, timeColors.selectorColor) >= textFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc clockDialUnselected contrast",
+                    ColorContrast.contrastRatio(timeColors.clockDialUnselectedContentColor, timeColors.clockDialColor) >= textFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc periodSelectorBorderColor contrast",
+                    ColorContrast.contrastRatio(timeColors.periodSelectorBorderColor, modalSurface) >= chromeFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc periodSelectorSelected contrast",
+                    ColorContrast.contrastRatio(
+                        timeColors.periodSelectorSelectedContentColor,
+                        timeColors.periodSelectorSelectedContainerColor,
+                    ) >= textFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc periodSelectorUnselected contrast",
+                    ColorContrast.contrastRatio(timeColors.periodSelectorUnselectedContentColor, modalSurface) >= textFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc timeSelectorSelected contrast",
+                    ColorContrast.contrastRatio(
+                        timeColors.timeSelectorSelectedContentColor,
+                        timeColors.timeSelectorSelectedContainerColor,
+                    ) >= textFloor - 0.05,
+                )
+                assertTrue(
+                    "${pack.key} hc=$hc timeSelectorUnselected contrast",
+                    ColorContrast.contrastRatio(
+                        timeColors.timeSelectorUnselectedContentColor,
+                        timeColors.timeSelectorUnselectedContainerColor,
+                    ) >= textFloor - 0.05,
+                )
+                if (hc) {
+                    assertEquals(
+                        "${pack.key} High Contrast periodSelectorUnselectedContainerColor must be opaque",
+                        1f,
+                        timeColors.periodSelectorUnselectedContainerColor.alpha,
+                        0.001f,
+                    )
+                    assertEquals(
+                        "${pack.key} High Contrast timeSelectorSelectedContainerColor must use primaryButtonContainer",
+                        look.primaryButtonContainer.copy(alpha = 1f),
+                        timeColors.timeSelectorSelectedContainerColor,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun timePickerDialog_opensConfirmAndCancelPreservingDateOnCompactViewport() {
+        val initial = LocalDateTime.of(2026, 11, 5, 19, 30)
+        var currentDateTime by mutableStateOf(initial)
+        var callbackCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                ThemedDateTimePickerRow(
+                    dateTime = currentDateTime,
+                    onDateTimeChange = {
+                        currentDateTime = it
+                        callbackCount++
+                    },
+                    dateLabel = "Start Date",
+                    timeLabel = "Start Time",
+                    dateTestTag = "tp_date_trigger",
+                    timeTestTag = "tp_time_trigger",
+                )
+            }
+        }
+
+        // Open time picker dialog and verify bounds + 48dp action buttons on 360dp viewport.
+        val _ = composeRule.onNodeWithTag("tp_time_trigger").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val dialogNode = composeRule.onNodeWithTag("tp_time_trigger_dialog")
+        val confirmNode = composeRule.onNodeWithTag("tp_time_trigger_confirm")
+        val cancelNode = composeRule.onNodeWithTag("tp_time_trigger_cancel")
+
+        val _ = dialogNode.assertIsDisplayed()
+        val _ = confirmNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = cancelNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        val dialogBounds = dialogNode.getBoundsInRoot()
+        val dialogUnclipped = dialogNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "TimePicker dialog width (${dialogBounds.width}) must fit within 360dp viewport",
+            dialogBounds.width > 0.dp && dialogBounds.width <= 360.dp,
+        )
+        assertTrue(
+            "TimePicker dialog must not be horizontally clipped",
+            dialogBounds.width >= dialogUnclipped.width - 1.dp,
+        )
+
+        // Cancel dismisses without modifying dateTime.
+        val _ = cancelNode.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tp_time_trigger_dialog").assertDoesNotExist()
+        assertEquals(0, callbackCount)
+        assertEquals(initial, currentDateTime)
+
+        // Re-open and confirm preserves LocalDate and invokes callback with selected LocalTime.
+        val _ = composeRule.onNodeWithTag("tp_time_trigger").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("tp_time_trigger_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tp_time_trigger_dialog").assertDoesNotExist()
+        assertEquals(1, callbackCount)
+        assertEquals(initial.toLocalDate(), currentDateTime.toLocalDate())
+        assertEquals(initial.toLocalTime(), currentDateTime.toLocalTime())
+    }
+
+    @Test
+    fun triggerCardContainerAndForegrounds_resolvePackCardSurfaceAndHighContrastAcrossPacks() {
+        val packs = listOf(
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.WIN95,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.SWISS,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        var activePack by mutableStateOf(packs.first())
+        var highContrast by mutableStateOf(false)
+
+        var observedLook: ResolvedLook? = null
+        var observedScheme: ColorScheme? = null
+        var observedResolvedContainer: Color? = null
+        var observedTriggerColors: ThemedDateTimeTriggerColors? = null
+        var observedContentColor: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                val stateTokens = rememberThemedControlStateTokens()
+                observedLook = look
+                observedScheme = cs
+                observedResolvedContainer = resolveThemedSurfaceContainerColor(
+                    look = look,
+                    colorScheme = cs,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = null,
+                )
+                ThemedSurface(
+                    onClick = {},
+                    role = ThemedSurfaceRole.CARD,
+                    shape = look.inputShape,
+                ) {
+                    val contentColor = LocalContentColor.current
+                    observedContentColor = contentColor
+                    observedTriggerColors = resolveThemedDateTimeTriggerColors(
+                        contentColor = contentColor,
+                        look = look,
+                        stateTokens = stateTokens,
+                        highContrast = LocalHighContrastEnabled.current,
+                    )
+                }
+            }
+        }
+
+        for (pack in packs) {
+            for (hc in listOf(false, true)) {
+                activePack = pack
+                highContrast = hc
+                composeRule.waitForIdle()
+
+                val look = requireNotNull(observedLook)
+                val cs = requireNotNull(observedScheme)
+                val resolvedContainer = requireNotNull(observedResolvedContainer)
+                val triggerColors = requireNotNull(observedTriggerColors)
+                val contentColor = requireNotNull(observedContentColor)
+
+                when (pack) {
+                    LayoutPacks.BRUTALIST, LayoutPacks.WIN95 -> {
+                        assertEquals(
+                            "${pack.key} hc=$hc CARD container must resolve to surfaceContainer (not hardcoded surfaceContainerLow)",
+                            cs.surfaceContainer.copy(alpha = 1f),
+                            resolvedContainer,
+                        )
+                    }
+
+                    LayoutPacks.M3_EXPRESSIVE -> {
+                        assertEquals(
+                            "M3_EXPRESSIVE hc=$hc CARD container must resolve to surfaceContainerHigh",
+                            cs.surfaceContainerHigh.copy(alpha = 1f),
+                            resolvedContainer,
+                        )
+                    }
+
+                    LayoutPacks.SWISS -> {
+                        val expectedSwiss = if (hc) cs.surface.copy(alpha = 1f) else Color.Transparent
+                        assertEquals(
+                            "SWISS hc=$hc CARD container must resolve to transparent (standard) or opaque surface (High Contrast)",
+                            expectedSwiss,
+                            resolvedContainer,
+                        )
+                    }
+
+                    LayoutPacks.LIQUID_GLASS -> {
+                        assertEquals(
+                            "LIQUID_GLASS hc=$hc CARD container must resolve to look.cardSurface",
+                            look.cardSurface,
+                            resolvedContainer,
+                        )
+                    }
+                }
+
+                // Trigger card foregrounds must bind valueColor to LocalContentColor and satisfy contrast floors.
+                assertEquals("${pack.key} hc=$hc valueColor must match LocalContentColor", contentColor, triggerColors.valueColor)
+                val textFloor = ColorContrast.textFloor(hc)
+                val chromeFloor = ColorContrast.chromeFloor(hc)
+                for (bg in look.cardContrastBackdrops) {
+                    assertTrue(
+                        "${pack.key} hc=$hc trigger labelColor contrast < $textFloor",
+                        ColorContrast.contrastRatio(triggerColors.labelColor, bg) >= textFloor - 0.05,
+                    )
+                    assertTrue(
+                        "${pack.key} hc=$hc trigger iconTint contrast < $chromeFloor",
+                        ColorContrast.contrastRatio(triggerColors.iconTint, bg) >= chromeFloor - 0.05,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun triggerCardHeight_scalesWithCompactDensityWhileEnforcing48dpTouchTarget() {
+        var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
+        val initial = LocalDateTime.of(2026, 11, 5, 19, 30)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                ThemedDateTimePickerRow(
+                    dateTime = initial,
+                    onDateTimeChange = {},
+                    dateTestTag = "density_date_trigger",
+                    timeTestTag = "density_time_trigger",
+                )
+            }
+        }
+
+        fun measureTriggerHeight(pack: app.linkpoint.viewer.theme.LayoutPack): Dp {
+            activePack = pack
+            composeRule.waitForIdle()
+            val dateNode = composeRule.onNodeWithTag("density_date_trigger").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("density_time_trigger").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            return dateNode.getBoundsInRoot().height
+        }
+
+        val brutalistHeight = measureTriggerHeight(LayoutPacks.BRUTALIST)
+        val winampHeight = measureTriggerHeight(LayoutPacks.WINAMP)
+        val defaultHeight = measureTriggerHeight(LayoutPacks.DEFAULT)
+        val comfortablePack = LayoutPacks.ALL.first { it.densityProfile == DensityProfile.COMFORTABLE }
+        val comfortableHeight = measureTriggerHeight(comfortablePack)
+
+        assertTrue(
+            "Compact BRUTALIST trigger height ($brutalistHeight) must be >= 48dp",
+            brutalistHeight >= 48.dp,
+        )
+        assertTrue(
+            "Compact WINAMP trigger height ($winampHeight) must be >= 48dp",
+            winampHeight >= 48.dp,
+        )
+        assertTrue(
+            "Compact BRUTALIST trigger ($brutalistHeight) must be shorter than STANDARD DEFAULT ($defaultHeight)",
+            brutalistHeight < defaultHeight,
+        )
+        assertTrue(
+            "Compact WINAMP trigger ($winampHeight) must be shorter than STANDARD DEFAULT ($defaultHeight)",
+            winampHeight < defaultHeight,
+        )
+        assertTrue(
+            "STANDARD DEFAULT trigger ($defaultHeight) must be shorter than COMFORTABLE ${comfortablePack.key} ($comfortableHeight)",
+            defaultHeight < comfortableHeight,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun highContrastAndLiquidGlass_renderBothPickerDialogsWithoutClipping() {
+        val initial = LocalDateTime.of(2026, 11, 5, 19, 30)
+        var currentDateTime by mutableStateOf(initial)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.LIQUID_GLASS,
+                highContrastOverride = true,
+            ) {
+                ThemedDateTimePickerRow(
+                    dateTime = currentDateTime,
+                    onDateTimeChange = { currentDateTime = it },
+                    dateTestTag = "hc_glass_date",
+                    timeTestTag = "hc_glass_time",
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("hc_glass_date").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hc_glass_date_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("hc_glass_date_cancel").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("hc_glass_time").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("hc_glass_time_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("hc_glass_time_confirm").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hc_glass_time_dialog").assertDoesNotExist()
     }
 }
