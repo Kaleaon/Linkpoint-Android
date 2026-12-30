@@ -34,6 +34,7 @@ SNAPSHOT_DIRS = (
     "app/src/main/kotlin",
     "app/src/main/res",
     "app/src/test/kotlin",
+    "app/src/test/snapshots",
     "wear/src/main/res",
     "world/src/main/kotlin",
 )
@@ -182,6 +183,58 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             shutil.copy2(
                 REPO_ROOT / "app/src/test/kotlin/app/linkpoint/viewer/TestLinkpointApp.kt",
                 root / "app/src/test/kotlin/app/linkpoint/viewer/TestLinkpointApp.kt",
+            )
+            # Stub overlay registry/spec + snapshots so check_overlay_snapshot_drift.py
+            # passes on the fixture instead of masking every other guardrail result.
+            overlay_ui_dir = root / "app/src/test/kotlin/app/linkpoint/viewer/ui"
+            (overlay_ui_dir / "OverlayRegistry.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "// Stub overlay registry for guardrail fixture tests.\n"
+                "object OverlayRegistryStub {\n"
+                "    val entry = CatalogOverlayEntry(\n"
+                '        surfaceId = "stub_overlay",\n'
+                "        archetype = OverlayArchetype.STUB,\n"
+                '        sourceFile = "Stub.kt",\n'
+                "    )\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (overlay_ui_dir / "OverlayRegistryConcreteEntries.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "// Stub concrete overlay entries for guardrail fixture tests.\n"
+                "object OverlayRegistryConcreteEntriesStub {\n"
+                "    val entry = ConcreteOverlayEntry(\n"
+                '        surfaceId = "stub_overlay",\n'
+                "        archetype = OverlayArchetype.STUB,\n"
+                "    )\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            (overlay_ui_dir / "OverlayRegistryEmbeddedEntries.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "// Stub embedded overlay entries for guardrail fixture tests.\n"
+                "object OverlayRegistryEmbeddedEntriesStub\n",
+                encoding="utf-8",
+            )
+            (overlay_ui_dir / "CatalogOverlayVisualSnapshotTest.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "\n"
+                "// Stub overlay snapshot spec for guardrail fixture tests.\n"
+                "object CatalogOverlayVisualSnapshotSpecStub {\n"
+                '    const val BUCKET_STUB = "stub"\n'
+                "    val REQUIRED_FORM_FACTOR_BUCKETS: List<String> = listOf(BUCKET_STUB)\n"
+                "    val STRESS_BUCKETS: List<String> = listOf(BUCKET_STUB)\n"
+                "    val CORE_CONCRETE_OVERLAY_BUCKETS: List<String> = listOf(BUCKET_STUB)\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            snapshots_dir = root / "app/src/test/snapshots"
+            snapshots_dir.mkdir(parents=True, exist_ok=True)
+            (snapshots_dir / "overlay_catalog_stub_overlay_stub.png").write_bytes(
+                b"\x89PNG\r\n\x1a\n"
             )
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True

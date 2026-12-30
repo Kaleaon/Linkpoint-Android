@@ -66,6 +66,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NavIndicatorRadius
 import app.linkpoint.viewer.theme.Palettes
@@ -1744,6 +1745,11 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
+            val expectedClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
+                barHeight = dockBounds.height,
+                verticalPadding = LookResolver.densityTokensFor(LayoutPacks.LIQUID_GLASS.densityProfile).microSpacing,
+            )
+            val resolvedMinInsetDp = maxOf(minInsetDp, expectedClearance.value - 0.5f)
             val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end")
                 .assertIsDisplayed()
             val overflowEndBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_end_chevron")
@@ -1754,14 +1760,14 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             if (layoutDirection == LayoutDirection.Ltr) {
                 val endInset = dockBounds.right.value - overflowEndBounds.right.value
                 assertTrue(
-                    "[$directionLabel] End overflow chevron ($overflowEndBounds) must be inset >= ${LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET} from capsule right edge ($dockBounds), got ${endInset}dp",
-                    endInset >= minInsetDp,
+                    "[$directionLabel] End overflow chevron ($overflowEndBounds) must clear capsule right edge ($dockBounds, expected>=$expectedClearance), got ${endInset}dp",
+                    endInset >= resolvedMinInsetDp,
                 )
             } else {
                 val endInset = overflowEndBounds.left.value - dockBounds.left.value
                 assertTrue(
-                    "[$directionLabel] End overflow chevron ($overflowEndBounds) must be inset >= ${LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET} from capsule left edge ($dockBounds), got ${endInset}dp",
-                    endInset >= minInsetDp,
+                    "[$directionLabel] End overflow chevron ($overflowEndBounds) must clear capsule left edge ($dockBounds, expected>=$expectedClearance), got ${endInset}dp",
+                    endInset >= resolvedMinInsetDp,
                 )
             }
 
@@ -1779,14 +1785,14 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             if (layoutDirection == LayoutDirection.Ltr) {
                 val startInset = overflowStartBounds.left.value - dockBounds.left.value
                 assertTrue(
-                    "[$directionLabel] Start overflow chevron ($overflowStartBounds) must be inset >= ${LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET} from capsule left edge ($dockBounds), got ${startInset}dp",
-                    startInset >= minInsetDp,
+                    "[$directionLabel] Start overflow chevron ($overflowStartBounds) must clear capsule left edge ($dockBounds, expected>=$expectedClearance), got ${startInset}dp",
+                    startInset >= resolvedMinInsetDp,
                 )
             } else {
                 val startInset = dockBounds.right.value - overflowStartBounds.right.value
                 assertTrue(
-                    "[$directionLabel] Start overflow chevron ($overflowStartBounds) must be inset >= ${LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET} from capsule right edge ($dockBounds), got ${startInset}dp",
-                    startInset >= minInsetDp,
+                    "[$directionLabel] Start overflow chevron ($overflowStartBounds) must clear capsule right edge ($dockBounds, expected>=$expectedClearance), got ${startInset}dp",
+                    startInset >= resolvedMinInsetDp,
                 )
             }
         } finally {

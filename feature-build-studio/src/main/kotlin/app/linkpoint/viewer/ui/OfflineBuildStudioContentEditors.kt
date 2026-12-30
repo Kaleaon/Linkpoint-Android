@@ -631,7 +631,10 @@ fun OfflineNotecardEditorModal(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = viewerPluralStringResource("commerce_inventory_shopping_too_bytes_utf_8", "%1\$d / %2\$d byte", "%1\$d / %2\$d bytes",
+                    text = viewerPluralStringResource(
+                        "commerce_inventory_shopping_too_bytes_utf_8",
+                        "%1\$d / %2\$d byte",
+                        "%1\$d / %2\$d bytes",
                         byteCount,
                         byteCount,
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,

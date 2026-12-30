@@ -55,7 +55,10 @@ fun StudioPlanParseFailure.formatLocalized(): String = when (this) {
         viewerStringResource("world_build_rez_studio_plan_parse_unsupported_version", "Unsupported .pfs schema version %1\$d (expected %2\$d).", version, expectedVersion)
 
     is StudioPlanParseFailure.RootIndexOutOfRange ->
-        viewerPluralStringResource("world_build_rez_studio_plan_parse_root_index_out_of_range", "Root prim index %1\$d is out of range for %2\$d prim.", "Root prim index %1\$d is out of range for %2\$d prims.",
+        viewerPluralStringResource(
+            "world_build_rez_studio_plan_parse_root_index_out_of_range",
+            "Root prim index %1\$d is out of range for %2\$d prim.",
+            "Root prim index %1\$d is out of range for %2\$d prims.",
             primCount,
             rootIndex,
             primCount,
