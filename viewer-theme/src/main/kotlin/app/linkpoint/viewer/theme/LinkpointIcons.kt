@@ -142,6 +142,7 @@ import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Flight
 import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.FlipToFront
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderCopy
@@ -624,6 +625,8 @@ object LinkpointIcons {
             get() = Icons.Filled.DragHandle
         val DragIndicator: ImageVector
             get() = Icons.Filled.DragIndicator
+        val Flip: ImageVector
+            get() = Icons.Filled.Flip
         val Fullscreen: ImageVector
             get() = Icons.Filled.Fullscreen
         val FullscreenExit: ImageVector

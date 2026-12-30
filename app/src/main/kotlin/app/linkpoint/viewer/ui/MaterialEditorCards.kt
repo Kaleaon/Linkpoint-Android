@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -662,7 +663,7 @@ internal fun MaterialUvTransformsCard(
                             label = { Text(stringResource(R.string.material_editor_uv_repeat_u)) },
                             enabled = enabled,
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
                                 .weight(1f)
                                 .then(textInputModifier)
@@ -679,11 +680,81 @@ internal fun MaterialUvTransformsCard(
                             label = { Text(stringResource(R.string.material_editor_uv_repeat_v)) },
                             enabled = enabled,
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier
                                 .weight(1f)
                                 .then(textInputModifier)
                                 .testTag("material_editor_uv_repeat_v"),
+                        )
+                    }
+
+                    val parsedScaleU = LocaleFormatters.parseDecimalFloat(repeatUText, activeLocale)
+                    val parsedScaleV = LocaleFormatters.parseDecimalFloat(repeatVText, activeLocale)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        ThemedChip(
+                            selected = (parsedScaleU ?: currentTransform.scaleU) < 0f,
+                            enabled = enabled,
+                            onClick = {
+                                val nextU = BuildStudioTextureLogic.flipUvRepeat(
+                                    parsedScaleU ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
+                                )
+                                repeatUText = formatUvNumber(nextU, locale = activeLocale)
+                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleU = nextU)))
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Layout.Flip,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.world_build_studio_flip_h),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            contentDescription = stringResource(R.string.world_build_studio_flip_h_cd),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("material_editor_uv_flip_h"),
+                        )
+                        ThemedChip(
+                            selected = (parsedScaleV ?: currentTransform.scaleV) < 0f,
+                            enabled = enabled,
+                            onClick = {
+                                val nextV = BuildStudioTextureLogic.flipUvRepeat(
+                                    parsedScaleV ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT,
+                                )
+                                repeatVText = formatUvNumber(nextV, locale = activeLocale)
+                                onDraftChange(draft.withTransform(selectedSlot.slot, currentTransform.copy(scaleV = nextV)))
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LinkpointIcons.Layout.Flip,
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .rotate(90f),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.world_build_studio_flip_v),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            contentDescription = stringResource(R.string.world_build_studio_flip_v_cd),
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("material_editor_uv_flip_v"),
                         )
                     }
 

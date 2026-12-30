@@ -2323,6 +2323,10 @@
     <string name="world_build_studio_flag_physical">物理</string>
     <string name="world_build_studio_flag_shadows">影</string>
     <string name="world_build_studio_flag_temporary">一時的</string>
+    <string name="world_build_studio_flip_h">左右反転</string>
+    <string name="world_build_studio_flip_h_cd">テクスチャを左右反転</string>
+    <string name="world_build_studio_flip_v">上下反転</string>
+    <string name="world_build_studio_flip_v_cd">テクスチャを上下反転</string>
     <string name="world_build_studio_fullbright">明るさ最大</string>
     <string name="world_build_studio_glossiness">光沢度</string>
     <string name="world_build_studio_glow">グロー</string>

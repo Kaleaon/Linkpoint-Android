@@ -406,7 +406,7 @@ fun BuildStudioLegacyUvCard(
                         isError = repUError != null,
                         errorMessage = repUError,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
@@ -421,13 +421,29 @@ fun BuildStudioLegacyUvCard(
                         isError = repVError != null,
                         errorMessage = repVError,
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                             .testTag("${tagPrefix}_repeat_v"),
                     )
                 }
+
+                BuildStudioUvFlipRow(
+                    flipHSelected = parsedRepU < 0f,
+                    flipVSelected = parsedRepV < 0f,
+                    enabled = enabled,
+                    onFlipH = {
+                        val nextRepU = BuildStudioTextureLogic.flipUvRepeat(parsedRepU)
+                        onRepUChange(LocaleFormatters.formatDecimal(nextRepU, decimals = 2))
+                    },
+                    onFlipV = {
+                        val nextRepV = BuildStudioTextureLogic.flipUvRepeat(parsedRepV)
+                        onRepVChange(LocaleFormatters.formatDecimal(nextRepV, decimals = 2))
+                    },
+                    flipHTag = "${tagPrefix}_flip_h",
+                    flipVTag = "${tagPrefix}_flip_v",
+                )
 
                 ThemedLabeledSlider(
                     label = viewerStringResource("world_build_studio_offset_u", "Offset U"),

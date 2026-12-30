@@ -18,6 +18,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -587,5 +589,117 @@ class BuildStudioUvCanvasComposeRobolectricTest {
             "Dismissed UV canvas must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
             view.systemGestureExclusionRects.isEmpty(),
         )
+    }
+
+    @Test
+    fun flipTogglesNegateRepeatsUpdateSelectedStateAndTriggerLivePreviewAcrossChannels() {
+        val state = OfflineBuildStudioState()
+        val targetObj = state.createPrim()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                OfflineBuildStudioScreen(state = state)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
+
+        // Diffuse Flip H & Flip V toggles: >= 48dp, initially unselected, clicking negates Repeat U / V
+        val diffuseFlipH = composeRule.onNodeWithTag("build_repeat_flip_h")
+        val diffuseFlipV = composeRule.onNodeWithTag("build_repeat_flip_v")
+        val _ = diffuseFlipH.performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotSelected()
+        val _ = diffuseFlipV.performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotSelected()
+
+        val _ = diffuseFlipH.performClick()
+        composeRule.mainClock.advanceTimeBy(250L)
+        composeRule.waitForIdle()
+        val _ = diffuseFlipH.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("build_repeat_u").performScrollTo().assertTextContains("-1.00")
+        val flippedFace = state.scene.get(targetObj.localId)?.textures?.default
+        assertNotNull(flippedFace)
+        assertEquals(-1f, flippedFace!!.repeatU, 0.01f)
+        assertEquals(1f, flippedFace.repeatV, 0.01f)
+
+        val _ = diffuseFlipV.performScrollTo().performClick()
+        composeRule.mainClock.advanceTimeBy(250L)
+        composeRule.waitForIdle()
+        val _ = diffuseFlipV.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("build_repeat_v").performScrollTo().assertTextContains("-1.00")
+        val bothFlipped = state.scene.get(targetObj.localId)?.textures?.default
+        assertEquals(-1f, bothFlipped!!.repeatU, 0.01f)
+        assertEquals(-1f, bothFlipped.repeatV, 0.01f)
+
+        // Tapping Flip H again restores positive Repeat U and clears active state
+        val _ = diffuseFlipH.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = diffuseFlipH.assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("build_repeat_u").performScrollTo().assertTextContains("1.00")
+
+        // Normal (Bumpiness) Flip H & Flip V
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val normFlipH = composeRule.onNodeWithTag("build_legacy_normal_flip_h")
+        val normFlipV = composeRule.onNodeWithTag("build_legacy_normal_flip_v")
+        val _ = normFlipH.performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        val _ = normFlipH.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_u").performScrollTo().assertTextContains("-1.00")
+        val _ = normFlipV.performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        val _ = normFlipV.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("build_legacy_normal_repeat_v").performScrollTo().assertTextContains("-1.00")
+
+        // Specular (Shininess) Flip H & Flip V
+        val _ = composeRule.onNodeWithTag("build_legacy_channel_shininess").performScrollTo().performClick()
+        val specFlipH = composeRule.onNodeWithTag("build_legacy_specular_flip_h")
+        val specFlipV = composeRule.onNodeWithTag("build_legacy_specular_flip_v")
+        val _ = specFlipH.performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        val _ = specFlipH.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_repeat_u").performScrollTo().assertTextContains("-1.00")
+        val _ = specFlipV.performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        val _ = specFlipV.assertIsSelected()
+        val _ = composeRule.onNodeWithTag("build_legacy_specular_repeat_v").performScrollTo().assertTextContains("-1.00")
+    }
+
+    @Test
+    fun pbrMaterialUvFlipTogglesNegateScaleAndUpdateActiveState() {
+        var draft by mutableStateOf(MaterialEditorDraft())
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey(host.palette.value)) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    MaterialUvTransformsCard(
+                        draft = draft,
+                        expanded = true,
+                        onToggleExpanded = {},
+                        selectedSlot = MaterialEditorTextureSlot.BASE_COLOR,
+                        onSelectSlot = {},
+                        enabled = true,
+                        onDraftChange = { draft = it },
+                    )
+                }
+            }
+        }
+
+        val flipH = composeRule.onNodeWithTag("material_editor_uv_flip_h")
+        val flipV = composeRule.onNodeWithTag("material_editor_uv_flip_v")
+        val _ = flipH.performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotSelected()
+        val _ = flipV.performScrollTo().assertHeightIsAtLeast(48.dp).assertIsNotSelected()
+
+        val _ = flipH.performClick()
+        composeRule.waitForIdle()
+        val _ = flipH.assertIsSelected()
+        assertEquals(-1f, draft.transformFor(MaterialEditorTextureSlot.BASE_COLOR.slot).scaleU, 0.001f)
+
+        val _ = flipV.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = flipV.assertIsSelected()
+        assertEquals(-1f, draft.transformFor(MaterialEditorTextureSlot.BASE_COLOR.slot).scaleV, 0.001f)
+
+        // Tapping Flip H again restores positive scaleU
+        val _ = flipH.performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = flipH.assertIsNotSelected()
+        assertEquals(1f, draft.transformFor(MaterialEditorTextureSlot.BASE_COLOR.slot).scaleU, 0.001f)
     }
 }

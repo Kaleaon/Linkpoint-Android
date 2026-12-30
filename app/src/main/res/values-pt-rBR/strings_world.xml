@@ -2565,6 +2565,10 @@
     <string name="world_build_studio_flag_physical">Físico</string>
     <string name="world_build_studio_flag_shadows">Sombras</string>
     <string name="world_build_studio_flag_temporary">Temporário</string>
+    <string name="world_build_studio_flip_h">Inverter H</string>
+    <string name="world_build_studio_flip_h_cd">Inverter textura horizontalmente</string>
+    <string name="world_build_studio_flip_v">Inverter V</string>
+    <string name="world_build_studio_flip_v_cd">Inverter textura verticalmente</string>
     <string name="world_build_studio_fullbright">Brilho total</string>
     <string name="world_build_studio_glossiness">Brilho especular</string>
     <string name="world_build_studio_glow">Brilho</string>

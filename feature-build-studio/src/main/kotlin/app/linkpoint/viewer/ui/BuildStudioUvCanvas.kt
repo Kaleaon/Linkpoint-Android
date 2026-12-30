@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
@@ -651,8 +652,8 @@ fun BuildStudioUvCanvasCard(
                                 style = Stroke(width = 1.25.dp.toPx()),
                             )
 
-                            val subU = uvTransform.repeatU.roundToInt().coerceIn(2, 8)
-                            val subV = uvTransform.repeatV.roundToInt().coerceIn(2, 8)
+                            val subU = abs(uvTransform.repeatU).roundToInt().coerceIn(2, 8)
+                            val subV = abs(uvTransform.repeatV).roundToInt().coerceIn(2, 8)
                             val gridStroke = 1.dp.toPx()
                             for (i in 1 until subU) {
                                 val x = inset + boxW * (i.toFloat() / subU.toFloat())
@@ -1093,6 +1094,83 @@ fun BuildStudioPreciseNumericControlsSection(
                 content = content,
             )
         }
+    }
+}
+
+/**
+ * Equal-width Flip H and Flip V toggle chip row matching Build Studio's Precise Numeric Controls
+ * layout. Selected state mirrors negative Repeat U / Repeat V values.
+ */
+@Composable
+fun BuildStudioUvFlipRow(
+    flipHSelected: Boolean,
+    flipVSelected: Boolean,
+    enabled: Boolean,
+    onFlipH: () -> Unit,
+    onFlipV: () -> Unit,
+    flipHTag: String,
+    flipVTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val flipHLabel = viewerStringResource("world_build_studio_flip_h", "Flip H")
+    val flipVLabel = viewerStringResource("world_build_studio_flip_v", "Flip V")
+    val flipHDesc = viewerStringResource("world_build_studio_flip_h_cd", "Flip texture horizontally")
+    val flipVDesc = viewerStringResource("world_build_studio_flip_v_cd", "Flip texture vertically")
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        ThemedChip(
+            selected = flipHSelected,
+            enabled = enabled,
+            onClick = onFlipH,
+            leadingIcon = {
+                Icon(
+                    imageVector = LinkpointIcons.Layout.Flip,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            label = {
+                Text(
+                    text = flipHLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            contentDescription = flipHDesc,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag(flipHTag),
+        )
+        ThemedChip(
+            selected = flipVSelected,
+            enabled = enabled,
+            onClick = onFlipV,
+            leadingIcon = {
+                Icon(
+                    imageVector = LinkpointIcons.Layout.Flip,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .rotate(90f),
+                )
+            },
+            label = {
+                Text(
+                    text = flipVLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            contentDescription = flipVDesc,
+            modifier = Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag(flipVTag),
+        )
     }
 }
 

@@ -2444,6 +2444,10 @@
     <string name="world_build_studio_flag_physical">Physisch</string>
     <string name="world_build_studio_flag_shadows">Schatten</string>
     <string name="world_build_studio_flag_temporary">Temporär</string>
+    <string name="world_build_studio_flip_h">H spiegeln</string>
+    <string name="world_build_studio_flip_h_cd">Textur horizontal spiegeln</string>
+    <string name="world_build_studio_flip_v">V spiegeln</string>
+    <string name="world_build_studio_flip_v_cd">Textur vertikal spiegeln</string>
     <string name="world_build_studio_fullbright">Vollhell</string>
     <string name="world_build_studio_glossiness">Glanzgrad</string>
     <string name="world_build_studio_glow">Leuchten</string>

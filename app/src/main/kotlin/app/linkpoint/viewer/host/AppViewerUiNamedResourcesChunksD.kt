@@ -507,6 +507,10 @@ internal fun resolveStringResChunk23(name: String): Int = when (name) {
     "world_build_studio_flag_physical" -> R.string.world_build_studio_flag_physical
     "world_build_studio_flag_shadows" -> R.string.world_build_studio_flag_shadows
     "world_build_studio_flag_temporary" -> R.string.world_build_studio_flag_temporary
+    "world_build_studio_flip_h" -> R.string.world_build_studio_flip_h
+    "world_build_studio_flip_h_cd" -> R.string.world_build_studio_flip_h_cd
+    "world_build_studio_flip_v" -> R.string.world_build_studio_flip_v
+    "world_build_studio_flip_v_cd" -> R.string.world_build_studio_flip_v_cd
     "world_build_studio_fullbright" -> R.string.world_build_studio_fullbright
     "world_build_studio_glossiness" -> R.string.world_build_studio_glossiness
     "world_build_studio_glow" -> R.string.world_build_studio_glow

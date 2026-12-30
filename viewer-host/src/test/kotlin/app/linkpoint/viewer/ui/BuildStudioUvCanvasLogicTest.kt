@@ -146,4 +146,94 @@ class BuildStudioUvCanvasLogicTest {
         assertEquals(0f, reset.offsetV, 0.0001f)
         assertEquals(0f, reset.rotationDeg, 0.0001f)
     }
+
+    @Test
+    fun signedClampAndFlipPreserveSignAndGuardZeroAndNonFinite() {
+        // Negative magnitudes clamp into [-MAX_UV_REPEAT, -MIN_UV_REPEAT]
+        assertEquals(-2.5f, BuildStudioTextureLogic.clampUvRepeat(-2.5f), 0.0001f)
+        assertEquals(-BuildStudioTextureLogic.MIN_UV_REPEAT, BuildStudioTextureLogic.clampUvRepeat(-0.01f), 0.0001f)
+        assertEquals(-BuildStudioTextureLogic.MAX_UV_REPEAT, BuildStudioTextureLogic.clampUvRepeat(-999f), 0.0001f)
+
+        // Zero and -0f clamp to +MIN_UV_REPEAT so canvas division never divides by zero
+        assertEquals(BuildStudioTextureLogic.MIN_UV_REPEAT, BuildStudioTextureLogic.clampUvRepeat(0f), 0.0001f)
+        assertEquals(BuildStudioTextureLogic.MIN_UV_REPEAT, BuildStudioTextureLogic.clampUvRepeat(-0f), 0.0001f)
+        assertEquals(BuildStudioTextureLogic.DEFAULT_UV_REPEAT, BuildStudioTextureLogic.clampUvRepeat(Float.NEGATIVE_INFINITY), 0.0001f)
+
+        // flipUvRepeat clamps and negates with non-zero magnitude
+        assertEquals(-1f, BuildStudioTextureLogic.flipUvRepeat(1f), 0.0001f)
+        assertEquals(1f, BuildStudioTextureLogic.flipUvRepeat(-1f), 0.0001f)
+        assertEquals(-2.5f, BuildStudioTextureLogic.flipUvRepeat(2.5f), 0.0001f)
+        assertEquals(2.5f, BuildStudioTextureLogic.flipUvRepeat(-2.5f), 0.0001f)
+        assertEquals(-BuildStudioTextureLogic.MIN_UV_REPEAT, BuildStudioTextureLogic.flipUvRepeat(0f), 0.0001f)
+        assertEquals(-BuildStudioTextureLogic.MIN_UV_REPEAT, BuildStudioTextureLogic.flipUvRepeat(-0f), 0.0001f)
+        assertEquals(-BuildStudioTextureLogic.DEFAULT_UV_REPEAT, BuildStudioTextureLogic.flipUvRepeat(Float.NaN), 0.0001f)
+        assertEquals(-BuildStudioTextureLogic.MAX_UV_REPEAT, BuildStudioTextureLogic.flipUvRepeat(999f), 0.0001f)
+        assertEquals(BuildStudioTextureLogic.MAX_UV_REPEAT, BuildStudioTextureLogic.flipUvRepeat(-999f), 0.0001f)
+    }
+
+    @Test
+    fun signedSnapGesturesAxisDragAndSteppersNeverUnflipTextures() {
+        // Signed snapUvRepeat
+        assertEquals(-0.25f, BuildStudioTextureLogic.snapUvRepeat(-0.05f), 0.0001f)
+        assertEquals(-1.25f, BuildStudioTextureLogic.snapUvRepeat(-1.18f), 0.0001f)
+        assertEquals(-2.00f, BuildStudioTextureLogic.snapUvRepeat(-1.90f), 0.0001f)
+
+        // Signed aspect-locked pinch gesture preserves each axis sign and aspect ratio
+        val start = UvTransformState(repeatU = -2f, repeatV = 1f)
+        val pinchedLocked = BuildStudioTextureLogic.applyUvTransformGesture(
+            raw = start,
+            panDeltaX = 0f,
+            panDeltaY = 0f,
+            canvasSizePx = 200f,
+            zoomChange = 2f,
+            rotationDeltaDeg = 0f,
+            lockAspect = true,
+        )
+        assertEquals(-1f, pinchedLocked.repeatU, 0.0001f)
+        assertEquals(0.5f, pinchedLocked.repeatV, 0.0001f)
+
+        // Extreme zoom-in clamps magnitude without flipping sign
+        val pinchedMin = BuildStudioTextureLogic.applyUvTransformGesture(
+            raw = UvTransformState(repeatU = -0.1f, repeatV = -0.1f),
+            panDeltaX = 0f,
+            panDeltaY = 0f,
+            canvasSizePx = 200f,
+            zoomChange = 100f,
+            rotationDeltaDeg = 0f,
+            lockAspect = true,
+        )
+        assertEquals(-BuildStudioTextureLogic.MIN_UV_REPEAT, pinchedMin.repeatU, 0.0001f)
+        assertEquals(-BuildStudioTextureLogic.MIN_UV_REPEAT, pinchedMin.repeatV, 0.0001f)
+
+        // Signed axis drag preserves negative sign while scaling magnitude
+        val draggedU = BuildStudioTextureLogic.applyUvAxisDrag(
+            raw = UvTransformState(repeatU = -2f, repeatV = -2f),
+            deltaPxU = -40f,
+            deltaPxV = 40f,
+            canvasSizePx = 200f,
+        )
+        assertTrue("Expected negative repeatU with larger magnitude, was ${draggedU.repeatU}", draggedU.repeatU < -2f)
+        assertTrue("Expected negative repeatV with smaller magnitude, was ${draggedU.repeatV}", draggedU.repeatV < 0f && draggedU.repeatV > -2f)
+
+        // Signed TalkBack stepUvRepeat preserves negative signs even when stepping below MIN_UV_REPEAT
+        val steppedLocked = BuildStudioTextureLogic.stepUvRepeat(
+            current = UvTransformState(repeatU = -2f, repeatV = 1f),
+            deltaU = 0.5f,
+            deltaV = 0f,
+            lockAspect = true,
+            snapRepeatQuarter = true,
+        )
+        assertEquals(-2.5f, steppedLocked.repeatU, 0.0001f)
+        assertEquals(1.25f, steppedLocked.repeatV, 0.0001f)
+
+        val steppedDown = BuildStudioTextureLogic.stepUvRepeat(
+            current = UvTransformState(repeatU = -0.25f, repeatV = -0.25f),
+            deltaU = -1.0f,
+            deltaV = -1.0f,
+            lockAspect = false,
+            snapRepeatQuarter = false,
+        )
+        assertEquals(-BuildStudioTextureLogic.MIN_UV_REPEAT, steppedDown.repeatU, 0.0001f)
+        assertEquals(-BuildStudioTextureLogic.MIN_UV_REPEAT, steppedDown.repeatV, 0.0001f)
+    }
 }
