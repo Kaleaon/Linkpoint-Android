@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import android.opengl.GLES20
+import app.linkpoint.core.TimedUnitTest
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.DefaultGlesGeometryGlOps
@@ -31,7 +32,7 @@ import sun.misc.Unsafe
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-class GlesBufferUploadAndWireframeVramTest {
+class GlesBufferUploadAndWireframeVramTest : TimedUnitTest() {
 
     private class FakeGlesGeometryGlOps(
         private var nextBufferHandle: Int = 100,
