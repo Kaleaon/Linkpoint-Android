@@ -524,6 +524,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">すべて (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">%1$dか所の購入ツアーを開始しました</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">購入ツアーを開始できません。購入対象アイテムに有効なストアの場所がありません。</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">ほしい物</string>
     <string name="commerce_wishlist_close_cd">ショッピングほしい物リストを閉じる</string>
@@ -542,6 +543,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">デモのリンク解除</string>
     <string name="commerce_wishlist_empty_body">ワールドやエリア検索からベンダーをピン留めして、デモを比較し、予定予算を確認して購入ツアーを開始できます。</string>
     <string name="commerce_wishlist_empty_title">ピン留めされたベンダーはまだありません</string>
+    <string name="commerce_wishlist_item_removed_undo">%1$sをウィッシュリストから削除しました</string>
     <string name="commerce_wishlist_launch_buy_tour">購入ツアー開始 (%1$d)</string>
     <string name="commerce_wishlist_link_demo">デモをリンク</string>
     <string name="commerce_wishlist_mark_purchased_body">「%1$s」を購入しました。ほしい物リストで購入済みにしますか？</string>
@@ -555,6 +557,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">%1$s をリストから削除</string>
     <string name="commerce_wishlist_teleport_cd">%1$s へテレポート</string>
+    <string name="commerce_wishlist_teleport_unavailable">%1$sへテレポートできません。有効なストアの場所がありません。</string>
     <string name="commerce_wishlist_title">ショッピングほしい物リスト</string>
     <string name="commerce_wishlist_today_spent">本日: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -562,8 +565,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">ゴミ箱へ移動できる未装着のスキップ済みデモはありません。</string>
     <string name="commerce_wishlist_trash_skipped">スキップを削除 (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">ゴミ箱へ移動中…</string>
     <string name="commerce_wishlist_wear_demo">デモを着用</string>
     <string name="commerce_wishlist_wear_demo_started">デモを着用中: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">装着中…</string>
     <string name="enum_classified_category_employment">求人・仕事</string>
     <string name="enum_classified_category_land_rental">土地レンタル</string>
     <string name="enum_classified_category_new_products">新製品</string>

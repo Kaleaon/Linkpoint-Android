@@ -24,7 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
@@ -63,6 +62,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -72,11 +72,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SkinProgressStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
-import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator
 
 /**
  * Propagates the paired semantic contrast color from a colored [ThemedSurface], [ThemedCard], or
@@ -1387,7 +1387,14 @@ data class ThemedLinearProgressStyle(
     val suppressStopIndicator: Boolean,
 )
 
-fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearProgressStyle = if (progressTrackShape == RectangleShape || progressTrackShape is CutCornerShape) {
+fun resolveThemedLinearProgressStyle(
+    progressTrackShape: Shape,
+    cornerProfile: CornerProfile? = null,
+): ThemedLinearProgressStyle = if (
+    cornerProfile == CornerProfile.SHARP ||
+    progressTrackShape == RectangleShape ||
+    progressTrackShape is CutCornerShape
+) {
     ThemedLinearProgressStyle(
         strokeCap = StrokeCap.Butt,
         gapSize = 0.dp,
@@ -1401,15 +1408,207 @@ fun resolveThemedLinearProgressStyle(progressTrackShape: Shape): ThemedLinearPro
     )
 }
 
+fun resolveThemedLinearProgressStyle(look: ResolvedLook): ThemedLinearProgressStyle = resolveThemedLinearProgressStyle(
+    progressTrackShape = look.progressTrackShape,
+    cornerProfile = look.cornerProfile,
+)
+
+fun resolveThemedCircularProgressStrokeCap(
+    progressTrackShape: Shape,
+    cornerProfile: CornerProfile? = null,
+): StrokeCap = if (
+    cornerProfile == CornerProfile.SHARP ||
+    progressTrackShape == RectangleShape ||
+    progressTrackShape is CutCornerShape
+) {
+    StrokeCap.Butt
+} else {
+    StrokeCap.Round
+}
+
+fun resolveThemedCircularProgressStrokeCap(look: ResolvedLook): StrokeCap = resolveThemedCircularProgressStrokeCap(
+    progressTrackShape = look.progressTrackShape,
+    cornerProfile = look.cornerProfile,
+)
+
+@Composable
+private fun DispatchThemedLinearProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier,
+    color: Color,
+    trackColor: Color,
+) {
+    val look = LocalLinkpointLook.current
+    when (look.controlProfile.progressStyle) {
+        SkinProgressStyle.RETRO_BEVEL -> SkinRetroLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.MAC_AQUA_GEL -> SkinMacAquaLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.SKEUOMORPH_GROOVE -> SkinSkeuomorphLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.SEGMENTED_BLOCKS -> SkinSegmentedBlocksLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.SEGMENTED_PILLS -> SkinSegmentedPillsLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.CHAMFERED_HUD -> SkinChamferedHudLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.HAIRLINE_RULE -> SkinHairlineRuleLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.SHARP_BLOCK -> SkinSharpBlockLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.GLASS_SPECULAR -> SkinGlassSpecularLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
+        SkinProgressStyle.SOFT_ROUNDED -> SkinSoftRoundedLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+    }
+}
+
+@Composable
+private fun DispatchThemedCircularProgressIndicator(
+    progress: (() -> Float)?,
+    modifier: Modifier,
+    color: Color,
+    trackColor: Color,
+    strokeWidth: Dp,
+) {
+    val look = LocalLinkpointLook.current
+    when (look.controlProfile.progressStyle) {
+        SkinProgressStyle.RETRO_BEVEL -> SkinRetroCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.MAC_AQUA_GEL -> SkinMacAquaCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.SKEUOMORPH_GROOVE -> SkinSkeuomorphCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.SEGMENTED_BLOCKS -> SkinSegmentedBlocksCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.SEGMENTED_PILLS -> SkinSegmentedPillsCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.CHAMFERED_HUD -> SkinChamferedHudCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.HAIRLINE_RULE -> SkinHairlineRuleCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.SHARP_BLOCK -> SkinSharpBlockCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.GLASS_SPECULAR -> SkinGlassSpecularCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.SOFT_ROUNDED -> SkinSoftRoundedCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+    }
+}
+
 /**
  * Theme-adapted determinate linear progress indicator.
  *
- * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
- * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
- * sunken 3D bevel track with segmented rectangular blocks. Otherwise delegates to Material 3
- * [LinearProgressIndicator] styled with [ResolvedLook.progressTrackShape] and semantic color tokens,
- * using [StrokeCap.Butt], `0.dp` gap, and no circular stop indicator on sharp [RectangleShape] and
- * chamfered [CutCornerShape] tracks.
+ * Exhaustively dispatches to the active layout pack's skin-native linear renderer via
+ * [SkinControlProfile.progressStyle].
  */
 @Composable
 fun ThemedLinearProgressIndicator(
@@ -1418,74 +1617,19 @@ fun ThemedLinearProgressIndicator(
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
 ) {
-    val look = LocalLinkpointLook.current
-    when {
-        look.retroControlBevel.enabled -> {
-            SkinRetroLinearProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-            )
-        }
-
-        look.usesMacAquaControls -> {
-            SkinMacAquaLinearProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-            )
-        }
-
-        look.usesSkeuomorphTactileBevel() -> {
-            SkinSkeuomorphLinearProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-            )
-        }
-
-        else -> {
-            val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
-            val gapSize = progressStyle.gapSize
-            if (progressStyle.suppressStopIndicator && gapSize != null) {
-                LinearProgressIndicator(
-                    progress = progress,
-                    modifier = modifier.clip(look.progressTrackShape),
-                    color = color,
-                    trackColor = trackColor,
-                    strokeCap = progressStyle.strokeCap,
-                    gapSize = gapSize,
-                    drawStopIndicator = {},
-                )
-            } else {
-                LinearProgressIndicator(
-                    progress = progress,
-                    modifier = modifier.clip(look.progressTrackShape),
-                    color = color,
-                    trackColor = trackColor,
-                    strokeCap = progressStyle.strokeCap,
-                )
-            }
-        }
-    }
+    DispatchThemedLinearProgressIndicator(
+        progress = progress,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+    )
 }
 
 /**
  * Theme-adapted indeterminate linear progress indicator.
  *
- * When [ResolvedLook.retroControlBevel] is enabled (`NavChrome.WIN95_CLASSIC` /
- * `NavChrome.WINAMP_CLASSIC`), delegates to [SkinRetroLinearProgressIndicator] to render a sharp
- * sunken 3D bevel track with stepped moving marquee blocks (respecting reduced motion). When
- * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
- * [SkinMacAquaLinearProgressIndicator] for a recessed capsule track with diagonal-stripe Aqua gel
- * fill. When [ResolvedLook.usesSkeuomorphTactileBevel] is `true`, delegates to
- * [SkinSkeuomorphLinearProgressIndicator] for a recessed tactile groove with beveled fill sheen.
- * Otherwise delegates to Material 3 [LinearProgressIndicator] styled with
- * [ResolvedLook.progressTrackShape] and semantic color tokens, using [StrokeCap.Butt] and `0.dp`
- * gap on sharp [RectangleShape] and chamfered [CutCornerShape] tracks.
+ * Exhaustively dispatches to the active layout pack's skin-native linear renderer via
+ * [SkinControlProfile.progressStyle].
  */
 @Composable
 fun ThemedLinearProgressIndicator(
@@ -1493,66 +1637,19 @@ fun ThemedLinearProgressIndicator(
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = LocalLinkpoint.current.trackFill,
 ) {
-    val look = LocalLinkpointLook.current
-    when {
-        look.retroControlBevel.enabled -> {
-            SkinRetroLinearProgressIndicator(
-                progress = null,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-            )
-        }
-
-        look.usesMacAquaControls -> {
-            SkinMacAquaLinearProgressIndicator(
-                progress = null,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-            )
-        }
-
-        look.usesSkeuomorphTactileBevel() -> {
-            SkinSkeuomorphLinearProgressIndicator(
-                progress = null,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-            )
-        }
-
-        else -> {
-            val progressStyle = resolveThemedLinearProgressStyle(look.progressTrackShape)
-            val gapSize = progressStyle.gapSize
-            if (gapSize != null) {
-                LinearProgressIndicator(
-                    modifier = modifier.clip(look.progressTrackShape),
-                    color = color,
-                    trackColor = trackColor,
-                    strokeCap = progressStyle.strokeCap,
-                    gapSize = gapSize,
-                )
-            } else {
-                LinearProgressIndicator(
-                    modifier = modifier.clip(look.progressTrackShape),
-                    color = color,
-                    trackColor = trackColor,
-                    strokeCap = progressStyle.strokeCap,
-                )
-            }
-        }
-    }
+    DispatchThemedLinearProgressIndicator(
+        progress = null,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+    )
 }
 
 /**
  * Theme-adapted indeterminate circular progress indicator for compact loading states.
  *
- * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
- * with stepped retro segments via [SkinRetroCircularProgressIndicator]. When
- * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
- * [SkinMacAquaCircularProgressIndicator] for a recessed porcelain ring with a smooth Aqua chasing
- * spinner. Otherwise delegates to Material 3 [CircularProgressIndicator] with semantic color tokens.
+ * Exhaustively dispatches to the active layout pack's skin-native circular renderer via
+ * [SkinControlProfile.progressStyle].
  */
 @Composable
 fun ThemedCircularProgressIndicator(
@@ -1561,47 +1658,20 @@ fun ThemedCircularProgressIndicator(
     trackColor: Color = LocalLinkpoint.current.trackFill,
     strokeWidth: Dp = 4.dp,
 ) {
-    val look = LocalLinkpointLook.current
-    when {
-        look.retroControlBevel.enabled -> {
-            SkinRetroCircularProgressIndicator(
-                progress = null,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-                strokeWidth = strokeWidth,
-            )
-        }
-
-        look.usesMacAquaControls -> {
-            SkinMacAquaCircularProgressIndicator(
-                progress = null,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-                strokeWidth = strokeWidth,
-            )
-        }
-
-        else -> {
-            MaterialCircularProgressIndicator(
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-                strokeWidth = strokeWidth,
-            )
-        }
-    }
+    DispatchThemedCircularProgressIndicator(
+        progress = null,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        strokeWidth = strokeWidth,
+    )
 }
 
 /**
  * Theme-adapted determinate circular progress indicator.
  *
- * When [ResolvedLook.retroControlBevel] is enabled, renders inside a [circularSunkenBevel] well
- * with stepped retro segments via [SkinRetroCircularProgressIndicator]. When
- * [ResolvedLook.usesMacAquaControls] is `true`, delegates to
- * [SkinMacAquaCircularProgressIndicator] for a recessed porcelain ring with a gel-shaded active arc.
- * Otherwise delegates to Material 3 [CircularProgressIndicator] with semantic color tokens.
+ * Exhaustively dispatches to the active layout pack's skin-native circular renderer via
+ * [SkinControlProfile.progressStyle].
  */
 @Composable
 fun ThemedCircularProgressIndicator(
@@ -1611,38 +1681,13 @@ fun ThemedCircularProgressIndicator(
     trackColor: Color = LocalLinkpoint.current.trackFill,
     strokeWidth: Dp = 4.dp,
 ) {
-    val look = LocalLinkpointLook.current
-    when {
-        look.retroControlBevel.enabled -> {
-            SkinRetroCircularProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-                strokeWidth = strokeWidth,
-            )
-        }
-
-        look.usesMacAquaControls -> {
-            SkinMacAquaCircularProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-                strokeWidth = strokeWidth,
-            )
-        }
-
-        else -> {
-            MaterialCircularProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                color = color,
-                trackColor = trackColor,
-                strokeWidth = strokeWidth,
-            )
-        }
-    }
+    DispatchThemedCircularProgressIndicator(
+        progress = progress,
+        modifier = modifier,
+        color = color,
+        trackColor = trackColor,
+        strokeWidth = strokeWidth,
+    )
 }
 
 /**

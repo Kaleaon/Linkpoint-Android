@@ -175,6 +175,15 @@ internal suspend fun ViewerSession.requestAssetUploadQuoteImpl(
         ?: _inventory.value.personalSystemFolderId(typeDefaultFolder)
         ?: _inventory.value.rootId
         ?: Messages.NULL_UUID
+    requireNotTrashFolder(
+        targetFolder,
+        "Cannot upload assets into Trash.",
+        SessionNoticeReason.CannotCreateInTrash(InventoryCreationKind.UPLOAD),
+    )
+    requireNotCurrentOutfitFolder(
+        targetFolder,
+        "Cannot upload assets into Current Outfit.",
+    )
     val cleanName = name.take(63)
     val cleanDesc = description.take(127)
     val categoryDefaults = defaultCreationPermissions().forUploadAssetType(assetType, inventoryType)

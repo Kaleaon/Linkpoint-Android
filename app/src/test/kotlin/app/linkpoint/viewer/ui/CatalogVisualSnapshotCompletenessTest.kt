@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.viewer.theme.LayoutPacks
+import com.dropbox.differ.ImageComparator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +52,72 @@ class CatalogVisualSnapshotCompletenessTest {
                 "Stale registrations: ${registeredSuites - discoveredSuites.toSet()}",
             discoveredSuites,
             registeredSuites,
+        )
+    }
+
+    @Test
+    fun desktopSnapshotDefaultsEnforceStrictThresholdWhilePreservingPhoneAndTabletDefault() {
+        val defaultThreshold = VisualSnapshotTestSupport.DEFAULT_CHANGE_THRESHOLD
+        val desktopThreshold = VisualSnapshotTestSupport.DESKTOP_CHANGE_THRESHOLD
+
+        assertEquals(
+            "Phone and tablet DEFAULT_CHANGE_THRESHOLD must preserve the 1% (0.01f) threshold",
+            0.01f,
+            defaultThreshold,
+            0.00001f,
+        )
+        assertTrue(
+            "DESKTOP_CHANGE_THRESHOLD must enforce a strict threshold (<= 0.002f) to catch thin desktop chrome regressions, got $desktopThreshold",
+            desktopThreshold <= 0.002f && desktopThreshold > 0f,
+        )
+        assertSame(
+            "1440dp desktop viewports must default to DESKTOP_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+            VisualSnapshotTestSupport.defaultCompareOptionsForViewport(1440f),
+        )
+        assertSame(
+            "Wider desktop viewports (>= 1440dp) must default to DESKTOP_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS,
+            VisualSnapshotTestSupport.defaultCompareOptionsForViewport(1920f),
+        )
+        assertSame(
+            "Compact phone viewports (360dp) must keep DEFAULT_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DEFAULT_COMPARE_OPTIONS,
+            VisualSnapshotTestSupport.defaultCompareOptionsForViewport(360f),
+        )
+        assertSame(
+            "Tablet viewports (1024dp) must keep DEFAULT_COMPARE_OPTIONS",
+            VisualSnapshotTestSupport.DEFAULT_COMPARE_OPTIONS,
+            VisualSnapshotTestSupport.defaultCompareOptionsForViewport(1024f),
+        )
+
+        // Verify the actual Roborazzi resultValidator on a 1440x900 canvas (1,296,000 pixels):
+        // 0.3% diff (3,888 px) must fail DESKTOP_COMPARE_OPTIONS (0.2% cap = 2,592 px)
+        // while still passing phone/tablet DEFAULT_COMPARE_OPTIONS (1% cap = 12,960 px).
+        val desktopCanvasPixels = 1440 * 900
+        val subtleChromeRegression = ImageComparator.ComparisonResult(
+            width = 1440,
+            height = 900,
+            pixelCount = desktopCanvasPixels,
+            pixelDifferences = 3_888,
+        )
+        val tinyAntialiasJitter = ImageComparator.ComparisonResult(
+            width = 1440,
+            height = 900,
+            pixelCount = desktopCanvasPixels,
+            pixelDifferences = 1_000,
+        )
+        assertFalse(
+            "DESKTOP_COMPARE_OPTIONS must reject a 0.3% (3,888 px) chrome regression on 1440x900",
+            VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS.resultValidator(subtleChromeRegression),
+        )
+        assertTrue(
+            "DESKTOP_COMPARE_OPTIONS must allow minor sub-threshold antialiasing jitter (< 0.2%)",
+            VisualSnapshotTestSupport.DESKTOP_COMPARE_OPTIONS.resultValidator(tinyAntialiasJitter),
+        )
+        assertTrue(
+            "DEFAULT_COMPARE_OPTIONS must still allow a 0.3% diff on non-desktop viewports",
+            VisualSnapshotTestSupport.DEFAULT_COMPARE_OPTIONS.resultValidator(subtleChromeRegression),
         )
     }
 
@@ -174,10 +243,10 @@ class CatalogVisualSnapshotCompletenessTest {
             snapshottedSurfaceIds = CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS.toSet(),
         )
         assertTrue(
-            "Tiered concrete overlay(s) (non-PRODUCTION_SHELL policy or COMMERCE_CONFIRMATION_MODAL archetype) " +
+            "Tiered concrete overlay(s) (matching CatalogOverlayVisualSnapshotSpec.isPrimaryTierOverlay) " +
                 "are missing from CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS (${missing.size}):\n" +
                 missing.joinToString("\n") +
-                "\nAdd them to CatalogOverlayVisualSnapshotSpec.TIERED_CONCRETE_OVERLAY_SURFACE_IDS and record " +
+                "\nEnsure they are promoted by CatalogOverlayVisualSnapshotSpec.isPrimaryTierOverlay and record " +
                 "golden PNGs with: " +
                 "./gradlew :app:recordRoborazziDebug --tests \"*CatalogOverlayVisualSnapshotTest\" --dependency-verification=strict",
             missing.isEmpty(),
@@ -302,8 +371,8 @@ class CatalogVisualSnapshotCompletenessTest {
             packKeys.size,
         )
         assertEquals(
-            "Expected 672 layout-pack golden PNGs (21 packs x 32 buckets)",
-            672,
+            "Expected 756 layout-pack golden PNGs (21 packs x 36 buckets)",
+            756,
             LayoutPackVisualSnapshotSpec.expectedSnapshotFileNames.size,
         )
 
@@ -404,8 +473,25 @@ class CatalogVisualSnapshotCompletenessTest {
         val primaryBuckets = CatalogOverlayVisualSnapshotSpec.REQUIRED_FORM_FACTOR_BUCKETS +
             CatalogOverlayVisualSnapshotSpec.STRESS_BUCKETS
 
+        val iconOnlyFontScaleExemptSurfaces = setOf(
+            "world_movement_pad_overlay",
+            "world_theater_and_snapshot_overlays",
+            "sound_radar_overlay",
+        )
+        val radiallySymmetricRtlExemptSurfaces = setOf(
+            "sound_radar_overlay",
+        )
+        val fontScaleBuckets = setOf(
+            CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_1_5X,
+            CatalogOverlayVisualSnapshotSpec.BUCKET_FONT_SCALE_2_0X,
+        )
+
         for (surfaceId in CatalogOverlayVisualSnapshotSpec.PRIMARY_SNAPSHOT_SURFACE_IDS) {
-            val bucketFiles = primaryBuckets.map { bucket ->
+            val bucketsToCheck = primaryBuckets.filterNot { bucket ->
+                (surfaceId in iconOnlyFontScaleExemptSurfaces && bucket in fontScaleBuckets) ||
+                    (surfaceId in radiallySymmetricRtlExemptSurfaces && bucket == CatalogOverlayVisualSnapshotSpec.BUCKET_RTL_360DP)
+            }
+            val bucketFiles = bucketsToCheck.map { bucket ->
                 bucket to File(
                     snapshotsDir,
                     CatalogOverlayVisualSnapshotSpec.snapshotFileName(
@@ -892,12 +978,7 @@ class CatalogVisualSnapshotCompletenessTest {
         concreteEntries: List<ConcreteOverlayEntry>,
         snapshottedSurfaceIds: Set<String>,
     ): List<String> = concreteEntries
-        .filter { entry ->
-            entry.shellPolicy != OverlayShellPolicy.PRODUCTION_SHELL ||
-                entry.archetype == OverlayArchetype.COMMERCE_CONFIRMATION_MODAL ||
-                entry.archetype == OverlayArchetype.CREATIVE_STUDIO_SHEET ||
-                entry.archetype == OverlayArchetype.WORLD_HUD_DRAWER
-        }
+        .filter(CatalogOverlayVisualSnapshotSpec::isPrimaryTierOverlay)
         .filter { it.surfaceId !in snapshottedSurfaceIds }
         .map { entry ->
             "surfaceId=${entry.surfaceId} (shellPolicy=${entry.shellPolicy}, archetype=${entry.archetype})"
@@ -1097,10 +1178,6 @@ class CatalogVisualSnapshotCompletenessTest {
                 "layout_pack_m3_expressive_phone_360dp_light.png",
             ),
             setOf(
-                "catalog_settings_compact_phone_360dp_rtl.png",
-                "layout_pack_m3_expressive_phone_360dp_rtl.png",
-            ),
-            setOf(
                 "catalog_settings_tablet_1024dp_light.png",
                 "layout_pack_m3_expressive_tablet_1024dp_light.png",
             ),
@@ -1109,8 +1186,8 @@ class CatalogVisualSnapshotCompletenessTest {
                 "catalog_login_flip_phone_320dp.png",
             ),
             setOf(
-                "catalog_settings_font_scale_2.0x.png",
-                "layout_pack_m3_expressive_font_scale_2.0x.png",
+                "catalog_login_landscape_640x360dp.png",
+                "layout_pack_m3_expressive_landscape_640dp.png",
             ),
         )
 

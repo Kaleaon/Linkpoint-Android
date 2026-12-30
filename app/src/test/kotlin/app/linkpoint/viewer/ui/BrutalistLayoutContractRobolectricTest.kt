@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -120,6 +121,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SkinControlProfile
+import app.linkpoint.viewer.theme.SkinProgressStyle
 import app.linkpoint.viewer.theme.SliderThumbStyle
 import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
@@ -493,6 +495,7 @@ class BrutalistLayoutContractRobolectricTest {
                 radioStyle = RadioControlStyle.BRUTALIST_SQUARE,
                 sliderThumbStyle = SliderThumbStyle.BRUTALIST_BLOCK,
                 sliderTrackStyle = SliderTrackStyle.SHARP,
+                progressStyle = SkinProgressStyle.SHARP_BLOCK,
             ),
             look.controlProfile,
         )
@@ -758,11 +761,14 @@ class BrutalistLayoutContractRobolectricTest {
                             modifier = Modifier.testTag("brutalist_zen_toggle"),
                         )
                     }
+                    // The approval card scrolls internally; bound it so the
+                    // scrolling test Column does not measure it at infinite height.
                     McpApprovalOverlayCard(
                         pending = pendingApproval,
                         queueCount = 1,
                         onDecision = { _, _ -> },
                         onKillSwitch = {},
+                        modifier = Modifier.heightIn(max = 480.dp),
                     )
                     HudAdjustModeBanner(
                         activeHudLabel = "AO HUD",
@@ -945,7 +951,9 @@ class BrutalistLayoutContractRobolectricTest {
         // Nearby chat overlay strip toast surface alpha, border, and spacing
         assertEquals(brutalistLook.densityTokens.listSpacing, resolveNearbyChatToastSpacing(brutalistPack, brutalistLook))
         assertEquals(4.dp, resolveNearbyChatToastSpacing(brutalistPack, brutalistLook))
-        assertEquals(6.dp, resolveNearbyChatToastSpacing(polishedPack, polishedLook))
+        // Polished is not Brutalist, so spacing resolves to its compactSpacing token (now 8.dp).
+        assertEquals(polishedLook.densityTokens.compactSpacing, resolveNearbyChatToastSpacing(polishedPack, polishedLook))
+        assertEquals(8.dp, resolveNearbyChatToastSpacing(polishedPack, polishedLook))
 
         for (age in 0..2) {
             assertEquals(1.0f, resolveNearbyChatToastSurfaceAlpha(brutalistPack, brutalistLook, age), 0.0001f)
