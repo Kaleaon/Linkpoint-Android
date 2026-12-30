@@ -726,6 +726,7 @@ internal fun DesktopMenuButtonsRow(
             floaters = desktopChrome.floaters,
             canUndo = desktopChrome.canUndoBuild,
             canRedo = desktopChrome.canRedoBuild,
+            isConnected = desktopChrome.isConnected,
         )
         if (nextState != navState) {
             navState = nextState
