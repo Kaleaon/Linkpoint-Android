@@ -276,25 +276,34 @@ internal fun localProbeDynamicFaceCadenceFramesImpl(moderateLoad: Boolean): Int 
 
 internal fun resolveLocalProbeResolutionImpl(
     deviceTier: DeviceTier,
-    presetLevel: Int,
+    effectsBudgetTier: FilamentQualityLevel,
     powerPolicy: FilamentPowerLoadPolicy,
     moderateLoad: Boolean,
 ): FilamentRenderPolicy.LocalProbeResolutionSpec {
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
-    if (!tierPolicy.allowLocalProbeCapture || powerPolicy.isConstrained || moderateLoad || presetLevel <= 1) {
+    if (
+        !tierPolicy.allowLocalProbeCapture ||
+        powerPolicy.isConstrained ||
+        moderateLoad ||
+        effectsBudgetTier == FilamentQualityLevel.LOW
+    ) {
         return FilamentRenderPolicy.LocalProbeResolutionSpec(
             FilamentRenderPolicy.LOCAL_PROBE_SIZE_LOW,
             FilamentRenderPolicy.LOCAL_PROBE_LEVELS_LOW,
         )
     }
     val maxSize = tierPolicy.maxLocalProbeCubemapSize
-    if (deviceTier == DeviceTier.HIGH_END && presetLevel >= 4 && maxSize >= FilamentRenderPolicy.LOCAL_PROBE_SIZE_HIGH) {
+    if (
+        deviceTier == DeviceTier.HIGH_END &&
+        effectsBudgetTier >= FilamentQualityLevel.ULTRA &&
+        maxSize >= FilamentRenderPolicy.LOCAL_PROBE_SIZE_HIGH
+    ) {
         return FilamentRenderPolicy.LocalProbeResolutionSpec(
             FilamentRenderPolicy.LOCAL_PROBE_SIZE_HIGH,
             FilamentRenderPolicy.LOCAL_PROBE_LEVELS_HIGH,
         )
     }
-    if (presetLevel >= 2 && maxSize >= FilamentRenderPolicy.LOCAL_PROBE_SIZE_STANDARD) {
+    if (maxSize >= FilamentRenderPolicy.LOCAL_PROBE_SIZE_STANDARD) {
         return FilamentRenderPolicy.LocalProbeResolutionSpec(
             FilamentRenderPolicy.LOCAL_PROBE_SIZE_STANDARD,
             FilamentRenderPolicy.LOCAL_PROBE_LEVELS_STANDARD,

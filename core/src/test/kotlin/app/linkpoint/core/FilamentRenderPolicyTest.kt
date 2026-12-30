@@ -2752,37 +2752,41 @@ class FilamentRenderPolicyTest {
             assertEquals("Preset $preset must keep TAA disabled", FilamentTaaQualityPlan.DISABLED, plan.taaOptions)
         }
 
-        // Unthrottled High (4), High-Ultra (5), Ultra (6) on STANDARD and HIGH_END tiers.
+        // Unthrottled TAA resolves depthDisocclusion and varianceGamma from deviceTier and motionVectorsEnabled,
+        // independent of presetLevel.
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
-            val high = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, deviceTier = tier).taaOptions
-            assertTrue("High on $tier must enable TAA", high.enabled)
-            assertTrue("High on $tier must enable preventFlickering", high.preventFlickering)
-            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, high.boxType)
-            assertEquals(FilamentRenderPolicy.HIGH_TAA_VARIANCE_GAMMA, high.varianceGamma, 1e-4f)
-            assertTrue(
-                "varianceGamma must stay within Filament [0.6, 1.25] bounds",
-                high.varianceGamma in FilamentRenderPolicy.MIN_TAA_VARIANCE_GAMMA..FilamentRenderPolicy.MAX_TAA_VARIANCE_GAMMA,
+            val expectedGamma = if (tier == DeviceTier.HIGH_END) {
+                FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA
+            } else {
+                FilamentRenderPolicy.HIGH_ULTRA_TAA_VARIANCE_GAMMA
+            }
+            val lowBaseTaa = FilamentRenderPolicy.resolveTaaQuality(
+                presetLevel = 0,
+                taaRequested = true,
+                deviceTier = tier,
             )
-            assertFalse("High must keep depthDisocclusion disabled", high.depthDisocclusion)
-            assertEquals(FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS, high.feedback, 1e-4f)
-            assertEquals(FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR, high.upscaling, 1e-4f)
-            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, high.sharpness, 1e-4f)
+            val ultraBaseTaa = FilamentRenderPolicy.resolveTaaQuality(
+                presetLevel = 6,
+                taaRequested = true,
+                deviceTier = tier,
+            )
+            assertEquals("TAA on $tier must be identical for basePresetLevel 0 and 6", ultraBaseTaa, lowBaseTaa)
 
-            val highUltra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 5, deviceTier = tier).taaOptions
-            assertTrue(highUltra.enabled)
-            assertTrue(highUltra.preventFlickering)
-            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, highUltra.boxType)
-            assertEquals(FilamentRenderPolicy.HIGH_ULTRA_TAA_VARIANCE_GAMMA, highUltra.varianceGamma, 1e-4f)
-            assertTrue("High-Ultra on $tier must enable depthDisocclusion", highUltra.depthDisocclusion)
-            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, highUltra.sharpness, 1e-4f)
-
-            val ultra = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = tier).taaOptions
-            assertTrue(ultra.enabled)
-            assertTrue(ultra.preventFlickering)
-            assertEquals(FilamentTaaBoxType.AABB_VARIANCE, ultra.boxType)
-            assertEquals(FilamentRenderPolicy.ULTRA_TAA_VARIANCE_GAMMA, ultra.varianceGamma, 1e-4f)
-            assertTrue("Ultra on $tier must enable depthDisocclusion", ultra.depthDisocclusion)
-            assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, ultra.sharpness, 1e-4f)
+            for (preset in 4..6) {
+                val taa = FilamentRenderPolicy.resolveViewQuality(presetLevel = preset, deviceTier = tier).taaOptions
+                assertTrue("Preset $preset on $tier must enable TAA", taa.enabled)
+                assertTrue("Preset $preset on $tier must enable preventFlickering", taa.preventFlickering)
+                assertEquals(FilamentTaaBoxType.AABB_VARIANCE, taa.boxType)
+                assertEquals(expectedGamma, taa.varianceGamma, 1e-4f)
+                assertTrue(
+                    "varianceGamma must stay within Filament [0.6, 1.25] bounds",
+                    taa.varianceGamma in FilamentRenderPolicy.MIN_TAA_VARIANCE_GAMMA..FilamentRenderPolicy.MAX_TAA_VARIANCE_GAMMA,
+                )
+                assertTrue("Preset $preset on $tier must enable depthDisocclusion", taa.depthDisocclusion)
+                assertEquals(FilamentRenderPolicy.DEFAULT_TAA_FEEDBACK_WITH_MOTION_VECTORS, taa.feedback, 1e-4f)
+                assertEquals(FilamentRenderPolicy.DISABLED_TAA_UPSCALING_FACTOR, taa.upscaling, 1e-4f)
+                assertEquals(FilamentRenderPolicy.TAA_NATIVE_SHARPNESS, taa.sharpness, 1e-4f)
+            }
         }
 
         // Dynamic resolution without FSR 1.0 enables 1.25f TAA upscaling and stronger post-TAA sharpness.
@@ -2853,9 +2857,33 @@ class FilamentRenderPolicyTest {
             assertEquals(FilamentSsrQualityPlan.DISABLED.stride, viewPlan.ssrStride, 1e-4f)
         }
 
-        // Manual SSR toggle on custom presets below tier 4 maps to the HIGH baseline.
-        for (preset in 0..3) {
-            for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+        // Explicit SSR resolves full device-tier ray parameters identically across all presetLevels (0..6).
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val expectedMaxDist = if (tier == DeviceTier.HIGH_END) {
+                FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE
+            } else {
+                FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE
+            }
+            val expectedStride = if (tier == DeviceTier.HIGH_END) {
+                FilamentRenderPolicy.ULTRA_HIGH_END_SSR_STRIDE
+            } else {
+                FilamentRenderPolicy.ULTRA_STANDARD_SSR_STRIDE
+            }
+            val lowBaseSsr = FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 0,
+                ssrRequested = true,
+                dynamicSkyIbl = true,
+                deviceTier = tier,
+            )
+            val ultraBaseSsr = FilamentRenderPolicy.resolveSsrQuality(
+                presetLevel = 6,
+                ssrRequested = true,
+                dynamicSkyIbl = true,
+                deviceTier = tier,
+            )
+            assertEquals("SSR on $tier must be identical for basePresetLevel 0 and 6", ultraBaseSsr, lowBaseSsr)
+
+            for (preset in 0..6) {
                 val customSsr = FilamentRenderPolicy.resolveSsrQuality(
                     presetLevel = preset,
                     ssrRequested = true,
@@ -2863,15 +2891,14 @@ class FilamentRenderPolicyTest {
                     deviceTier = tier,
                 )
                 assertTrue("Custom preset $preset with manual SSR must stay enabled", customSsr.enabled)
-                assertEquals(FilamentRenderPolicy.HIGH_SSR_MAX_DISTANCE, customSsr.maxDistance, 1e-4f)
-                assertEquals(FilamentRenderPolicy.HIGH_SSR_THICKNESS, customSsr.thickness, 1e-4f)
-                assertEquals(FilamentRenderPolicy.HIGH_SSR_BIAS, customSsr.bias, 1e-4f)
-                assertEquals(FilamentRenderPolicy.HIGH_SSR_STRIDE, customSsr.stride, 1e-4f)
+                assertEquals(expectedMaxDist, customSsr.maxDistance, 1e-4f)
+                assertEquals(FilamentRenderPolicy.ULTRA_SSR_THICKNESS, customSsr.thickness, 1e-4f)
+                assertEquals(FilamentRenderPolicy.ULTRA_SSR_BIAS, customSsr.bias, 1e-4f)
+                assertEquals(expectedStride, customSsr.stride, 1e-4f)
             }
         }
 
-        // Monotonic maxDistance growth from HIGH (4) -> HIGH_ULTRA (5) -> ULTRA (6) on both STANDARD and HIGH_END,
-        // with DeviceTier.STANDARD capping ray-march distance and stride cost versus DeviceTier.HIGH_END.
+        // DeviceTier.STANDARD caps ray cost compared to DeviceTier.HIGH_END while staying independent of presetLevel.
         val highStd = FilamentRenderPolicy.resolveViewQuality(presetLevel = 4, deviceTier = DeviceTier.STANDARD)
         val highUltraStd = FilamentRenderPolicy.resolveViewQuality(presetLevel = 5, deviceTier = DeviceTier.STANDARD)
         val ultraStd = FilamentRenderPolicy.resolveViewQuality(presetLevel = 6, deviceTier = DeviceTier.STANDARD)
@@ -2883,23 +2910,25 @@ class FilamentRenderPolicyTest {
         assertTrue(highStd.ssrEnabled && highUltraStd.ssrEnabled && ultraStd.ssrEnabled)
         assertTrue(highHi.ssrEnabled && highUltraHi.ssrEnabled && ultraHi.ssrEnabled)
 
-        assertEquals(FilamentRenderPolicy.HIGH_SSR_MAX_DISTANCE, highStd.ssrMaxDistance, 1e-4f)
-        assertEquals(FilamentRenderPolicy.HIGH_ULTRA_STANDARD_SSR_MAX_DISTANCE, highUltraStd.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE, highStd.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE, highUltraStd.ssrMaxDistance, 1e-4f)
         assertEquals(FilamentRenderPolicy.ULTRA_STANDARD_SSR_MAX_DISTANCE, ultraStd.ssrMaxDistance, 1e-4f)
-        assertTrue(highStd.ssrMaxDistance < highUltraStd.ssrMaxDistance)
-        assertTrue(highUltraStd.ssrMaxDistance < ultraStd.ssrMaxDistance)
 
-        assertEquals(FilamentRenderPolicy.HIGH_SSR_MAX_DISTANCE, highHi.ssrMaxDistance, 1e-4f)
-        assertEquals(FilamentRenderPolicy.HIGH_ULTRA_HIGH_END_SSR_MAX_DISTANCE, highUltraHi.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE, highHi.ssrMaxDistance, 1e-4f)
+        assertEquals(FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE, highUltraHi.ssrMaxDistance, 1e-4f)
         assertEquals(FilamentRenderPolicy.ULTRA_HIGH_END_SSR_MAX_DISTANCE, ultraHi.ssrMaxDistance, 1e-4f)
-        assertTrue(highHi.ssrMaxDistance < highUltraHi.ssrMaxDistance)
-        assertTrue(highUltraHi.ssrMaxDistance < ultraHi.ssrMaxDistance)
 
-        // DeviceTier.STANDARD caps ray cost compared to DeviceTier.HIGH_END on HIGH_ULTRA and ULTRA.
-        assertTrue(highUltraStd.ssrMaxDistance < highUltraHi.ssrMaxDistance)
+        // DeviceTier.STANDARD caps ray cost compared to DeviceTier.HIGH_END.
+        assertTrue(highStd.ssrMaxDistance < highHi.ssrMaxDistance)
         assertTrue(ultraStd.ssrMaxDistance < ultraHi.ssrMaxDistance)
-        assertTrue(highUltraStd.ssrStride > highUltraHi.ssrStride)
+        assertTrue(highStd.ssrStride > highHi.ssrStride)
         assertTrue(ultraStd.ssrStride > ultraHi.ssrStride)
+
+        // PCSS soft shadow options are identical for basePresetLevel 0 and 6 on HIGH_END.
+        assertEquals(
+            FilamentRenderPolicy.resolveSoftShadowOptions(presetLevel = 0, shadowType = FilamentShadowType.PCSS, deviceTier = DeviceTier.HIGH_END),
+            FilamentRenderPolicy.resolveSoftShadowOptions(presetLevel = 6, shadowType = FilamentShadowType.PCSS, deviceTier = DeviceTier.HIGH_END),
+        )
 
         // Ray-march invariants hold across every active tier: stride >= 1.0f and thickness > bias > 0f.
         for (plan in listOf(highStd, highUltraStd, ultraStd, highHi, highUltraHi, ultraHi)) {

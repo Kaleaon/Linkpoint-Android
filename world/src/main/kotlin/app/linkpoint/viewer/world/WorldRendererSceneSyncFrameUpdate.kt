@@ -410,14 +410,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             materials.refog(lighting)
         }
         val waterPowerPolicy = currentPowerLoadPolicy()
-        val waterPresetLevel = currentGraphicsPreset().level
+        val waterEffectsTier = effectsBudgetTier.toFilamentQualityLevel()
         val rippleConfig = if (postProcessingSupported && renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
             WaterRipplePolicy.resolve(
                 deviceTier = deviceTier,
-                presetLevel = waterPresetLevel,
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = waterPowerPolicy.thermalThrottling,
                 conserveMode = waterPowerPolicy.conserveMode,
+                effectsBudgetTier = waterEffectsTier,
             )
         } else {
             WaterRippleTierConfig.DISABLED
@@ -435,10 +435,10 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         val causticsConfig = if (renderDebugFilter.showWater && renderDebugFilter.isolatedLocalId == null) {
             UnderwaterCausticsPolicy.resolve(
                 deviceTier = deviceTier,
-                presetLevel = waterPresetLevel,
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalThrottling = waterPowerPolicy.thermalThrottling,
                 conserveMode = waterPowerPolicy.conserveMode,
+                effectsBudgetTier = waterEffectsTier,
             )
         } else {
             UnderwaterCausticsConfig.DISABLED

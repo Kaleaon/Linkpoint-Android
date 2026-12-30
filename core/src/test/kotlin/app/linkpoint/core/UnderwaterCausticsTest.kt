@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.env.UnderwaterCaustics
 import app.linkpoint.core.env.UnderwaterCausticsConfig
 import app.linkpoint.core.env.UnderwaterCausticsPolicy
+import app.linkpoint.core.scene.FilamentQualityLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,42 +13,81 @@ class UnderwaterCausticsTest {
 
     @Test
     fun policyDisablesOnConstrainedLowBatteryThermalAndConserve() {
-        assertEquals(UnderwaterCausticsConfig.DISABLED, UnderwaterCausticsPolicy.resolve(DeviceTier.CONSTRAINED, presetLevel = 6))
-        assertEquals(UnderwaterCausticsConfig.DISABLED, UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = -1))
-        assertEquals(UnderwaterCausticsConfig.DISABLED, UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 0))
-        assertEquals(UnderwaterCausticsConfig.DISABLED, UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 1))
-        assertEquals(UnderwaterCausticsConfig.DISABLED, UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, presetLevel = 1))
         assertEquals(
             UnderwaterCausticsConfig.DISABLED,
-            UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, batterySaverEnabled = true),
+            UnderwaterCausticsPolicy.resolve(DeviceTier.CONSTRAINED, effectsBudgetTier = FilamentQualityLevel.ULTRA),
         )
         assertEquals(
             UnderwaterCausticsConfig.DISABLED,
-            UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, thermalThrottling = true),
+            UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, effectsBudgetTier = FilamentQualityLevel.LOW),
         )
         assertEquals(
             UnderwaterCausticsConfig.DISABLED,
-            UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6, conserveMode = true),
+            UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, presetLevel = 6, effectsBudgetTier = FilamentQualityLevel.LOW),
+        )
+        assertEquals(
+            UnderwaterCausticsConfig.DISABLED,
+            UnderwaterCausticsPolicy.resolve(
+                DeviceTier.HIGH_END,
+                batterySaverEnabled = true,
+                effectsBudgetTier = FilamentQualityLevel.ULTRA,
+            ),
+        )
+        assertEquals(
+            UnderwaterCausticsConfig.DISABLED,
+            UnderwaterCausticsPolicy.resolve(
+                DeviceTier.HIGH_END,
+                thermalThrottling = true,
+                effectsBudgetTier = FilamentQualityLevel.ULTRA,
+            ),
+        )
+        assertEquals(
+            UnderwaterCausticsConfig.DISABLED,
+            UnderwaterCausticsPolicy.resolve(
+                DeviceTier.HIGH_END,
+                conserveMode = true,
+                effectsBudgetTier = FilamentQualityLevel.ULTRA,
+            ),
         )
     }
 
     @Test
-    fun policyEnablesScaledStrengthOnStandardAndHighEnd() {
-        val std = UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, presetLevel = 2)
+    fun policyEnablesScaledStrengthOnStandardAndHighEndIndependentOfPreset() {
+        val std = UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, effectsBudgetTier = FilamentQualityLevel.MEDIUM)
         assertTrue(std.enabled)
         assertTrue(std.strength > 0f)
-        assertEquals(UnderwaterCausticsConfig.STANDARD, UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, presetLevel = 3))
-        assertEquals(UnderwaterCausticsConfig.STANDARD, UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, presetLevel = 4))
-        assertEquals(UnderwaterCausticsConfig.STANDARD, UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, presetLevel = 7))
+        assertEquals(
+            UnderwaterCausticsConfig.STANDARD,
+            UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, effectsBudgetTier = FilamentQualityLevel.HIGH),
+        )
+        assertEquals(
+            UnderwaterCausticsConfig.STANDARD,
+            UnderwaterCausticsPolicy.resolve(DeviceTier.STANDARD, effectsBudgetTier = FilamentQualityLevel.ULTRA),
+        )
 
-        assertEquals(UnderwaterCausticsConfig.STANDARD, UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 2))
-        assertEquals(UnderwaterCausticsConfig.STANDARD, UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 3))
+        assertEquals(
+            UnderwaterCausticsConfig.STANDARD,
+            UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, effectsBudgetTier = FilamentQualityLevel.MEDIUM),
+        )
+        assertEquals(
+            UnderwaterCausticsConfig.STANDARD,
+            UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, effectsBudgetTier = FilamentQualityLevel.HIGH),
+        )
 
-        val high = UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 4)
-        assertTrue(high.enabled)
-        assertTrue(high.strength > std.strength)
-        assertEquals(UnderwaterCausticsConfig.HIGH, UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 6))
-        assertEquals(UnderwaterCausticsConfig.HIGH, UnderwaterCausticsPolicy.resolve(DeviceTier.HIGH_END, presetLevel = 7))
+        val highFromLowPreset = UnderwaterCausticsPolicy.resolve(
+            DeviceTier.HIGH_END,
+            presetLevel = 0,
+            effectsBudgetTier = FilamentQualityLevel.ULTRA,
+        )
+        val highFromUltraPreset = UnderwaterCausticsPolicy.resolve(
+            DeviceTier.HIGH_END,
+            presetLevel = 6,
+            effectsBudgetTier = FilamentQualityLevel.ULTRA,
+        )
+        assertEquals(highFromUltraPreset, highFromLowPreset)
+        assertTrue(highFromLowPreset.enabled)
+        assertTrue(highFromLowPreset.strength > std.strength)
+        assertEquals(UnderwaterCausticsConfig.HIGH, highFromLowPreset)
     }
 
     @Test

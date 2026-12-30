@@ -118,7 +118,6 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     val clampedPresetLevel = presetLevel.coerceIn(0, GraphicsPreset.ULTRA.level)
     val effectiveSsao = if (throttled || cubemapCaptureActive) SsaoQuality.OFF else ssaoQuality
     val ssrPlan = FilamentRenderPolicy.resolveSsrQuality(
-        presetLevel = clampedPresetLevel,
         ssrRequested = ssrEnabled && postProcessingSupported && !cubemapCaptureActive,
         dynamicSkyIbl = dynamicSkyIbl,
         batterySaver = batterySaverEnabled,
@@ -128,9 +127,16 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
     )
     val effectiveSsr = ssrPlan.enabled
 
+    val wantTaa = !throttled && !cubemapCaptureActive && antiAliasingMode == AntiAliasingMode.TAA
+    val requiresPost = wantTaa || effectiveSsr
+
+    val hasHdrDependentFeatures = effectiveSsr ||
+        bloomEnabled ||
+        wantTaa ||
+        effectiveSsao == SsaoQuality.HIGH
     val hdrColorBufferQuality = if (
         !throttled &&
-        clampedPresetLevel >= GraphicsPreset.HIGH.level &&
+        hasHdrDependentFeatures &&
         tierPolicy.hdrColorBufferQuality >= FilamentQualityLevel.HIGH
     ) {
         FilamentQualityLevel.HIGH
@@ -138,12 +144,8 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
         FilamentQualityLevel.MEDIUM
     }
 
-    val wantTaa = !throttled && !cubemapCaptureActive && antiAliasingMode == AntiAliasingMode.TAA
-    val requiresPost = wantTaa || effectiveSsr
-
     val taaMotionVectorsEnabled = wantTaa && postProcessingActive && motionVectorsSupported && !stereoActive
     val taaPlan = FilamentRenderPolicy.resolveTaaQuality(
-        presetLevel = clampedPresetLevel,
         taaRequested = wantTaa,
         postProcessingActive = postProcessingActive,
         dynamicResolutionActive = dynamicResolutionActive,
@@ -184,30 +186,17 @@ internal fun WorldRenderOptimization.resolveQualityPostOptionsImpl(
         FilamentQualityLevel.LOW
     }
     val ssaoBentNormals = !throttled &&
-        effectiveSsao == SsaoQuality.HIGH &&
-        clampedPresetLevel >= GraphicsPreset.HIGH.level
+        effectiveSsao == SsaoQuality.HIGH
     val ssaoSsctEnabled = !throttled &&
         effectiveSsao == SsaoQuality.HIGH &&
-        clampedPresetLevel >= GraphicsPreset.HIGH_ULTRA.level &&
         deviceTier != DeviceTier.CONSTRAINED &&
         !directionalContactShadowsActive
     val terrainTriplanarEnabled = !throttled && terrainTriplanarRequested
-    val presetForTriplanar = GraphicsPreset.byLevel(clampedPresetLevel)
-    val triplanarBoundsPreset = if (presetForTriplanar.terrainTriplanarFadeEndMeters > 0f) {
-        presetForTriplanar
-    } else {
-        GraphicsPreset.HIGH
-    }
-    val terrainTriplanarFadeStartMeters = if (terrainTriplanarEnabled) {
-        triplanarBoundsPreset.terrainTriplanarFadeStartMeters
-    } else {
-        0f
-    }
-    val terrainTriplanarFadeEndMeters = if (terrainTriplanarEnabled) {
-        triplanarBoundsPreset.terrainTriplanarFadeEndMeters
-    } else {
-        0f
-    }
+    val (terrainTriplanarFadeStartMeters, terrainTriplanarFadeEndMeters) =
+        resolveTerrainTriplanarFadeDistances(
+            enabled = terrainTriplanarEnabled,
+            deviceTier = deviceTier,
+        )
     val cloudShadingTier = resolveCloudShadingTier(
         presetLevel = clampedPresetLevel,
         deviceTier = deviceTier,

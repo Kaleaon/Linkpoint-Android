@@ -436,6 +436,22 @@ object WorldRenderOptimization {
     )
 
     /**
+     * Resolve deterministic terrain triplanar fade bounds (`startMeters to endMeters`) shared
+     * across Filament and OpenGL ES without depending on [GraphicsPreset] / `basePresetLevel`.
+     */
+    fun resolveTerrainTriplanarFadeDistances(
+        enabled: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Pair<Float, Float> {
+        if (!enabled || deviceTier == DeviceTier.CONSTRAINED) return 0f to 0f
+        return when (deviceTier) {
+            DeviceTier.HIGH_END -> GraphicsPreset.ULTRA.terrainTriplanarFadeStartMeters to GraphicsPreset.ULTRA.terrainTriplanarFadeEndMeters
+            DeviceTier.STANDARD -> GraphicsPreset.HIGH_ULTRA.terrainTriplanarFadeStartMeters to GraphicsPreset.HIGH_ULTRA.terrainTriplanarFadeEndMeters
+            DeviceTier.CONSTRAINED -> 0f to 0f
+        }
+    }
+
+    /**
      * Resolve the cloud shading tier (`uCloudQuality` in `materials/clouds.mat`) from the active
      * [presetLevel], [deviceTier], [batterySaverEnabled], [thermalThrottling], [gpuOverloaded],
      * and [postProcessingSupported] flags.
