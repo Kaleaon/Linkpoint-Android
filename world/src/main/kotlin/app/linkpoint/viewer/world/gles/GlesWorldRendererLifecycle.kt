@@ -449,6 +449,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterReflectionPass?.resetAfterContextLoss()
     waterReflectionPass = null
     reflectionCulling.reset()
+    lastRetainMouselookHeadForReflections = false
     envPasses = null
     textures?.resetAfterContextLoss()
     textures = null

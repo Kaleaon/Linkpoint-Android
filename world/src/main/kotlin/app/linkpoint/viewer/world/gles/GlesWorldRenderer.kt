@@ -836,6 +836,7 @@ class GlesWorldRenderer(
     internal var lastPbrMaterialsEnabled = true
     internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
     internal var lastPbrAutoDisabledForVulkan: Boolean = false
+    internal var lastRetainMouselookHeadForReflections: Boolean = false
     internal var sunShadowSceneMotionDirty = false
     internal var projectorShadowSceneMotionDirty = false
     internal val markSunShadowSceneMotionDirty: () -> Unit = {
