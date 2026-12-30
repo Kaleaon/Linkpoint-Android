@@ -582,7 +582,13 @@ fun AdaptiveSplitCockpitPane(
             SubViewBarHost(
                 host = host,
                 screenKey = cockpitSubViewKey,
+                modifier = if (isStackedVertical) {
+                    Modifier.padding(horizontal = LocalLinkpointLook.current.densityTokens.listSpacing)
+                } else {
+                    Modifier
+                },
                 hideOnLcars = false,
+                compact = isStackedVertical,
             )
             ThemedHorizontalDivider()
         }
