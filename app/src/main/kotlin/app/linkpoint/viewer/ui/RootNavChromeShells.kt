@@ -1012,7 +1012,7 @@ internal fun MetroPivotShell(
                     val pivotItems = state.navLayout.pivotItems
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
-                        includeHeaderActions = compactWorldMode,
+                        includeHeaderActions = false,
                         pivotItems = pivotItems,
                     )
                     val overflowStateDescription = if (state.selectedDestination !in pivotItems) {
@@ -1039,6 +1039,16 @@ internal fun MetroPivotShell(
                             ),
                             actions = overflowActions,
                             overflowStateDescription = overflowStateDescription,
+                            trailingActions = if (compactWorldMode) {
+                                {
+                                    HeaderActionIcons(
+                                        state = state,
+                                        forceCollapseSecondary = true,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
