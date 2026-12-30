@@ -10027,6 +10027,82 @@ class LookTokenAndControlContractTest {
         )
     }
 
+    @Test
+    fun resolveThemedChipAccentLookEnforcesLookTextFloorInStandardAndHighContrast() {
+        val failures = mutableListOf<String>()
+        val sampledPacks = listOf(LayoutPacks.M3_EXPRESSIVE, LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        for (palette in Palettes.ALL) {
+            for (pack in sampledPacks) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, palette.effects, highContrast = highContrast)
+                    val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_TEXT else ColorContrast.WCAG_AA_TEXT
+                    assertEquals(expectedFloor, look.textFloor, 0.001)
+
+                    for ((accentName, accent) in listOf("secondary" to cs.secondary, "tertiary" to cs.tertiary)) {
+                        val accentLook = resolveThemedChipAccentLook(
+                            look = look,
+                            colorScheme = cs,
+                            accent = accent,
+                        )
+                        val opaqueAccent = accent.copy(alpha = 1f)
+                        val maxPossible = maxOf(
+                            ColorContrast.contrastRatio(Color.White, opaqueAccent),
+                            ColorContrast.contrastRatio(Color.Black, opaqueAccent),
+                        )
+                        val actual = ColorContrast.contrastRatio(accentLook.chipActiveContent, opaqueAccent)
+                        val targetFloor = minOf(look.textFloor, maxPossible - 0.01)
+                        if (actual + 0.01 < targetFloor) {
+                            failures += "${palette.key}/${pack.key}/hc=$highContrast/$accentName: " +
+                                "ratio=${"%.2f".format(actual)} < target=${"%.2f".format(targetFloor)} " +
+                                "(textFloor=${look.textFloor}, maxPossible=${"%.2f".format(maxPossible)})"
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(
+            "resolveThemedChipAccentLook textFloor violations (${failures.size}):\n" +
+                failures.take(30).joinToString("\n"),
+            failures.isEmpty(),
+        )
+
+        // Direct regression check: mid-dark accent where a 5.0:1 preferred foreground passes 4.5:1
+        // in standard mode but must be re-calibrated to >= 7.0:1 in High Contrast mode.
+        val palette = Palettes.ALL.first { !it.light }
+        val pack = LayoutPacks.TERMINAL
+        val accent = Color(0xFF002B36)
+        val mediumInk = Color(0xFF7D9BA3)
+        val mediumRatio = ColorContrast.contrastRatio(mediumInk, accent)
+        assertTrue(
+            "Expected fixture ink to pass 4.5:1 and fail 7.0:1, got $mediumRatio",
+            mediumRatio >= ColorContrast.WCAG_AA_TEXT && mediumRatio < ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+        )
+
+        val stdCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, pack, stdCs, highContrast = false)
+        val stdLook = LookResolver.resolve(pack, stdCs, stdExtra, palette.effects, highContrast = false)
+            .copy(chipActiveContent = mediumInk)
+        val stdAccentLook = resolveThemedChipAccentLook(stdLook, stdCs, accent)
+        assertEquals(
+            "Standard mode (4.5:1 floor) should keep preferred foreground meeting 4.5:1",
+            mediumInk,
+            stdAccentLook.chipActiveContent,
+        )
+
+        val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, pack, hcCs, highContrast = true)
+        val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, palette.effects, highContrast = true)
+            .copy(chipActiveContent = mediumInk)
+        val hcAccentLook = resolveThemedChipAccentLook(hcLook, hcCs, accent)
+        val hcRatio = ColorContrast.contrastRatio(hcAccentLook.chipActiveContent, accent)
+        assertTrue(
+            "High Contrast mode (7.0:1 floor) must calibrate foreground to >= 7.0:1, got $hcRatio",
+            hcRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+        )
+    }
+
     private fun extractFunctionBody(source: String, signaturePrefix: String): String {
         val sigStart = source.indexOf(signaturePrefix)
         assertTrue("Could not find $signaturePrefix in source", sigStart >= 0)
