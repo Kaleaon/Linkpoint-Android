@@ -67,6 +67,7 @@ class SharedAvatarPoseCoordinator(
         var hasMeshAttachments: Boolean = false,
         var wasInFrustum: Boolean = true,
         var wasBeyondSkinDistance: Boolean = false,
+        var wasHiddenByVisibilityFilter: Boolean = false,
         var cachedIsSelf: Boolean = false,
         var lastCollisionPlane: Vec4? = null,
         var lastAvatarRot: Quat = Quat.IDENTITY,
@@ -125,6 +126,7 @@ class SharedAvatarPoseCoordinator(
         var overridesDirty: Boolean = false,
         var wasInFrustum: Boolean = true,
         var wasBeyondSkinDistance: Boolean = false,
+        var wasHiddenByVisibilityFilter: Boolean = false,
         var wasOwnerJellyDolled: Boolean = false,
         var isWorldAnimesh: Boolean = false,
         var wasCrowdFrozen: Boolean = false,
@@ -563,6 +565,19 @@ class SharedAvatarPoseCoordinator(
         }
     }
 
+    private fun resolveVisibilityFilter(
+        avatarVisibilityFilter: AvatarVisibilityFilter?,
+        ownAvatarId: UUID?,
+        maxAvatarDistanceMeters: Float?,
+        isolatedLocalId: Long?,
+    ): AvatarVisibilityFilter = AvatarVisibilityFilter.resolve(
+        filter = avatarVisibilityFilter,
+        friendAvatarIds = friendAvatarIds,
+        maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+        isolatedLocalId = isolatedLocalId,
+        ownAvatarId = ownAvatarId,
+    )
+
     /** Update skeletal poses, `.anim` clips, shape morphs, ARC JellyDoll state, and BoM visibility from a flat object list. */
     fun updatePoses(
         all: List<SimObject>,
@@ -598,8 +613,16 @@ class SharedAvatarPoseCoordinator(
         secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
+        avatarVisibilityFilter: AvatarVisibilityFilter? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
+        val effectiveFilter = resolveVisibilityFilter(
+            avatarVisibilityFilter = avatarVisibilityFilter,
+            ownAvatarId = ownAvatarId,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
+        )
+        val isolatedOwnerAvatarLocalId = effectiveFilter.resolveIsolatedOwnerAvatarLocalId(scene)
         seen.clear()
         seenAvatarFullIds.clear()
         seenAnimesh.clear()
@@ -628,25 +651,27 @@ class SharedAvatarPoseCoordinator(
             avatars = avatarObjects,
             scene = scene,
             nowNanos = nowNanos,
-            ownAvatarId = ownAvatarId,
+            ownAvatarId = effectiveFilter.ownAvatarId,
             cameraPos = cameraPos,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
-            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-            isolatedLocalId = isolatedLocalId,
+            maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
+            isolatedLocalId = effectiveFilter.isolatedLocalId,
+            avatarVisibilityFilter = effectiveFilter,
         )
         resolveMorphCapDemotedAvatars(
             avatars = avatarObjects,
             scene = scene,
             nowNanos = nowNanos,
-            ownAvatarId = ownAvatarId,
+            ownAvatarId = effectiveFilter.ownAvatarId,
             cameraPos = cameraPos,
             frustumCuller = frustumCuller,
             maxSkinDistanceMeters = maxSkinDistanceMeters,
             maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
             gpuMorphTargetsSupported = gpuMorphTargetsSupported,
-            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-            isolatedLocalId = isolatedLocalId,
+            maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
+            isolatedLocalId = effectiveFilter.isolatedLocalId,
+            avatarVisibilityFilter = effectiveFilter,
         )
         for (o in avatarObjects) {
             val _ = seen.add(o.localId)
@@ -657,7 +682,7 @@ class SharedAvatarPoseCoordinator(
                 scene = scene,
                 dt = dt,
                 nowNanos = nowNanos,
-                ownAvatarId = ownAvatarId,
+                ownAvatarId = effectiveFilter.ownAvatarId,
                 cameraPos = cameraPos,
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = pbrResolver,
@@ -682,8 +707,10 @@ class SharedAvatarPoseCoordinator(
                 gpuMorphTargetsSupported = gpuMorphTargetsSupported,
                 deviceTier = deviceTier,
                 secondaryVisibility = secondaryVisibility,
-                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-                isolatedLocalId = isolatedLocalId,
+                maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                avatarVisibilityFilter = effectiveFilter,
+                isolatedOwnerAvatarLocalId = isolatedOwnerAvatarLocalId,
             )
         }
 
@@ -709,9 +736,10 @@ class SharedAvatarPoseCoordinator(
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
                 animeshCullRadiusLookup = animeshCullRadiusLookup,
                 secondaryVisibility = secondaryVisibility,
-                ownAvatarId = ownAvatarId,
-                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-                isolatedLocalId = isolatedLocalId,
+                ownAvatarId = effectiveFilter.ownAvatarId,
+                maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                avatarVisibilityFilter = effectiveFilter,
             )
         }
 
@@ -756,8 +784,16 @@ class SharedAvatarPoseCoordinator(
         secondaryVisibility: SecondaryPassVisibilityVolumes? = null,
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
+        avatarVisibilityFilter: AvatarVisibilityFilter? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
+        val effectiveFilter = resolveVisibilityFilter(
+            avatarVisibilityFilter = avatarVisibilityFilter,
+            ownAvatarId = ownAvatarId,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
+        )
+        val isolatedOwnerAvatarLocalId = effectiveFilter.resolveIsolatedOwnerAvatarLocalId(scene)
         seen.clear()
         seenAvatarFullIds.clear()
         seenAnimesh.clear()
@@ -767,25 +803,27 @@ class SharedAvatarPoseCoordinator(
             avatars = avatarObjects,
             scene = scene,
             nowNanos = nowNanos,
-            ownAvatarId = ownAvatarId,
+            ownAvatarId = effectiveFilter.ownAvatarId,
             cameraPos = cameraPos,
             maxNonImpostorAvatars = maxNonImpostorAvatars,
-            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-            isolatedLocalId = isolatedLocalId,
+            maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
+            isolatedLocalId = effectiveFilter.isolatedLocalId,
+            avatarVisibilityFilter = effectiveFilter,
         )
         resolveMorphCapDemotedAvatars(
             avatars = avatarObjects,
             scene = scene,
             nowNanos = nowNanos,
-            ownAvatarId = ownAvatarId,
+            ownAvatarId = effectiveFilter.ownAvatarId,
             cameraPos = cameraPos,
             frustumCuller = frustumCuller,
             maxSkinDistanceMeters = maxSkinDistanceMeters,
             maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
             avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
             gpuMorphTargetsSupported = gpuMorphTargetsSupported,
-            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-            isolatedLocalId = isolatedLocalId,
+            maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
+            isolatedLocalId = effectiveFilter.isolatedLocalId,
+            avatarVisibilityFilter = effectiveFilter,
         )
         for (av in avatarObjects) {
             val _ = seen.add(av.localId)
@@ -796,7 +834,7 @@ class SharedAvatarPoseCoordinator(
                 scene = scene,
                 dt = dt,
                 nowNanos = nowNanos,
-                ownAvatarId = ownAvatarId,
+                ownAvatarId = effectiveFilter.ownAvatarId,
                 cameraPos = cameraPos,
                 readyAttachmentIds = readyAttachmentIds,
                 pbrResolver = pbrResolver,
@@ -821,8 +859,10 @@ class SharedAvatarPoseCoordinator(
                 gpuMorphTargetsSupported = gpuMorphTargetsSupported,
                 deviceTier = deviceTier,
                 secondaryVisibility = secondaryVisibility,
-                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-                isolatedLocalId = isolatedLocalId,
+                maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                avatarVisibilityFilter = effectiveFilter,
+                isolatedOwnerAvatarLocalId = isolatedOwnerAvatarLocalId,
             )
         }
 
@@ -854,9 +894,10 @@ class SharedAvatarPoseCoordinator(
                 crowdFrozen = o.localId in crowdFrozenAnimeshIds,
                 animeshCullRadiusLookup = animeshCullRadiusLookup,
                 secondaryVisibility = secondaryVisibility,
-                ownAvatarId = ownAvatarId,
-                maxAvatarDistanceMeters = maxAvatarDistanceMeters,
-                isolatedLocalId = isolatedLocalId,
+                ownAvatarId = effectiveFilter.ownAvatarId,
+                maxAvatarDistanceMeters = effectiveFilter.normalizedMaxAvatarDistanceMeters,
+                isolatedLocalId = effectiveFilter.isolatedLocalId,
+                avatarVisibilityFilter = effectiveFilter,
             )
         }
 

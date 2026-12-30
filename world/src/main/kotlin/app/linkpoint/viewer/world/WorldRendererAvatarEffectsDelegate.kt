@@ -335,6 +335,13 @@ internal class WorldRendererAvatarEffectsDelegate(
                     secondaryVisibility = secondaryPassVisibility,
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                     isolatedLocalId = isolatedLocalId,
+                    avatarVisibilityFilter = resolveAvatarVisibilityFilter(
+                        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+                        maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                        isolatedLocalId = isolatedLocalId,
+                        selfLocalId = ownLocalId,
+                        ownAvatarId = session.selfId,
+                    ),
                 )
             }
             ownerTransformCache.beginFrame()

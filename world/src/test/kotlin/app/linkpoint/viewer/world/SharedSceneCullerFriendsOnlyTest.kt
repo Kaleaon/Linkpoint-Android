@@ -296,4 +296,76 @@ class SharedSceneCullerFriendsOnlyTest {
             worker.shutdown()
         }
     }
+
+    @Test
+    fun isolatingNonFriendAvatarOrAttachmentRendersItWhenFriendsOnlyAndBeyondAvatarDrawDistance() {
+        val selfId = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+        val strangerId = UUID.randomUUID()
+
+        val selfAv = avatar(localId = 1L, fullId = selfId, pos = Vec3(128f, 128f, 25f))
+        val friendAv = avatar(localId = 2L, fullId = friendId, pos = Vec3(130f, 128f, 25f))
+        // Place stranger 40m away from camera (beyond 15m avatar draw distance).
+        val strangerAv = avatar(localId = 5L, fullId = strangerId, pos = Vec3(166f, 128f, 25f))
+        val strangerAtt = prim(localId = 6L, parentId = strangerAv.localId, pos = Vec3.ZERO, attachmentPoint = 2)
+
+        val scene = SceneStore().apply {
+            putForTest(selfAv)
+            putForTest(friendAv)
+            putForTest(strangerAv)
+            putForTest(strangerAtt)
+        }
+
+        val isolateAvatarFilter = RenderDebugFilter(renderFriendsOnly = true, isolatedLocalId = strangerAv.localId)
+        val isolateAttachmentFilter = RenderDebugFilter(renderFriendsOnly = true, isolatedLocalId = strangerAtt.localId)
+
+        fun collectIndexed(filter: RenderDebugFilter): Set<Long> = SharedSceneCuller.collectCandidates(
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = filter,
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            friendAvatarIds = setOf(friendId),
+            maxAvatarDistanceMeters = 15f,
+        ).candidates.map { it.obj.localId }.toSet()
+
+        fun collectListScan(filter: RenderDebugFilter): Set<Long> = SharedSceneCuller.collectCandidates(
+            all = scene.snapshot(),
+            scene = scene,
+            camX = 126f,
+            camY = 128f,
+            camZ = 26f,
+            drawDistanceMeters = 128f,
+            culler = null,
+            filter = filter,
+            selfLocalId = selfAv.localId,
+            isMouselook = false,
+            waterHiddenLocalIds = emptySet(),
+            isJellyDolled = { false },
+            selfAvatarId = selfId,
+            friendAvatarIds = setOf(friendId),
+            maxAvatarDistanceMeters = 15f,
+        ).candidates.map { it.obj.localId }.toSet()
+
+        val indexedAvatarIds = collectIndexed(isolateAvatarFilter)
+        val listAvatarIds = collectListScan(isolateAvatarFilter)
+        assertTrue("Indexed culler must draw isolated non-friend avatar", strangerAv.localId in indexedAvatarIds)
+        assertFalse("Indexed culler must isolate only target avatar", friendAv.localId in indexedAvatarIds)
+        assertTrue("List-scan culler must draw isolated non-friend avatar", strangerAv.localId in listAvatarIds)
+        assertFalse("List-scan culler must isolate only target avatar", friendAv.localId in listAvatarIds)
+
+        val indexedAttIds = collectIndexed(isolateAttachmentFilter)
+        val listAttIds = collectListScan(isolateAttachmentFilter)
+        assertTrue("Indexed culler must draw isolated non-friend attachment", strangerAtt.localId in indexedAttIds)
+        assertFalse("Indexed culler must not draw non-isolated stranger avatar when isolating attachment", strangerAv.localId in indexedAttIds)
+        assertTrue("List-scan culler must draw isolated non-friend attachment", strangerAtt.localId in listAttIds)
+        assertFalse("List-scan culler must not draw non-isolated stranger avatar when isolating attachment", strangerAv.localId in listAttIds)
+    }
 }

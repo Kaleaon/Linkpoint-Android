@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.NameplateAccentKind
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.ParcelBudgetSeverity
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SpatialPin
@@ -430,6 +431,7 @@ object WorldLabelProjector {
         renderMetadataRangeMeters: Float = RenderDebugFilter.DEFAULT_RENDER_METADATA_RANGE_METERS,
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
+        avatarVisibilityFilter: AvatarVisibilityFilter? = null,
     ): List<ProjectedWorldLabel> {
         val effectiveNameplateMode = if (!showAvatarNameplates) AvatarNameplateMode.OFF else avatarNameplateConfig.mode
         val includeNameplates = (effectiveNameplateMode.isEnabled && allowAvatarNames) || showComplexityXRay
@@ -467,7 +469,13 @@ object WorldLabelProjector {
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
         val safeAspect = (vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
-        val maxAvatarDistSq = resolveMaxAvatarDistSq(maxAvatarDistanceMeters)
+        val visibilityFilter = AvatarVisibilityFilter.resolve(
+            filter = avatarVisibilityFilter,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
+            selfLocalId = selfLocalId,
+            ownAvatarId = selfAvatarId,
+        )
         val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
 
         val candidates = ArrayList<ProjectedWorldLabel>(maxLabels.coerceAtMost(64))
@@ -479,8 +487,7 @@ object WorldLabelProjector {
 
         if (includeNameplates || includeChatBubbles || includeVoiceCaptionBubbles) {
             for (avatar in scene.avatars()) {
-                val isSelf = (selfLocalId != null && avatar.localId == selfLocalId) ||
-                    (selfAvatarId != null && avatar.fullId == selfAvatarId)
+                val isSelf = visibilityFilter.isSelfAvatar(avatar)
                 val showSelfNameplateNow = isSelf &&
                     includeNameplates &&
                     allowAvatarNames &&
@@ -488,14 +495,14 @@ object WorldLabelProjector {
                     avatarNameplateConfig.showOwnNameplate
                 if (isSelf && !showSelfNameplateNow) continue
                 if (avatar.fullId != null && avatar.fullId in derenderedIds) continue
+                if (!visibilityFilter.isAvatarVisible(avatar)) continue
                 val wt = scene.interpolatedWorldTransform(avatar, nowNanos) ?: continue
                 val dx = wt.first.x - pose.eye.x
                 val dy = wt.first.y - pose.eye.y
                 val dz = wt.first.z - pose.eye.z
                 val distSq = dx * dx + dy * dy + dz * dz
                 if (distSq > maxDistSq) continue
-                val isIsolated = isolatedLocalId != null && avatar.localId == isolatedLocalId
-                if (!isSelf && !isIsolated && distSq > maxAvatarDistSq) continue
+                if (!visibilityFilter.isAvatarVisible(avatar, distanceSq = distSq)) continue
 
                 val distMeters = sqrt(distSq)
                 val avatarHeight = avatar.scale.z.coerceIn(0.6f, 4.0f)
@@ -723,8 +730,7 @@ object WorldLabelProjector {
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
                     eye = pose.eye,
-                    maxAvatarDistSq = maxAvatarDistSq,
-                    isolatedLocalId = isolatedLocalId,
+                    avatarVisibilityFilter = visibilityFilter,
                 ) ?: continue
                 val worldPos = resolved.worldPos
 
@@ -794,8 +800,7 @@ object WorldLabelProjector {
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
                     eye = pose.eye,
-                    maxAvatarDistSq = maxAvatarDistSq,
-                    isolatedLocalId = isolatedLocalId,
+                    avatarVisibilityFilter = visibilityFilter,
                 ) ?: continue
                 val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x
@@ -862,7 +867,7 @@ object WorldLabelProjector {
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
                     eye = pose.eye,
-                    maxAvatarDistSq = maxAvatarDistSq,
+                    avatarVisibilityFilter = visibilityFilter,
                 ) ?: continue
                 val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x
@@ -1012,8 +1017,7 @@ object WorldLabelProjector {
                     isRiggedProvider = isRiggedProvider,
                     riggedHalfExtentsProvider = riggedHalfExtentsProvider,
                     eye = pose.eye,
-                    maxAvatarDistSq = maxAvatarDistSq,
-                    isolatedLocalId = isolatedLocalId,
+                    avatarVisibilityFilter = visibilityFilter,
                 ) ?: continue
                 val worldPos = resolved.worldPos
                 val dx = worldPos.x - pose.eye.x
@@ -1199,6 +1203,7 @@ object WorldLabelProjector {
         riggedHalfExtentsProvider: (SimObject) -> Vec3? = { null },
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
+        avatarVisibilityFilter: AvatarVisibilityFilter? = null,
     ): List<ProjectedScriptErrorBadge> {
         if (groups.isEmpty()) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
@@ -1210,7 +1215,13 @@ object WorldLabelProjector {
         val tanHalfFov = tan(Math.toRadians((fovDegrees * 0.5).coerceIn(5.0, 85.0))).toFloat()
         val safeAspect = (vpWidth.toFloat() / height.coerceAtLeast(1).toFloat()).coerceAtLeast(0.2f)
         val maxDistSq = maxDistanceMeters * maxDistanceMeters
-        val maxAvatarDistSq = resolveMaxAvatarDistSq(maxAvatarDistanceMeters)
+        val visibilityFilter = AvatarVisibilityFilter.resolve(
+            filter = avatarVisibilityFilter,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
+            selfLocalId = selfLocalId,
+            ownAvatarId = selfAvatarId,
+        )
         val effectiveFar = minOf(farPlane, maxDistanceMeters + 8f)
 
         val candidates = ArrayList<ProjectedScriptErrorBadge>(groups.size.coerceAtMost(maxBadges))
@@ -1238,8 +1249,7 @@ object WorldLabelProjector {
                 isRiggedProvider = isRiggedProvider,
                 riggedHalfExtentsProvider = riggedHalfExtentsProvider,
                 eye = pose.eye,
-                maxAvatarDistSq = maxAvatarDistSq,
-                isolatedLocalId = isolatedLocalId,
+                avatarVisibilityFilter = visibilityFilter,
             ) ?: continue
             val worldPos = resolved.worldPos
 
@@ -1293,10 +1303,24 @@ object WorldLabelProjector {
         val halfHeight: Float,
     )
 
-    private fun resolveMaxAvatarDistSq(maxAvatarDistanceMeters: Float?): Float = if (maxAvatarDistanceMeters != null && maxAvatarDistanceMeters.isFinite() && maxAvatarDistanceMeters >= 0f) {
-        maxAvatarDistanceMeters * maxAvatarDistanceMeters
-    } else {
-        Float.POSITIVE_INFINITY
+    private fun isSourceOverlayWithinAvatarDistance(
+        visibilityFilter: AvatarVisibilityFilter,
+        sourceId: UUID,
+        sourceAv: SimObject?,
+        sourceWt: Pair<Vec3, Quat>?,
+        eye: Vec3,
+        targetDistSq: Float,
+    ): Boolean {
+        if (!visibilityFilter.maxAvatarDistanceSq.isFinite()) return true
+        val refDistSq = if (sourceWt != null) {
+            val sdx = sourceWt.first.x - eye.x
+            val sdy = sourceWt.first.y - eye.y
+            val sdz = sourceWt.first.z - eye.z
+            sdx * sdx + sdy * sdy + sdz * sdz
+        } else {
+            targetDistSq
+        }
+        return visibilityFilter.isSourceAvatarOverlayVisible(sourceId, sourceAv?.localId, refDistSq)
     }
 
     private fun resolveObjectLabelAnchor(
@@ -1313,15 +1337,13 @@ object WorldLabelProjector {
         isRiggedProvider: (SimObject) -> Boolean,
         riggedHalfExtentsProvider: (SimObject) -> Vec3?,
         eye: Vec3,
-        maxAvatarDistSq: Float,
-        isolatedLocalId: Long? = null,
+        avatarVisibilityFilter: AvatarVisibilityFilter,
     ): ObjectLabelAnchor? {
         val animeshRoot = scene.animeshRoot(obj)
         if (attachRoot != null) {
             val ownerAv = scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
             if (ownerAv != null) {
-                val isSelfOwner = (selfLocalId != null && ownerAv.localId == selfLocalId) ||
-                    (selfAvatarId != null && ownerAv.fullId == selfAvatarId)
+                val isSelfOwner = avatarVisibilityFilter.isSelfAvatar(ownerAv)
                 if (shouldHideSelfAttachmentLabel(
                         isSelfOwner = isSelfOwner,
                         attachmentPoint = attachRoot.attachmentPoint,
@@ -1333,16 +1355,20 @@ object WorldLabelProjector {
                 ) {
                     return null
                 }
+                if (!avatarVisibilityFilter.isWornAttachmentVisible(obj.localId, attachRoot.localId, attachRoot.attachmentPoint, ownerAv.localId, ownerAv.fullId)) {
+                    return null
+                }
                 val (avPos, avRot) = scene.interpolatedWorldTransform(ownerAv, nowNanos) ?: return null
-                val isIsolatedOwner = isolatedLocalId != null &&
-                    (ownerAv.localId == isolatedLocalId || obj.localId == isolatedLocalId || attachRoot.localId == isolatedLocalId)
-                if (!isSelfOwner && !isIsolatedOwner && maxAvatarDistSq.isFinite()) {
+                val avDistSq = if (avatarVisibilityFilter.maxAvatarDistanceSq.isFinite()) {
                     val avDx = avPos.x - eye.x
                     val avDy = avPos.y - eye.y
                     val avDz = avPos.z - eye.z
-                    if (avDx * avDx + avDy * avDy + avDz * avDz > maxAvatarDistSq) {
-                        return null
-                    }
+                    avDx * avDx + avDy * avDy + avDz * avDz
+                } else {
+                    null
+                }
+                if (!avatarVisibilityFilter.isWornAttachmentVisible(obj.localId, attachRoot.localId, attachRoot.attachmentPoint, ownerAv.localId, ownerAv.fullId, avDistSq)) {
+                    return null
                 }
                 val isRigged = isRiggedProvider(obj)
                 if (isRigged && animeshRoot == null) {
@@ -1453,11 +1479,13 @@ object WorldLabelProjector {
         maxDistanceMeters: Float = MAX_DISTANCE_METERS,
         viewportOffsetX: Int = 0,
         viewportWidth: Int = width,
+        avatarVisibilityFilter: AvatarVisibilityFilter? = null,
     ): List<ProjectedLookAtCrosshair> {
         if (targets.isEmpty() || maxCrosshairs <= 0) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
         if (width <= 0 || height <= 0 || vpWidth <= 0) return emptyList()
 
+        val visibilityFilter = AvatarVisibilityFilter.resolve(filter = avatarVisibilityFilter, ownAvatarId = selfAvatarId)
         val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(0f, 1f, 0f))
         val camUp = right.cross(fwd).normalized(1e-6f, Vec3(0f, 0f, 1f))
@@ -1468,11 +1496,17 @@ object WorldLabelProjector {
         val regionOriginX = if (regionHandle != 0L) ((regionHandle ushr 32) and 0xFFFFFFFFL).toDouble() else 0.0
         val regionOriginY = if (regionHandle != 0L) (regionHandle and 0xFFFFFFFFL).toDouble() else 0.0
         val includeNames = showNames && allowAvatarNames
+        val needsSourceLookup = showTargetLines ||
+            visibilityFilter.renderFriendsOnly ||
+            visibilityFilter.maxAvatarDistanceSq.isFinite() ||
+            visibilityFilter.isolatedLocalId != null
 
         val candidates = ArrayList<ProjectedLookAtCrosshair>(targets.size.coerceAtMost(maxCrosshairs))
         for (target in targets) {
-            val isSelf = selfAvatarId != null && target.sourceId == selfAvatarId
+            val sourceAv = if (needsSourceLookup) scene.findByFullId(target.sourceId) else null
+            val isSelf = visibilityFilter.isSelfAvatar(sourceAv?.localId, target.sourceId)
             if (isSelf && hideOwnCrosshair) continue
+            if (!visibilityFilter.isSourceAvatarOverlayVisible(target.sourceId, sourceAv?.localId)) continue
 
             val worldPoint = if (target.targetId != ZERO_UUID) {
                 val targetObj = scene.findByFullId(target.targetId) ?: continue
@@ -1497,6 +1531,15 @@ object WorldLabelProjector {
             val distSq = dx * dx + dy * dy + dz * dz
             if (distSq > maxDistSq) continue
 
+            val sourceWt = if (sourceAv != null && (showTargetLines || visibilityFilter.maxAvatarDistanceSq.isFinite())) {
+                scene.interpolatedWorldTransform(sourceAv, nowNanos)
+            } else {
+                null
+            }
+            if (!isSourceOverlayWithinAvatarDistance(visibilityFilter, target.sourceId, sourceAv, sourceWt, pose.eye, distSq)) {
+                continue
+            }
+
             val projected = projectPointWithBasis(
                 worldPoint = worldPoint,
                 eye = pose.eye,
@@ -1514,35 +1557,31 @@ object WorldLabelProjector {
 
             var sourceScreenX: Float? = null
             var sourceScreenY: Float? = null
-            if (showTargetLines) {
-                val sourceAv = scene.findByFullId(target.sourceId)
-                val sourceWt = if (sourceAv != null) scene.interpolatedWorldTransform(sourceAv, nowNanos) else null
-                if (sourceAv != null && sourceWt != null) {
-                    val avatarHeight = sourceAv.scale.z.coerceIn(0.6f, 4.0f)
-                    val hoverZ = VisualParams.effectiveHoverHeightZ(scene.avatarAppearance(sourceAv.fullId))
-                    val eyeAnchor = Vec3(
-                        sourceWt.first.x,
-                        sourceWt.first.y,
-                        sourceWt.first.z + hoverZ + avatarHeight * 0.4f,
-                    )
-                    val srcProjected = projectPointWithBasis(
-                        worldPoint = eyeAnchor,
-                        eye = pose.eye,
-                        fwd = fwd,
-                        right = right,
-                        camUp = camUp,
-                        tanHalfFov = tanHalfFov,
-                        safeAspect = safeAspect,
-                        nearPlane = nearPlane,
-                        farPlane = effectiveFar,
-                        viewportOffsetX = viewportOffsetX,
-                        vpWidth = vpWidth,
-                        height = height,
-                    )
-                    if (srcProjected != null) {
-                        sourceScreenX = srcProjected.x
-                        sourceScreenY = srcProjected.y
-                    }
+            if (showTargetLines && sourceAv != null && sourceWt != null) {
+                val avatarHeight = sourceAv.scale.z.coerceIn(0.6f, 4.0f)
+                val hoverZ = VisualParams.effectiveHoverHeightZ(scene.avatarAppearance(sourceAv.fullId))
+                val eyeAnchor = Vec3(
+                    sourceWt.first.x,
+                    sourceWt.first.y,
+                    sourceWt.first.z + hoverZ + avatarHeight * 0.4f,
+                )
+                val srcProjected = projectPointWithBasis(
+                    worldPoint = eyeAnchor,
+                    eye = pose.eye,
+                    fwd = fwd,
+                    right = right,
+                    camUp = camUp,
+                    tanHalfFov = tanHalfFov,
+                    safeAspect = safeAspect,
+                    nearPlane = nearPlane,
+                    farPlane = effectiveFar,
+                    viewportOffsetX = viewportOffsetX,
+                    vpWidth = vpWidth,
+                    height = height,
+                )
+                if (srcProjected != null) {
+                    sourceScreenX = srcProjected.x
+                    sourceScreenY = srcProjected.y
                 }
             }
 
@@ -1648,11 +1687,13 @@ object WorldLabelProjector {
         maxDistanceMeters: Float = MAX_DISTANCE_METERS,
         viewportOffsetX: Int = 0,
         viewportWidth: Int = width,
+        avatarVisibilityFilter: AvatarVisibilityFilter? = null,
     ): List<ProjectedPointAtBeam> {
         if (targets.isEmpty() || maxBeams <= 0) return emptyList()
         val vpWidth = viewportWidth.coerceAtMost(width - viewportOffsetX).coerceAtLeast(0)
         if (width <= 0 || height <= 0 || vpWidth <= 0) return emptyList()
 
+        val visibilityFilter = AvatarVisibilityFilter.resolve(filter = avatarVisibilityFilter, ownAvatarId = selfAvatarId)
         val fwd = (pose.center - pose.eye).normalized(1e-6f, Vec3(1f, 0f, 0f))
         val right = fwd.cross(pose.up).normalized(1e-6f, Vec3(0f, 1f, 0f))
         val camUp = right.cross(fwd).normalized(1e-6f, Vec3(0f, 0f, 1f))
@@ -1666,7 +1707,9 @@ object WorldLabelProjector {
         val candidates = ArrayList<ProjectedPointAtBeam>(targets.size.coerceAtMost(maxBeams))
         for (target in targets) {
             if (target.pointAtType == PointAtTargetType.CLEAR || target.pointAtType == PointAtTargetType.NONE) continue
-            val isSelf = selfAvatarId != null && target.sourceId == selfAvatarId
+            val sourceAv = scene.findByFullId(target.sourceId)
+            val isSelf = visibilityFilter.isSelfAvatar(sourceAv?.localId, target.sourceId)
+            if (!visibilityFilter.isSourceAvatarOverlayVisible(target.sourceId, sourceAv?.localId)) continue
 
             val targetWorld = if (target.targetId != ZERO_UUID) {
                 val targetObj = scene.findByFullId(target.targetId) ?: continue
@@ -1691,6 +1734,11 @@ object WorldLabelProjector {
             val distSq = dx * dx + dy * dy + dz * dz
             if (distSq > maxDistSq) continue
 
+            val sourceWt = if (sourceAv != null) scene.interpolatedWorldTransform(sourceAv, nowNanos) else null
+            if (!isSourceOverlayWithinAvatarDistance(visibilityFilter, target.sourceId, sourceAv, sourceWt, pose.eye, distSq)) {
+                continue
+            }
+
             val targetProjected = projectPointWithBasis(
                 worldPoint = targetWorld,
                 eye = pose.eye,
@@ -1708,8 +1756,6 @@ object WorldLabelProjector {
 
             var sourceScreenX: Float? = null
             var sourceScreenY: Float? = null
-            val sourceAv = scene.findByFullId(target.sourceId)
-            val sourceWt = if (sourceAv != null) scene.interpolatedWorldTransform(sourceAv, nowNanos) else null
             if (sourceAv != null && sourceWt != null) {
                 val avatarHeight = sourceAv.scale.z.coerceIn(0.6f, 4.0f)
                 val hoverZ = VisualParams.effectiveHoverHeightZ(scene.avatarAppearance(sourceAv.fullId))

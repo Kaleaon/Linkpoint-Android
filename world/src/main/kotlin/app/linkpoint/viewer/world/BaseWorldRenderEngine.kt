@@ -24,6 +24,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.HudTapOutcome
 import app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData
@@ -422,6 +423,41 @@ abstract class BaseWorldRenderEngine internal constructor(
     @Volatile
     internal var friendAvatarIds: Set<UUID> = emptySet()
     internal val friendIdsVersion = AtomicLong(0L)
+
+    private var cachedAvatarVisibilityFilter: AvatarVisibilityFilter? = null
+
+    /**
+     * Returns an immutable [AvatarVisibilityFilter] snapshot for the active frame, reusing the
+     * cached instance when none of the policy inputs have changed.
+     */
+    internal fun resolveAvatarVisibilityFilter(
+        renderFriendsOnly: Boolean = renderDebugFilter.renderFriendsOnly,
+        maxAvatarDistanceMeters: Float?,
+        isolatedLocalId: Long? = renderDebugFilter.isolatedLocalId,
+        selfLocalId: Long?,
+        ownAvatarId: UUID?,
+    ): AvatarVisibilityFilter {
+        val friends = friendAvatarIds
+        val existing = cachedAvatarVisibilityFilter
+        if (existing != null &&
+            existing.renderFriendsOnly == renderFriendsOnly &&
+            existing.friendAvatarIds === friends &&
+            existing.maxAvatarDistanceMeters == maxAvatarDistanceMeters &&
+            existing.isolatedLocalId == isolatedLocalId &&
+            existing.selfLocalId == selfLocalId &&
+            existing.ownAvatarId == ownAvatarId
+        ) {
+            return existing
+        }
+        return AvatarVisibilityFilter(
+            renderFriendsOnly = renderFriendsOnly,
+            friendAvatarIds = friends,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
+            selfLocalId = selfLocalId,
+            ownAvatarId = ownAvatarId,
+        ).also { cachedAvatarVisibilityFilter = it }
+    }
 
     @Volatile
     internal var griefGuard: GriefGuardCoordinator? = null

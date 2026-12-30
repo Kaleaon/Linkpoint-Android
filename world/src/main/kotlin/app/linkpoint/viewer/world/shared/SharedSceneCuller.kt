@@ -818,6 +818,15 @@ object SharedSceneCuller {
         var culled = 0
 
         // Pass 1: avatars + their non-HUD body attachments (O(avatars + visible attachments)).
+        val visibilityFilter = AvatarVisibilityFilter(
+            renderFriendsOnly = filter.renderFriendsOnly,
+            friendAvatarIds = friendAvatarIds,
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = filter.isolatedLocalId,
+            selfLocalId = selfLocalId,
+            ownAvatarId = selfAvatarId,
+        )
+        val isolatedOwnerAvatarLocalId = visibilityFilter.resolveIsolatedOwnerAvatarLocalId(scene)
         val avatarList = scene.avatars()
         for (av in avatarList) {
             if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(av, scene, derenderedIds, selfAvatarId)) {
@@ -834,14 +843,16 @@ object SharedSceneCuller {
             val dy = py - camY
             val dz = pz - camZ
             val d2 = dx * dx + dy * dy + dz * dz
+            val hasIsolatedTarget = isolatedOwnerAvatarLocalId != null && av.localId == isolatedOwnerAvatarLocalId
             val exceedsAvatarLimit = maxAvatarDistSq != null && av.localId != selfLocalId && d2 > maxAvatarDistSq
-            if (d2 > maxDistSq || exceedsAvatarLimit) {
+            if (!hasIsolatedTarget && (d2 > maxDistSq || exceedsAvatarLimit)) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += av.localId
                 continue
             }
             val inMainFrustum =
-                av.localId == selfLocalId ||
+                hasIsolatedTarget ||
+                    av.localId == selfLocalId ||
                     culler == null ||
                     d2 <= NEAR_GUARD_DIST_SQ ||
                     culler.intersectsSphere(px, py, pz, AVATAR_FRUSTUM_RADIUS)
@@ -871,7 +882,7 @@ object SharedSceneCuller {
             var avWt: Pair<Vec3, Quat>? = null
             val isSelfAv = av.localId == selfLocalId
             val isFriendAv = !isSelfAv && av.fullId != null && av.fullId in friendAvatarIds
-            if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
+            if (!hasIsolatedTarget && !visibilityFilter.isAvatarVisible(av)) {
                 val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
                 culledIds += av.localId
                 culled++
@@ -964,7 +975,7 @@ object SharedSceneCuller {
                 if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(attObj, scene, derenderedIds, selfAvatarId)) continue
                 if (attObj.localId in waterHiddenLocalIds) continue
                 attachments++
-                if (jelly) continue
+                if (jelly && attObj.localId != filter.isolatedLocalId) continue
                 val attachRoot = scene.attachmentRoot(attObj) ?: continue
                 val isMeshObj = attObj.sculpt?.kind == SculptKind.MESH
                 val isSculptObj = attObj.sculpt?.kind == SculptKind.SCULPT

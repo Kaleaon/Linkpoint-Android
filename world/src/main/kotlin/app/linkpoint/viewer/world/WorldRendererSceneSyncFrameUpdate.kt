@@ -650,6 +650,13 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
                 isolatedLocalId = renderDebugFilter.isolatedLocalId,
+                avatarVisibilityFilter = resolveAvatarVisibilityFilter(
+                    renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+                    maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+                    isolatedLocalId = renderDebugFilter.isolatedLocalId,
+                    selfLocalId = ownLocalId,
+                    ownAvatarId = session.selfId,
+                ),
             )
             gizmoController.updateFrame(
                 pose = pose,

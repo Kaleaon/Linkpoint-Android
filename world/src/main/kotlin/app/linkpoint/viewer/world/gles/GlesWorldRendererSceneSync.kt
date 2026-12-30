@@ -543,6 +543,13 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
 
     val frameAvatarQuality = resolveAvatarQualityPolicy()
     val frameIsolatedLocalId = renderDebugFilter.isolatedLocalId
+    val frameAvatarVisibilityFilter = resolveAvatarVisibilityFilter(
+        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+        maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        isolatedLocalId = frameIsolatedLocalId,
+        selfLocalId = selfAv?.localId,
+        ownAvatarId = selfId,
+    )
     val frameSkinDistances = if (!frozen) resolveAvatarSkinDistances() else null
     if (frameSkinDistances != null) {
         val avatarPoseStartNs = System.nanoTime()
@@ -593,6 +600,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             deviceTier = deviceTier,
             maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
             isolatedLocalId = frameIsolatedLocalId,
+            avatarVisibilityFilter = frameAvatarVisibilityFilter,
         )
         frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
     }
@@ -744,6 +752,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
             isolatedLocalId = frameIsolatedLocalId,
+            avatarVisibilityFilter = frameAvatarVisibilityFilter,
         )
         gizmoController.updateFrame(
             pose = pose,

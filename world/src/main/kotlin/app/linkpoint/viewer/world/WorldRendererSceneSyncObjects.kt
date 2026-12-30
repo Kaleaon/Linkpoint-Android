@@ -153,6 +153,13 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 secondaryVisibility = secondaryPassVisibility,
                 maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                 isolatedLocalId = filter.isolatedLocalId,
+                avatarVisibilityFilter = resolveAvatarVisibilityFilter(
+                    renderFriendsOnly = filter.renderFriendsOnly,
+                    maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
+                    isolatedLocalId = filter.isolatedLocalId,
+                    selfLocalId = ownLocalId,
+                    ownAvatarId = me,
+                ),
             )
         }
         val keep = HashSet<Long>()
