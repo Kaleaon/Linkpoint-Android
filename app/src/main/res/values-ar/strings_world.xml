@@ -658,9 +658,13 @@
     <string name="hud_visibility_voice_captions_summary">ترجمة نصية مباشرة للكلام على الشاشة أثناء الجلسات الصوتية</string>
     <string name="hud_visibility_voice_captions_title">الترجمة الصوتية المباشرة</string>
     <string name="land_watchdog_action_calendar">التقويم</string>
+    <string name="land_watchdog_action_calendar_cd">تصدير %1$s إلى التقويم</string>
     <string name="land_watchdog_action_delete">حذف</string>
+    <string name="land_watchdog_action_delete_cd">حذف %1$s</string>
     <string name="land_watchdog_action_edit">تعديل</string>
+    <string name="land_watchdog_action_edit_cd">تعديل %1$s</string>
     <string name="land_watchdog_action_teleport">انتقال فوري</string>
+    <string name="land_watchdog_action_teleport_cd">انتقال فوري إلى %1$s</string>
     <string name="land_watchdog_add_lease">إضافة إيجار</string>
     <string name="land_watchdog_add_lease_title">إضافة عقد إيجار</string>
     <string name="land_watchdog_confirm_subtitle">تتبع صندوق الإيجار هذا مع تذكيرات تجديد دون اتصال قبل 48 ساعة و24 ساعة وساعتين.</string>
@@ -698,6 +702,7 @@
     <string name="land_watchdog_stage_48h">قبل 48 ساعة</string>
     <string name="land_watchdog_stages_summary">يجدول تذكيرات الانتهاء تلقائيًا قبل 48 ساعة و24 ساعة وساعتين.</string>
     <string name="land_watchdog_track_lease">تتبع الإيجار</string>
+    <string name="land_watchdog_urgent_badge">عاجل</string>
     <string name="my_land_action_map">الخريطة</string>
     <string name="my_land_action_refresh">تحديث</string>
     <string name="my_land_action_retry">إعادة المحاولة</string>
@@ -724,6 +729,9 @@
     <string name="my_land_tier_percent_used">مستخدم %1$s%%</string>
     <string name="my_land_tier_used_of_total">مستخدم %1$s من %2$s م²</string>
     <string name="offline_build_asset_picker_textures_only">يدعم التصفح دون اتصال القوام المحلي فقط.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">لا يمكن تحويل كائنات النباتات إلى شبكات قابلة للتعديل.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">هندسة شبكة غير مدعومة</string>
+    <string name="offline_build_sub_object_unsupported_loading">يجب أن يكتمل تحميل هندسة الشبكة أو النحت قبل التحويل إلى شبكة قابلة للتعديل.</string>
     <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
     <string name="outfits_avatar_health_open_button">فتح</string>
@@ -1827,12 +1835,15 @@
     <string name="world_area_search_empty_selection">لم يتم تحديد أي كائن بعد. اختر كائنًا من العناصر القريبة أو افحص أقرب كائن.</string>
     <string name="world_area_search_filter_all">الكل</string>
     <string name="world_area_search_filter_click_action_any">أي إجراء</string>
+    <string name="world_area_search_filter_conflict_cleared_status">أدى %1$s إلى إلغاء %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">اسم المنشئ أو UUID…</string>
     <string name="world_area_search_filter_description_placeholder">يحتوي على نص الوصف…</string>
     <string name="world_area_search_filter_display_header">العرض والنطاق</string>
     <string name="world_area_search_filter_distance_header">المسافة (م)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">استبعاد %1$s</string>
     <string name="world_area_search_filter_exclude_header">استبعاد</string>
     <string name="world_area_search_filter_group_placeholder">اسم المجموعة أو UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">تضمين %1$s</string>
     <string name="world_area_search_filter_max_distance">الأقصى (م)</string>
     <string name="world_area_search_filter_min_distance">الأدنى (م)</string>
     <string name="world_area_search_filter_mine">ملكي</string>
@@ -1840,7 +1851,9 @@
     <string name="world_area_search_filter_object_flags_header">علامات الكائن</string>
     <string name="world_area_search_filter_owner_placeholder">اسم المالك أو UUID…</string>
     <string name="world_area_search_filter_permissions_header">الأذونات</string>
+    <string name="world_area_search_filter_range_header">النطاق</string>
     <string name="world_area_search_filter_reset">إعادة تعيين الفلاتر</string>
+    <string name="world_area_search_filter_sort_header">ترتيب الفرز</string>
     <string name="world_area_search_filter_temp">مؤقت</string>
     <string name="world_area_search_filters_subtitle">تصفية حسب العلامات وإجراء النقر والمسافة والبيانات الوصفية والبيع</string>
     <string name="world_area_search_filters_title">فلاتر البحث في المنطقة</string>
@@ -2204,6 +2217,7 @@
         <item quantity="many">تم حذف %1$d مجسماً جزئياً.</item>
         <item quantity="other">تم حذف %1$d مجسم جزئي.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">تعذر حفظ المصفوفة المُنشأة.</string>
     <string name="world_build_array_status_failed">فشل إنشاء المصفوفة.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="zero">تم إنشاء %1$d مجسم.</item>
@@ -2264,12 +2278,39 @@
     <string name="world_build_edit_kind_transform">التحويل</string>
     <string name="world_build_foliage_grass">عشب</string>
     <string name="world_build_foliage_grass_catalog_hint">6 أنواع من العشب أو عشوائي</string>
+    <string name="world_build_foliage_grass_species_0">عشب 0</string>
+    <string name="world_build_foliage_grass_species_1">عشب 1</string>
+    <string name="world_build_foliage_grass_species_2">عشب 2</string>
+    <string name="world_build_foliage_grass_species_3">عشب 3</string>
+    <string name="world_build_foliage_grass_species_4">عشب 4</string>
+    <string name="world_build_foliage_grass_species_5">نباتات أرضية 1</string>
     <string name="world_build_foliage_rez_grass">إنشاء عشب (%1$s)</string>
     <string name="world_build_foliage_rez_tree">إنشاء شجرة (%1$s)</string>
     <string name="world_build_foliage_species_label">النوع</string>
     <string name="world_build_foliage_species_random">عشوائي</string>
     <string name="world_build_foliage_tree">شجرة</string>
     <string name="world_build_foliage_tree_catalog_hint">21 نوعاً من الأشجار أو عشوائي</string>
+    <string name="world_build_foliage_tree_species_0">صنوبر 1</string>
+    <string name="world_build_foliage_tree_species_1">بلوط</string>
+    <string name="world_build_foliage_tree_species_10">بلوميريا</string>
+    <string name="world_build_foliage_tree_species_11">صنوبر شتوي 1</string>
+    <string name="world_build_foliage_tree_species_12">حور شتوي</string>
+    <string name="world_build_foliage_tree_species_13">صنوبر شتوي 2</string>
+    <string name="world_build_foliage_tree_species_14">أوكالبتوس</string>
+    <string name="world_build_foliage_tree_species_15">سرخس</string>
+    <string name="world_build_foliage_tree_species_16">عشب بحري</string>
+    <string name="world_build_foliage_tree_species_17">سيف البحر</string>
+    <string name="world_build_foliage_tree_species_18">عشب البحر العملاق 1</string>
+    <string name="world_build_foliage_tree_species_19">عشب الشاطئ 1</string>
+    <string name="world_build_foliage_tree_species_2">شجيرة استوائية 1</string>
+    <string name="world_build_foliage_tree_species_20">عشب البحر العملاق 2</string>
+    <string name="world_build_foliage_tree_species_3">نخلة 1</string>
+    <string name="world_build_foliage_tree_species_4">قرانيا</string>
+    <string name="world_build_foliage_tree_species_5">شجيرة استوائية 2</string>
+    <string name="world_build_foliage_tree_species_6">نخلة 2</string>
+    <string name="world_build_foliage_tree_species_7">سرو 1</string>
+    <string name="world_build_foliage_tree_species_8">سرو 2</string>
+    <string name="world_build_foliage_tree_species_9">صنوبر 2</string>
     <string name="world_build_import_oxp_linkset">استيراد مجموعة (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">نقل العنصر إلى المخزون</string>
     <string name="world_build_redo_kind_applied">تمت إعادة تعديل %1$s</string>
@@ -2312,6 +2353,14 @@
     <string name="world_build_rez_studio_plan_budget_label">الميزانية المستهدفة: %1$d LI (المتبقي %2$d)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">التقدير الإرشادي (~%1$d LI) يتجاوز الميزانية المستهدفة (%2$d LI) بمقدار %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">إلغاء</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="zero">تم إلغاء الإنشاء. تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">تم إلغاء الإنشاء. تم حفظ كائن واحد (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">تم إلغاء الإنشاء. تم حفظ كائنين (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">تم إلغاء الإنشاء. تم حفظ %1$d كائنات. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">تم إلغاء الإنشاء. تم حفظ %1$d كائنًا. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">تم إلغاء الإنشاء. تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="zero">تم إلغاء الإنشاء. لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">تم إلغاء الإنشاء. تم إنشاء كائن واحد (%1$d) في العالم بالفعل. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -2457,6 +2506,14 @@
         <item quantity="other">توقف الإنشاء قبل أي رفع أو إنشاء كائن: بيانات %1$d أصل مدمج مفقودة. أعد تصدير الخطة مع أصولها، أو أوقف رفع الأصول المدمجة.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">انتهت مهلة انتظار تحديث الكائن ObjectUpdate من المحاكي للكائن \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="zero">فشل الإنشاء (%2$s). تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">فشل الإنشاء (%2$s). تم حفظ كائن واحد (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">فشل الإنشاء (%2$s). تم حفظ كائنين (%1$d). اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">فشل الإنشاء (%2$s). تم حفظ %1$d كائنات. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">فشل الإنشاء (%2$s). تم حفظ %1$d كائنًا. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">فشل الإنشاء (%2$s). تم حفظ %1$d كائن. اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="zero">فشل الإنشاء (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d).</item>
         <item quantity="one">فشل الإنشاء (%2$s). تم إنشاء كائن واحد (%1$d) في العالم.</item>
@@ -2488,6 +2545,14 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">انقطع الاتصال قبل رفع مادة PBR رقم %1$d من %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">انقطع الاتصال قبل رفع الخامة %1$d من %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">فُقد الاتصال أثناء الإنشاء.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="zero">انقطع الاتصال (%2$s). تم حفظ %1$d كائن. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="one">انقطع الاتصال (%2$s). تم حفظ كائن واحد (%1$d). أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="two">انقطع الاتصال (%2$s). تم حفظ كائنين (%1$d). أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="few">انقطع الاتصال (%2$s). تم حفظ %1$d كائنات. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="many">انقطع الاتصال (%2$s). تم حفظ %1$d كائنًا. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+        <item quantity="other">انقطع الاتصال (%2$s). تم حفظ %1$d كائن. أعد الاتصال ثم اضغط على استئناف الإنشاء للمتابعة دون تكرار الكائنات أو رسوم الرفع.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="zero">انقطع الاتصال (%2$s). لم يتم إنشاء أي كائن في العالم (%1$d). احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
         <item quantity="one">انقطع الاتصال (%2$s). تم إنشاء كائن واحد (%1$d) في العالم. احذف الكائنات الجزئية قبل إعادة المحاولة.</item>
@@ -2578,6 +2643,7 @@
         <item quantity="many">تمت إزالة %1$d كائنًا من هذه الخطة منذ آخر مزامنة.</item>
         <item quantity="other">تمت إزالة %1$d كائن من هذه الخطة منذ آخر مزامنة.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">استئناف الإنشاء</string>
     <string name="world_build_rez_studio_plan_rez_button">إنشاء الخطة</string>
     <string name="world_build_rez_studio_plan_section_external_import">هوية المشروع المستورد</string>
     <string name="world_build_rez_studio_plan_section_plan">الخطة المحددة</string>
