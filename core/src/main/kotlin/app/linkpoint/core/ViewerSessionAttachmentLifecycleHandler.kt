@@ -667,7 +667,15 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
             "Detached $detachedCount $itemWord"
         }
     system(detail)
-    return OutfitActionResult.Success(itemCount = detachedCount, detail = detail)
+    val detachedLocalIds = sceneLocalIdsToDetach.toSet()
+    val detachedItemIds = (detachedTargetIds + tempSceneItemIds)
+        .filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+    return OutfitActionResult.Success(
+        itemCount = detachedCount,
+        detail = detail,
+        detachedLocalIds = detachedLocalIds,
+        detachedItemIds = detachedItemIds,
+    )
 }
 
 /**

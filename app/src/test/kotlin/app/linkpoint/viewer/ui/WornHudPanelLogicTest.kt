@@ -391,4 +391,78 @@ class WornHudPanelLogicTest {
             ),
         )
     }
+
+    @Test
+    fun selectDetachedHudsFromBatchResultExcludesLockedNullAndTempHudsAndFallbackOnlyMatches() {
+        val unlockedItemId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val unlockedTempItemId = UUID.fromString("30000000-0000-4000-8000-000000000002")
+        val lockedTempItemId = UUID.fromString("30000000-0000-4000-8000-000000000003")
+        val fallbackItemId = UUID.fromString("30000000-0000-4000-8000-000000000004")
+
+        val unlockedSceneHud = HudOption(
+            localId = 1001L,
+            pointId = 31,
+            pointName = "HUD Center",
+            label = "Unlocked HUD",
+            attachItemId = unlockedItemId,
+            fullId = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+        )
+        val unlockedTempHud = HudOption(
+            localId = 1002L,
+            pointId = 32,
+            pointName = "HUD Top",
+            label = "Unlocked Temp HUD",
+            attachItemId = unlockedTempItemId,
+            fullId = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+        )
+        val lockedNullItemHud = HudOption(
+            localId = 1003L,
+            pointId = 33,
+            pointName = "HUD Bottom",
+            label = "Locked Null HUD",
+            attachItemId = null,
+            fullId = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+        )
+        val lockedTempHud = HudOption(
+            localId = 1004L,
+            pointId = 34,
+            pointName = "HUD Top Left",
+            label = "Locked Temp HUD",
+            attachItemId = lockedTempItemId,
+            fullId = UUID.fromString("40000000-0000-4000-8000-000000000004"),
+        )
+        val zeroUuidHud = HudOption(
+            localId = 1005L,
+            pointId = 35,
+            pointName = "HUD Top Right",
+            label = "Zero UUID HUD",
+            attachItemId = UUID(0L, 0L),
+            fullId = UUID(0L, 0L),
+        )
+
+        val allWorn = listOf(unlockedSceneHud, unlockedTempHud, lockedNullItemHud, lockedTempHud, zeroUuidHud)
+
+        // Partial scene detach: only unlocked normal + unlocked temp HUDs detached.
+        val partialSceneResult = app.linkpoint.core.model.OutfitActionResult.Success(
+            itemCount = 2,
+            detail = "Detached 2 HUDs (2 locked by RLVa)",
+            detachedLocalIds = setOf(1001L, 1002L),
+            detachedItemIds = setOf(unlockedItemId, unlockedTempItemId),
+        )
+        assertEquals(
+            listOf(unlockedSceneHud, unlockedTempHud),
+            selectDetachedHudsFromBatchResult(allWorn, partialSceneResult),
+        )
+
+        // Fallback-only detach: only an inventory/reconciler fallback HUD detached; no scene HUDs matched.
+        val fallbackOnlyResult = app.linkpoint.core.model.OutfitActionResult.Success(
+            itemCount = 1,
+            detail = "Detached 1 HUD (2 locked by RLVa)",
+            detachedLocalIds = emptySet(),
+            detachedItemIds = setOf(fallbackItemId, UUID(0L, 0L)),
+        )
+        assertTrue(
+            selectDetachedHudsFromBatchResult(listOf(lockedNullItemHud, lockedTempHud, zeroUuidHud), fallbackOnlyResult).isEmpty(),
+        )
+    }
 }

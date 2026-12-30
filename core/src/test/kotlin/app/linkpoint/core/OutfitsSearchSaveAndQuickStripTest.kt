@@ -3080,6 +3080,17 @@ class OutfitsSearchSaveAndQuickStripTest {
                 assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
                 val ok = res as OutfitActionResult.Success
                 assertEquals(4, ok.itemCount) // 2 scene HUDs + 1 temp HUD + 1 COF HUD
+                assertEquals(setOf(3001L, 3002L, 3003L), ok.detachedLocalIds)
+                assertTrue("Unlocked HUD 1 item ID must be reported detached", hud1ItemId in ok.detachedItemIds)
+                assertTrue("Unlocked HUD 2 item ID must be reported detached", hud2ItemId in ok.detachedItemIds)
+                assertTrue("Unlocked temporary HUD item ID must be reported detached", tempHudItemId in ok.detachedItemIds)
+                assertTrue("Unlocked COF HUD target ID must be reported detached", cofHudTargetId in ok.detachedItemIds)
+                assertFalse("RLVa-locked HUD localId must not be reported detached", 3004L in ok.detachedLocalIds)
+                assertFalse("RLVa-locked HUD itemId must not be reported detached", lockedHudItemId in ok.detachedItemIds)
+                assertFalse("RLVa-locked HUD fullId must not be reported detached", lockedHudFullId in ok.detachedItemIds)
+                assertFalse("Body attachment localId must not be reported detached", 4001L in ok.detachedLocalIds)
+                assertFalse("Body attachment itemId must not be reported detached", bodyItemId in ok.detachedItemIds)
+                assertFalse("Body COF attachment must not be reported detached", cofBodyTargetId in ok.detachedItemIds)
                 assertTrue("Expected HUD wording and RLVa lock count in detail: ${ok.detail}", ok.detail?.contains("HUDs") == true)
                 assertTrue("Expected locked RLVa count in detail: ${ok.detail}", ok.detail?.contains("1 locked by RLVa") == true)
 
@@ -3209,6 +3220,8 @@ class OutfitsSearchSaveAndQuickStripTest {
                 assertTrue("Expected Success, got $mixedRes", mixedRes is OutfitActionResult.Success)
                 val ok = mixedRes as OutfitActionResult.Success
                 assertEquals(1, ok.itemCount)
+                assertTrue("Fallback-only detach must report empty detachedLocalIds", ok.detachedLocalIds.isEmpty())
+                assertEquals(setOf(confirmedHudTargetId), ok.detachedItemIds)
                 assertTrue(
                     "Expected detail to note skipped unresolved attachment, got ${ok.detail}",
                     ok.detail?.contains("1 unresolved attachment skipped") == true,
@@ -3225,6 +3238,95 @@ class OutfitsSearchSaveAndQuickStripTest {
                     "Unresolved COF link must remain intact",
                     session.inventory.value.items[cofId].orEmpty().any { it.assetId == unknownCofTargetId },
                 )
+            } finally {
+                scope.cancel()
+                dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllHudsResultExcludesLockedNullItemAndLockedTempHudsFromDetachedIds(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val session = ViewerSession(testHttp(calls), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+
+                val selfLocalId = 100L
+                val lockedNullFullId = UUID.randomUUID()
+                val lockedTempFullId = UUID.randomUUID()
+                val lockedTempItemId = UUID.randomUUID()
+                val fallbackHudTargetId = UUID.randomUUID()
+                val unlockedHudFullId = UUID.randomUUID()
+                val unlockedHudItemId = UUID.randomUUID()
+
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3501L,
+                        fullId = lockedNullFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        attachItemId = null,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3502L,
+                        fullId = lockedTempFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+                        attachItemId = lockedTempItemId,
+                        updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                    ),
+                )
+
+                session.setRlvaEnabled(true)
+                val _ = session.rlva.processCommand(lockedNullFullId, "Locked Null HUD", "@detach=n")
+                val _ = session.rlva.processCommand(lockedTempFullId, "Locked Temp HUD", "@detach=n")
+
+                // 1) Fallback-only partial detach: locked null-itemId + locked temp HUD remain untouched.
+                session.attachmentStateReconciler.recordAttach(
+                    listOf(fallbackHudTargetId),
+                    attachmentPt = AttachmentPoint.HUD_BOTTOM_LEFT,
+                )
+                val fallbackRes = session.detachAllHudsResult()
+                assertTrue("Expected Success, got $fallbackRes", fallbackRes is OutfitActionResult.Success)
+                val fallbackOk = fallbackRes as OutfitActionResult.Success
+                assertEquals(1, fallbackOk.itemCount)
+                assertTrue("Fallback-only detach must not include locked scene localIds", fallbackOk.detachedLocalIds.isEmpty())
+                assertEquals(setOf(fallbackHudTargetId), fallbackOk.detachedItemIds)
+                assertFalse("Temporary HUD must remain excluded from wornAttachmentIds", lockedTempItemId in session.wornAttachmentIds.value)
+
+                // 2) Add an unlocked scene HUD and re-run: only unlocked HUD localId/itemId are reported detached.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 3503L,
+                        fullId = unlockedHudFullId,
+                        parentId = selfLocalId,
+                        pcode = PCode.PRIM,
+                        attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                        attachItemId = unlockedHudItemId,
+                    ),
+                )
+                val sceneRes = session.detachAllHudsResult()
+                assertTrue("Expected Success, got $sceneRes", sceneRes is OutfitActionResult.Success)
+                val sceneOk = sceneRes as OutfitActionResult.Success
+                assertEquals(1, sceneOk.itemCount)
+                assertEquals(setOf(3503L), sceneOk.detachedLocalIds)
+                assertTrue(unlockedHudItemId in sceneOk.detachedItemIds)
+                assertTrue(unlockedHudFullId in sceneOk.detachedItemIds)
+                assertFalse(3501L in sceneOk.detachedLocalIds)
+                assertFalse(3502L in sceneOk.detachedLocalIds)
+                assertFalse(lockedNullFullId in sceneOk.detachedItemIds)
+                assertFalse(lockedTempFullId in sceneOk.detachedItemIds)
+                assertFalse(lockedTempItemId in sceneOk.detachedItemIds)
+                assertFalse("Temporary HUD must remain excluded from wornAttachmentIds", lockedTempItemId in session.wornAttachmentIds.value)
             } finally {
                 scope.cancel()
                 dispatcher.close()
