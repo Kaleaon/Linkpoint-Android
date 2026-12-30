@@ -33,13 +33,16 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -48,7 +51,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ChatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
@@ -235,6 +240,23 @@ internal fun formatNearbyChatToastPreview(
     sender to body
 }
 
+internal data class NearbyChatToastCyberpunkTickSpec(
+    val cutSize: Dp,
+    val strokeWidth: Dp,
+)
+
+internal fun resolveNearbyChatToastCyberpunkTickSpec(
+    pack: LayoutPack,
+    look: ResolvedLook,
+    highContrast: Boolean = look.highContrast,
+): NearbyChatToastCyberpunkTickSpec = NearbyChatToastCyberpunkTickSpec(
+    cutSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
+    strokeWidth = look.cornerTickStrokeWidth(
+        baseWidth = 1.5.dp,
+        highContrast = highContrast || look.highContrast,
+    ),
+)
+
 @Composable
 internal fun NearbyChatOverlayStrip(
     toasts: List<NearbyChatToastItem>,
@@ -399,24 +421,30 @@ internal fun NearbyChatOverlayStrip(
                         Modifier.stargateTacticalFrame(
                             borderColor = tactical.border,
                             chevronColor = tactical.chevronActive,
-                            chamferSize = pack.cornerMedium.coerceAtLeast(6.dp),
+                            chamferSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                             strokeWidth = 1.25.dp,
                             showChevronNotches = false,
                         )
                     }
 
-                    NearbyChatToastChromeStyle.CYBERPUNK_TICKS ->
+                    NearbyChatToastChromeStyle.CYBERPUNK_TICKS -> {
+                        val tickSpec = resolveNearbyChatToastCyberpunkTickSpec(
+                            pack = pack,
+                            look = look,
+                            highContrast = effectiveHighContrast,
+                        )
                         Modifier.cyberpunkCornerTicks(
                             color = resolveWorldChatBarCyberpunkTickColor(
                                 colorScheme = cs,
                                 surfaceBackground = pillContainerColor,
                                 inputFocused = false,
-                                highContrast = highContrast || look.highContrast,
+                                highContrast = effectiveHighContrast,
                             ),
-                            cutSize = 5.dp,
+                            cutSize = tickSpec.cutSize,
                             armLength = 6.dp,
-                            strokeWidth = 1.5.dp,
+                            strokeWidth = tickSpec.strokeWidth,
                         )
+                    }
 
                     NearbyChatToastChromeStyle.ART_DECO_STEPPED ->
                         Modifier.artDecoSteppedFrame(
