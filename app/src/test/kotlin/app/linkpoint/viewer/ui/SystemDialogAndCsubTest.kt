@@ -950,7 +950,7 @@ class SystemDialogAndCsubTest {
         assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
         assertTrue("RadarScreen must wire SCREEN_RADAR", people.contains("ScreenSubViewRegistry.SCREEN_RADAR"))
 
-        val map = readUiSymbol("MapScreen") + "\n" + readUiSymbol("MiniMapView")
+        val map = readUiSymbol("MapScreen")
         assertTrue("MapScreen must wire SCREEN_MAP", map.contains("ScreenSubViewRegistry.SCREEN_MAP"))
         assertTrue("MapScreen must render mini view", map.contains("map_mini_view"))
         assertTrue("MapScreen must render world view", map.contains("map_world_view"))
