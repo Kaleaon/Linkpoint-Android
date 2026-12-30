@@ -430,6 +430,11 @@ internal fun MapInspectorSubtitle(
     content(headerSubtitle)
 }
 
+internal fun shouldDrawMiniMapCanvasBorder(
+    look: ResolvedLook,
+    isPipBoy: Boolean,
+): Boolean = isPipBoy || !look.isCommandPromptChrome
+
 @Composable
 internal fun MiniMapView(
     availW: Dp,
@@ -511,7 +516,16 @@ internal fun MiniMapView(
                         .size(miniSize)
                         .align(Alignment.CenterHorizontally)
                         .clip(look.tileShape)
-                        .themedBorder(color = if (isPipBoy) pipBoyAccent else cs.outlineVariant, shape = look.tileShape)
+                        .then(
+                            if (shouldDrawMiniMapCanvasBorder(look = look, isPipBoy = isPipBoy)) {
+                                Modifier.themedBorder(
+                                    color = if (isPipBoy) pipBoyAccent else cs.outlineVariant,
+                                    shape = look.tileShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .background(pipBoyMapBackdropColor(isPipBoy = isPipBoy, background = cs.background))
                         .pipBoyTacticalPanelFrame(enabled = isPipBoy, color = pipBoyAccent)
                         .semantics { contentDescription = miniCanvasCd }
