@@ -1179,6 +1179,8 @@ internal class WorldRendererMaterialTextureDelegate(
                         isBom = isBom,
                         legacyMaterial = legacyMat,
                         occlusionTex = liveOrmSel.occlusionTexture,
+                        mrKhrOverride = if (liveOrmSel.usingPackedOrm) liveOrmSel.occlusionTransform else null,
+                        occlusionKhrOverride = if (liveOrmSel.usingPackedOrm) liveOrmSel.occlusionTransform else null,
                         specularTextureOverride = liveSpecSel.texture?.texture,
                         specularRequiresSrgbOverride = liveSpecSel.texture?.requiresShaderSrgbDecode,
                         specularKhrOverride = if (liveSpecSel.texture != null) liveSpecSel.transform else null,
