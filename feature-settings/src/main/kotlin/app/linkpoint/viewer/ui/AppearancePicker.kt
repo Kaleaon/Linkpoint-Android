@@ -855,8 +855,8 @@ private fun AppearanceStudioTwoPaneTab(
     twoColumnRowTag: String,
     previewPaneTag: String,
     listTag: String,
-    unifiedScroll: Boolean = false,
     modifier: Modifier = Modifier,
+    unifiedScroll: Boolean = false,
     previewContent: @Composable (Modifier) -> Unit,
     packsContent: @Composable (Modifier) -> Unit,
 ) {
