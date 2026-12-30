@@ -364,10 +364,12 @@ class RoundedTactileBevelNode(
         }
 
         if (drawRim) {
-            val resolvedRimColor = rimColor ?: ColorContrast.ensureMinContrast(
-                fg = cs.outlineVariant,
-                bg = cs.surfaceContainerHigh,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+            val resolvedRimColor = resolveRoundedTactileBevelRimColor(
+                rimColor = rimColor,
+                outlineVariant = cs.outlineVariant,
+                surfaceContainerHigh = cs.surfaceContainerHigh,
+                enabled = enabled,
+                highContrast = highContrast,
             )
             drawPath(
                 path = rimPath,
