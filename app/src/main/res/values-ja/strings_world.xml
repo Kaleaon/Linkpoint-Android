@@ -2648,6 +2648,11 @@
     <string name="world_build_studio_remove_from_object_title">オブジェクトから削除しますか?</string>
     <string name="world_build_studio_repeat_u">繰り返し U</string>
     <string name="world_build_studio_repeat_v">繰り返し V</string>
+    <string name="world_build_studio_repeats_per_meter">1メートルあたりの繰り返し</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">すべての面・面ごとの寸法</string>
+    <string name="world_build_studio_repeats_per_meter_apply">適用</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm の面</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">0.01から100までの値を入力してください</string>
     <string name="world_build_studio_revolutions">回転数</string>
     <string name="world_build_studio_rgb_channels">赤 %1$d  緑 %2$d  青 %3$d</string>
     <string name="world_build_studio_rot_x">回転 X</string>

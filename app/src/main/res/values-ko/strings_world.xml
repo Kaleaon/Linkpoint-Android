@@ -2648,6 +2648,11 @@
     <string name="world_build_studio_remove_from_object_title">객체에서 제거?</string>
     <string name="world_build_studio_repeat_u">반복 U</string>
     <string name="world_build_studio_repeat_v">반복 V</string>
+    <string name="world_build_studio_repeats_per_meter">미터당 반복</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">모든 면 · 면별 크기</string>
+    <string name="world_build_studio_repeats_per_meter_apply">적용</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm 면</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">0.01에서 100 사이의 값을 입력하세요</string>
     <string name="world_build_studio_revolutions">회전 수</string>
     <string name="world_build_studio_rgb_channels">빨강 %1$d  초록 %2$d  파랑 %3$d</string>
     <string name="world_build_studio_rot_x">회전 X</string>

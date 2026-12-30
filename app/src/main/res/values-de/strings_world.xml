@@ -2777,6 +2777,11 @@
     <string name="world_build_studio_remove_from_object_title">Vom Objekt entfernen?</string>
     <string name="world_build_studio_repeat_u">Wiederholen U</string>
     <string name="world_build_studio_repeat_v">Wiederhol V</string>
+    <string name="world_build_studio_repeats_per_meter">Wiederholungen pro Meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Alle Flächen · Maße je Fläche</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Anwenden</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Fläche %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Gib einen Wert zwischen 0,01 und 100 ein</string>
     <string name="world_build_studio_revolutions">Umdrehungen</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d (RGB)</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
