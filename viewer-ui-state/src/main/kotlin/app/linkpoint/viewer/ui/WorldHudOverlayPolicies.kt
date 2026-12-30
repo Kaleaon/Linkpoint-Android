@@ -883,6 +883,57 @@ fun shouldShowHud2dSnapGridOverlay(
     !chatMiniFeedExpanded
 
 /**
+ * Pure, JVM-testable visibility guard for `WorldDockedOverlayBand`.
+ *
+ * Suppresses the docked overlay band (Stand Up button, Build Studio face dropper bar, Quick-Touch
+ * banner, object action sheet, and docked tool host) during Zen mode, AR passthrough HUD, 2D HUD
+ * layout editing, UI snapshot capture, snapshot preview, and 360 panorama capture, as well as when
+ * no docked band content is active.
+ */
+fun shouldShowWorldDockedOverlayBand(
+    zenMode: Boolean,
+    showArPassthroughHud: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    showSnapshotPreview: Boolean,
+    capturing360: Boolean,
+    isSeated: Boolean,
+    hasQuickTouchBanner: Boolean,
+    hasSelectedPick: Boolean,
+    dockedViewportHostActive: Boolean,
+): Boolean = !zenMode &&
+    !showArPassthroughHud &&
+    !hud2dEditLayoutMode &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !showSnapshotPreview &&
+    !capturing360 &&
+    (isSeated || hasQuickTouchBanner || hasSelectedPick || dockedViewportHostActive)
+
+/**
+ * Pure, JVM-testable visibility guard for `dockedViewportHostActive`.
+ *
+ * Keeps docked viewport tools, expanded camera controls, trailing docked drawers, and hoisted
+ * desktop tool drawers inactive during Zen mode, object picks, snapshot preview, UI snapshot
+ * capture, 360 panorama capture, and 2D HUD layout editing.
+ */
+fun shouldShowDockedViewportHost(
+    zenMode: Boolean,
+    hasSelectedPick: Boolean,
+    showSnapshotPreview: Boolean,
+    isHidingCaptureOverlaysForSnapshot: Boolean,
+    capturing360: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    activeTool: ActiveWorldTool,
+    camControlsExpanded: Boolean,
+): Boolean = !zenMode &&
+    !hasSelectedPick &&
+    !showSnapshotPreview &&
+    !isHidingCaptureOverlaysForSnapshot &&
+    !capturing360 &&
+    !hud2dEditLayoutMode &&
+    (activeTool.presentationMode == WorldToolPresentationMode.DOCKED_VIEWPORT || camControlsExpanded)
+
+/**
  * Single-item priority banner kinds rendered in the Top-Center HUD slot of [WorldScreen].
  * Ordered strictly from highest to lowest priority so overlapping status banners never stack.
  */
