@@ -1,0 +1,740 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RegionTrackerUiState
+import app.linkpoint.viewer.data.RegionTrackerReducer
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import java.util.Locale
+
+@Composable
+internal fun ColumnScope.PlacesRegionTrackerTabContent(
+    state: RegionTrackerUiState,
+    isConnected: Boolean,
+    canTeleport: Boolean,
+    onVisibilityChanged: (visible: Boolean, isConnected: Boolean) -> Unit,
+    onRefreshNow: () -> Unit,
+    onSelectSortMode: (RegionTrackerSortMode) -> Unit,
+    onAddRegion: (regionName: String, customLabel: String) -> TrackRegionResult,
+    onEditLabel: (regionName: String, customLabel: String) -> Unit,
+    onRemoveRegion: (regionName: String) -> Unit,
+    onTeleportRegion: (TrackedRegionItem) -> Unit,
+    onOpenOnMap: (TrackedRegionItem) -> Unit,
+    onStatusMessage: (String, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    var isLifecycleStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> isLifecycleStarted = true
+                Lifecycle.Event.ON_STOP -> isLifecycleStarted = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            onVisibilityChanged(false, false)
+        }
+    }
+    LaunchedEffect(isLifecycleStarted, isConnected) {
+        onVisibilityChanged(isLifecycleStarted, isConnected)
+    }
+
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var showAddDialog by rememberSaveable { mutableStateOf(false) }
+    var editingEntry by remember { mutableStateOf<TrackedRegionEntry?>(null) }
+
+    val addedTemplate = stringResource(R.string.region_tracker_added_status)
+    val updatedTemplate = stringResource(R.string.region_tracker_updated_status)
+    val limitReachedMsg = stringResource(R.string.region_tracker_limit_reached, state.maxTrackedRegions)
+    val invalidRegionMsg = stringResource(R.string.region_tracker_invalid_region_name)
+
+    val sortLabel = when (state.sortMode) {
+        RegionTrackerSortMode.AGENTS -> stringResource(R.string.region_tracker_sort_agents)
+        RegionTrackerSortMode.LABEL -> stringResource(R.string.region_tracker_sort_label)
+        RegionTrackerSortMode.REGION_NAME -> stringResource(R.string.region_tracker_sort_region_name)
+    }
+
+    val refreshSubtitle = when {
+        !isConnected -> stringResource(R.string.region_tracker_auto_refresh_paused)
+
+        state.isRefreshing -> stringResource(
+            R.string.region_tracker_refreshing_status,
+            state.autoRefreshIntervalSec,
+        )
+
+        state.lastRefreshedAtMs != null -> stringResource(
+            R.string.region_tracker_updated_status_auto,
+            state.autoRefreshIntervalSec,
+        )
+
+        else -> stringResource(
+            R.string.region_tracker_auto_refresh_idle,
+            state.autoRefreshIntervalSec,
+        )
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("region_tracker_header"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(density.tightSpacing),
+        ) {
+            Box {
+                ThemedButton(
+                    onClick = { sortMenuExpanded = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("region_tracker_sort_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.region_tracker_sort_chip, sortLabel),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.width(density.tightSpacing))
+                    Icon(
+                        imageVector = LinkpointIcons.Navigation.ArrowDropDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                ThemedDropdownMenu(
+                    expanded = sortMenuExpanded,
+                    onDismissRequest = { sortMenuExpanded = false },
+                ) {
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.region_tracker_sort_agents)) },
+                        onClick = {
+                            sortMenuExpanded = false
+                            onSelectSortMode(RegionTrackerSortMode.AGENTS)
+                        },
+                        modifier = Modifier.testTag("region_tracker_sort_option_agents"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.region_tracker_sort_label)) },
+                        onClick = {
+                            sortMenuExpanded = false
+                            onSelectSortMode(RegionTrackerSortMode.LABEL)
+                        },
+                        modifier = Modifier.testTag("region_tracker_sort_option_label"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = { Text(stringResource(R.string.region_tracker_sort_region_name)) },
+                        onClick = {
+                            sortMenuExpanded = false
+                            onSelectSortMode(RegionTrackerSortMode.REGION_NAME)
+                        },
+                        modifier = Modifier.testTag("region_tracker_sort_option_region"),
+                    )
+                }
+            }
+            Text(
+                text = refreshSubtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("region_tracker_refresh_status"),
+            )
+        }
+        Spacer(Modifier.width(density.itemSpacing))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+        ) {
+            val stateTokens = rememberThemedControlStateTokens()
+            ThemedIconButton(
+                onClick = onRefreshNow,
+                enabled = isConnected && !state.isRefreshing && state.items.isNotEmpty(),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("region_tracker_refresh_button"),
+            ) {
+                val refreshEnabled = isConnected && !state.isRefreshing && state.items.isNotEmpty()
+                Icon(
+                    imageVector = LinkpointIcons.Action.Refresh,
+                    contentDescription = stringResource(R.string.region_tracker_refresh_action),
+                    tint = if (refreshEnabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                )
+            }
+            ThemedButton(
+                onClick = { showAddDialog = true },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("region_tracker_add_button"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(density.tightSpacing))
+                Text(
+                    text = stringResource(R.string.region_tracker_add_action),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(density.itemSpacing))
+
+    if (state.items.isEmpty()) {
+        ThemedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("region_tracker_empty_state"),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.tightSpacing)) {
+                Text(
+                    text = stringResource(R.string.region_tracker_empty_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.region_tracker_empty_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+    } else {
+        val listSpacing = look.densityTokens.listSpacing
+        val bottomPadding = density.cardPadding
+        val renderCard = remember(canTeleport, onTeleportRegion, onOpenOnMap, onRemoveRegion) {
+            movableContentOf<TrackedRegionItem> { item ->
+                TrackedRegionCard(
+                    item = item,
+                    canTeleport = canTeleport,
+                    onTeleport = { onTeleportRegion(item) },
+                    onOpenOnMap = { onOpenOnMap(item) },
+                    onEditLabel = { editingEntry = item.entry },
+                    onRemove = { onRemoveRegion(item.entry.regionName) },
+                )
+            }
+        }
+        if (LocalCompactChromeUnifiedScroll.current) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = bottomPadding)
+                    .testTag("region_tracker_list"),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+            ) {
+                state.items.forEach { item ->
+                    renderCard(item)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("region_tracker_list"),
+                verticalArrangement = Arrangement.spacedBy(listSpacing),
+                contentPadding = PaddingValues(bottom = bottomPadding),
+            ) {
+                items(
+                    items = state.items,
+                    key = { RegionTrackerReducer.regionKey(it.entry.regionName) },
+                ) { item ->
+                    renderCard(item)
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        RegionTrackerAddDialog(
+            onDismiss = { showAddDialog = false },
+            onConfirm = { regionName, customLabel ->
+                val result = onAddRegion(regionName, customLabel)
+                when (result) {
+                    TrackRegionResult.ADDED -> {
+                        onStatusMessage(String.format(Locale.ROOT, addedTemplate, regionName.trim()), false)
+                        showAddDialog = false
+                    }
+
+                    TrackRegionResult.UPDATED -> {
+                        onStatusMessage(String.format(Locale.ROOT, updatedTemplate, regionName.trim()), false)
+                        showAddDialog = false
+                    }
+
+                    TrackRegionResult.LIMIT_REACHED -> {
+                        onStatusMessage(limitReachedMsg, true)
+                        showAddDialog = false
+                    }
+
+                    TrackRegionResult.INVALID_NAME -> {
+                        onStatusMessage(invalidRegionMsg, true)
+                    }
+                }
+            },
+        )
+    }
+
+    editingEntry?.let { target ->
+        RegionTrackerTrackDialog(
+            title = stringResource(R.string.region_tracker_edit_label_title),
+            regionName = target.regionName,
+            initialLabel = target.customLabel,
+            confirmLabel = stringResource(R.string.world_map_bookmark_save),
+            onDismiss = { editingEntry = null },
+            onConfirm = { newLabel ->
+                onEditLabel(target.regionName, newLabel)
+                editingEntry = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun TrackedRegionCard(
+    item: TrackedRegionItem,
+    canTeleport: Boolean,
+    onTeleport: () -> Unit,
+    onOpenOnMap: () -> Unit,
+    onEditLabel: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    val isOffline = item.live.status == RegionTrackerStatus.OFFLINE
+    val isOnline = item.live.status == RegionTrackerStatus.ONLINE
+    val regionTagSuffix = remember(item.entry.regionName) {
+        RegionTrackerReducer.regionKey(item.entry.regionName).replace(Regex("[^a-z0-9]+"), "_")
+    }
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainerHigh,
+        borderColor = if (isOffline) cs.error else cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("region_tracker_card_$regionTagSuffix"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+        ) {
+            if (isOffline) {
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(cs.error)
+                        .testTag("region_tracker_offline_accent_$regionTagSuffix"),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(density.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                        ) {
+                            Text(
+                                text = item.entry.displayTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (isOnline) {
+                                TrackerMaturityBadge(
+                                    rating = item.live.rating,
+                                    badgeShape = look.badgeShape,
+                                )
+                            }
+                        }
+                        if (item.entry.hasCustomLabel) {
+                            Text(
+                                text = item.entry.regionName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(density.itemSpacing))
+                    val statusColor = when (item.live.status) {
+                        RegionTrackerStatus.ONLINE -> cs.secondary
+                        RegionTrackerStatus.OFFLINE -> cs.error
+                        RegionTrackerStatus.UNKNOWN -> cs.onSurfaceVariant
+                    }
+                    val statusText = when (item.live.status) {
+                        RegionTrackerStatus.ONLINE -> stringResource(R.string.region_tracker_status_online)
+                        RegionTrackerStatus.OFFLINE -> stringResource(R.string.region_tracker_status_offline)
+                        RegionTrackerStatus.UNKNOWN -> stringResource(R.string.region_tracker_status_unknown)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                        modifier = Modifier.testTag("region_tracker_status_$regionTagSuffix"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(look.hudStatusIndicatorShape)
+                                .background(statusColor),
+                        )
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val agents = item.live.agents
+                    val agentsText = if (agents != null) {
+                        pluralStringResource(R.plurals.region_tracker_agents_count, agents, agents)
+                    } else {
+                        stringResource(R.string.region_tracker_agents_unknown)
+                    }
+                    Text(
+                        text = agentsText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isOffline) cs.onSurfaceVariant else cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("region_tracker_agents_$regionTagSuffix"),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.tightSpacing),
+                    ) {
+                        ThemedIconButton(
+                            onClick = onOpenOnMap,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("region_tracker_map_$regionTagSuffix"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Navigation.WorldMap,
+                                contentDescription = stringResource(R.string.region_tracker_open_on_map),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
+                        Box {
+                            ThemedIconButton(
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("region_tracker_more_$regionTagSuffix"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.MoreVertical,
+                                    contentDescription = stringResource(R.string.region_tracker_more_options),
+                                    tint = cs.onSurfaceVariant,
+                                )
+                            }
+                            ThemedDropdownMenu(
+                                expanded = menuExpanded,
+                                onDismissRequest = { menuExpanded = false },
+                            ) {
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.region_tracker_edit_label_action)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Edit,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onEditLabel()
+                                    },
+                                    modifier = Modifier.testTag("region_tracker_edit_$regionTagSuffix"),
+                                )
+                                ThemedDropdownMenuItem(
+                                    text = { Text(stringResource(R.string.region_tracker_remove_action)) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Action.Delete,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onRemove()
+                                    },
+                                    modifier = Modifier.testTag("region_tracker_remove_$regionTagSuffix"),
+                                )
+                            }
+                        }
+                        ThemedButton(
+                            onClick = onTeleport,
+                            enabled = canTeleport && !isOffline,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("region_tracker_teleport_$regionTagSuffix"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.region_tracker_teleport_action),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackerMaturityBadge(
+    rating: RegionRatingKind,
+    badgeShape: androidx.compose.ui.graphics.Shape,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    val (code, tint) = when (rating) {
+        RegionRatingKind.GENERAL -> "G" to cs.secondary
+        RegionRatingKind.MODERATE -> "M" to cs.tertiary
+        RegionRatingKind.ADULT -> "A" to cs.error
+        else -> return
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CHIP,
+        shape = badgeShape,
+        containerColor = themedSubtleContainerTint(tint, ContainerTone.SUBTLE),
+        borderColor = tint,
+    ) {
+        Text(
+            text = code,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = density.tightSpacing, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun RegionTrackerAddDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (regionName: String, customLabel: String) -> Unit,
+) {
+    val density = LocalLinkpointDensity.current
+    var regionName by rememberSaveable { mutableStateOf("") }
+    var customLabel by rememberSaveable { mutableStateOf("") }
+
+    ThemedDialog(
+        title = stringResource(R.string.region_tracker_add_dialog_title),
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("region_tracker_add_dialog"),
+        confirmButton = {
+            ThemedButton(
+                onClick = { onConfirm(regionName.trim(), customLabel.trim()) },
+                enabled = regionName.trim().isNotEmpty(),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("region_tracker_add_confirm"),
+            ) {
+                Text(stringResource(R.string.region_tracker_add_confirm))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.itemSpacing)) {
+            ThemedTextField(
+                value = regionName,
+                onValueChange = { regionName = it.take(RegionTrackerReducer.MAX_REGION_NAME_LENGTH) },
+                label = { Text(stringResource(R.string.region_tracker_region_name_label)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("region_tracker_add_region_input"),
+            )
+            ThemedTextField(
+                value = customLabel,
+                onValueChange = { customLabel = it.take(RegionTrackerReducer.MAX_LABEL_LENGTH) },
+                label = { Text(stringResource(R.string.region_tracker_custom_label_optional)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("region_tracker_add_label_input"),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RegionTrackerTrackDialog(
+    title: String,
+    regionName: String,
+    initialLabel: String,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (customLabel: String) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    var customLabel by rememberSaveable(regionName, initialLabel) { mutableStateOf(initialLabel) }
+
+    ThemedDialog(
+        title = title,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("region_tracker_label_dialog"),
+        confirmButton = {
+            ThemedButton(
+                onClick = { onConfirm(customLabel.trim()) },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("region_tracker_label_confirm"),
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.itemSpacing)) {
+            Text(
+                text = regionName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            ThemedTextField(
+                value = customLabel,
+                onValueChange = { customLabel = it.take(RegionTrackerReducer.MAX_LABEL_LENGTH) },
+                label = { Text(stringResource(R.string.region_tracker_custom_label_optional)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("region_tracker_label_input"),
+            )
+        }
+    }
+}

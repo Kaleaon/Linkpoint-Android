@@ -496,7 +496,8 @@ class ViewerHost private constructor(
     internal fun isLiveVoiceSession(voiceState: VoiceSessionState, voiceContinuityActive: Boolean): Boolean = audioVoiceDomain.isLiveVoiceSession(voiceState, voiceContinuityActive)
     internal val parcelAudioLocaleRefresh get() = audioVoiceDomain.parcelAudioLocaleRefresh
     internal fun currentVoiceServiceSyncSnapshot(): VoiceServiceSyncSnapshot = audioVoiceDomain.currentVoiceServiceSyncSnapshot()
-    internal fun syncSystemAudioPolicyObservation(uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value, spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled, dndPresenceSyncEnabled: Boolean = syncAndroidDndToBusy.value, commuteBriefingActive: Boolean = commuteBriefingController.state.value.isActive) = audioVoiceDomain.syncSystemAudioPolicyObservation(uiAudioSurfaceActive, spokenReadoutEnabled, dndPresenceSyncEnabled, commuteBriefingActive)
+    internal fun syncSystemAudioPolicyObservation(uiAudioSurfaceActive: Boolean = this.uiAudioSurfaceActive.value, spokenReadoutEnabled: Boolean = audioSettings.value.spokenReadoutEnabled, dndPresenceSyncEnabled: Boolean = syncAndroidDndToBusy.value, commuteBriefingActive: Boolean = commuteBriefingController.state.value.isActive, documentAudioReaderPlaying: Boolean = documentAudioReader.state.value.isPlaying) = audioVoiceDomain.syncSystemAudioPolicyObservation(uiAudioSurfaceActive, spokenReadoutEnabled, dndPresenceSyncEnabled, commuteBriefingActive, documentAudioReaderPlaying)
+    internal val spokenReadoutOutputListenersRegistered get() = audioVoiceDomain.spokenReadoutOutputListenersRegistered
     internal fun registerSpokenReadoutOutputListeners() = audioVoiceDomain.registerSpokenReadoutOutputListeners()
     internal fun unregisterSpokenReadoutOutputListeners() = audioVoiceDomain.unregisterSpokenReadoutOutputListeners()
     suspend fun <T> withStreamingCacheResetLocked(resetStreamingCache: Boolean, audioMode: StreamingCacheResetAudioMode = StreamingCacheResetAudioMode.RELEASE_AND_RECONNECT, afterMainTeardown: () -> Unit = {}, block: suspend () -> T): T = audioVoiceDomain.withStreamingCacheResetLocked(resetStreamingCache, audioMode, afterMainTeardown, block)
@@ -578,6 +579,7 @@ class ViewerHost private constructor(
     internal val _pocketModeEnabled get() = notificationsDomain._pocketModeEnabled
     internal val griefPanicShieldController get() = notificationsDomain.griefPanicShieldController
     internal val safeArrivalOverrideController get() = notificationsDomain.safeArrivalOverrideController
+    internal val progressiveDrawDistanceController get() = graphicsCameraDomain.progressiveDrawDistanceController
     internal fun companionHttpClientsFor(grid: Grid, gridPolicy: EndpointPolicy): Pair<Http, Http> = notificationsDomain.companionHttpClientsFor(grid, gridPolicy)
     fun syncForegroundService(statusOverride: String? = null, foregroundEligible: Boolean = appInForeground.value, autoReconnectActive: Boolean = isAutoReconnectActive()) = notificationsDomain.syncForegroundService(statusOverride, foregroundEligible, autoReconnectActive)
     internal fun registerExactAlarmPermissionReceiver() = notificationsDomain.registerExactAlarmPermissionReceiver()

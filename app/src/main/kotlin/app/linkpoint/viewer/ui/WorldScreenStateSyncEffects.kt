@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.mapTrimMemoryLevel
+import app.linkpoint.viewer.resolveEffectiveDrawDistanceMeters
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.poser.rememberWorldLiveFacePuppeteerBinding
 import app.linkpoint.viewer.world.ArCoreAvailabilityProber
@@ -188,8 +189,19 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, shadowScale) { renderer.shadowResolutionScale = shadowScale }
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, drawDistanceMeters, safeArrivalOverride.active) {
-        val effectiveDrawDistance = safeArrivalOverride.effectiveDrawDistanceMeters(drawDistanceMeters)
+    val progressiveDrawDistance by host.progressiveDrawDistanceState.collectAsStateWithLifecycle()
+    LaunchedEffect(
+        renderer,
+        drawDistanceMeters,
+        safeArrivalOverride.active,
+        progressiveDrawDistance.active,
+        progressiveDrawDistance.currentDrawDistanceMeters,
+    ) {
+        val effectiveDrawDistance = resolveEffectiveDrawDistanceMeters(
+            savedDrawDistanceMeters = drawDistanceMeters,
+            safeArrivalState = safeArrivalOverride,
+            progressiveState = progressiveDrawDistance,
+        )
         renderer.drawDistanceMeters = effectiveDrawDistance
         host.session.updateDrawDistance(effectiveDrawDistance)
     }
