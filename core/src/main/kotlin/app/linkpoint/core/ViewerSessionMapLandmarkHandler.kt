@@ -268,24 +268,34 @@ internal fun ViewerSession.teleportToAvatarImpl(targetId: UUID): Boolean {
 }
 
 /** Navigate one step backward in the session's [teleportHistory]. */
-internal fun ViewerSession.teleportBackImpl(): Boolean {
+internal fun ViewerSession.teleportBackImpl(): Boolean = teleportBackResultImpl().isExecuted
+
+internal fun ViewerSession.teleportBackResultImpl(): SessionActionResult {
     if (_state.value != ConnectionState.CONNECTED) {
         failTeleportSession("Not connected to Second Life")
-        return false
+        return SessionActionResult.Skipped("Not connected to Second Life")
     }
     val st = _teleportHistory.value
-    val target = st.backStack.lastOrNull() ?: return false
-    if (!checkManualTeleportAllowedWhileSeated()) return false
+    val target = st.backStack.lastOrNull() ?: return SessionActionResult.Skipped("No earlier teleport history location available.")
+    if (!checkManualTeleportAllowedWhileSeated()) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting while seated is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted,
+        )
+    }
     if (!rlva.canTeleportLocation()) {
-        _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
-        return false
+        val _ = _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting by location is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted,
+        )
     }
     val curSnap = currentLocationSnapshot()
     _teleportHistory.value = st.copy(
         backStack = st.backStack.dropLast(1),
         forwardStack = if (curSnap != null) (st.forwardStack + curSnap).takeLast(32) else st.forwardStack,
     )
-    return teleportByRegionHandle(
+    val initiated = teleportByRegionHandle(
         regionHandle = target.regionHandle,
         x = target.x,
         y = target.y,
@@ -293,27 +303,42 @@ internal fun ViewerSession.teleportBackImpl(): Boolean {
         destinationLabel = "${target.regionName} (${target.x.toInt()}, ${target.y.toInt()}, ${target.z.toInt()})",
         recordHistory = false,
     )
+    return if (initiated) {
+        SessionActionResult.Executed
+    } else {
+        SessionActionResult.Skipped("Teleport back could not be initiated.")
+    }
 }
 
 /** Navigate one step forward in the session's [teleportHistory]. */
-internal fun ViewerSession.teleportForwardImpl(): Boolean {
+internal fun ViewerSession.teleportForwardImpl(): Boolean = teleportForwardResultImpl().isExecuted
+
+internal fun ViewerSession.teleportForwardResultImpl(): SessionActionResult {
     if (_state.value != ConnectionState.CONNECTED) {
         failTeleportSession("Not connected to Second Life")
-        return false
+        return SessionActionResult.Skipped("Not connected to Second Life")
     }
     val st = _teleportHistory.value
-    val target = st.forwardStack.lastOrNull() ?: return false
-    if (!checkManualTeleportAllowedWhileSeated()) return false
+    val target = st.forwardStack.lastOrNull() ?: return SessionActionResult.Skipped("No forward teleport history location available.")
+    if (!checkManualTeleportAllowedWhileSeated()) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting while seated is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted,
+        )
+    }
     if (!rlva.canTeleportLocation()) {
-        _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
-        return false
+        val _ = _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting by location is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted,
+        )
     }
     val curSnap = currentLocationSnapshot()
     _teleportHistory.value = st.copy(
         backStack = if (curSnap != null) (st.backStack + curSnap).takeLast(32) else st.backStack,
         forwardStack = st.forwardStack.dropLast(1),
     )
-    return teleportByRegionHandle(
+    val initiated = teleportByRegionHandle(
         regionHandle = target.regionHandle,
         x = target.x,
         y = target.y,
@@ -321,22 +346,37 @@ internal fun ViewerSession.teleportForwardImpl(): Boolean {
         destinationLabel = "${target.regionName} (${target.x.toInt()}, ${target.y.toInt()}, ${target.z.toInt()})",
         recordHistory = false,
     )
+    return if (initiated) {
+        SessionActionResult.Executed
+    } else {
+        SessionActionResult.Skipped("Teleport forward could not be initiated.")
+    }
 }
 
 /** Teleport to a saved recent [TeleportHistoryEntry], using region handle when known. */
-internal fun ViewerSession.teleportToHistoryEntryImpl(entry: TeleportHistoryEntry): Boolean {
+internal fun ViewerSession.teleportToHistoryEntryImpl(entry: TeleportHistoryEntry): Boolean = teleportToHistoryEntryResultImpl(entry).isExecuted
+
+internal fun ViewerSession.teleportToHistoryEntryResultImpl(entry: TeleportHistoryEntry): SessionActionResult {
     if (_state.value != ConnectionState.CONNECTED) {
         failTeleportSession("Not connected to Second Life")
-        return false
+        return SessionActionResult.Skipped("Not connected to Second Life")
     }
-    if (!checkManualTeleportAllowedWhileSeated()) return false
+    if (!checkManualTeleportAllowedWhileSeated()) {
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting while seated is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted,
+        )
+    }
     if (!rlva.canTeleportLocation()) {
-        _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
-        return false
+        val _ = _notices.tryEmit(ViewerNotice.Error("Teleporting by location is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted))
+        return SessionActionResult.BlockedByRlva(
+            reason = "Teleporting by location is restricted by RLVa",
+            typedReason = SessionNoticeReason.RlvaTeleportLocationRestricted,
+        )
     }
     val label = "${entry.regionName} (${entry.x.toInt()}, ${entry.y.toInt()}, ${entry.z.toInt()})"
     if (entry.regionHandle != 0L) {
-        return teleportByRegionHandle(
+        val initiated = teleportByRegionHandle(
             regionHandle = entry.regionHandle,
             x = entry.x,
             y = entry.y,
@@ -344,12 +384,17 @@ internal fun ViewerSession.teleportToHistoryEntryImpl(entry: TeleportHistoryEntr
             destinationLabel = label,
             recordHistory = true,
         )
+        return if (initiated) {
+            SessionActionResult.Executed
+        } else {
+            SessionActionResult.Skipped("Teleport to ${entry.regionName} could not be initiated.")
+        }
     }
-    if (entry.regionName.isBlank()) return false
+    if (entry.regionName.isBlank()) return SessionActionResult.Skipped("History entry has no region name.")
     scope.launch {
         val _ = runCatching { teleport(entry.regionName, entry.x, entry.y, entry.z) }
     }
-    return true
+    return SessionActionResult.Executed
 }
 
 /**

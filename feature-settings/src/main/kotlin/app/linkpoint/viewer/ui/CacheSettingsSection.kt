@@ -55,6 +55,7 @@ import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.clearAllSavedPasswords
 import app.linkpoint.viewer.data.savedPasswordCount
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -84,13 +85,12 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TrackSegment
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.Locale
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 private val CACHE_PRESETS_MB = listOf(512, 2048, 10240, 25600, 51200, 102400)
 
@@ -228,7 +228,9 @@ private fun CacheStackedUsageChart(
         }
     }
 
-    val breakdownChartCd = viewerStringResource("settings_cache_breakdown_chart_cd", "Cache storage breakdown chart showing %1\$s used of %2\$s",
+    val breakdownChartCd = viewerStringResource(
+        "settings_cache_breakdown_chart_cd",
+        "Cache storage breakdown chart showing %1\$s used of %2\$s",
         AssetCacheManager.formatBytes(plottedTotal),
         AssetCacheManager.formatBytes(totalLimitBytes),
     )
@@ -346,7 +348,8 @@ fun LazyListScope.storageAndCacheSettingsItems(
                 title = viewerStringResource("settings_cache_storage_panel_title", "Storage, Caches (Up to 100 GB) & Credentials"),
                 subtitle =
                 if (overview.cachedGridCount > 1 || overview.enforcedGlobalBytesUsed > overview.activeGridBytesUsed) {
-                    viewerPluralStringResource("settings_cache_storage_panel_subtitle_multigrid", "%1\$s (%4\$s) · %2\$s used of %3\$s (%5\$d grid)", "%1\$s (%4\$s) · %2\$s used of %3\$s (%5\$d grids)",
+                    viewerPluralStringResource(
+                        "settings_cache_storage_panel_subtitle_multigrid", "%1\$s (%4\$s) · %2\$s used of %3\$s (%5\$d grid)", "%1\$s (%4\$s) · %2\$s used of %3\$s (%5\$d grids)",
                         overview.cachedGridCount,
                         activeGridLabel,
                         AssetCacheManager.formatBytes(overview.enforcedGlobalBytesUsed),
@@ -355,7 +358,9 @@ fun LazyListScope.storageAndCacheSettingsItems(
                         overview.cachedGridCount,
                     )
                 } else {
-                    viewerStringResource("settings_cache_storage_panel_subtitle", "%1\$s · %2\$s used of %3\$s",
+                    viewerStringResource(
+                        "settings_cache_storage_panel_subtitle",
+                        "%1\$s · %2\$s used of %3\$s",
                         activeGridLabel,
                         AssetCacheManager.formatBytes(overview.enforcedGlobalBytesUsed),
                         AssetCacheManager.formatMbBudget(sliderMb),
@@ -663,6 +668,15 @@ fun sharedContributorLabel(contributorId: String): String = when (contributorId)
     AssetCacheManager.CONTRIBUTOR_PREFS_USER_BLOBS ->
         viewerStringResource("settings_cache_shared_prefs_user_blobs_label", "User Preference Data")
 
+    AssetCacheManager.CONTRIBUTOR_INVENTORY_SMART_COLLECTIONS ->
+        viewerStringResource("settings_cache_shared_inventory_smart_collections_label", "Inventory Smart Collections")
+
+    AssetCacheManager.CONTRIBUTOR_INVENTORY_ITEM_TAGS ->
+        viewerStringResource("settings_cache_shared_inventory_item_tags_label", "Inventory Item Tags")
+
+    AssetCacheManager.CONTRIBUTOR_HYPERGRID_PASSPORT ->
+        viewerStringResource("settings_cache_shared_hypergrid_passport_label", "Hypergrid Passport")
+
     else ->
         contributorId
             .split('_', '-')
@@ -798,13 +812,17 @@ private fun CacheBudgetAndLocationControls(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            viewerStringResource("settings_cache_settings_max_total_limit", "Max Total Limit: %1\$s",
+            viewerStringResource(
+                "settings_cache_settings_max_total_limit",
+                "Max Total Limit: %1\$s",
                 AssetCacheManager.formatMbBudget(sliderMb),
             ),
             style = MaterialTheme.typography.labelMedium,
         )
         Text(
-            viewerStringResource("settings_cache_settings_free_space", "Free space: %1\$s",
+            viewerStringResource(
+                "settings_cache_settings_free_space",
+                "Free space: %1\$s",
                 AssetCacheManager.formatBytes(overview.freeDiskBytes),
             ),
             style = MaterialTheme.typography.labelSmall,
@@ -1007,7 +1025,10 @@ private fun CacheCachedGridsPanel(
     val totalReclaimableGridBytes = overview.gridEntries.sumOf { it.reclaimableBytes.coerceAtLeast(0L) }
     ThemedToolPanel(
         title = viewerStringResource("settings_cache_cached_grids_title", "Cached Grids"),
-        subtitle = viewerPluralStringResource("settings_cache_cached_grids_subtitle", "%1\$s stored across %2\$d grid", "%1\$s stored across %2\$d grids",
+        subtitle = viewerPluralStringResource(
+            "settings_cache_cached_grids_subtitle",
+            "%1\$s stored across %2\$d grid",
+            "%1\$s stored across %2\$d grids",
             gridCount,
             AssetCacheManager.formatBytes(totalGridBytes),
             gridCount,
@@ -1065,7 +1086,9 @@ private fun CacheSharedAppStoragePanel(
         }
     ThemedToolPanel(
         title = viewerStringResource("settings_cache_shared_storage_title", "Shared App Storage"),
-        subtitle = viewerStringResource("settings_cache_shared_storage_subtitle", "%1\$s shared across all grids",
+        subtitle = viewerStringResource(
+            "settings_cache_shared_storage_subtitle",
+            "%1\$s shared across all grids",
             AssetCacheManager.formatBytes(overview.sharedExternalBytesUsed),
         ),
         accentColor = storageAccent,
@@ -1118,7 +1141,10 @@ private fun CacheBackgroundMaintenancePanel(
         title = viewerStringResource("settings_cache_bg_panel_title", "Background Caching & Auto-Purge"),
         subtitle =
         if (autoPurgeEnabled) {
-            viewerPluralStringResource("settings_cache_bg_panel_subtitle_active", "Disk-threshold auto-purge active · %1\$d avatar asset warmed", "Disk-threshold auto-purge active · %1\$d avatar assets warmed",
+            viewerPluralStringResource(
+                "settings_cache_bg_panel_subtitle_active",
+                "Disk-threshold auto-purge active · %1\$d avatar asset warmed",
+                "Disk-threshold auto-purge active · %1\$d avatar assets warmed",
                 bgTelemetry.avatarAssetsPrefetched.toInt(),
                 bgTelemetry.avatarAssetsPrefetched,
             )
@@ -1136,7 +1162,9 @@ private fun CacheBackgroundMaintenancePanel(
         )
         ThemedHorizontalDivider()
         Text(
-            viewerStringResource("settings_cache_settings_minimum_free_disk_space_headroom", "Minimum Free Disk Space Headroom: %1\$s",
+            viewerStringResource(
+                "settings_cache_settings_minimum_free_disk_space_headroom",
+                "Minimum Free Disk Space Headroom: %1\$s",
                 AssetCacheManager.formatMbBudget(minFreeMb),
             ),
             style = MaterialTheme.typography.labelMedium,
@@ -1162,11 +1190,15 @@ private fun CacheBackgroundMaintenancePanel(
         ThemedInlineStatusBanner(
             message =
             if (overview.diskPressureActive) {
-                viewerStringResource("settings_cache_disk_pressure_low", "Low disk headroom (%1\$s free) — new cache writes are paused until headroom recovers.",
+                viewerStringResource(
+                    "settings_cache_disk_pressure_low",
+                    "Low disk headroom (%1\$s free) — new cache writes are paused until headroom recovers.",
                     AssetCacheManager.formatBytes(overview.freeDiskBytes),
                 )
             } else {
-                viewerStringResource("settings_cache_disk_pressure_healthy", "Disk headroom healthy (%1\$s free).",
+                viewerStringResource(
+                    "settings_cache_disk_pressure_healthy",
+                    "Disk headroom healthy (%1\$s free).",
                     AssetCacheManager.formatBytes(overview.freeDiskBytes),
                 )
             },
@@ -1190,7 +1222,10 @@ private fun CacheBackgroundMaintenancePanel(
             }
         val bgQueuedLabel =
             if (bgTelemetry.pendingWrites > 0) {
-                viewerPluralStringResource("settings_cache_bg_queued", "· %1\$d queued", "· %1\$d queued",
+                viewerPluralStringResource(
+                    "settings_cache_bg_queued",
+                    "· %1\$d queued",
+                    "· %1\$d queued",
                     bgTelemetry.pendingWrites,
                     bgTelemetry.pendingWrites,
                 )
@@ -1215,7 +1250,10 @@ private fun CacheBackgroundMaintenancePanel(
         if (overview.totalAutoPurgedFiles > 0) {
             Text(
                 text =
-                viewerPluralStringResource("settings_cache_settings_auto_purged_older_asset_s", "Auto-purged %1\$d older asset (%2\$s) this session.", "Auto-purged %1\$d older assets (%2\$s) this session.",
+                viewerPluralStringResource(
+                    "settings_cache_settings_auto_purged_older_asset_s",
+                    "Auto-purged %1\$d older asset (%2\$s) this session.",
+                    "Auto-purged %1\$d older assets (%2\$s) this session.",
                     overview.totalAutoPurgedFiles,
                     overview.totalAutoPurgedFiles,
                     AssetCacheManager.formatBytes(overview.totalAutoPurgedBytes),
@@ -1278,7 +1316,10 @@ private fun CachePerBucketStoragePanel(
             val bucketDisabledLabel = viewerStringResource("settings_cache_bucket_disabled", "Disabled")
             val bucketItemsLabel =
                 if (bucketStat.entryCount > 0) {
-                    viewerPluralStringResource("settings_cache_bucket_items", "· %1\$d item", "· %1\$d items",
+                    viewerPluralStringResource(
+                        "settings_cache_bucket_items",
+                        "· %1\$d item",
+                        "· %1\$d items",
                         bucketStat.entryCount,
                         bucketStat.entryCount,
                     )
@@ -1287,7 +1328,10 @@ private fun CachePerBucketStoragePanel(
                 }
             val bucketHitsMissesLabel =
                 if (bucketStat.hits + bucketStat.misses > 0L) {
-                    viewerPluralStringResource("settings_cache_bucket_hits_misses", "· %1\$d hit / %2\$d misses", "· %1\$d hits / %2\$d misses",
+                    viewerPluralStringResource(
+                        "settings_cache_bucket_hits_misses",
+                        "· %1\$d hit / %2\$d misses",
+                        "· %1\$d hits / %2\$d misses",
                         bucketStat.hits.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
                         bucketStat.hits,
                         bucketStat.misses,

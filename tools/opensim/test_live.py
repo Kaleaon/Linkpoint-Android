@@ -1601,7 +1601,7 @@ class OpenSimDistSetupTests(unittest.TestCase):
             expected_lines = [
                 f"version={live.VERSION}",
                 f"sha256={live.DEFAULT_DIST_SHA256}",
-                f"cache_key=opensim-dist-{live.VERSION}-r04ca1d9-{live.DEFAULT_DIST_SHA256[:8]}",
+                f"cache_key=opensim-dist-{live.VERSION}-rc4f120d-{live.DEFAULT_DIST_SHA256[:8]}",
                 f"archive_path={expected_archive}",
             ]
             self.assertEqual(stdout_lines, expected_lines)

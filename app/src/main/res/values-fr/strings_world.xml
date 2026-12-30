@@ -2328,6 +2328,8 @@
     <string name="world_build_studio_apply_texture_material">Appliquer texture et matériau</string>
     <string name="world_build_studio_apply_transform">Appliquer Transformer</string>
     <string name="world_build_studio_base_material_load_failed">Échec du chargement de la ressource de matériau de base.</string>
+    <string name="world_build_studio_beam_off">Faisceau désactivé</string>
+    <string name="world_build_studio_beam_on">Faisceau activé</string>
     <string name="world_build_studio_blank">En blanc</string>
     <string name="world_build_studio_blank_texture_name">Texture vierge</string>
     <string name="world_build_studio_box_select">Sélection par cadre</string>
@@ -5413,6 +5415,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">Complexité max d\'avatar</string>
     <string name="world_quick_prefs_panel_title">Préférences rapides</string>
     <string name="world_quick_prefs_parcel_section">Terrains et parcelles</string>
+    <string name="world_quick_prefs_pointat_private_summary">Masquer votre faisceau de sélection aux résidents proches</string>
+    <string name="world_quick_prefs_pointat_private_title">Ne pas envoyer d\'indices de cible sélectionnée</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Afficher les faisceaux de sélection lors de l\'édition d\'objets</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Afficher le faisceau de sélection</string>
     <string name="world_quick_prefs_presence_auto_response">Réponse automatique</string>
     <string name="world_quick_prefs_privacy_section">Confidentialité</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Actif automatiquement pendant l\'enregistrement d\'écran</string>

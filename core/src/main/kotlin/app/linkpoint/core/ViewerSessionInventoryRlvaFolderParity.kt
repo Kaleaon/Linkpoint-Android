@@ -91,14 +91,20 @@ internal suspend fun ViewerSession.dispatchRlvaSharedFolderThisLock(
             emptyList()
         }
         if (isRelease || paths.isNotEmpty()) {
-            rlva.applyResolvedThisFolderLock(
+            val changed = rlva.applyResolvedThisFolderLock(
                 objectId = eff.sourceObjectId,
                 sourceBehaviour = eff.behaviour,
                 sourceOption = eff.option,
                 canonicalBehaviour = eff.canonicalBehaviour,
                 resolvedPaths = paths,
                 param = eff.param,
+                globalEpoch = eff.globalEpoch,
+                objectEpoch = eff.objectEpoch,
+                commandSeq = eff.commandSeq,
             )
+            if (changed) {
+                publishRlvaRestrictionsState()
+            }
         }
     }
 }
