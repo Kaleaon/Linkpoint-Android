@@ -176,6 +176,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val exemptIds = selectedLocalIds
         val meshDecodeVer = meshes.decodeCompletionVersion
         val jellyStateVer = avatarRenderer.jellyDollStateVersion
+        val retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -202,6 +203,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
                     maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarRenderer.alwaysShowFriends,
+                    retainMouselookSelfForReflections = retainMouselookSelfForReflections,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -234,6 +236,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
             isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
+            retainMouselookSelfForReflections = retainMouselookSelfForReflections,
         )
         cubemapCapture.markSceneSynced(activeFrameCubemapToken)
         val candidates = culling.candidates
@@ -243,10 +246,16 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         for (c in candidates) {
             lastVisibleCandidateIds += c.obj.localId
         }
+        val secondaryBudget = if (retainMouselookSelfForReflections) {
+            SharedSceneCuller.DEFAULT_MAX_SECONDARY_REFLECTION_OBJECTS
+        } else {
+            0
+        }
         val budgetedCandidates = SharedSceneCuller.selectDrawBudgetCandidates(
             candidates = candidates,
             maxDrawnObjects = maxObjects,
             minWorldGeometryShare = crowdBudget.minWorldGeometryShare,
+            maxSecondaryReflectionObjects = secondaryBudget,
         )
         val avatars = culling.avatarsCount
         val attachments = culling.attachmentsCount
@@ -289,8 +298,9 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         }
         sceneAddBatch.clear()
         meshRequestTracker.beginSync()
+        val totalObjectLimit = maxObjects + secondaryBudget
         for (c in budgetedCandidates) {
-            if (drawnCount >= maxObjects) break
+            if (drawnCount >= totalObjectLimit) break
             val o = c.obj
             val dist = sqrt(c.distSq)
             val effectiveRadius = if (c.ownerAvatar != null) maxOf(meshRadius(o), AVATAR_ATTACHMENT_MIN_RADIUS) else meshRadius(o)
@@ -321,6 +331,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 )
             val isSelfAv = o.isAvatar && o.localId == selfLocalId
             val isJellyDolledAv = o.isAvatar && !isSelfAv && avatarRenderer.isJellyDolled(o.localId)
+            val classicHeadMouselookHidden = isSelfAv && isMouselook &&
+                filter.mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY
             val sig = signature(
                 o = o,
                 meshLod = meshLod,
@@ -606,6 +618,8 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                         isSelfAvatar = isSelfAv, geometryKind = geomKind,
                         pendingSceneAdditions = sceneAddBatch,
                         morphTargetBuffer = avatarMorphTargetBuffer,
+                        mouselookSelfHidden = c.mouselookSelfHidden,
+                        classicHeadMouselookHidden = classicHeadMouselookHidden,
                     )?.also { avatarDrawn ->
                         if (useGpuAvatar) {
                             avatarRenderer.uploadInitialAvatarBodyBones(o.localId, o.scale.z, avatarDrawn, rm)
@@ -633,6 +647,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                         geomKind = geomKind,
                         onMissingAsset = { assetId -> if (meshes.failure(assetId) != null) failed++ else pending++ },
                         pendingSceneAdditions = sceneAddBatch,
+                        mouselookSelfHidden = c.mouselookSelfHidden,
                     )
                 } else if (o.flexible != null && o.sculpt == null && o.pcode == PCode.PRIM && flexReady != null) {
                     val (uploaded, baseFaces) = flexReady
@@ -642,6 +657,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                         isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
                         meshLod = meshLod, geometryKind = geomKind,
                         pendingSceneAdditions = sceneAddBatch,
+                        mouselookSelfHidden = c.mouselookSelfHidden,
                     )
                 } else if (o.flexible != null && o.sculpt == null && o.pcode == PCode.PRIM) {
                     null
@@ -659,6 +675,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                             isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
                             meshAssetId = assetStr, meshLod = meshLod, geometryKind = geomKind,
                             pendingSceneAdditions = sceneAddBatch,
+                            mouselookSelfHidden = c.mouselookSelfHidden,
                         )
                     }
                 }
@@ -685,9 +702,17 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 }
                 continue
             }
-            if (d === existing && d.appliedCastShadows != castShadows) {
-                setDrawnCastShadows(d, castShadows)
-                d.appliedCastShadows = castShadows
+            if (d === existing) {
+                if (d.appliedCastShadows != castShadows) {
+                    setDrawnCastShadows(d, castShadows)
+                    d.appliedCastShadows = castShadows
+                }
+                syncDrawnMouselookLayers(
+                    d = d,
+                    o = o,
+                    mouselookSelfHidden = c.mouselookSelfHidden,
+                    classicHeadMouselookHidden = classicHeadMouselookHidden,
+                )
             }
             keep += o.localId
             drawnCount++
@@ -971,6 +996,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                         WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(
                             evicted.entity,
                             evicted.blendEntity,
+                            evicted.headEntity,
                         ) { ent ->
                             sceneRemoveBatch.add(ent)
                         }

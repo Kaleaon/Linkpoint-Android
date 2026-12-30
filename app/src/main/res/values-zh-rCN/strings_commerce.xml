@@ -277,7 +277,7 @@
     <string name="commerce_linden_payment_modal_payment_note_optional">付款通知书(可选)</string>
     <string name="commerce_linden_payment_modal_please_confirm_bulk_upload_fee">请确认批量上传的合计 L$ 费用</string>
     <string name="commerce_linden_payment_modal_please_confirm_exact_payment_details">请确认确切的付款细节</string>
-    <string name="commerce_linden_payment_modal_please_confirm_upload_fee">请确认引用的 L$ 上传费</string>
+    <string name="commerce_linden_payment_modal_please_confirm_upload_fee">请确认报价的 L$ 上传费用</string>
     <string name="commerce_linden_payment_modal_quick_amounts">快捷金额</string>
     <string name="commerce_linden_payment_modal_recipient">收件人</string>
     <string name="commerce_linden_payment_modal_recipient_uuid">收款人 UUID</string>
@@ -478,7 +478,7 @@
     <string name="commerce_upload_ogg_transcoded_output">44.1 kHz 单声道 · %1$s</string>
     <string name="commerce_upload_preflight_healthy">3D 预检通过：法线、绕序和 UV 坐标均正常。</string>
     <string name="commerce_upload_preflight_warning">3D 预检警告：%1$s</string>
-    <string name="commerce_upload_quoted_fee_remaining">引文使用过时参数coauthors (帮助) %1$s – 剩余: %2$s</string>
+    <string name="commerce_upload_quoted_fee_remaining">报价费用：%1$s  →  剩余：%2$s</string>
     <string name="commerce_upload_recalculate_quote">重新计算</string>
     <string name="commerce_upload_receipt_converted_label">%1$s (%2$s · .dae→glTF 转换)</string>
     <string name="commerce_upload_receipt_label">%1$s (%2$s)</string>
@@ -845,7 +845,7 @@
     <string name="upload_perm_modify">修改</string>
     <string name="upload_perm_transfer">转让</string>
     <string name="upload_progress_label">正在上传 %1$s 到网格…</string>
-    <string name="upload_quoting_label">引用 %1$s 上传费…</string>
+    <string name="upload_quoting_label">正在获取 %1$s 上传费用报价…</string>
     <string name="upload_record_mic">录制麦克风</string>
     <string name="upload_section_details">3. 清单细节和权限</string>
     <string name="upload_selected_file">选中: %1$s</string>

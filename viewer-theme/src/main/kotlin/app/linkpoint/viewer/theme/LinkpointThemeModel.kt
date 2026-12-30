@@ -1397,9 +1397,34 @@ fun buildLinkpointColorScheme(
 
     val surfVariant = surfaces.surfVariant
 
-    val inverseSurface = ink
-    val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
-    val inversePrimary = ColorContrast.ensureMinContrast(pri, inverseSurface, textFloor)
+    val inverseSurface = if (forceVoid) {
+        ink
+    } else {
+        clampHighContrastSurface(
+            dynamicScheme.inverseSurface.copy(alpha = 1f),
+            effectiveLight = !effectiveLight,
+            highContrast = highContrast,
+        )
+    }
+    val inverseOnSurface = if (forceVoid) {
+        ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
+    } else {
+        ColorContrast.bestOnColor(
+            inverseSurface,
+            dynamicScheme.inverseOnSurface.copy(alpha = 1f),
+            rawBg,
+            textFloor,
+        )
+    }
+    val inversePrimary = if (forceVoid) {
+        ColorContrast.ensureMinContrast(pri, inverseSurface, textFloor)
+    } else {
+        ColorContrast.ensureMinContrast(
+            dynamicScheme.inversePrimary.copy(alpha = 1f),
+            inverseSurface,
+            textFloor,
+        )
+    }
 
     val base = if (effectiveLight) lightColorScheme() else darkColorScheme()
     return base.copy(

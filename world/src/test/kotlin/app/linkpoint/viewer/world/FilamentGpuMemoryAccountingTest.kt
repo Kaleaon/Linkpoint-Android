@@ -7,14 +7,20 @@ import app.linkpoint.core.scene.FilamentPostProcessPlan
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.terrain.Heightmap
+import app.linkpoint.viewer.world.gles.GlesArrayGhostOverlayRenderer
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesPhysicsOverlayPlanCache
 import app.linkpoint.viewer.world.gles.GlesPhysicsOverlayRenderer
+import app.linkpoint.viewer.world.gles.GlesUniformBuffers
+import app.linkpoint.viewer.world.gles.GlesWorldRenderer
+import app.linkpoint.viewer.world.gles.computeGpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.FilamentVertexLayout
 import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import com.google.android.filament.Engine
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Scene
+import com.google.android.filament.Texture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -436,5 +442,263 @@ class FilamentGpuMemoryAccountingTest {
 
         glesOverlay.resetAfterContextLoss()
         assertEquals(0L, glesOverlay.estimatedGeometryBytes)
+    }
+
+    @Test(timeout = 15_000L)
+    fun filamentTracksNeighborTerrainsCompositionOverlayDebugMarkersAndZeroesOnTeardown() {
+        val unsafe = unsafeInstance()
+
+        // Uninitialized Unsafe fixtures must be null-safe and report 0 bytes.
+        val uninitTerrain = unsafe.allocateInstance(TerrainRenderer::class.java) as TerrainRenderer
+        assertEquals(0L, uninitTerrain.estimatedGpuTextureBytes)
+        val uninitGhostOverlay =
+            unsafe.allocateInstance(FilamentArrayGhostOverlayRenderer::class.java) as FilamentArrayGhostOverlayRenderer
+        assertEquals(0L, uninitGhostOverlay.estimatedGeometryBytes)
+
+        fun buildTerrainFixture(
+            chunkVertexCount: Int,
+            chunkIndexCount: Int,
+            withComposition: Boolean,
+            detailDim: Int = 256,
+        ): Pair<TerrainRenderer, Long> {
+            val terr = unsafe.allocateInstance(TerrainRenderer::class.java) as TerrainRenderer
+            val uploader = TerrainPbrArrayUploader<Texture>(
+                dim = detailDim,
+                supportsRgba8Mipmaps = true,
+                supportsSrgb8A8Mipmaps = true,
+                createTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
+                createSrgbTexture = { _, _ -> unsafe.allocateInstance(Texture::class.java) as Texture },
+                bindTexture = { _, _ -> },
+                uploadSlice = { _, _, _, _, _, cb -> cb.run() },
+                generateMipmaps = {},
+                destroyTexture = {},
+            )
+            uploader.uploadDetailSlice(0, ByteArray(detailDim * detailDim * 4))
+            val face = createGpuFaceFixture(
+                unsafe = unsafe,
+                vertexCount = chunkVertexCount,
+                indexCount = chunkIndexCount,
+            )
+            val faces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
+            faces[0] = face
+            setField(terr, "chunkFaces", faces)
+            setField(terr, "pbrArrayUploader", uploader)
+            if (withComposition) {
+                setField(terr, "composition", unsafe.allocateInstance(Texture::class.java) as Texture)
+            }
+            return terr to face.estimatedGpuBytes()
+        }
+
+        val compTexBytes = Heightmap.SIZE.toLong() * Heightmap.SIZE.toLong()
+        assertEquals(65_536L, compTexBytes)
+
+        val (rootTerrain, rootGeomBytes) = buildTerrainFixture(
+            chunkVertexCount = 1089,
+            chunkIndexCount = 6144,
+            withComposition = true,
+        )
+        val (neighbor1, neighbor1GeomBytes) = buildTerrainFixture(
+            chunkVertexCount = 289,
+            chunkIndexCount = 1536,
+            withComposition = true,
+        )
+        val (neighbor2, neighbor2GeomBytes) = buildTerrainFixture(
+            chunkVertexCount = 289,
+            chunkIndexCount = 1536,
+            withComposition = false,
+        )
+
+        // Single 256px mipmapped 4-layer detail array = 1,398,096 bytes.
+        val singleDetailArrayBytes = 1_398_096L
+        assertEquals(singleDetailArrayBytes + compTexBytes, rootTerrain.estimatedGpuTextureBytes)
+        assertEquals(singleDetailArrayBytes + compTexBytes, neighbor1.estimatedGpuTextureBytes)
+        assertEquals(singleDetailArrayBytes, neighbor2.estimatedGpuTextureBytes)
+
+        val ghostFace = createGpuFaceFixture(
+            unsafe = unsafe,
+            vertexCount = 24,
+            indexCount = 36,
+            wireframeIndexCount = 24,
+        )
+        val ghostOverlay = FilamentArrayGhostOverlayRenderer()
+        setField(ghostOverlay, "cachedFaces", listOf(ghostFace))
+        assertEquals(ghostFace.estimatedGpuBytes(), ghostOverlay.estimatedGeometryBytes)
+
+        val beaconFace = createGpuFaceFixture(unsafe = unsafe, vertexCount = 48, indexCount = 96)
+        val blipFace = createGpuFaceFixture(unsafe = unsafe, vertexCount = 24, indexCount = 36)
+
+        val renderer = unsafe.allocateInstance(WorldRenderer::class.java) as WorldRenderer
+        val neighborMap = HashMap<Long, TerrainRenderer>()
+        neighborMap[1L] = neighbor1
+        neighborMap[2L] = neighbor2
+        setField(renderer, "terrain", rootTerrain)
+        setField(renderer, "neighborTerrains", neighborMap)
+        setField(renderer, "arrayGhostOverlayRenderer", ghostOverlay)
+        setField(renderer, "beaconFace", beaconFace)
+        setField(renderer, "objectUpdateBlipFace", blipFace)
+
+        val breakdown = GpuMemoryBreakdown()
+        val populated = renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = false)
+        val expectedTextureBytes = singleDetailArrayBytes * 3L + compTexBytes * 2L
+        val expectedGeometryBytes =
+            rootGeomBytes +
+                neighbor1GeomBytes +
+                neighbor2GeomBytes +
+                ghostFace.estimatedGpuBytes() +
+                beaconFace.estimatedGpuBytes() +
+                blipFace.estimatedGpuBytes()
+        assertEquals(expectedTextureBytes, populated.textureBytes)
+        assertEquals(expectedGeometryBytes, populated.geometryBytes)
+        assertEquals(0L, populated.passBufferBytes)
+        assertEquals(expectedTextureBytes + expectedGeometryBytes, populated.totalBytes)
+
+        // Teardown / clearing zeroes neighbor terrains, composition textures, ghost overlay, and debug markers.
+        val engine = unsafe.allocateInstance(Engine::class.java) as Engine
+        val scene = unsafe.allocateInstance(Scene::class.java) as Scene
+        ghostOverlay.clearGpuResources(engine, scene)
+        neighborMap.clear()
+        setField(rootTerrain, "composition", null)
+        setField(renderer, "beaconFace", null)
+        setField(renderer, "objectUpdateBlipFace", null)
+
+        val afterTeardown = renderer.computeGpuMemoryBreakdown(breakdown, includeShadowAndPassBuffers = false)
+        assertEquals(singleDetailArrayBytes, afterTeardown.textureBytes)
+        assertEquals(rootGeomBytes, afterTeardown.geometryBytes)
+        assertEquals(0L, ghostOverlay.estimatedGeometryBytes)
+    }
+
+    @Test(timeout = 15_000L)
+    fun glesArrayGhostOverlayAndUniformBuffersAccountedInBreakdownAndZeroOnTeardown() {
+        val unsafe = unsafeInstance()
+
+        // Uninitialized Unsafe fixtures must be null-safe and report 0 bytes.
+        val uninitGhost = unsafe.allocateInstance(GlesArrayGhostOverlayRenderer::class.java) as GlesArrayGhostOverlayRenderer
+        assertEquals(0L, uninitGhost.estimatedGeometryBytes)
+        val uninitUbo = unsafe.allocateInstance(GlesUniformBuffers::class.java) as GlesUniformBuffers
+        assertEquals(0L, uninitUbo.estimatedGpuBytes)
+        // Even if a GL handle is non-zero on an Unsafe fixture with null ring cursors, it must not throw.
+        setField(uninitUbo, "frameUbo", 1)
+        assertEquals(0L, uninitUbo.estimatedGpuBytes)
+
+        val uninitRenderer = unsafe.allocateInstance(GlesWorldRenderer::class.java) as GlesWorldRenderer
+        val breakdown = GpuMemoryBreakdown()
+        val uninitBreakdown = uninitRenderer.computeGpuMemoryBreakdown(breakdown)
+        assertEquals(0L, uninitBreakdown.textureBytes)
+        assertEquals(0L, uninitBreakdown.geometryBytes)
+        assertEquals(0L, uninitBreakdown.passBufferBytes)
+        assertEquals(0L, uninitBreakdown.totalBytes)
+
+        // GlesUniformBuffers reports 0 when unallocated, exact capacity when handles are non-zero,
+        // and tracks alignment changes + context loss.
+        val ubo = GlesUniformBuffers()
+        assertEquals(0L, ubo.estimatedGpuBytes)
+        setField(ubo, "frameUbo", 11)
+        assertEquals(ubo.frameRing.capacityBytes.toLong(), ubo.estimatedGpuBytes)
+        setField(ubo, "boneUbo", 12)
+        setField(ubo, "instanceUbo", 13)
+        val defaultTotalUboBytes =
+            ubo.frameRing.capacityBytes.toLong() +
+                ubo.boneRing.capacityBytes.toLong() +
+                ubo.instanceRing.capacityBytes.toLong()
+        assertEquals(409_600L, defaultTotalUboBytes)
+        assertEquals(defaultTotalUboBytes, ubo.estimatedGpuBytes)
+
+        // Alignment change updates reported ring capacity.
+        ubo.configureRings(512)
+        val aligned512Bytes =
+            ubo.frameRing.capacityBytes.toLong() +
+                ubo.boneRing.capacityBytes.toLong() +
+                ubo.instanceRing.capacityBytes.toLong()
+        assertEquals(aligned512Bytes, ubo.estimatedGpuBytes)
+
+        // GlesArrayGhostOverlayRenderer reports cached fill + wireframe geometry bytes.
+        val ghostBuf = GlesMeshBuffer(
+            vbo = 21,
+            ibo = 22,
+            indexCount = 36,
+            indexType = GLES20.GL_UNSIGNED_SHORT,
+            vertexCount = 24,
+            faceIndex = 0,
+            isRigged = false,
+            boundsCenter = Vec3(0f, 0f, 0f),
+            boundsHalfExtents = Vec3(0.5f, 0.5f, 0.5f),
+        )
+        setField(ghostBuf, "wireframeIndexCount", 24)
+        val ghostOverlay = GlesArrayGhostOverlayRenderer()
+        setField(ghostOverlay, "cachedBuffers", listOf(ghostBuf))
+        assertEquals(ghostBuf.estimatedGpuBytes(), ghostOverlay.estimatedGeometryBytes)
+
+        // Wire both into GlesWorldRenderer.computeGpuMemoryBreakdown.
+        setField(uninitRenderer, "arrayGhostOverlayRenderer", ghostOverlay)
+        setField(uninitRenderer, "uniformBuffers", ubo)
+        val populated = uninitRenderer.computeGpuMemoryBreakdown(breakdown)
+        assertEquals(ghostBuf.estimatedGpuBytes(), populated.geometryBytes)
+        assertEquals(aligned512Bytes, populated.passBufferBytes)
+        assertEquals(ghostBuf.estimatedGpuBytes() + aligned512Bytes, populated.totalBytes)
+
+        // Context loss zeroes both overlay and UBO bytes.
+        ghostOverlay.resetAfterContextLoss()
+        ubo.resetAfterContextLoss()
+        assertEquals(0L, ghostOverlay.estimatedGeometryBytes)
+        assertEquals(0L, ubo.estimatedGpuBytes)
+        val afterLoss = uninitRenderer.computeGpuMemoryBreakdown(breakdown)
+        assertEquals(0L, afterLoss.geometryBytes)
+        assertEquals(0L, afterLoss.passBufferBytes)
+        assertEquals(0L, afterLoss.totalBytes)
+
+        // Re-arm handles and verify destroy() zeroes UBO bytes.
+        setField(ubo, "frameUbo", 31)
+        setField(ubo, "boneUbo", 32)
+        setField(ubo, "instanceUbo", 33)
+        assertEquals(409_600L, ubo.estimatedGpuBytes)
+        ubo.destroy()
+        assertEquals(0L, ubo.estimatedGpuBytes)
+    }
+
+    @Test(timeout = 15_000L)
+    fun gpuMemoryBreakdownPopulatesAndClampsOverlayDebugMarkerAndUniformBufferBytes() {
+        val breakdown = GpuMemoryBreakdown()
+        val positive = GpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 0L,
+            mediaTextureBytes = 0L,
+            sharedGeometryCacheBytes = 0L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+            arrayGhostOverlayGeometryBytes = 4_096L,
+            debugMarkerGeometryBytes = 2_048L,
+            uniformBufferBytes = 409_600L,
+        )
+        assertEquals(0L, positive.textureBytes)
+        assertEquals(6_144L, positive.geometryBytes)
+        assertEquals(409_600L, positive.passBufferBytes)
+        assertEquals(415_744L, positive.totalBytes)
+
+        val clamped = GpuMemoryBreakdown.populate(
+            out = breakdown,
+            cachedTextureBytes = 0L,
+            mediaTextureBytes = 0L,
+            sharedGeometryCacheBytes = 0L,
+            ownedDrawnGeometryBytes = 0L,
+            environmentGeometryBytes = 0L,
+            waterPrimGeometryBytes = 0L,
+            parcelOverlayGeometryBytes = 0L,
+            hudGeometryBytes = 0L,
+            shadowTargetBytes = 0L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
+            arrayGhostOverlayGeometryBytes = -100L,
+            debugMarkerGeometryBytes = -200L,
+            uniformBufferBytes = -300L,
+        )
+        assertEquals(0L, clamped.geometryBytes)
+        assertEquals(0L, clamped.passBufferBytes)
+        assertEquals(0L, clamped.totalBytes)
     }
 }
