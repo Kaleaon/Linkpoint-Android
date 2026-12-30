@@ -519,6 +519,12 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             filter = renderDebugFilter,
             capOptionalPostFx = capOptionalPostFx,
         )
+        val godRaysSampleCount = FilamentRenderPolicy.resolveGodRaysSampleCount(
+            deviceTier = deviceTier,
+            thermalPreThrottle = appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE,
+            thermalThrottled = appliedThermalTier == ThermalHeadroomTier.THROTTLED,
+            budgetTier = currentBudget.tier.toOffscreenPassBudgetTier(),
+        )
         environmentRenderer.updateAurora(
             aurora = auroraFrame,
             timeSeconds = elapsedSeconds,
@@ -526,6 +532,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             showSky = showSkyLayer,
             effectiveAuroraStrength = effectiveAuroraStrength,
             effectiveGodRaysStrength = effectiveGodRaysStrength,
+            godRaysSampleCount = godRaysSampleCount,
+        )
+        godRaysPass.syncUniforms(
+            aurora = auroraFrame,
+            timeSeconds = elapsedSeconds,
+            aspect = safeAspect,
+            effectiveStrength = effectiveGodRaysStrength,
+            sampleCount = godRaysSampleCount,
         )
         syncStudioBackdrop(lookSnap.studioBackdrop)
 

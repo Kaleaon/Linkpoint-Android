@@ -39,6 +39,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -50,6 +51,9 @@ import java.util.UUID
 
 /** What the session does when the network misbehaves: silent simulators, kicks, broken capabilities. */
 class SessionRobustnessTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val loopback = byteArrayOf(127, 0, 0, 1)
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 

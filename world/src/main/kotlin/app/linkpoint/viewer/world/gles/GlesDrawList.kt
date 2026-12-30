@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
+import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import java.util.UUID
 import kotlin.math.cos
 import kotlin.math.sin
@@ -24,6 +25,7 @@ enum class GlesTextureSlot {
     OCCLUSION,
     EMISSIVE,
     SPECULAR,
+    TRANSMISSION_THICKNESS,
 }
 
 /**
@@ -198,23 +200,41 @@ data class GlesDrawItem<T>(
     val sheenRoughnessFactor: Float = 0f,
     /** True when this face is an eligible classic or non-PBR BoM avatar skin face for ES 3.0 subsurface shading. */
     val avatarSkinSubsurface: Boolean = false,
+    /** True when this face is an eligible explicit glTF 2.0 PBR `KHR_materials_diffuse_transmission` face. */
+    val pbrDiffuseTransmissionSubsurface: Boolean = false,
+    val subsurfaceThickness: Float = 0f,
+    val subsurfacePower: Float = 0f,
+    val subsurfaceColorR: Float = 0f,
+    val subsurfaceColorG: Float = 0f,
+    val subsurfaceColorB: Float = 0f,
+    /** glTF 2.0 `KHR_materials_transmission` factor in `[0, 1]`. */
+    val transmissionFactor: Float = 0f,
+    /** glTF 2.0 `KHR_materials_volume` thickness factor in `[0, +inf)`. */
+    val thicknessFactor: Float = 0f,
+    /** Linear RGB Beer-Lambert volume absorption coefficients from `ResolvedPbr.computeAbsorption()`. */
+    val absorptionR: Float = 0f,
+    val absorptionG: Float = 0f,
+    val absorptionB: Float = 0f,
     val doubleSided: Boolean = false,
     val normalTexGlId: Int = 0,
     val mrTexGlId: Int = 0,
     val emissiveTexGlId: Int = 0,
     val occlusionTexGlId: Int = 0,
     val specularTexGlId: Int = 0,
+    val transmissionThicknessTexGlId: Int = 0,
     val hasNormalMap: Boolean = false,
     val hasMrMap: Boolean = false,
     val hasEmissiveMap: Boolean = false,
     val hasOcclusionMap: Boolean = false,
     val hasSpecularMap: Boolean = false,
+    val hasTransmissionThicknessMap: Boolean = false,
     val textureFlipY: Boolean = false,
     val normalTexFlipY: Boolean = false,
     val mrTexFlipY: Boolean = false,
     val emissiveTexFlipY: Boolean = false,
     val occlusionTexFlipY: Boolean = false,
     val specularTexFlipY: Boolean = false,
+    val transmissionThicknessTexFlipY: Boolean = false,
     val textureIsSrgb: Boolean = false,
     val emissiveTexIsSrgb: Boolean = false,
     val specularTexIsSrgb: Boolean = false,
@@ -222,12 +242,18 @@ data class GlesDrawItem<T>(
     val specularChannelMask: Float = if (hasSpecularMap) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
     /** Expected shader channel bitmask when a pending [specularTextureId] binds in place. */
     val pendingSpecularChannelMask: Float = specularChannelMask,
+    /** Shader channel bitmask for `uTransmissionMapParams.z` (`0f` none, `1f` R transmission, `2f` G thickness, `3f` RG both). */
+    val transmissionThicknessChannelMask: Float = TransmissionThicknessChannelMask.NONE,
+    /** Expected shader channel bitmask when a pending [transmissionThicknessTextureId] binds in place. */
+    val pendingTransmissionThicknessChannelMask: Float = transmissionThicknessChannelMask,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
     val emissiveKhr: TextureTransform? = null,
     val occlusionKhr: TextureTransform? = null,
     val specularKhr: TextureTransform? = null,
+    val transmissionKhr: TextureTransform? = null,
+    val thicknessKhr: TextureTransform? = null,
     /** True when this face evaluates legacy RenderMaterials specular channels on ES 3.0. */
     val legacySpecularMode: Boolean = false,
     /** True when this face samples a legacy RenderMaterials NormMap with Second Life teUv math. */
@@ -269,6 +295,8 @@ data class GlesDrawItem<T>(
     val occlusionTextureId: UUID? = null,
     /** Asset UUID bound or pending for the PBR glTF specular map slot, if any. */
     val specularTextureId: UUID? = null,
+    /** Asset UUID bound or pending for the PBR glTF transmission/thickness map slot, if any. */
+    val transmissionThicknessTextureId: UUID? = null,
     /** How newly uploaded diffuse texture alpha affects bucket membership or alpha masking. */
     val diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
     /** True when an avatar body face is currently tinted with the skin placeholder color until its baked texture arrives. */
@@ -515,11 +543,12 @@ internal class GlesShadowBatchScratch<T> {
     }
 }
 
-/** Partitioned and sorted draw queues for one frame, following Lumiya's opaque -> alpha passes. */
+/** Partitioned and sorted draw queues for one frame, following Lumiya's opaque -> transmissive -> alpha passes. */
 data class GlesDrawListBuckets<T>(
     val opaque: List<GlesDrawItem<T>>,
     val transparent: List<GlesDrawItem<T>>,
     val opaqueBatches: List<GlesInstanceBatch<T>> = emptyList(),
+    val transmissive: List<GlesDrawItem<T>> = emptyList(),
 )
 
 /**
@@ -568,13 +597,155 @@ internal fun <T> filterOpaqueDrawItemsForReflectionPass(
 )
 
 /**
+ * Reusable primitive scratch workspace for stable back-to-front sorting of transparent draw items
+ * relative to a pass camera position (e.g. planar water or planar mirror reflection passes) without
+ * per-frame allocations or mutating [GlesDrawItem.distSq].
+ */
+class GlesTransparentSortScratch(initialCapacity: Int = 128) {
+    private val initialSize = initialCapacity.coerceAtLeast(16)
+    internal var distSq: FloatArray = FloatArray(initialSize)
+        private set
+    internal var indices: IntArray = IntArray(initialSize)
+        private set
+    internal var auxIndices: IntArray = IntArray(initialSize)
+        private set
+
+    internal fun ensureCapacity(required: Int) {
+        if (required <= distSq.size) return
+        var newCap = distSq.size
+        while (newCap < required) {
+            newCap = if (newCap > Int.MAX_VALUE / 2) required else newCap * 2
+        }
+        distSq = FloatArray(newCap)
+        indices = IntArray(newCap)
+        auxIndices = IntArray(newCap)
+    }
+}
+
+private fun hasValidSortCameraPos(cameraPos: FloatArray?): Boolean = cameraPos != null &&
+    cameraPos.size >= 3 &&
+    cameraPos[0].isFinite() &&
+    cameraPos[1].isFinite() &&
+    cameraPos[2].isFinite()
+
+/**
+ * Stably sorts [items] in-place back-to-front (descending squared distance) relative to
+ * [cameraPos] using [computeGlesDrawItemDistSq] and reusable [scratch] buffers without mutating
+ * [GlesDrawItem.distSq].
+ *
+ * Skips sorting when [items] has fewer than two elements or [cameraPos] does not contain at least
+ * three finite coordinates.
+ */
+fun <T> sortTransparentDrawItemsBackToFront(
+    items: MutableList<GlesDrawItem<T>>,
+    cameraPos: FloatArray?,
+    scratch: GlesTransparentSortScratch? = null,
+) {
+    val n = items.size
+    if (n < 2 || !hasValidSortCameraPos(cameraPos)) return
+    val cam = cameraPos ?: return
+    val camX = cam[0]
+    val camY = cam[1]
+    val camZ = cam[2]
+
+    val work = scratch ?: GlesTransparentSortScratch(n)
+    work.ensureCapacity(n)
+    val dists = work.distSq
+    var alreadySorted = true
+    var prevDist = 0f
+    for (i in 0 until n) {
+        val d = computeGlesDrawItemDistSq(items[i], camX, camY, camZ)
+        dists[i] = d
+        if (i > 0 && prevDist.compareTo(d) < 0) {
+            alreadySorted = false
+        }
+        prevDist = d
+    }
+    if (alreadySorted) return
+
+    val indices = work.indices
+    val aux = work.auxIndices
+    for (i in 0 until n) {
+        indices[i] = i
+    }
+
+    // Stable bottom-up merge sort (with insertion sort for small runs) descending by dists[idx].
+    val runSize = 16
+    var runStart = 0
+    while (runStart < n) {
+        val runEnd = minOf(runStart + runSize, n)
+        for (i in runStart + 1 until runEnd) {
+            val keyIdx = indices[i]
+            val keyDist = dists[keyIdx]
+            var j = i
+            while (j > runStart && dists[indices[j - 1]].compareTo(keyDist) < 0) {
+                indices[j] = indices[j - 1]
+                j--
+            }
+            indices[j] = keyIdx
+        }
+        runStart = runEnd
+    }
+
+    var src = indices
+    var dst = aux
+    var width = runSize
+    while (width < n) {
+        var left = 0
+        while (left < n) {
+            val mid = minOf(left + width, n)
+            val right = minOf(left + width * 2, n)
+            var i = left
+            var j = mid
+            var k = left
+            while (i < mid && j < right) {
+                if (dists[src[i]].compareTo(dists[src[j]]) >= 0) {
+                    dst[k++] = src[i++]
+                } else {
+                    dst[k++] = src[j++]
+                }
+            }
+            while (i < mid) dst[k++] = src[i++]
+            while (j < right) dst[k++] = src[j++]
+            left = right
+        }
+        val tmp = src
+        src = dst
+        dst = tmp
+        width = if (width > Int.MAX_VALUE / 2) n else width * 2
+    }
+
+    // Apply permutation in-place via cycle decomposition without retaining item references.
+    for (start in 0 until n) {
+        var target = src[start]
+        if (target < 0 || target == start) {
+            src[start] = -1
+            continue
+        }
+        val saved = items[start]
+        var cur = start
+        while (target != start) {
+            items[cur] = items[target]
+            src[cur] = -1
+            cur = target
+            target = src[cur]
+        }
+        items[cur] = saved
+        src[cur] = -1
+    }
+}
+
+/**
  * Populates reusable [out] with transparent draw items eligible for the mirrored planar water
- * reflection pass while preserving back-to-front draw order:
+ * reflection pass:
  * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
  * - Excludes items in [allReflectionOnlyLocalIds] that are not in [reflectionOnlyLocalIds]
  *   (e.g. planar-mirror-only or local-probe-only off-frustum items).
  * - Keeps remaining main-pass rigged/unbounded transparent items conservatively and tests static
  *   transparent items against [reflectionCuller] when provided.
+ * - When [cameraPos] has at least three finite coordinates, stably sorts the surviving items
+ *   back-to-front relative to [cameraPos] using [sortScratch] without mutating [transparentItems]
+ *   or [GlesDrawItem.distSq].
  */
 internal fun <T> filterTransparentDrawItemsForReflectionPass(
     transparentItems: List<GlesDrawItem<T>>,
@@ -582,13 +753,23 @@ internal fun <T> filterTransparentDrawItemsForReflectionPass(
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
     allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
-): List<GlesDrawItem<T>> = filterDrawItemsForReflectionPass(
-    items = transparentItems,
-    reflectionCuller = reflectionCuller,
-    reflectionOnlyLocalIds = reflectionOnlyLocalIds,
-    out = out,
-    allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
-)
+    cameraPos: FloatArray? = null,
+    sortScratch: GlesTransparentSortScratch? = null,
+): List<GlesDrawItem<T>> {
+    val shouldSort = hasValidSortCameraPos(cameraPos)
+    val filtered = filterDrawItemsForReflectionPass(
+        items = transparentItems,
+        reflectionCuller = reflectionCuller,
+        reflectionOnlyLocalIds = reflectionOnlyLocalIds,
+        out = out,
+        allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+        copyWhenUnfiltered = shouldSort && transparentItems.size >= 2,
+    )
+    if (shouldSort && filtered === out && out.size >= 2) {
+        sortTransparentDrawItemsBackToFront(out, cameraPos, sortScratch)
+    }
+    return filtered
+}
 
 private fun <T> filterDrawItemsForReflectionPass(
     items: List<GlesDrawItem<T>>,
@@ -596,8 +777,16 @@ private fun <T> filterDrawItemsForReflectionPass(
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
     allReflectionOnlyLocalIds: Set<Long>,
+    copyWhenUnfiltered: Boolean = false,
 ): List<GlesDrawItem<T>> {
-    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return items
+    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) {
+        if (!copyWhenUnfiltered) return items
+        out.clear()
+        for (i in items.indices) {
+            out += items[i]
+        }
+        return out
+    }
     out.clear()
     for (i in items.indices) {
         val item = items[i]

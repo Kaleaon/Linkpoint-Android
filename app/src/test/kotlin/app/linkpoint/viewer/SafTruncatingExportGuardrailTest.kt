@@ -17,11 +17,11 @@ class SafTruncatingExportGuardrailTest {
 
     @Test
     fun noUnguardedSingleArgumentOpenOutputStreamCallsInAppMain() {
-        val appMainRoot = SafOutputStreamScanner.resolveAppMainRoot()
-        val violations = SafOutputStreamScanner.scanDirectory(appMainRoot)
+        val mainRoots = SafOutputStreamScanner.resolveMainKotlinRoots()
+        val violations = SafOutputStreamScanner.scanDirectories(mainRoots)
 
         assertTrue(
-            "Unguarded single-argument openOutputStream(uri) calls found in app/src/main/kotlin/. " +
+            "Unguarded single-argument openOutputStream(uri) calls found in manifest src/main/kotlin/ roots. " +
                 "Route SAF exports through SafDocumentWriter (which uses \"wt\" truncation mode):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),

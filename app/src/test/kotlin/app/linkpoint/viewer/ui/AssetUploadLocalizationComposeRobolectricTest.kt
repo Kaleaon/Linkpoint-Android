@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
@@ -33,6 +34,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class AssetUploadLocalizationComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

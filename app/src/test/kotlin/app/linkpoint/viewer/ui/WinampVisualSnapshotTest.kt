@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -99,9 +100,10 @@ object WinampVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35 and native graphics
  *   (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
- * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) to absorb sub-pixel font
- *   antialiasing differences across host JVMs while catching bevel, LED strip, transport dock,
- *   and panel chrome regressions.
+ * - Uses a 1% perceptual diff threshold (`changeThreshold = 0.01f`) for phone/tablet captures and
+ *   the strict 0.2% desktop threshold (`changeThreshold = 0.002f`) for `1440x900` desktop captures
+ *   to absorb sub-pixel font antialiasing differences while catching bevel, LED strip, transport
+ *   dock, and panel chrome regressions.
  *
  * Local commands:
  * - Record / update Winamp golden PNGs under `app/src/test/snapshots/`:
@@ -112,6 +114,8 @@ object WinampVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WinampVisualSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

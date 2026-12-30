@@ -472,7 +472,9 @@ internal class LslScriptFileTransferActions(
 
 @Composable
 internal fun rememberLslScriptFileTransferActions(
+    host: ViewerHost,
     scope: CoroutineScope,
+    assetId: UUID?,
     scriptName: String,
     scriptTarget: ScriptTarget,
     sourceProvider: () -> String,
@@ -484,6 +486,7 @@ internal fun rememberLslScriptFileTransferActions(
     isLslTarget: Boolean,
     preprocConfig: LslPreprocessorConfig,
     preprocResult: LslPreprocessorResult?,
+    onPreprocResultChange: (LslPreprocessorResult) -> Unit,
     preprocRunning: Boolean,
     pendingExportKindProvider: () -> ScriptExportKind,
     onPendingExportKindChange: (ScriptExportKind) -> Unit,
@@ -573,20 +576,53 @@ internal fun rememberLslScriptFileTransferActions(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri == null || !filePermissions.canSaveToFile) return@rememberLauncherForActivityResult
-        val pendingExportKind = pendingExportKindProvider()
-        val exportText = if (pendingExportKind == ScriptExportKind.PREPROCESSED) {
-            preprocResult?.preprocessedCode ?: return@rememberLauncherForActivityResult
-        } else {
-            sourceProvider()
-        }
+        val exportKind = pendingExportKindProvider()
         val fallbackName = pendingExportFileNameProvider().ifBlank {
             ScriptFileTransferLogic.suggestedExportFileName(
                 scriptName = scriptName,
                 language = scriptTarget.language,
-                preprocessed = pendingExportKind == ScriptExportKind.PREPROCESSED,
+                preprocessed = exportKind == ScriptExportKind.PREPROCESSED,
             )
         }
         val _ = scope.launch {
+            val currentSource = sourceProvider()
+            val exportText = if (exportKind == ScriptExportKind.PREPROCESSED) {
+                val resolvedResult = preprocResult ?: try {
+                    host.session.preprocessLslScript(
+                        source = currentSource,
+                        scriptName = scriptName,
+                        assetId = assetId,
+                        config = preprocConfig,
+                    ).also(onPreprocResultChange)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    onStatusChange(
+                        context.getString(
+                            R.string.world_lsl_script_editor_file_save_failed,
+                            e.toUserFacingError(context = context, logTag = "LslScriptEditor"),
+                        ),
+                        true,
+                    )
+                    return@launch
+                }
+                if (resolvedResult.hasErrors || (resolvedResult.preprocessedCode.isEmpty() && currentSource.isNotEmpty())) {
+                    val detail = resolvedResult.errors.firstOrNull()
+                        ?.let { formatLslPreprocessorDiagnostic(context, it) }
+                        ?: context.getString(R.string.world_lsl_script_editor_file_save_open_failed)
+                    onStatusChange(
+                        context.getString(
+                            R.string.world_lsl_script_editor_file_save_failed,
+                            detail,
+                        ),
+                        true,
+                    )
+                    return@launch
+                }
+                resolvedResult.preprocessedCode
+            } else {
+                currentSource
+            }
             val (result, displayName) = withContext(Dispatchers.IO) {
                 val writeResult = SafDocumentWriter.writeText(
                     context = context,

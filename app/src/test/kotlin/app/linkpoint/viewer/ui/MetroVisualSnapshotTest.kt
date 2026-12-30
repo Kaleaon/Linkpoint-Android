@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.TryOnComplexitySummary
 import app.linkpoint.core.TryOnOutfitDiff
 import app.linkpoint.core.TryOnOutfitSnapshot
@@ -209,6 +210,8 @@ object MetroVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MetroVisualSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -2159,10 +2162,6 @@ class MetroVisualSnapshotTest {
         val PLACES_FAVORITES_ID: UUID = UUID.fromString("40000000-0000-4000-8000-000000000002")
         val PLACES_LANDMARKS_ID: UUID = UUID.fromString("40000000-0000-4000-8000-000000000003")
 
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.002f,
-            ),
-        )
+        val SNAPSHOT_OPTIONS: RoborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS
     }
 }

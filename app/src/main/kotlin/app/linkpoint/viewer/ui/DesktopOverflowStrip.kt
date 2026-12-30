@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
@@ -144,5 +145,15 @@ internal fun DesktopOverflowChevronButton(
             tint = tint,
             modifier = Modifier.size(14.dp),
         )
+    }
+}
+
+@Composable
+internal fun desktopTaskbarFloaterTitle(floater: DesktopFloaterEntry): String {
+    val secondaryNumber = LpLayoutModel.inventoryInstanceNumber(floater.id)?.takeIf { it >= 2 }
+    return if (secondaryNumber != null) {
+        stringResource(R.string.inventory_window_numbered_title, secondaryNumber)
+    } else {
+        stringResource(floater.titleRes)
     }
 }

@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -35,6 +36,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
@@ -78,16 +80,18 @@ internal fun chatComposerCompactWidthThreshold(
 
 /**
  * Resolves the surface clip [Shape] for [Composer]. Uses [CutCornerShape] matching [chamferSize]
- * when [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] is active so the bar fill stays clipped inside
- * the diagonal corner brackets, and [RectangleShape] otherwise.
+ * when [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] is active, [cyberpunkChamferShape] matching
+ * [cyberpunkCutSize] when [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS] is active so the bar fill
+ * stays clipped inside the diagonal corner ticks, and [RectangleShape] otherwise.
  */
 internal fun resolveChatComposerBarShape(
     surfaceCornerFrame: SurfaceCornerFrame,
     chamferSize: Dp,
-): Shape = if (surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
-    CutCornerShape(chamferSize)
-} else {
-    RectangleShape
+    cyberpunkCutSize: Dp = CYBERPUNK_CHAMFER_CUT_SIZE,
+): Shape = when (surfaceCornerFrame) {
+    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> CutCornerShape(chamferSize)
+    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> cyberpunkChamferShape(cyberpunkCutSize)
+    else -> RectangleShape
 }
 
 /**

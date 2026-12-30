@@ -600,7 +600,9 @@ private fun LslScriptEditorDialogContent(
     }
 
     val fileTransferActions = rememberLslScriptFileTransferActions(
+        host = host,
         scope = scope,
+        assetId = assetId,
         scriptName = scriptName,
         scriptTarget = scriptTarget,
         sourceProvider = { source },
@@ -612,6 +614,7 @@ private fun LslScriptEditorDialogContent(
         isLslTarget = isLslTarget,
         preprocConfig = preprocConfig,
         preprocResult = preprocResult,
+        onPreprocResultChange = { preprocResult = it },
         preprocRunning = preprocRunning,
         pendingExportKindProvider = { pendingExportKind },
         onPendingExportKindChange = { pendingExportKind = it },
