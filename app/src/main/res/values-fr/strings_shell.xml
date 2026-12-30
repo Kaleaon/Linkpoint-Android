@@ -2386,4 +2386,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_world">Monde</string>
     <string name="tab_world_rail">Monde 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Passer au cadran d\'horloge</string>
+    <string name="time_picker_switch_to_input_cd">Passer à la saisie au clavier</string>
 </resources>

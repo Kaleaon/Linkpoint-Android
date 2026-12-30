@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -13,11 +14,13 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerColors
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerColors
 import androidx.compose.material3.TimePickerDefaults
@@ -42,6 +45,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -53,6 +57,10 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.LocalKeypadMode
+import app.linkpoint.viewer.ui.SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -95,8 +103,32 @@ fun formatPickerTimeLabel(
 }
 
 /**
- * Reusable side-by-side native date and time selector triggers backed by Material 3
- * [DatePicker] and [TimePicker] (both hosted inside [ThemedDialog]).
+ * Returns `true` when [ThemedDateTimePickerRow] should stack its date and time trigger cards
+ * vertically at full width instead of placing them side-by-side.
+ */
+internal fun shouldStackDateTimeTriggerCards(
+    availableWidth: Dp,
+    effectiveFontScale: Float,
+): Boolean = availableWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT ||
+    effectiveFontScale >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
+
+/**
+ * Returns `true` when date and time dialogs should default to Material 3 keyboard input modes
+ * (`DisplayMode.Input` and `TimeInput`) instead of touch-oriented grid/dial modes.
+ */
+internal fun shouldPreferKeyboardDateTimeInput(
+    isKeypadActive: Boolean,
+    viewportWidth: Dp,
+): Boolean = isKeypadActive ||
+    (viewportWidth > 0.dp && viewportWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT)
+
+/**
+ * Reusable native date and time selector triggers backed by Material 3 [DatePicker] and
+ * [TimePicker]/[TimeInput] (both hosted inside [ThemedDialog]).
+ *
+ * Adapts to narrow (`< 360dp`), high font scale (`>= 1.3x`), and hardware keypad devices by
+ * stacking trigger cards vertically at full width and defaulting dialogs to keyboard entry modes
+ * while preserving mode toggles for touch users.
  *
  * Keeps raw Material 3 picker components behind the `ui/components/` themed-control boundary
  * while enforcing >= 48dp touch targets, TalkBack labels, and [LocalLinkpointLook] tokens.
@@ -117,6 +149,13 @@ fun ThemedDateTimePickerRow(
     val activeLocaleTags = config.locales.toLanguageTags()
     val activeLocale = config.locales.get(0) ?: Locale.getDefault()
     val is24Hour = remember(ctx) { DateFormat.is24HourFormat(ctx) }
+    val isKeypadActive = LocalKeypadMode.current.isKeypadActive
+    val effectiveFontScale = currentEffectiveFontScale()
+    val viewportWidth = rememberWindowWidthDp()
+    val preferKeyboardInput = shouldPreferKeyboardDateTimeInput(
+        isKeypadActive = isKeypadActive,
+        viewportWidth = viewportWidth,
+    )
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
@@ -127,36 +166,79 @@ fun ThemedDateTimePickerRow(
         formatPickerTimeLabel(dateTime.toLocalTime(), is24Hour, locale = activeLocale)
     }
 
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
-    ) {
-        DateTimePickerTriggerCard(
-            label = dateLabel,
-            valueText = formattedDate,
-            icon = LinkpointIcons.Nav.History,
-            onClick = { showDatePicker = true },
-            modifier = Modifier
-                .weight(1f)
-                .testTag(dateTestTag),
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val stackVertically = shouldStackDateTimeTriggerCards(
+            availableWidth = maxWidth,
+            effectiveFontScale = effectiveFontScale,
         )
-        DateTimePickerTriggerCard(
-            label = timeLabel,
-            valueText = formattedTime,
-            icon = LinkpointIcons.Status.PresenceAway,
-            onClick = { showTimePicker = true },
-            modifier = Modifier
-                .weight(1f)
-                .testTag(timeTestTag),
-        )
+        if (stackVertically) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                DateTimePickerTriggerCard(
+                    label = dateLabel,
+                    valueText = formattedDate,
+                    icon = LinkpointIcons.Nav.History,
+                    onClick = { showDatePicker = true },
+                    compact = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(dateTestTag),
+                )
+                DateTimePickerTriggerCard(
+                    label = timeLabel,
+                    valueText = formattedTime,
+                    icon = LinkpointIcons.Status.PresenceAway,
+                    onClick = { showTimePicker = true },
+                    compact = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(timeTestTag),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.sectionSpacing),
+            ) {
+                DateTimePickerTriggerCard(
+                    label = dateLabel,
+                    valueText = formattedDate,
+                    icon = LinkpointIcons.Nav.History,
+                    onClick = { showDatePicker = true },
+                    compact = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(dateTestTag),
+                )
+                DateTimePickerTriggerCard(
+                    label = timeLabel,
+                    valueText = formattedTime,
+                    icon = LinkpointIcons.Status.PresenceAway,
+                    onClick = { showTimePicker = true },
+                    compact = false,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(timeTestTag),
+                )
+            }
+        }
     }
 
     if (showDatePicker) {
         val initialUtcMillis = remember(dateTime.toLocalDate()) {
             dateTime.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }
+        val initialDateDisplayMode = if (preferKeyboardInput) {
+            DisplayMode.Input
+        } else {
+            DisplayMode.Picker
+        }
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = initialUtcMillis,
+            initialDisplayMode = initialDateDisplayMode,
         )
         ThemedDialog(
             title = dateLabel,
@@ -199,6 +281,7 @@ fun ThemedDateTimePickerRow(
             DatePicker(
                 state = datePickerState,
                 title = null,
+                showModeToggle = true,
                 colors = resolveThemedDatePickerColors(),
             )
         }
@@ -210,10 +293,40 @@ fun ThemedDateTimePickerRow(
             initialMinute = dateTime.minute,
             is24Hour = is24Hour,
         )
+        var useTimeInput by remember(preferKeyboardInput) { mutableStateOf(preferKeyboardInput) }
+        val switchToDialCd = viewerStringResource(
+            "time_picker_switch_to_dial_cd",
+            "Switch to clock dial",
+        )
+        val switchToInputCd = viewerStringResource(
+            "time_picker_switch_to_input_cd",
+            "Switch to keyboard input",
+        )
         ThemedDialog(
             title = timeLabel,
             onDismissRequest = { showTimePicker = false },
             scrollableBody = true,
+            maxWidth = 384.dp,
+            widthFraction = if (preferKeyboardInput) 1f else 0.92f,
+            bodyHorizontalPadding = if (preferKeyboardInput) 8.dp else Dp.Unspecified,
+            headerActions = {
+                ThemedIconButton(
+                    onClick = { useTimeInput = !useTimeInput },
+                    minSize = 48.dp,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("${timeTestTag}_mode_toggle"),
+                ) {
+                    Icon(
+                        imageVector = if (useTimeInput) {
+                            LinkpointIcons.Status.PresenceAway
+                        } else {
+                            LinkpointIcons.Comms.TypingInput
+                        },
+                        contentDescription = if (useTimeInput) switchToDialCd else switchToInputCd,
+                    )
+                }
+            },
             modifier = Modifier.testTag("${timeTestTag}_dialog"),
             dismissButton = {
                 ThemedButton(
@@ -249,10 +362,17 @@ fun ThemedDateTimePickerRow(
                 modifier = Modifier.fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                TimePicker(
-                    state = timePickerState,
-                    colors = resolveThemedTimePickerColors(),
-                )
+                if (useTimeInput) {
+                    TimeInput(
+                        state = timePickerState,
+                        colors = resolveThemedTimePickerColors(),
+                    )
+                } else {
+                    TimePicker(
+                        state = timePickerState,
+                        colors = resolveThemedTimePickerColors(),
+                    )
+                }
             }
         }
     }
@@ -758,6 +878,7 @@ private fun DateTimePickerTriggerCard(
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
@@ -765,6 +886,16 @@ private fun DateTimePickerTriggerCard(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
     val shape = look.inputShape
+    val horizontalPadding = if (compact) {
+        density.listSpacing.coerceAtMost(10.dp)
+    } else {
+        density.screenPadding
+    }
+    val contentSpacing = if (compact) {
+        look.densityTokens.compactSpacing
+    } else {
+        look.densityTokens.listSpacing
+    }
     ThemedSurface(
         onClick = onClick,
         role = ThemedSurfaceRole.CARD,
@@ -789,11 +920,11 @@ private fun DateTimePickerTriggerCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = density.screenPadding,
+                    horizontal = horizontalPadding,
                     vertical = density.rowVerticalPadding,
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(contentSpacing),
         ) {
             Icon(
                 imageVector = icon,
@@ -809,7 +940,7 @@ private fun DateTimePickerTriggerCard(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = triggerColors.labelColor,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
@@ -817,7 +948,7 @@ private fun DateTimePickerTriggerCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = triggerColors.valueColor,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -15,8 +15,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
@@ -24,9 +29,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.ChromeProfile
@@ -43,6 +51,8 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.KeypadModeState
+import app.linkpoint.viewer.ui.LocalKeypadMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -726,5 +736,353 @@ class ThemedDateTimePickersRobolectricTest {
         val _ = composeRule.onNodeWithTag("hc_glass_time_confirm").assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("hc_glass_time_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun keypad320dpViewport_stacksTriggersAndDefaultsToKeyboardDateAndTimeInputs() {
+        var currentDateTime by mutableStateOf(LocalDateTime.of(2026, 11, 5, 19, 30))
+        var callbackCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(
+                    hasNoTouchscreen = true,
+                    hasDpadNavigation = true,
+                    has12KeyKeyboard = true,
+                ),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    ThemedDateTimePickerRow(
+                        dateTime = currentDateTime,
+                        onDateTimeChange = {
+                            currentDateTime = it
+                            callbackCount++
+                        },
+                        dateLabel = "Start Date",
+                        timeLabel = "Start Time",
+                        dateTestTag = "keypad_date_trigger",
+                        timeTestTag = "keypad_time_trigger",
+                    )
+                }
+            }
+        }
+
+        val dateTrigger = composeRule.onNodeWithTag("keypad_date_trigger")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val timeTrigger = composeRule.onNodeWithTag("keypad_time_trigger")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val dateBounds = dateTrigger.getBoundsInRoot()
+        val dateUnclipped = dateTrigger.getUnclippedBoundsInRoot()
+        val timeBounds = timeTrigger.getBoundsInRoot()
+        val timeUnclipped = timeTrigger.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Time trigger (${timeBounds.top}) must stack below date trigger (${dateBounds.bottom}) at 320dp",
+            timeBounds.top >= dateBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Date trigger (${dateBounds.width}) must span full 320dp width",
+            dateBounds.width >= 300.dp && dateBounds.width <= 320.dp,
+        )
+        assertTrue(
+            "Time trigger (${timeBounds.width}) must span full 320dp width",
+            timeBounds.width >= 300.dp && timeBounds.width <= 320.dp,
+        )
+        assertTrue(
+            "Date trigger must not clip horizontally (bounds=${dateBounds.width}, unclipped=${dateUnclipped.width})",
+            dateBounds.width >= dateUnclipped.width - 1.dp,
+        )
+        assertTrue(
+            "Time trigger must not clip horizontally (bounds=${timeBounds.width}, unclipped=${timeUnclipped.width})",
+            timeBounds.width >= timeUnclipped.width - 1.dp,
+        )
+
+        // Open date dialog: must default to DisplayMode.Input and commit typed date without clipping.
+        val _ = dateTrigger.performClick()
+        composeRule.waitForIdle()
+
+        val dateDialog = composeRule.onNodeWithTag("keypad_date_trigger_dialog").assertIsDisplayed()
+        val dateDialogBounds = dateDialog.getBoundsInRoot()
+        val dateDialogUnclipped = dateDialog.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Date dialog width (${dateDialogBounds.width}) must fit within 320dp viewport",
+            dateDialogBounds.width > 0.dp && dateDialogBounds.width <= 320.dp,
+        )
+        assertTrue(
+            "Date dialog must not clip horizontally (bounds=${dateDialogBounds.width}, unclipped=${dateDialogUnclipped.width})",
+            dateDialogBounds.width >= dateDialogUnclipped.width - 1.dp,
+        )
+
+        val editableMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
+        val dateInputFields = composeRule.onAllNodes(editableMatcher)
+        assertEquals(
+            "DatePicker in DisplayMode.Input must render an editable date text field by default",
+            1,
+            dateInputFields.fetchSemanticsNodes().size,
+        )
+        dateInputFields[0].assertIsDisplayed().performTextReplacement("11072026")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("keypad_date_trigger_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("keypad_date_trigger_dialog").assertDoesNotExist()
+        assertEquals(1, callbackCount)
+        assertEquals(LocalDateTime.of(2026, 11, 7, 19, 30), currentDateTime)
+
+        // Open time dialog: must default to TimeInput with unclipped bounds and >= 48dp mode toggle.
+        val _ = composeRule.onNodeWithTag("keypad_time_trigger").performClick()
+        composeRule.waitForIdle()
+
+        val timeDialog = composeRule.onNodeWithTag("keypad_time_trigger_dialog").assertIsDisplayed()
+        val timeDialogBounds = timeDialog.getBoundsInRoot()
+        val timeDialogUnclipped = timeDialog.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Time dialog width (${timeDialogBounds.width}) must fit within 320dp viewport",
+            timeDialogBounds.width > 0.dp && timeDialogBounds.width <= 320.dp,
+        )
+        assertTrue(
+            "Time dialog must not clip horizontally (bounds=${timeDialogBounds.width}, unclipped=${timeDialogUnclipped.width})",
+            timeDialogBounds.width >= timeDialogUnclipped.width - 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("keypad_time_trigger_mode_toggle")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals("Switch to clock dial")
+
+        val timeInputFields = composeRule.onAllNodes(editableMatcher)
+        assertEquals(
+            "TimeInput must render hour and minute editable fields by default at 320dp keypad mode",
+            2,
+            timeInputFields.fetchSemanticsNodes().size,
+        )
+        for (i in 0 until 2) {
+            val fieldBounds = timeInputFields[i].getBoundsInRoot()
+            val fieldUnclipped = timeInputFields[i].getUnclippedBoundsInRoot()
+            assertTrue(
+                "TimeInput field $i must have positive visible bounds (bounds=$fieldBounds, unclipped=$fieldUnclipped, dialog=$timeDialogBounds)",
+                fieldBounds.width > 0.dp && fieldBounds.height > 0.dp,
+            )
+            if (fieldUnclipped.width.isSpecified) {
+                assertTrue(
+                    "TimeInput field $i must not clip horizontally (bounds=${fieldBounds.width}, unclipped=${fieldUnclipped.width})",
+                    fieldBounds.width >= fieldUnclipped.width - 1.dp,
+                )
+            }
+            assertTrue(
+                "TimeInput field $i left (${fieldBounds.left}) must stay inside dialog left (${timeDialogBounds.left})",
+                fieldBounds.left >= timeDialogBounds.left - 1.dp,
+            )
+            assertTrue(
+                "TimeInput field $i right (${fieldBounds.right}) must stay inside dialog right (${timeDialogBounds.right})",
+                fieldBounds.right <= timeDialogBounds.right + 1.dp,
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun timePickerModeToggle_switchesBetweenTimeInputAndDialPreservingHourAndMinute() {
+        var currentDateTime by mutableStateOf(LocalDateTime.of(2026, 11, 5, 19, 30))
+        var callbackCount = 0
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalKeypadMode provides KeypadModeState(has12KeyKeyboard = true),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    ThemedDateTimePickerRow(
+                        dateTime = currentDateTime,
+                        onDateTimeChange = {
+                            currentDateTime = it
+                            callbackCount++
+                        },
+                        dateTestTag = "toggle_date_trigger",
+                        timeTestTag = "toggle_time_trigger",
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("toggle_time_trigger").performClick()
+        composeRule.waitForIdle()
+
+        val editableMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
+        val toggleButton = composeRule.onNodeWithTag("toggle_time_trigger_mode_toggle")
+        val _ = toggleButton
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals("Switch to clock dial")
+
+        // Edit hour and minute in TimeInput (08:45 in 24-hour clock, or 08:45 PM = 20:45 in 12-hour PM clock).
+        val inputFields = composeRule.onAllNodes(editableMatcher)
+        assertEquals(2, inputFields.fetchSemanticsNodes().size)
+        inputFields[0].performTextReplacement("08")
+        inputFields[1].performTextReplacement("45")
+        composeRule.waitForIdle()
+
+        // Toggle to TimePicker clock dial and verify editable fields disappear.
+        val _ = toggleButton.performClick()
+        composeRule.waitForIdle()
+        val _ = toggleButton.assertContentDescriptionEquals("Switch to keyboard input")
+        assertEquals(
+            "Switching to TimePicker dial must hide TimeInput editable fields",
+            0,
+            composeRule.onAllNodes(editableMatcher).fetchSemanticsNodes().size,
+        )
+
+        // Toggle back to TimeInput and confirm preserved hour/minute are committed.
+        val _ = toggleButton.performClick()
+        composeRule.waitForIdle()
+        val _ = toggleButton.assertContentDescriptionEquals("Switch to clock dial")
+        assertEquals(
+            "Switching back to TimeInput must restore both editable fields",
+            2,
+            composeRule.onAllNodes(editableMatcher).fetchSemanticsNodes().size,
+        )
+
+        val _ = composeRule.onNodeWithTag("toggle_time_trigger_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("toggle_time_trigger_dialog").assertDoesNotExist()
+        assertEquals(1, callbackCount)
+        assertEquals(LocalDateTime.of(2026, 11, 5, 8, 45).toLocalDate(), currentDateTime.toLocalDate())
+        assertTrue(
+            "Committed hour (${currentDateTime.hour}) must reflect edited '08' (8 in 24h or 20 in 12h PM)",
+            currentDateTime.hour == 8 || currentDateTime.hour == 20,
+        )
+        assertEquals(45, currentDateTime.minute)
+    }
+
+    @Test
+    fun highFontScale2x_stacksTriggerCardsVerticallyWithoutClippingOrOverlap() {
+        val initial = LocalDateTime.of(2026, 11, 5, 19, 30)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    ThemedDateTimePickerRow(
+                        dateTime = initial,
+                        onDateTimeChange = {},
+                        dateLabel = "Start Date",
+                        timeLabel = "Start Time",
+                        dateTestTag = "scaled_date_trigger",
+                        timeTestTag = "scaled_time_trigger",
+                    )
+                }
+            }
+        }
+
+        val dateTrigger = composeRule.onNodeWithTag("scaled_date_trigger")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val timeTrigger = composeRule.onNodeWithTag("scaled_time_trigger")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        val dateBounds = dateTrigger.getBoundsInRoot()
+        val dateUnclipped = dateTrigger.getUnclippedBoundsInRoot()
+        val timeBounds = timeTrigger.getBoundsInRoot()
+        val timeUnclipped = timeTrigger.getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "At 2.0x font scale, time trigger (${timeBounds.top}) must stack below date trigger (${dateBounds.bottom})",
+            timeBounds.top >= dateBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "At 2.0x font scale, stacked date trigger (${dateBounds.width}) must span full width",
+            dateBounds.width >= 380.dp,
+        )
+        assertTrue(
+            "At 2.0x font scale, stacked time trigger (${timeBounds.width}) must span full width",
+            timeBounds.width >= 380.dp,
+        )
+        assertTrue(
+            "At 2.0x font scale, date trigger must not clip horizontally",
+            dateBounds.width >= dateUnclipped.width - 1.dp,
+        )
+        assertTrue(
+            "At 2.0x font scale, time trigger must not clip horizontally",
+            timeBounds.width >= timeUnclipped.width - 1.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun standardViewport_keepsSideBySideTriggersAndDefaultsToDialWithInputToggle() {
+        val initial = LocalDateTime.of(2026, 11, 5, 19, 30)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                ThemedDateTimePickerRow(
+                    dateTime = initial,
+                    onDateTimeChange = {},
+                    dateTestTag = "std_date_trigger",
+                    timeTestTag = "std_time_trigger",
+                )
+            }
+        }
+
+        val dateBounds = composeRule.onNodeWithTag("std_date_trigger").assertIsDisplayed().getBoundsInRoot()
+        val timeBounds = composeRule.onNodeWithTag("std_time_trigger").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "On standard 360dp viewport at 1.0x font scale, time trigger (${timeBounds.left}) must sit beside date trigger (${dateBounds.right})",
+            timeBounds.left >= dateBounds.right - 1.dp,
+        )
+
+        // Time dialog opens in TimePicker dial mode by default with keyboard toggle available.
+        val _ = composeRule.onNodeWithTag("std_time_trigger").performClick()
+        composeRule.waitForIdle()
+
+        val editableMatcher = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
+        val toggleButton = composeRule.onNodeWithTag("std_time_trigger_mode_toggle")
+        val _ = toggleButton
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals("Switch to keyboard input")
+        assertEquals(
+            "Standard 360dp touch phone must open TimePicker dial (no TimeInput editable fields) by default",
+            0,
+            composeRule.onAllNodes(editableMatcher).fetchSemanticsNodes().size,
+        )
+
+        // Touch user can switch to keyboard input via the header mode toggle.
+        val _ = toggleButton.performClick()
+        composeRule.waitForIdle()
+        val _ = toggleButton.assertContentDescriptionEquals("Switch to clock dial")
+        assertEquals(
+            "Tapping keyboard mode toggle must render TimeInput editable fields",
+            2,
+            composeRule.onAllNodes(editableMatcher).fetchSemanticsNodes().size,
+        )
     }
 }
