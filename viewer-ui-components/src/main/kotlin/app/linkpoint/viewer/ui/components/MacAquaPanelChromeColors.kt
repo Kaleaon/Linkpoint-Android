@@ -115,3 +115,33 @@ internal fun resolveMacAquaPanelChromeColors(
         closeIconTint = headerSecondaryColor,
     )
 }
+
+internal fun PanelChromeStyle.withMacAquaChromeColors(
+    navChrome: NavChrome,
+    resolved: ResolvedLook,
+    colorScheme: ColorScheme,
+    effectivePanelSurface: Color,
+    isBeveled: Boolean,
+    glassEnabled: Boolean,
+): PanelChromeStyle {
+    val colors = resolveMacAquaPanelChromeColors(
+        navChrome = navChrome,
+        resolved = resolved,
+        colorScheme = colorScheme,
+        effectivePanelSurface = effectivePanelSurface,
+        subtitlePlacement = subtitlePlacement,
+        glassEnabled = glassEnabled,
+    )
+    if (colors == MacAquaPanelChromeColors()) return this
+    return copy(
+        titleColor = colors.titleColor.takeIf { it != Color.Unspecified } ?: titleColor,
+        bodyContentColor = colors.bodyContentColor.takeIf { it != Color.Unspecified } ?: bodyContentColor,
+        subtitleColor = colors.subtitleColor.takeIf { it != Color.Unspecified } ?: subtitleColor,
+        headerSubtitleColor = colors.headerSubtitleColor.takeIf { it != Color.Unspecified } ?: headerSubtitleColor,
+        closeIconTint = if (!isBeveled && colors.closeIconTint != Color.Unspecified) {
+            colors.closeIconTint
+        } else {
+            closeIconTint
+        },
+    )
+}

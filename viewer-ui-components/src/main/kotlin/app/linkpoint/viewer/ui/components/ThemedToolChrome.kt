@@ -418,17 +418,7 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
-    val macAquaColors = resolveMacAquaPanelChromeColors(
-        navChrome = pack.navChrome,
-        resolved = resolved,
-        colorScheme = colorScheme,
-        effectivePanelSurface = effectivePanelSurface,
-        subtitlePlacement = subtitlePlacement,
-        glassEnabled = glassEnabled,
-    )
     val titleColor = when {
-        macAquaColors.titleColor != Color.Unspecified -> macAquaColors.titleColor
-
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
@@ -444,8 +434,6 @@ fun panelChromeStyle(
         else -> headerFg
     }
     val bodyContentColor = when {
-        macAquaColors.bodyContentColor != Color.Unspecified -> macAquaColors.bodyContentColor
-
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             colorScheme.onSurface,
             listOf(orbitalBaseSurface) + orbitalPanelEnvelope,
@@ -461,8 +449,6 @@ fun panelChromeStyle(
         else -> Color.Unspecified
     }
     val subtitleColor = when {
-        macAquaColors.subtitleColor != Color.Unspecified -> macAquaColors.subtitleColor
-
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> ColorContrast.ensureMinContrastAgainstBoth(
             colorScheme.secondary,
             colorScheme.surfaceContainerHighest,
@@ -497,8 +483,6 @@ fun panelChromeStyle(
         else -> colorScheme.onSurfaceVariant
     }
     val headerSubtitleColor = when {
-        macAquaColors.headerSubtitleColor != Color.Unspecified -> macAquaColors.headerSubtitleColor
-
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             headerFg,
             effectiveHeaderBackground,
@@ -515,8 +499,6 @@ fun panelChromeStyle(
     }
     val closeIconTint = when {
         isBeveled -> colorScheme.onSurface
-
-        macAquaColors.closeIconTint != Color.Unspecified -> macAquaColors.closeIconTint
 
         look.head == HeadStyle.SWEEP || look.head == HeadStyle.TITLEBAR ||
             chromeProfile == ChromeProfile.TERMINAL_CRT ||
@@ -604,6 +586,13 @@ fun panelChromeStyle(
         bodyPadding = PaddingValues(bodyPad),
         bodySpacing = bodyGap,
         bodyContentColor = bodyContentColor,
+    ).withMacAquaChromeColors(
+        navChrome = pack.navChrome,
+        resolved = resolved,
+        colorScheme = colorScheme,
+        effectivePanelSurface = effectivePanelSurface,
+        isBeveled = isBeveled,
+        glassEnabled = glassEnabled,
     )
 }
 
