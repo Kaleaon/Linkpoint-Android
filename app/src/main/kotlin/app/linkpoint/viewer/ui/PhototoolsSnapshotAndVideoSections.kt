@@ -435,7 +435,7 @@ internal fun CustomSnapshotDimensionsRow(
                 } else {
                     cs.surfaceContainerLow
                 },
-                borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else cs.outlineVariant,
+                borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else null,
                 modifier = Modifier.size(48.dp),
             ) {
                 ThemedIconButton(
@@ -462,7 +462,6 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier.size(48.dp),
             ) {
                 ThemedIconButton(

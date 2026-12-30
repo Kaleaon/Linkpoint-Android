@@ -351,9 +351,7 @@ internal fun ParcelEditDetailsCard(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_edit_details_card"),
@@ -464,7 +462,6 @@ internal fun ParcelSharedMediaCard(
         shape = look.cardShape,
         containerColor = look.cardSurface,
         border = look.cardBorder,
-        borderColor = cs.outlineVariant,
         modifier =
         modifier
             .fillMaxWidth()
@@ -578,9 +575,7 @@ internal fun ParcelAudioPrivacyCard(
         parcelVoiceEnabled && (draft.flags and ParcelFlags.USE_ESTATE_VOICE_CHAN) == 0L
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier =
         Modifier
             .fillMaxWidth()
@@ -723,9 +718,7 @@ internal fun ParcelOwnershipAccessCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_ownership_access_card"),
@@ -793,7 +786,6 @@ private fun ParcelSummaryFieldTile(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainer,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
@@ -874,9 +866,7 @@ internal fun ParcelFlagsSummaryCard(
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("parcel_flags_card"),
@@ -920,7 +910,6 @@ private fun ParcelFlagStatusTile(
     )
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainer,
         modifier = modifier.semantics(mergeDescendants = true) {
             stateDescription = stateLabel

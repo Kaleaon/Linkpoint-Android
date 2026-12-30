@@ -42,7 +42,7 @@ internal fun WornGroupPanel(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalLinkpointLook.current.cardShape,
         containerColor = cs.surfaceContainerLowest,
         modifier = Modifier
             .fillMaxWidth()

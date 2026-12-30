@@ -504,6 +504,13 @@ internal fun createViewerHostAssetCacheManager(runtime: ViewerHostRuntime): Asse
                 perGridBytesProvider = { runtime.hypergridPassportStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
+                purgePriority = 29,
+                bytesUsedProvider = { runtime.groupNoticeComposerStoreRef?.sharedLegacyBytesOnDisk() ?: 0L },
+                perGridBytesProvider = { runtime.groupNoticeComposerStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
         ),
         onStreamingDirDeleted = { dir -> with(runtime.host) { streamingCacheRef?.deleteStreamingDirectory(dir) } },
         initialExternalLocation = effectiveInitialExternal,

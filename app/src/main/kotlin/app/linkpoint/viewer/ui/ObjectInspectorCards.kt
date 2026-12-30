@@ -914,7 +914,6 @@ internal fun ObjectInspectorHeroCard(
                     role = ThemedSurfaceRole.TILE,
                     shape = look.tileShape,
                     containerColor = cs.surfaceContainerLowest,
-                    borderColor = cs.outlineVariant,
                 ) {
                     Box(
                         modifier = Modifier.fillMaxSize(),

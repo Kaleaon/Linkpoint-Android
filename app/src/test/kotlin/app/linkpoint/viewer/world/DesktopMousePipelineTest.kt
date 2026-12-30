@@ -20,6 +20,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.tryConsumeEscapePointerCaptureRelease
 import app.linkpoint.viewer.ui.ActiveWorldTool
 import app.linkpoint.viewer.ui.WorldToolPresentationMode
+import app.linkpoint.viewer.ui.handleViewportTouchDownRecapture
 import app.linkpoint.viewer.ui.hasVisibleDesktopFloaters
 import app.linkpoint.viewer.ui.isDockedViewportPanelOpen
 import app.linkpoint.viewer.wrapKeyInterceptingWindowCallback
@@ -2576,5 +2577,68 @@ class DesktopMousePipelineTest {
         assertFalse(controller.isPointerGestureActive)
         assertEquals(yawBeforeBlockedMove, rig.yaw, 1e-5f)
         assertEquals(pitchBeforeBlockedMove, rig.pitch, 1e-5f)
+    }
+
+    @Test
+    fun viewportTouchDownRecapturesOnFirstClickDespiteStaleNonModalFloaterFocusAndRespectsModalOverlay() {
+        val rig = CameraRig().apply { selectMode(CameraMode.MOUSELOOK) }
+        val input = WorldInputController(InputConfig.DEFAULT).apply { worldActive = true }
+        val tracker = PointerCaptureStateTracker()
+        // Simulate stale desktopFloaterFocused == true before Compose recomposes after requestViewportFocus.
+        val staleDesktopFloaterFocused = true
+        var desktopModalOverlayOpen = false
+        var focusRequests = 0
+        val syncCalls = mutableListOf<Boolean>()
+
+        fun evaluatePolicy(desktopFloaterFocusedOverride: Boolean = staleDesktopFloaterFocused): Boolean = PointerCapturePolicy.shouldCapture(
+            isMouselook = rig.mode == CameraMode.MOUSELOOK,
+            worldActive = input.worldActive,
+            windowHasFocus = input.windowHasFocus.value,
+            overlayOpen = input.overlayOpen || desktopModalOverlayOpen,
+            textInputFocused = input.textInputFocused,
+            desktopFloaterFocused = desktopFloaterFocusedOverride,
+        )
+
+        // First click on the viewport with a non-modal floater focused must recapture immediately.
+        handleViewportTouchDownRecapture(
+            desktopModalOverlayOpen = desktopModalOverlayOpen,
+            pointerCaptured = input.pointerCaptured.value,
+            pointerCaptureTracker = tracker,
+            requestViewportFocus = { focusRequests++ },
+            evaluatePointerCapturePolicy = { override -> evaluatePolicy(desktopFloaterFocusedOverride = override) },
+            syncPointerCapture = { capture -> syncCalls += capture },
+        )
+        assertEquals(1, focusRequests)
+        assertEquals("First viewport click must recapture even when floater focus state is stale", listOf(true), syncCalls)
+        assertTrue(tracker.policyShouldCapture)
+
+        // Once pointer capture is already active, clicking again must not re-sync pointer capture.
+        input.setPointerCaptured(true)
+        handleViewportTouchDownRecapture(
+            desktopModalOverlayOpen = desktopModalOverlayOpen,
+            pointerCaptured = input.pointerCaptured.value,
+            pointerCaptureTracker = tracker,
+            requestViewportFocus = { focusRequests++ },
+            evaluatePointerCapturePolicy = { override -> evaluatePolicy(desktopFloaterFocusedOverride = override) },
+            syncPointerCapture = { capture -> syncCalls += capture },
+        )
+        assertEquals(2, focusRequests)
+        assertEquals("Already-captured pointer must not re-trigger syncPointerCapture", listOf(true), syncCalls)
+
+        // When a desktop modal overlay is open, viewport touch-down must not recapture.
+        input.setPointerCaptured(false)
+        desktopModalOverlayOpen = true
+        tracker.onPolicyUpdated(false)
+        handleViewportTouchDownRecapture(
+            desktopModalOverlayOpen = desktopModalOverlayOpen,
+            pointerCaptured = input.pointerCaptured.value,
+            pointerCaptureTracker = tracker,
+            requestViewportFocus = { focusRequests++ },
+            evaluatePointerCapturePolicy = { override -> evaluatePolicy(desktopFloaterFocusedOverride = override) },
+            syncPointerCapture = { capture -> syncCalls += capture },
+        )
+        assertEquals(3, focusRequests)
+        assertEquals("Modal overlay must keep viewport touch-down from recapturing pointer", listOf(true), syncCalls)
+        assertFalse(tracker.policyShouldCapture)
     }
 }

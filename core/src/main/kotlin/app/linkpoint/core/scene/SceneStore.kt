@@ -73,6 +73,47 @@ class SceneStore(
     internal val motionStates = ConcurrentHashMap<Long, MotionState>()
     internal val activeMovingIds = ConcurrentHashMap.newKeySet<Long>()
     internal val motionQueues = Array(MotionConsumer.entries.size) { BoundedMotionQueue(MAX_DIRTY_MOTION_IDS) }
+    internal val objectUpdateBlips = ObjectUpdateBlipBuffer()
+
+    /**
+     * Volatile gate synced from `RenderDebugFilter.showObjectUpdates` by active renderers.
+     * When `false` (default), packet ingest skips all blip allocation and buffering.
+     */
+    @Volatile var captureObjectUpdateBlips: Boolean = false
+
+    fun collectActiveObjectUpdateBlips(
+        nowNanos: Long = clockNanos(),
+        out: MutableList<ObjectUpdateBlip>,
+    ): Int = objectUpdateBlips.collectActive(nowNanos, out)
+
+    fun clearObjectUpdateBlips() {
+        objectUpdateBlips.clear()
+    }
+
+    internal fun recordObjectUpdateBlip(
+        x: Float,
+        y: Float,
+        z: Float,
+        kind: ObjectUpdateBlipKind,
+        nowNanos: Long = clockNanos(),
+    ) {
+        if (!captureObjectUpdateBlips) return
+        objectUpdateBlips.record(x, y, z, kind, nowNanos)
+    }
+
+    internal fun recordObjectUpdateBlipForObject(
+        obj: SimObject,
+        kind: ObjectUpdateBlipKind,
+        nowNanos: Long = clockNanos(),
+    ) {
+        if (!captureObjectUpdateBlips) return
+        val pos = FloatArray(3)
+        if (worldPosition(obj, pos, 0)) {
+            objectUpdateBlips.record(pos[0], pos[1], pos[2], kind, nowNanos)
+        } else {
+            objectUpdateBlips.record(obj.position.x, obj.position.y, obj.position.z, kind, nowNanos)
+        }
+    }
 
     private val _revision = MutableStateFlow(0L)
 
@@ -700,6 +741,7 @@ class SceneStore(
         motionStates.clear()
         activeMovingIds.clear()
         for (q in motionQueues) q.clear()
+        objectUpdateBlips.clear()
         overrides.clear()
         localLegacyMaterials.clear()
         pendingMedia.clear()
@@ -1047,6 +1089,11 @@ class SceneStore(
     fun applyOverride(payload: OverridePayload) {
         val localId = payload.localId.toLong()
         overrides[localId] = payload.faces.toMap()
+        if (captureObjectUpdateBlips) {
+            objects[localId]?.let { obj ->
+                recordObjectUpdateBlipForObject(obj, ObjectUpdateBlipKind.MATERIAL_OVERRIDE)
+            }
+        }
         bumpStructuralVersion()
         val selfId = currentSelfAvatarId()
         if (isSelfAvatarOrDescendant(objects[localId], selfId, currentSelfLocalId(selfId))) {

@@ -58,9 +58,7 @@ internal fun WornAttachmentRowCard(
     ThemedSurface(
         onClick = onOpenActions,
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.small,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .semantics {
                 role = Role.Button
@@ -92,7 +90,6 @@ internal fun WornAttachmentRowCard(
                         if (isHud) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
-                                shape = MaterialTheme.shapes.extraSmall,
                                 containerColor = cs.secondaryContainer,
                                 modifier = Modifier.testTag("cof_attachment_hud_badge_${entry.testTagId}"),
                             ) {

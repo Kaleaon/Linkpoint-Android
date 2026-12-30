@@ -27,11 +27,7 @@ class AdaptiveFrameGovernor(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
 ) {
-    enum class BudgetTier(val level: Int, val label: String) {
-        FULL(0, "Full"),
-        BALANCED(1, "Balanced"),
-        CONSERVE(2, "Conserve"),
-    }
+    typealias BudgetTier = app.linkpoint.viewer.world.shared.BudgetTier
 
     data class BudgetSnapshot(
         val tier: BudgetTier,
@@ -126,6 +122,7 @@ class AdaptiveFrameGovernor(
             RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR
         },
         val degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.DEFAULT,
+        val avatarLodScaleMultiplier: Float = lodScaleMultiplier,
     ) {
         /**
          * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
@@ -333,6 +330,7 @@ class AdaptiveFrameGovernor(
                 maxUploadBytesPerFrame = 4L * 1024L * 1024L,
                 maxCreatePerSync = 28,
                 lodScaleMultiplier = 1.0f,
+                avatarLodScaleMultiplier = 1.0f,
                 maxParticles = 1536,
                 particleStepDivisor = 1,
                 distantDiscardBoost = 0,
@@ -383,6 +381,11 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.72f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.92f
                 }
+                val avatarLodScaleMultiplier = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.84f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 1.0f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.72f
+                }
                 val avatarComplexityScale = when (degradationPriority) {
                     GovernorDegradationPriority.BALANCED -> 0.75f
                     GovernorDegradationPriority.PROTECT_AVATARS -> 1.0f
@@ -403,6 +406,7 @@ class AdaptiveFrameGovernor(
                     maxUploadBytesPerFrame = 2L * 1024L * 1024L,
                     maxCreatePerSync = 14,
                     lodScaleMultiplier = lodScaleMultiplier,
+                    avatarLodScaleMultiplier = avatarLodScaleMultiplier,
                     maxParticles = 768,
                     particleStepDivisor = 2,
                     distantDiscardBoost = 1,
@@ -452,6 +456,11 @@ class AdaptiveFrameGovernor(
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.58f
                     GovernorDegradationPriority.PROTECT_WORLD -> 0.76f
                 }
+                val avatarLodScaleMultiplier = when (degradationPriority) {
+                    GovernorDegradationPriority.BALANCED -> 0.68f
+                    GovernorDegradationPriority.PROTECT_AVATARS -> 0.85f
+                    GovernorDegradationPriority.PROTECT_WORLD -> 0.58f
+                }
                 val avatarComplexityScale = when (degradationPriority) {
                     GovernorDegradationPriority.BALANCED -> 0.50f
                     GovernorDegradationPriority.PROTECT_AVATARS -> 0.70f
@@ -479,6 +488,7 @@ class AdaptiveFrameGovernor(
                     maxUploadBytesPerFrame = 1L * 1024L * 1024L,
                     maxCreatePerSync = 8,
                     lodScaleMultiplier = lodScaleMultiplier,
+                    avatarLodScaleMultiplier = avatarLodScaleMultiplier,
                     maxParticles = 384,
                     particleStepDivisor = 3,
                     distantDiscardBoost = 2,

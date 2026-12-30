@@ -13,6 +13,10 @@ internal class RlvaRestrictionStore {
     private val exceptionsByObject = ConcurrentHashMap<UUID, MutableSet<String>>()
 
     fun apply(objectId: UUID, behaviour: String, normOption: String, param: String) {
+        val _ = applyAndReportChange(objectId, behaviour, normOption, param)
+    }
+
+    fun applyAndReportChange(objectId: UUID, behaviour: String, normOption: String, param: String): Boolean {
         val b = behaviour.lowercase()
         val normParam = param.lowercase()
         val key = if (normOption.isEmpty()) b else "$b:$normOption"
@@ -20,22 +24,24 @@ internal class RlvaRestrictionStore {
             b in EXCEPTION_CAPABLE_BEHAVIOURS &&
             (normParam == "n" || normParam == "y" || normParam == "add" || normParam == "rem")
         val targetMap = if (isExceptionParam) exceptionsByObject else restrictionsByObject
+        var changed = false
         when (normParam) {
             "n", "add" -> {
                 val _ = targetMap.compute(objectId) { _, existing ->
                     val set = existing ?: ConcurrentHashMap.newKeySet()
-                    val _ = set.add(key)
+                    if (set.add(key)) changed = true
                     set
                 }
             }
 
             "y", "rem" -> {
                 val _ = targetMap.computeIfPresent(objectId) { _, set ->
-                    val _ = set.remove(key)
+                    if (set.remove(key)) changed = true
                     if (set.isEmpty()) null else set
                 }
             }
         }
+        return changed
     }
 
     fun clearObject(objectId: UUID) {

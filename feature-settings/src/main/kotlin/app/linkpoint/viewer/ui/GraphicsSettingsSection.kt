@@ -84,6 +84,7 @@ import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
@@ -574,7 +575,7 @@ fun GraphicsSettingsPanel(
                         role = ThemedSurfaceRole.BADGE,
                         shape = SettingsThemeStyle.badgeShape(layout),
                         containerColor = if (isCurrent) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                        borderColor = if (isCurrent) panelAccent else cs.outlineVariant,
+                        borderColor = if (isCurrent) panelAccent else null,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -857,20 +858,25 @@ fun GraphicsSettingsPanel(
                     },
                     sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
                 )
+                val clampedMaxArc = RenderSettingBounds.clampMaxAvatarComplexity(maxArc)
+                val maxArcUnlimitedLabel = viewerStringResource(
+                    "settings_graphics_max_non_impostor_avatars_unlimited",
+                    "Unlimited",
+                )
                 val effectiveMaxArc = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
-                    userMaxAvatarComplexity = maxArc,
+                    userMaxAvatarComplexity = clampedMaxArc,
                     avatarComplexityScale = activeGovernorBudget.avatarComplexityScale,
                     deviceTier = deviceTier,
                 )
-                val maxArcScaledDown = (maxArc > 0 && effectiveMaxArc in 1 until maxArc) ||
-                    (maxArc <= 0 && effectiveMaxArc > 0)
+                val maxArcScaledDown = (clampedMaxArc > 0 && effectiveMaxArc in 1 until clampedMaxArc) ||
+                    (clampedMaxArc <= 0 && effectiveMaxArc > 0)
                 val maxArcBadgeLabel = controlCap.sliderGovernorBadgeKey(maxArcScaledDown)?.localizedLabel()
                 val maxArcEffectiveLabel = if (maxArcBadgeLabel != null) {
                     viewerStringResource(
                         "settings_graphics_slider_effective_value",
                         "%1\$s (active %2\$s)",
-                        "$maxArc ARC",
-                        "$effectiveMaxArc ARC",
+                        formatMaxAvatarComplexityLabel(clampedMaxArc, maxArcUnlimitedLabel),
+                        formatMaxAvatarComplexityLabel(effectiveMaxArc, maxArcUnlimitedLabel),
                     )
                 } else {
                     null
@@ -878,11 +884,18 @@ fun GraphicsSettingsPanel(
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_max_arc_label", "Max Avatar Complexity (ARC)"),
                     summary = viewerStringResource("settings_graphics_max_arc_summary", "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate"),
-                    value = maxArc.toFloat(),
-                    onValueChange = { host.setMaxAvatarComplexity(it.toInt()) },
-                    valueRange = 20_000f..350_000f,
+                    value = maxAvatarComplexityToSliderValue(clampedMaxArc),
+                    onValueChange = { host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(it)) },
+                    valueRange = MAX_AVATAR_COMPLEXITY_SLIDER_MIN..MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
                     unit = SliderValueUnit.INTEGER,
-                    valueFormatter = { maxArcEffectiveLabel ?: "${it.roundToInt()} ARC" },
+                    valueFormatter = { sliderValue ->
+                        val mapped = sliderValueToMaxAvatarComplexity(sliderValue)
+                        if (mapped == clampedMaxArc && maxArcEffectiveLabel != null) {
+                            maxArcEffectiveLabel
+                        } else {
+                            formatMaxAvatarComplexityLabel(mapped, maxArcUnlimitedLabel)
+                        }
+                    },
                     titleAccessory = maxArcBadgeLabel?.let { badgeLabel ->
                         {
                             BackendCapabilityBadge(
@@ -933,6 +946,8 @@ fun GraphicsSettingsPanel(
                     effectiveWorldDrawDistanceMeters = avatarQualityState.effectiveWorldDrawDistanceMeters,
                     worldDrawDistanceScaledDown = avatarQualityState.worldDrawDistanceScaledDown,
                     governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
+                    pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
+                    pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
                 )
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),
@@ -1520,7 +1535,6 @@ fun TelemetryPreviewTile(
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Column(
