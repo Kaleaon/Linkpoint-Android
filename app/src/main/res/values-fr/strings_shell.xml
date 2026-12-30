@@ -1818,6 +1818,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_custom_profile">— Profil personnalisé —</string>
     <string name="shell_login_custom_region_or_slurl">Région personnalisée ou SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // ACCÈS GRILLE</string>
+    <string name="shell_login_delete_active_custom_grid_error">Déconnectez-vous ou annulez la reconnexion avant de supprimer une grille personnalisée active.</string>
     <string name="shell_login_delete_grid_cd">Supprimer %1$s</string>
     <string name="shell_login_destination">Destination: %1$s</string>
     <string name="shell_login_edit_grid_cd">Modifier %1$s</string>
@@ -1902,6 +1903,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_start_custom_placeholder">Région personnalisée ou SLurl</string>
     <string name="shell_login_start_favorites">Favoris</string>
     <string name="shell_login_start_recent_locations">Lieux récents</string>
+    <string name="shell_login_start_region_prefix">Région : %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · ACCÈS AU GRID</string>
     <string name="shell_login_tab_sign_in">Connexion</string>
     <string name="shell_login_tab_splash_destinations">Accueil et destinations</string>
@@ -2379,4 +2381,6 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="tab_transactions">Transactions</string>
     <string name="tab_world">Monde</string>
     <string name="tab_world_rail">Monde 3D</string>
+    <string name="time_picker_switch_to_dial_cd">Passer au cadran d\'horloge</string>
+    <string name="time_picker_switch_to_input_cd">Passer à la saisie texte</string>
 </resources>

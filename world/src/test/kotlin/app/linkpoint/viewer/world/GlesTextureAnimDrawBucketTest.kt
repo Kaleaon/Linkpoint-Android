@@ -15,7 +15,10 @@ import app.linkpoint.viewer.world.gles.DRAW_UV_SCRATCH_SIZE
 import app.linkpoint.viewer.world.gles.DRAW_UV_SIN_ROT
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
+import app.linkpoint.viewer.world.gles.GlesHudFaceCandidate
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
+import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.gles.evaluateDrawItemUv
@@ -351,5 +354,249 @@ class GlesTextureAnimDrawBucketTest {
         val expectedFrame0 = oneShot.applyTo(baseApp, 0, 0f)
         assertEquals(expectedFrame0.offsetU, scratch[DRAW_UV_OFFSET_U], 1e-6f)
         assertEquals(expectedFrame0.offsetV, scratch[DRAW_UV_OFFSET_V], 1e-6f)
+    }
+
+    @Test
+    fun evaluateDrawItemUvBindsStaticBaseUvsBeyondMaxDistanceAndAccountsForBoundingRadius() {
+        val smoothRotate =
+            TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH or TextureAnimParams.ROTATE,
+                face = TextureAnimParams.ALL_SIDES,
+                sizeX = 1,
+                sizeY = 1,
+                start = 0f,
+                length = 6.2831855f,
+                rate = 1f,
+            )
+        val farMatrix = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[12] = 60f
+            this[15] = 1f
+        }
+        val farSmall = makeItem(
+            localId = 101L,
+            faceIndex = 0,
+            anim = smoothRotate,
+            repeatU = 2f,
+            repeatV = 3f,
+            offsetU = 0.25f,
+            offsetV = -0.1f,
+            baseRotation = 0.4f,
+        ).copy(modelMatrix = farMatrix, worldBoundingRadius = 1f)
+        val farLarge = farSmall.copy(localId = 102L, worldBoundingRadius = 25f)
+        val scratch = FloatArray(DRAW_UV_SCRATCH_SIZE)
+
+        // Small prim at 60m > 40m + 1m falls back to static base UVs.
+        evaluateDrawItemUv(
+            item = farSmall,
+            elapsedSeconds = 1.25f,
+            outUv = scratch,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            frameIndex = 0L,
+            stepDivisor = 1,
+            maxDistanceMeters = 40f,
+        )
+        assertEquals(farSmall.repeatU, scratch[DRAW_UV_REPEAT_U], 1e-6f)
+        assertEquals(farSmall.repeatV, scratch[DRAW_UV_REPEAT_V], 1e-6f)
+        assertEquals(farSmall.offsetU, scratch[DRAW_UV_OFFSET_U], 1e-6f)
+        assertEquals(farSmall.offsetV, scratch[DRAW_UV_OFFSET_V], 1e-6f)
+        assertEquals(farSmall.cosRot, scratch[DRAW_UV_COS_ROT], 1e-6f)
+        assertEquals(farSmall.sinRot, scratch[DRAW_UV_SIN_ROT], 1e-6f)
+
+        // Large prim at 60m <= 40m + 25m stays animated.
+        evaluateDrawItemUv(
+            item = farLarge,
+            elapsedSeconds = 1.25f,
+            outUv = scratch,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            frameIndex = 0L,
+            stepDivisor = 1,
+            maxDistanceMeters = 40f,
+        )
+        assertEquals(cos(0.4f + 1.25f), scratch[DRAW_UV_COS_ROT], 1e-5f)
+        assertEquals(sin(0.4f + 1.25f), scratch[DRAW_UV_SIN_ROT], 1e-5f)
+    }
+
+    @Test
+    fun evaluateDrawItemUvReusesCachedAnimatedUvsOnSkippedCadenceFramesWithoutFlicker() {
+        val slideAnim =
+            TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+                face = TextureAnimParams.ALL_SIDES,
+                sizeX = 1,
+                sizeY = 1,
+                start = 0f,
+                length = 1f,
+                rate = 0.2f,
+            )
+        // localId = 3 -> slot 0 under stepDivisor = 3 (steps on frames 0, 3, 6, ...).
+        val item = makeItem(localId = 3L, faceIndex = 0, anim = slideAnim, offsetU = 0.1f)
+        val scratch = FloatArray(DRAW_UV_SCRATCH_SIZE)
+
+        // Frame 0: active cadence slot -> evaluates t = 1.0s (offsetU = 0.1 + 0.2 = 0.3).
+        evaluateDrawItemUv(
+            item = item,
+            elapsedSeconds = 1.0f,
+            outUv = scratch,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            frameIndex = 0L,
+            stepDivisor = 3,
+            maxDistanceMeters = 48f,
+        )
+        assertEquals(0.3f, scratch[DRAW_UV_OFFSET_U], 1e-5f)
+
+        // Frames 1 and 2: off-cadence -> must reuse cached 0.3f rather than flickering back to base 0.1f or advancing.
+        for (skippedFrame in 1L..2L) {
+            evaluateDrawItemUv(
+                item = item,
+                elapsedSeconds = 1.0f + skippedFrame * 0.5f,
+                outUv = scratch,
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                frameIndex = skippedFrame,
+                stepDivisor = 3,
+                maxDistanceMeters = 48f,
+            )
+            assertEquals("Skipped frame $skippedFrame must reuse cached animated UV", 0.3f, scratch[DRAW_UV_OFFSET_U], 1e-5f)
+        }
+
+        // Frame 3: active cadence slot again -> advances to t = 2.5s (offsetU = 0.1 + 0.5 = 0.6).
+        evaluateDrawItemUv(
+            item = item,
+            elapsedSeconds = 2.5f,
+            outUv = scratch,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            frameIndex = 3L,
+            stepDivisor = 3,
+            maxDistanceMeters = 48f,
+        )
+        assertEquals(0.6f, scratch[DRAW_UV_OFFSET_U], 1e-5f)
+    }
+
+    @Test
+    fun glesHudDrawPlannerRefreshAnimatedUvsStaggersByDivisorWithZeroAllocations() {
+        val slideAnim =
+            TextureAnimParams(
+                mode = TextureAnimParams.ANIM_ON or TextureAnimParams.LOOP or TextureAnimParams.SMOOTH,
+                face = 0,
+                sizeX = 1,
+                sizeY = 1,
+                start = 0f,
+                length = 1f,
+                rate = 0.25f,
+            )
+        val baseApp =
+            FaceAppearance(
+                textureId = UUID(0L, 42L),
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                offsetU = 0f,
+                offsetV = 0f,
+                rotation = 0f,
+                glow = 0f,
+            )
+        val identity = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+        }
+        val scratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+        val plan =
+            GlesHudDrawPlanner.plan(
+                candidates = listOf(
+                    GlesHudFaceCandidate(
+                        orderIndex = 0,
+                        viewZ = 0f,
+                        modelMatrix = identity,
+                        mesh = "hud-slot-0",
+                        appearance = baseApp,
+                        faceIndex = 0,
+                        textureAnim = slideAnim,
+                        localId = 100L, // 100 % 2 == 0
+                    ),
+                    GlesHudFaceCandidate(
+                        orderIndex = 1,
+                        viewZ = 0f,
+                        modelMatrix = identity,
+                        mesh = "hud-slot-1",
+                        appearance = baseApp,
+                        faceIndex = 0,
+                        textureAnim = slideAnim,
+                        localId = 101L, // 101 % 2 == 1
+                    ),
+                ),
+                whiteTextureId = 1,
+                resolveTexture = { GlesTexture(glId = 7, hasAlpha = false, width = 32, height = 32) },
+                elapsedSeconds = 0f,
+                uvScratch = scratch,
+            )
+        val cmd0 = plan.animatedCommands[0]
+        val cmd1 = plan.animatedCommands[1]
+
+        // Frame 0 with divisor 2 updates only cmd0 (slot 0); cmd1 retains 0f.
+        GlesHudDrawPlanner.refreshAnimatedUvs(
+            plan = plan,
+            elapsedSeconds = 1.0f,
+            uvScratch = scratch,
+            frameIndex = 0L,
+            stepDivisor = 2,
+        )
+        assertEquals(0.25f, cmd0.offsetU, 1e-5f)
+        assertEquals(0f, cmd1.offsetU, 1e-5f)
+
+        // Frame 1 with divisor 2 updates only cmd1 (slot 1); cmd0 retains 0.25f.
+        GlesHudDrawPlanner.refreshAnimatedUvs(
+            plan = plan,
+            elapsedSeconds = 2.0f,
+            uvScratch = scratch,
+            frameIndex = 1L,
+            stepDivisor = 2,
+        )
+        assertEquals(0.25f, cmd0.offsetU, 1e-5f)
+        assertEquals(0.50f, cmd1.offsetU, 1e-5f)
+
+        // Verify zero steady-state heap allocations in refreshAnimatedUvs.
+        val threadBean = java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
+        val canMeasureAlloc = threadBean != null && threadBean.isThreadAllocatedMemorySupported && threadBean.isThreadAllocatedMemoryEnabled
+        if (canMeasureAlloc) {
+            for (w in 0 until 60) {
+                GlesHudDrawPlanner.refreshAnimatedUvs(
+                    plan = plan,
+                    elapsedSeconds = w * 0.016f,
+                    uvScratch = scratch,
+                    frameIndex = w.toLong(),
+                    stepDivisor = 1,
+                )
+            }
+            var minAlloc = Long.MAX_VALUE
+            for (pass in 0 until 3) {
+                val start = threadBean.currentThreadAllocatedBytes
+                for (f in 0 until 120) {
+                    GlesHudDrawPlanner.refreshAnimatedUvs(
+                        plan = plan,
+                        elapsedSeconds = (60 + f) * 0.016f,
+                        uvScratch = scratch,
+                        frameIndex = (60 + f).toLong(),
+                        stepDivisor = 1,
+                    )
+                }
+                val delta = threadBean.currentThreadAllocatedBytes - start
+                if (delta < minAlloc) minAlloc = delta
+            }
+            assertEquals("Expected zero steady-state heap allocations in GlesHudDrawPlanner.refreshAnimatedUvs", 0L, minAlloc)
+        }
     }
 }

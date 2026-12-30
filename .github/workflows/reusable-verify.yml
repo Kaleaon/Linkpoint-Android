@@ -45,27 +45,38 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      code: ${{ steps.changes.outputs.code }}
-      ci_helpers: ${{ steps.changes.outputs.ci_helpers }}
-      firestore_rules: ${{ steps.changes.outputs.firestore_rules }}
-      spotless: ${{ steps.changes.outputs.spotless }}
-      spotless_full: ${{ steps.changes.outputs.spotless_full }}
-      android_spotless: ${{ steps.changes.outputs.android_spotless }}
-      core: ${{ steps.changes.outputs.core }}
-      mockgrid: ${{ steps.changes.outputs.mockgrid }}
-      jvm_gradle: ${{ steps.changes.outputs.jvm_gradle }}
-      jvm_tests: ${{ steps.changes.outputs.jvm_tests }}
-      app: ${{ steps.changes.outputs.app }}
-      wear: ${{ steps.changes.outputs.wear }}
-      filament_matc: ${{ steps.changes.outputs.filament_matc }}
-      app_build: ${{ steps.changes.outputs.app_build }}
-      app_instrumentation: ${{ steps.changes.outputs.app_instrumentation }}
-      import_build: ${{ steps.changes.outputs.import_build }}
-      benchmarks: ${{ steps.changes.outputs.benchmarks }}
-      sensitive: ${{ steps.changes.outputs.sensitive }}
-      sensitive_categories: ${{ steps.changes.outputs.sensitive_categories }}
-      automerge_eligible: ${{ steps.changes.outputs.automerge_eligible }}
+      duplicate_pr: ${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}
+      code: ${{ steps.changes.outputs.code || 'false' }}
+      ci_helpers: ${{ steps.changes.outputs.ci_helpers || 'false' }}
+      firestore_rules: ${{ steps.changes.outputs.firestore_rules || 'false' }}
+      spotless: ${{ steps.changes.outputs.spotless || 'false' }}
+      spotless_full: ${{ steps.changes.outputs.spotless_full || 'false' }}
+      android_spotless: ${{ steps.changes.outputs.android_spotless || 'false' }}
+      core: ${{ steps.changes.outputs.core || 'false' }}
+      mockgrid: ${{ steps.changes.outputs.mockgrid || 'false' }}
+      jvm_gradle: ${{ steps.changes.outputs.jvm_gradle || 'false' }}
+      jvm_tests: ${{ steps.changes.outputs.jvm_tests || 'false' }}
+      app: ${{ steps.changes.outputs.app || 'false' }}
+      wear: ${{ steps.changes.outputs.wear || 'false' }}
+      filament_matc: ${{ steps.changes.outputs.filament_matc || 'false' }}
+      app_build: ${{ steps.changes.outputs.app_build || 'false' }}
+      app_instrumentation: ${{ steps.changes.outputs.app_instrumentation || 'false' }}
+      import_build: ${{ steps.changes.outputs.import_build || 'false' }}
+      benchmarks: ${{ steps.changes.outputs.benchmarks || 'false' }}
+      sensitive: ${{ steps.changes.outputs.sensitive || 'false' }}
+      sensitive_categories: ${{ steps.changes.outputs.sensitive_categories || '' }}
+      automerge_eligible: ${{ steps.changes.outputs.automerge_eligible || 'false' }}
     steps:
+      - name: Fail closed on duplicate-pr label
+        id: duplicate-guard
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'duplicate-pr')
+        run: |
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            echo "duplicate_pr=true" >> "${GITHUB_OUTPUT}"
+          fi
+          echo "::error::Verify Gate failed closed because this pull request carries the 'duplicate-pr' label. Remove 'duplicate-pr' after closing the canonical PR to re-run verification."
+          exit 1
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -395,13 +406,13 @@ jobs:
               )
             fi
           }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP:-/tmp}/build-cache-before.txt"
           BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP:-/tmp}/build-cache-after.txt"
           : > "$BUILD_CACHE_BEFORE_FILE"
           if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
           fi
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           echo "Running Gradle tasks: ${GRADLE_ARGS[*]}"
           GRADLE_RC=0
           ./gradlew "${GRADLE_ARGS[@]}" \
@@ -418,11 +429,11 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Produced ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (core)."
-          if [ "$NEW_BUILD_CACHE_ENTRIES" -gt 0 ]; then
-            echo "has_new_build_cache_entries=true" >> "$GITHUB_OUTPUT"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (core)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_new_build_cache_entries=false" >> "$GITHUB_OUTPUT"
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -471,11 +482,11 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prune local Gradle build cache (core)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_build_cache == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 128
 
       - name: Save shared Gradle build cache (core)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.core-mockgrid-tests.outputs.save_build_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -611,13 +622,13 @@ jobs:
               )
             fi
           }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
           BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
           : > "$BUILD_CACHE_BEFORE_FILE"
           if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
           fi
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
@@ -646,11 +657,11 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Produced ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (android-spotless)."
-          if [ "$NEW_BUILD_CACHE_ENTRIES" -gt 0 ]; then
-            echo "has_new_build_cache_entries=true" >> "$GITHUB_OUTPUT"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (android-spotless)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_new_build_cache_entries=false" >> "$GITHUB_OUTPUT"
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ "${RATCHET_FROM}" = "none" ] && [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -661,11 +672,11 @@ jobs:
           exit "$GRADLE_RC"
 
       - name: Prune local Gradle build cache (android-spotless)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.android-spotless.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.android-spotless.outputs.save_build_cache == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 64
 
       - name: Save shared Gradle build cache (android-spotless)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.android-spotless.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.android-spotless.outputs.save_build_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -809,11 +820,11 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BEFORE_FILE" "$AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Produced ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-debug)."
-          if [ "$NEW_BUILD_CACHE_ENTRIES" -gt 0 ]; then
-            echo "has_new_build_cache_entries=true" >> "$GITHUB_OUTPUT"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-debug)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_new_build_cache_entries=false" >> "$GITHUB_OUTPUT"
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -865,11 +876,11 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prune local Gradle build cache (app-debug)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-compile-debug.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-compile-debug.outputs.save_build_cache == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 750
 
       - name: Save shared Gradle build cache (app-debug)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-compile-debug.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-compile-debug.outputs.save_build_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -1607,13 +1618,13 @@ jobs:
               )
             fi
           }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
           BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
           : > "$BUILD_CACHE_BEFORE_FILE"
           if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
           fi
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
@@ -1631,11 +1642,11 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Produced ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-lint-debug)."
-          if [ "$NEW_BUILD_CACHE_ENTRIES" -gt 0 ]; then
-            echo "has_new_build_cache_entries=true" >> "$GITHUB_OUTPUT"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-lint-debug)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_new_build_cache_entries=false" >> "$GITHUB_OUTPUT"
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -1656,7 +1667,7 @@ jobs:
 
       - name: Package dedicated Gradle lint build-cache delta (app-lint-debug)
         id: package-lint-build-cache-delta
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_build_cache == 'true'
         run: |
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
@@ -1685,11 +1696,11 @@ jobs:
           fi
 
       - name: Prune dedicated Gradle lint build-cache delta (app-lint-debug)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.has_new_build_cache_entries == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 128
 
       - name: Save dedicated Gradle lint build cache (app-lint-debug)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.has_new_build_cache_entries == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/lint-build-cache-delta
@@ -1820,13 +1831,13 @@ jobs:
               )
             fi
           }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
           BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
           : > "$BUILD_CACHE_BEFORE_FILE"
           if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
           fi
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
@@ -1853,11 +1864,11 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Produced ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (lib-lint-debug)."
-          if [ "$NEW_BUILD_CACHE_ENTRIES" -gt 0 ]; then
-            echo "has_new_build_cache_entries=true" >> "$GITHUB_OUTPUT"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (lib-lint-debug)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_new_build_cache_entries=false" >> "$GITHUB_OUTPUT"
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -1887,7 +1898,7 @@ jobs:
 
       - name: Package dedicated Gradle lint build-cache delta (lib-lint-debug)
         id: package-lint-build-cache-delta
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_build_cache == 'true'
         run: |
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
@@ -1916,11 +1927,11 @@ jobs:
           fi
 
       - name: Prune dedicated Gradle lint build-cache delta (lib-lint-debug)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.has_new_build_cache_entries == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 128
 
       - name: Save dedicated Gradle lint build cache (lib-lint-debug)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.has_new_build_cache_entries == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.lib-lint-debug-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/lint-build-cache-delta
@@ -2034,13 +2045,13 @@ jobs:
               )
             fi
           }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
           BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
           : > "$BUILD_CACHE_BEFORE_FILE"
           if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
           fi
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
@@ -2069,11 +2080,11 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Produced ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-lint-release)."
-          if [ "$NEW_BUILD_CACHE_ENTRIES" -gt 0 ]; then
-            echo "has_new_build_cache_entries=true" >> "$GITHUB_OUTPUT"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-lint-release)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_new_build_cache_entries=false" >> "$GITHUB_OUTPUT"
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -2104,7 +2115,7 @@ jobs:
 
       - name: Package dedicated Gradle lint build-cache delta (app-lint-release)
         id: package-lint-build-cache-delta
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true'
         run: |
           set -euo pipefail
           BEFORE_FILE="${RUNNER_TEMP}/shared-build-cache-before.txt"
@@ -2133,11 +2144,11 @@ jobs:
           fi
 
       - name: Prune dedicated Gradle lint build-cache delta (app-lint-release)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.has_new_build_cache_entries == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir "${RUNNER_TEMP}/lint-build-cache-delta" --max-age-days 3 --max-size-mb 192
 
       - name: Save dedicated Gradle lint build cache (app-lint-release)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.has_new_build_cache_entries == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-lint-build-cache.outcome == 'success' && steps.restore-lint-build-cache.outputs.cache-hit != 'true' && steps.app-lint-release-gradle.outputs.save_build_cache == 'true' && steps.package-lint-build-cache-delta.outputs.has_entries == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/lint-build-cache-delta
@@ -2238,13 +2249,13 @@ jobs:
               )
             fi
           }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
           BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
           : > "$BUILD_CACHE_BEFORE_FILE"
           if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
           fi
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
@@ -2261,11 +2272,11 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Produced ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-build)."
-          if [ "$NEW_BUILD_CACHE_ENTRIES" -gt 0 ]; then
-            echo "has_new_build_cache_entries=true" >> "$GITHUB_OUTPUT"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-build)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_new_build_cache_entries=false" >> "$GITHUB_OUTPUT"
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -2326,11 +2337,11 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prune local Gradle build cache (app-build)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.save_build_cache == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 384
 
       - name: Save shared Gradle build cache (app-build)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-build-gradle.outputs.save_build_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -2969,13 +2980,13 @@ jobs:
               )
             fi
           }
-          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
           BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
           : > "$BUILD_CACHE_BEFORE_FILE"
           if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
           fi
+          CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           RUN_RELEASE=false
           DAEMON_FLAG="--no-daemon"
           if [ "${GITHUB_EVENT_NAME}" != "pull_request" ] && [ "${ASSEMBLE_APKS}" = "true" ]; then
@@ -3026,11 +3037,11 @@ jobs:
             find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
           fi
           NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
-          echo "Produced ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (wear-test)."
-          if [ "$NEW_BUILD_CACHE_ENTRIES" -gt 0 ]; then
-            echo "has_new_build_cache_entries=true" >> "$GITHUB_OUTPUT"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (wear-test)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_new_build_cache_entries=false" >> "$GITHUB_OUTPUT"
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
           fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
@@ -3066,11 +3077,11 @@ jobs:
           if-no-files-found: ignore
 
       - name: Prune local Gradle build cache (wear-test)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.wear-tests.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.wear-tests.outputs.save_build_cache == 'true'
         run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 128
 
       - name: Save shared Gradle build cache (wear-test)
-        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.wear-tests.outputs.has_new_build_cache_entries == 'true'
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.wear-tests.outputs.save_build_cache == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -3665,6 +3676,7 @@ jobs:
     steps:
       - name: Verify reusable-verify workflow outcome
         env:
+          DUPLICATE_PR: ${{ needs.detect-changes.outputs.duplicate_pr }}
           DETECT_CHANGES_RESULT: ${{ needs.detect-changes.result }}
           REPO_GUARDRAILS_RESULT: ${{ needs.repo-guardrails.result }}
           RUN_CI_HELPER_TESTS: ${{ needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
@@ -3723,6 +3735,11 @@ jobs:
           echo "wear-test-and-lint: expected=${RUN_WEAR_TEST_LINT} result=${WEAR_TEST_LINT_RESULT}"
           echo "import-build-compile: expected=${RUN_IMPORT_BUILD} result=${IMPORT_BUILD_RESULT}"
           echo "benchmarks: expected=${RUN_BENCHMARKS} result=${BENCHMARKS_RESULT}"
+
+          if [ "${DUPLICATE_PR:-false}" = "true" ]; then
+            echo "::error::Verify Gate failed closed because this pull request carries the 'duplicate-pr' label. Remove 'duplicate-pr' after closing the canonical PR to re-run verification." >&2
+            exit 1
+          fi
 
           if [ "${DETECT_CHANGES_RESULT}" != "success" ]; then
             echo "Detect Changes job did not succeed (${DETECT_CHANGES_RESULT})." >&2
