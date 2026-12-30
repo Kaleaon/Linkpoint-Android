@@ -101,7 +101,12 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      and saveFocusedChild() calls across production Kotlin roots outside
      AccessibleFocusAndTextField.kt and explicit runCatching/try guards
      (Android View.requestFocus() and audio focus calls remain exempt).
- 25. Unconfigured search, filter, and find ThemedTextField inputs across UI
+ 25. Direct classifyLinkpointWindowClass(...) calls inside World HUD overlay
+     host files (app/src/main/kotlin/app/linkpoint/viewer/ui/World*.kt) outside
+     WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST (enforcing window-level
+     currentLinkpointWindowClass() instead of classifying BoxWithConstraints
+     pane bounds).
+ 26. Unconfigured search, filter, and find ThemedTextField inputs across UI
      roots (app, feature-settings, feature-build-studio, viewer-ui-components):
      editable single-line search/filter/find inputs must use
      ThemedSearchTextField or explicitly configure ImeAction.Search and
@@ -509,6 +514,14 @@ WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
 # Single-column pickers and readers (such as ChangeThumbnailSheet) must use CONTENT_READER
 # or WORLD_HUD_DRAWER instead of being added here.
 CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset()
+
+_CLASSIFY_WINDOW_CLASS_CALL_RE = re.compile(r"\bclassifyLinkpointWindowClass\s*\(")
+
+# Explicit file-level allowlist of World HUD overlay host files permitted to call
+# classifyLinkpointWindowClass(...) directly. World HUD overlay hosts must read the
+# authoritative window-level class via currentLinkpointWindowClass() instead of
+# classifying BoxWithConstraints pane bounds.
+WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST: frozenset[str] = frozenset()
 
 _IMPORT_DECL_RE = re.compile(
     r"^\s*import\s+([A-Za-z_][A-Za-z0-9_.]*(?:\.\*)?)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?",
@@ -979,6 +992,30 @@ def find_world_hud_drawer_scope_violations(
                 f"{repo_rel_path}:{line_idx + 1}: "
                 f"AdaptiveSheetArchetype.WORLD_HUD_DRAWER is restricted to live 3D World HUD "
                 f"drawers and World-only callers (use CONTENT_READER for 2D/global sheets)"
+            )
+    return violations
+
+
+def find_world_hud_pane_window_class_violations(
+    source: str,
+    repo_rel_path: str,
+    allowlist: frozenset[str] = WORLD_HUD_OVERLAY_WINDOW_CLASS_ALLOWLIST,
+) -> list[str]:
+    """Reject direct classifyLinkpointWindowClass(...) calls in World HUD overlay host files."""
+    if repo_rel_path in allowlist:
+        return []
+    world_ui_prefix = f"{UI_KOTLIN_REL_PATH.as_posix()}/World"
+    if not repo_rel_path.startswith(world_ui_prefix):
+        return []
+    masked = mask_kotlin_strings_and_comments(source)
+    violations: list[str] = []
+    for line_idx, masked_line in enumerate(masked.splitlines()):
+        if _CLASSIFY_WINDOW_CLASS_CALL_RE.search(masked_line):
+            violations.append(
+                f"{repo_rel_path}:{line_idx + 1}: "
+                f"World HUD overlay host files must not call classifyLinkpointWindowClass(...) "
+                f"directly on pane bounds (read window-level currentLinkpointWindowClass() "
+                f"instead and derive pane-scoped isCompactPane from BoxWithConstraints maxWidth)"
             )
     return violations
 
@@ -2550,6 +2587,7 @@ def check_repo(
         violations.extend(find_scaffold_insets_violations(source, rel_repo))
         violations.extend(find_themed_bottom_sheet_archetype_violations(source, rel_repo))
         violations.extend(find_world_hud_drawer_scope_violations(source, rel_repo))
+        violations.extend(find_world_hud_pane_window_class_violations(source, rel_repo))
         violations.extend(find_parameterless_hud_overlay_surface_violations(source, rel_repo))
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
@@ -2608,7 +2646,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 25 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 26 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
