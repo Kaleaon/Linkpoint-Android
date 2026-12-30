@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -901,11 +900,21 @@ fun OfflineBuildStudioScreen(
             } else if (force2DFallback) {
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 96.dp, max = 160.dp)
+                    .adaptiveViewportMaxHeight(
+                        viewportFraction = 0.28f,
+                        minHeight = 96.dp,
+                        minCapFloor = 120.dp,
+                        fallbackMaxHeight = 160.dp,
+                    )
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 188.dp, max = 220.dp)
+                    .adaptiveViewportMaxHeight(
+                        viewportFraction = 0.34f,
+                        minHeight = 188.dp,
+                        minCapFloor = 140.dp,
+                        fallbackMaxHeight = 220.dp,
+                    )
             }
             Box(modifier = viewportModifier) {
                 OfflineBuildStudioViewport(

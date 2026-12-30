@@ -321,6 +321,18 @@ internal fun ViewerSession.sendGroupNoticeImpl(
     val bucket =
         if (attachment != null) {
             requireRlvaCanShare(null)
+            val inventoryState = _inventory.value
+            requireNotLibraryItem(
+                attachment,
+                "Library items cannot be attached to group notices. Copy the item to your inventory first.",
+                SessionNoticeReason.LibraryItemReadOnly(LibraryItemAction.SHARE),
+            )
+            require(!inventoryState.isItemInCurrentOutfit(attachment)) {
+                "Items in Current Outfit cannot be attached to group notices."
+            }
+            require(!inventoryState.isItemInTrash(attachment)) {
+                "Move this item out of Trash before attaching it to a group notice."
+            }
             require(!attachment.isLink) { "Inventory links cannot be attached to a group notice" }
             require(attachment.canOwnerCopy && attachment.canOwnerTransfer) {
                 "Group notice attachments must have Copy and Transfer permissions"

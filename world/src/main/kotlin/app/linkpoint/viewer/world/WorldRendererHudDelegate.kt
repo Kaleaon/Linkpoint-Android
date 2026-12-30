@@ -684,6 +684,9 @@ internal class WorldRendererHudDelegate(
             if (environmentRenderer.isGodRaysSceneDepthBoundTo(refractionPass.depthTexture)) {
                 bindGodRaysSceneDepthMap(null)
             }
+            if (godRaysPass.isSceneDepthBoundTo(refractionPass.depthTexture)) {
+                godRaysPass.unbindSceneDepth()
+            }
             refractionPass.releaseTarget()
             refractionPassLeft?.releaseTarget()
             refractionPassRight?.releaseTarget()
@@ -745,6 +748,9 @@ internal class WorldRendererHudDelegate(
             }
             if (environmentRenderer.isGodRaysSceneDepthBoundTo(sceneDepthPass.depthTexture)) {
                 bindGodRaysSceneDepthMap(null)
+            }
+            if (godRaysPass.isSceneDepthBoundTo(sceneDepthPass.depthTexture)) {
+                godRaysPass.unbindSceneDepth()
             }
             if (visionSphereOverlay.isSceneDepthBoundTo(sceneDepthPass.depthTexture)) {
                 visionSphereOverlay.bindSceneDepthMap(null)

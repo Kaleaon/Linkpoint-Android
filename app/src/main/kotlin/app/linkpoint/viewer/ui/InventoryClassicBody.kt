@@ -153,6 +153,7 @@ internal fun ClassicInventoryBody(
     onMoveSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onCopySelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
     onLinkSelectionToOtherPane: ((InventoryOtherPaneTarget) -> Unit)? = null,
+    effectiveActiveSmartCollectionId: String? = null,
     onToggleSmartCollection: (InventorySmartCollection) -> Unit = {},
     onManageSmartCollection: (InventorySmartCollection) -> Unit = {},
 ) {
@@ -284,7 +285,7 @@ internal fun ClassicInventoryBody(
                             if (uiState.smartCollections.isNotEmpty() && !isLibraryTab) {
                                 InventorySmartCollectionsStrip(
                                     presets = uiState.smartCollections,
-                                    activePresetId = uiState.activeSmartCollectionId,
+                                    activePresetId = effectiveActiveSmartCollectionId,
                                     enabled = !uiState.mutationBusy,
                                     horizontalPadding = headerHorizontalPadding,
                                     onTogglePreset = onToggleSmartCollection,
