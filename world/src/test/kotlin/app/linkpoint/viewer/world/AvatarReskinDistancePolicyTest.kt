@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FrustumCuller
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import org.junit.Assert.assertEquals
@@ -163,5 +167,72 @@ class AvatarReskinDistancePolicyTest {
         )
         assertEquals(12f, shortDraw.cpuDistanceMeters, 0.001f)
         assertEquals(12f, shortDraw.gpuDistanceMeters, 0.001f)
+    }
+
+    @Test
+    fun `frustum far plane and avatar skinning distances keep remote avatars active beyond governor-shrunk world draw distance`() {
+        val shrunkWorldDrawDist = 64f
+        val protectAvatarsDrawDist = 108.8f
+        val pose = CameraPose(
+            eye = Vec3(0f, 0f, 2f),
+            center = Vec3(10f, 0f, 2f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        // Filament frustum (+32m margin) and GLES frustum (0m margin) both include a remote avatar at 85m.
+        val filamentFar = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = shrunkWorldDrawDist,
+            effectiveAvatarDrawDistanceMeters = protectAvatarsDrawDist,
+            marginMeters = 32f,
+        )
+        val glesFar = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = shrunkWorldDrawDist,
+            effectiveAvatarDrawDistanceMeters = protectAvatarsDrawDist,
+        )
+        assertEquals(140.8f, filamentFar, 0.001f)
+        assertEquals(108.8f, glesFar, 0.001f)
+
+        val filamentFrustum = FrustumCuller.fromCamera(pose = pose, aspect = 1.6f, near = 0.1f, far = filamentFar)
+        val glesFrustum = FrustumCuller.fromCamera(pose = pose, aspect = 1.6f, near = 0.1f, far = glesFar)
+        assertTrue("Filament frustum keeps 85m remote avatar visible", filamentFrustum.intersectsSphere(85f, 0f, 2f, 1.8f))
+        assertTrue("GLES frustum keeps 85m remote avatar visible", glesFrustum.intersectsSphere(85f, 0f, 2f, 1.8f))
+
+        // Both Filament and GLES skinning distance resolvers keep GPU skinning active up to 96m in BALANCED
+        // and 72m in CONSERVE when avatar draw distance (108.8m) exceeds shrunk world draw distance (64m).
+        val skinCeiling = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = shrunkWorldDrawDist,
+            effectiveAvatarDrawDistanceMeters = protectAvatarsDrawDist,
+        )
+        val filamentBalancedSkin = WorldRenderOptimization.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            batterySaverEnabled = false,
+            drawDistanceMeters = skinCeiling,
+        ).clampedToMaxDistance(protectAvatarsDrawDist)
+        val glesBalancedSkin = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            batterySaverEnabled = false,
+            drawDistanceMeters = skinCeiling,
+        ).clampedToMaxDistance(protectAvatarsDrawDist)
+        assertEquals(WORLD_AVATAR_GPU_SKIN_DISTANCE, filamentBalancedSkin.gpuDistanceMeters, 0.001f)
+        assertEquals(WORLD_AVATAR_GPU_SKIN_DISTANCE, glesBalancedSkin.gpuDistanceMeters, 0.001f)
+
+        val filamentConserveSkin = WorldRenderOptimization.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = skinCeiling,
+        ).clampedToMaxDistance(protectAvatarsDrawDist)
+        val glesConserveSkin = GlesWorldRenderer.GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
+            deviceTier = DeviceTier.STANDARD,
+            budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            batterySaverEnabled = false,
+            drawDistanceMeters = skinCeiling,
+        ).clampedToMaxDistance(protectAvatarsDrawDist)
+        assertEquals(72f, filamentConserveSkin.gpuDistanceMeters, 0.001f)
+        assertEquals(72f, glesConserveSkin.gpuDistanceMeters, 0.001f)
+        assertTrue("CONSERVE GPU skinning stays above shrunk 64m world draw distance", filamentConserveSkin.gpuDistanceMeters > shrunkWorldDrawDist)
     }
 }

@@ -358,6 +358,27 @@ class GlesGltfTransmissionAndSubsurfaceTest {
             assertTrue("$label must branch on refraction snapshot availability", fs.contains("uTransmissionParams.z > 0.5"))
             assertTrue("$label must support thin diffuse-transmission subsurface", fs.contains("uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001"))
 
+            val diffuseProjIdx = fs.indexOf("vec3 evalSpotProjectorsDiffuse(")
+            val pbrProjIdx = fs.indexOf("vec3 evalSpotProjectorsPbr(")
+            val mainIdx = fs.indexOf("void main()")
+            assertTrue("$label must define evalSpotProjectorsDiffuse", diffuseProjIdx > 0)
+            assertTrue("$label must define evalSpotProjectorsPbr", pbrProjIdx > diffuseProjIdx)
+            assertTrue("$label must define main", mainIdx > pbrProjIdx)
+
+            val diffuseProjBody = fs.substring(diffuseProjIdx, pbrProjIdx)
+            assertTrue(
+                "$label evalSpotProjectorsDiffuse must hoist uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001 before loop",
+                diffuseProjBody.indexOf("bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;") in
+                    1 until diffuseProjBody.indexOf("for (int i = 0;"),
+            )
+
+            val pbrProjBody = fs.substring(pbrProjIdx, mainIdx)
+            assertTrue(
+                "$label evalSpotProjectorsPbr must hoist uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001 before loop",
+                pbrProjBody.indexOf("bool hasSss = uSubsurfaceParams.x > 0.001 || uSubsurfaceParams.y > 0.001;") in
+                    1 until pbrProjBody.indexOf("for (int i = 0;"),
+            )
+
             val samplers = samplerRegex.findAll(fs).map { it.groupValues[1] }.toList()
             assertTrue(
                 "$label exceeds GLES 3.0 minimum 16 fragment samplers (found ${samplers.size}: $samplers)",

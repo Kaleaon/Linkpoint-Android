@@ -1252,6 +1252,7 @@ class GridSelectionAndCacheIsolationRobolectricTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
         val originalLimit = host.caches.overview().totalLimitBytes
+        val originalPolicy = host.caches.diskSpacePolicy()
         val originalBackend = host.webViewStorage.backend
         host.webViewStorage.backend = FakeWebViewProfileBackend()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -1341,19 +1342,12 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             assertTrue(host.studioLocalAssetStore.pngFileFor(texEntry.id).isFile)
             assertTrue(host.studioLocalAssetStore.manifestFile.isFile)
 
-            // Automatic disk-pressure purge reclaims only the orphan .tmp file in StudioLocalAssetStore
-            // while leaving manifest-tracked PNG, manifest.json, and RentLeaseStore intact.
-            host.caches.setDiskSpacePolicy(
-                DiskSpacePolicy(
-                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
-                    autoPurgeEnabled = true,
-                ),
-            )
-            val _ = host.caches.autoPurgeIfNeeded(forceSweep = true)
-            assertFalse("Orphan .tmp file must be reclaimed under disk pressure", orphanTmp.exists())
-            assertTrue("Persisted PNG must remain intact", host.studioLocalAssetStore.pngFileFor(texEntry.id).isFile)
-            assertTrue("Manifest must remain intact", host.studioLocalAssetStore.manifestFile.isFile)
+            // Budget-cap Tier 2a reclaim preserves both RentLeaseStore and StudioLocalAssetStore.
+            val _ = host.caches.reclaimBytes(1024L * 1024L)
+            assertEquals(listOf(agniLease), host.rentLeaseStore.loadAll(agniScope))
             assertEquals(listOf(customLease), host.rentLeaseStore.loadAll(customScope))
+            assertTrue(host.studioLocalAssetStore.pngFileFor(texEntry.id).isFile)
+            assertTrue(host.studioLocalAssetStore.manifestFile.isFile)
 
             // Deleting the custom grid removes its RentLeaseStore files synchronously before publishing CacheOverview.
             host.deleteCustomGrid(customGrid.key)
@@ -1368,8 +1362,26 @@ class GridSelectionAndCacheIsolationRobolectricTest {
                 expectedPerGridLeases[agniKey] ?: 0L,
                 published.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_RENT_LEASES],
             )
+
+            // Tier 4 LOW_DISK_SPACE reclaims orphan .tmp files in StudioLocalAssetStore (while preserving
+            // manifest-tracked PNG and manifest.json) and reclaims bounded RentLeaseStore entries.
+            host.caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = Long.MAX_VALUE / 4L,
+                    autoPurgeEnabled = true,
+                ),
+            )
+            val _ = host.caches.autoPurgeIfNeeded(forceSweep = true)
+            assertFalse("Orphan .tmp file must be reclaimed under disk pressure", orphanTmp.exists())
+            assertTrue("Persisted PNG must remain intact", host.studioLocalAssetStore.pngFileFor(texEntry.id).isFile)
+            assertTrue("Manifest must remain intact", host.studioLocalAssetStore.manifestFile.isFile)
+            assertTrue(
+                "RentLeaseStore must be reclaimed under Tier 4 LOW_DISK_SPACE",
+                host.rentLeaseStore.loadAll(agniScope).isEmpty(),
+            )
         } finally {
             server.stop(0)
+            host.caches.setDiskSpacePolicy(originalPolicy)
             host.webViewStorage.backend = originalBackend
             customKey?.let { host.rentLeaseStore.clearGrid(it) }
             host.rentLeaseStore.clearGrid(agniKey)

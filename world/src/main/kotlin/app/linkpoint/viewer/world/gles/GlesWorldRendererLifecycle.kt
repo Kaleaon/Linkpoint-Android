@@ -242,7 +242,6 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
         newMaxEntries = lastResolvedBudget.gpuSplitTransmissionThicknessCacheEntries,
         newMaxBytes = lastResolvedBudget.gpuSplitTransmissionThicknessCacheBytes,
     )
-    val effectiveShadowDetail = if (caps.allowShadowMaps) shadowDetail else 0
     val lib = GlesShaderLibrary(
         preferEs3 = es3Pipeline,
         deviceTier = deviceTier,
@@ -465,6 +464,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterReflectionPass?.resetAfterContextLoss()
     waterReflectionPass = null
     reflectionCulling.reset()
+    lastRetainMouselookHeadForReflections = false
     envPasses = null
     textures?.resetAfterContextLoss()
     textures = null
@@ -1758,4 +1758,17 @@ internal fun GlesWorldRenderer.destroyImpl() {
     lastSplitTransmissionThicknessReadyGeneration = -1L
     GlesGeometryBuilder.releaseScratchBuffers()
     glContext.destroy()
+}
+
+internal fun GlesWorldRenderer.pollSplitMaterialPackInvalidations() {
+    val currentSplitSpecularReadyGeneration = splitSpecularPackCache.readyGeneration
+    if (currentSplitSpecularReadyGeneration != lastSplitSpecularReadyGeneration) {
+        lastSplitSpecularReadyGeneration = currentSplitSpecularReadyGeneration
+        retainedDrawCache.invalidate()
+    }
+    val currentSplitTransThickReadyGen = splitTransmissionThicknessPackCache.readyGeneration
+    if (currentSplitTransThickReadyGen != lastSplitTransmissionThicknessReadyGeneration) {
+        lastSplitTransmissionThicknessReadyGeneration = currentSplitTransThickReadyGen
+        retainedDrawCache.invalidate()
+    }
 }
