@@ -509,6 +509,19 @@ fun BuildStudioFeaturesTabHost(
     )
 }
 
+internal fun shouldAutoRequestTaskInventory(
+    isConnected: Boolean,
+    isLiveSession: Boolean,
+    selectedTaskInventoryMissing: Boolean,
+    alreadyLoading: Boolean,
+    hasRequestedForSelection: Boolean,
+): Boolean {
+    if (!isConnected || !isLiveSession || alreadyLoading) {
+        return false
+    }
+    return selectedTaskInventoryMissing || !hasRequestedForSelection
+}
+
 @Composable
 fun BuildStudioContentsTabHost(
     host: ViewerHost,
@@ -538,14 +551,27 @@ fun BuildStudioContentsTabHost(
     val scriptStatusMap by session.scriptRunningStates.collectAsStateWithLifecycle()
 
     val selectedTaskInventoryMissing = objId != null && taskInventories[objId] == null && taskInventoryStates[objId] == null
-    LaunchedEffect(selectedObject.localId, isConnected, selectedTaskInventoryMissing) {
-        if (isConnected) {
-            val alreadyLoading = objId != null && taskInventoryStates[objId] is TaskInventoryLoadState.Loading
-            if (selectedTaskInventoryMissing || !alreadyLoading) {
-                val _ = runConnectedSessionAction(session) {
-                    session.requestTaskInventory(selectedObject.localId)
-                }
-            }
+    var hasRequestedForSelection by remember(selectedObject.localId, isConnected, backend.isLiveSession) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(
+        selectedObject.localId,
+        isConnected,
+        backend.isLiveSession,
+        selectedTaskInventoryMissing,
+    ) {
+        val alreadyLoading = objId != null && taskInventoryStates[objId] is TaskInventoryLoadState.Loading
+        if (
+            shouldAutoRequestTaskInventory(
+                isConnected = isConnected,
+                isLiveSession = backend.isLiveSession,
+                selectedTaskInventoryMissing = selectedTaskInventoryMissing,
+                alreadyLoading = alreadyLoading,
+                hasRequestedForSelection = hasRequestedForSelection,
+            )
+        ) {
+            hasRequestedForSelection = true
+            val _ = backend.requestTaskInventory(selectedObject.localId)
         }
     }
 
