@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.data.OutfitLookbookStore
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -20,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -32,6 +34,8 @@ import java.io.FileNotFoundException
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BoundedBitmapDecoderTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun createJpegBytes(
         width: Int,
