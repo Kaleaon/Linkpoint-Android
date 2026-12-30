@@ -114,6 +114,7 @@ import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.data.performanceMonitorEnabled
 import app.linkpoint.viewer.data.playTypingAnimation
+import app.linkpoint.viewer.data.progressiveDrawDistanceEnabled
 import app.linkpoint.viewer.data.quickPrefsLayoutSettings
 import app.linkpoint.viewer.data.quickTouchEnabled
 import app.linkpoint.viewer.data.radarAlertChatRange
@@ -288,6 +289,9 @@ class ViewerHostSettingsBackupController(
         val reloadedAvatarOverrides = prefs.loadAvatarOverrideRecords(activeGridScope)
         host.avatarOverrideRecords.value = reloadedAvatarOverrides
         host.avatarOverrides.value = reloadedAvatarOverrides.mapValues { it.value.override }
+        if (!prefs.progressiveDrawDistanceEnabled) {
+            host.progressiveDrawDistanceController.cancel()
+        }
         host.displayPowerMonitor.updateAppBatterySaver(prefs.batterySaverEnabled)
         host.savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()
         host.cameraBookmarks.value = prefs.loadCameraBookmarks()

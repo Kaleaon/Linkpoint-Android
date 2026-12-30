@@ -67,10 +67,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
         prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
         wrapper = prefix + "components/ThemedControls.kt"
         sources = {
-            wrapper: (
-                "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator\n"
-                "MaterialCircularProgressIndicator()\nMaterialCircularProgressIndicator()"
-            ),
+            wrapper: "DispatchThemedCircularProgressIndicator()",
             prefix + "InfoScreens.kt": "LinkpointLoadingState(",
             prefix + "InventoryScreen.kt": "R.string.loading_folder_contents",
             prefix + "GroupsScreen.kt": "LiveRegionMode.Polite",
@@ -90,7 +87,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             (prefix + "Unexpected.kt", "CircularProgressIndicator()"),
             (prefix + "Unexpected.kt", "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"),
             (prefix + "Unexpected.kt", "MaterialCircularProgressIndicator()"),
-            (wrapper, sources[wrapper].replace("MaterialCircularProgressIndicator()", "", 1)),
+            (wrapper, "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"),
             (prefix + "ProfileScreen.kt", "R.string.loading_profile"),
             (prefix + "ErrorRecoveryComponents.kt", "LinkpointLoadingState("),
         ]
