@@ -62,6 +62,8 @@ class RetainedGlesDrawCache<T>(
 
     internal fun isTextureReferenced(glId: Int): Boolean = referencedTextureIdCounts.containsKey(glId)
 
+    internal fun isTextureUuidReferenced(id: UUID): Boolean = referencedTextureUuids.contains(id)
+
     fun invalidate() {
         val _ = invalidationEpoch.incrementAndGet()
     }

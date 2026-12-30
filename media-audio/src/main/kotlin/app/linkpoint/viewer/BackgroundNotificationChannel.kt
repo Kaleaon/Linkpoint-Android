@@ -110,6 +110,14 @@ enum class BackgroundNotificationChannel(
         descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_EVENT_REMINDERS_DESC,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
+    SCHEDULED_GROUP_NOTICES(
+        channelId = "scheduled_group_notices",
+        displayName = "Scheduled Group Notices",
+        description = "Offline reminders for scheduled group notices ready to send after reconnecting",
+        displayNameKey = MediaAudioStringKey.NOTIF_CHANNEL_SCHEDULED_GROUP_NOTICES_NAME,
+        descriptionKey = MediaAudioStringKey.NOTIF_CHANNEL_SCHEDULED_GROUP_NOTICES_DESC,
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
     ;
 
     @get:StringRes

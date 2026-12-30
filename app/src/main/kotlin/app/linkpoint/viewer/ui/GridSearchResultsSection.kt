@@ -33,12 +33,11 @@ import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -162,12 +161,14 @@ internal fun GridSearchScreenState.ResultsAndPaginationSection(
                         ) {
                             Text(stringResource(R.string.commerce_grid_search_previous_page))
                         }
-                        Text(
-                            text = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ThemedInlineStatusBanner(
+                            message = stringResource(R.string.commerce_grid_search_page_number, pageNumber),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = null,
+                            textStyle = MaterialTheme.typography.labelLarge,
+                            liveRegionMode = LiveRegionMode.Polite,
                             modifier = Modifier
-                                .linkpointPoliteStatus()
+                                .widthIn(max = 180.dp)
                                 .testTag("grid_search_page_label"),
                         )
                         ThemedButton(

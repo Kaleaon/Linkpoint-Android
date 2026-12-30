@@ -49,10 +49,10 @@ import app.linkpoint.core.tools.AoSitOverrideMode
 import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.PresenceStatus
-import app.linkpoint.viewer.shortLabelRes
-import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.shortLabelRes
+import app.linkpoint.viewer.world.GraphicsPreset
 
 /**
  * Exhaustive `:app` string-resource mappers for pure-JVM `:core` enums.

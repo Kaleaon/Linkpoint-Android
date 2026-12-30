@@ -364,6 +364,70 @@ class BugReportAndMatParserTest {
     }
 
     @Test
+    fun binaryTombstoneFingerprintUsesPanicReasonAndIgnoresBuildIds() {
+        // Issue #5786 shape: extracted binary-tombstone strings, no
+        // structured frames. The panic reason is the only crash-specific
+        // line; library lines carry per-device build-id hashes.
+        fun tombstone(reason: String, libcId: String, libartId: String, type: String) = """
+            Exception: Native Crash (SIG6) (thread: native/system)
+            SIGABRT
+            terminating due to uncaught exception of type $type
+            reason: $reason
+            syscall( 2./apex/com.android.runtime/lib64/bionic/libc.soB $libcId"~
+            2%/apex/com.android.art/lib64/libart.soB $libartId"
+        """.trimIndent()
+        val title = "Native Crash (SIG6) in app.linkpoint.viewer"
+        fun fp(trace: String) = BugReportSanitizer.fingerprint(
+            BugReportSeverity.NATIVE_OR_ANR,
+            "Native Crash (SIG6)",
+            title,
+            trace,
+        )
+        val variantReason = "Requested variant (MNT | DEP | SKN) with specKey 0 " +
+            "does not exist for material avatar_silhouette"
+        val postcondition = "N5utils18PostconditionPanicE: Postcondition"
+        val precondition = "N5utils17PreconditionPanicE: Precondition"
+        val a = fp(
+            tombstone(
+                variantReason,
+                "abd5b78d2ef1ec5229362b83244a7f5a",
+                "cecb684d19b4f44ee3cbd66142c315f4",
+                postcondition,
+            ),
+        )
+        // Same crash on another device: only build-id hashes differ.
+        val b = fp(
+            tombstone(
+                variantReason,
+                "3549de9a967b5089252c4ca16436800c",
+                "9d2fa628a1f38431dc07689a83cd4e80",
+                postcondition,
+            ),
+        )
+        assertEquals("same panic must group across devices", a, b)
+        // Different panic, same device library head: must not collide.
+        val c = fp(
+            tombstone(
+                "CommandBufferAgeCounter: 91 ages in flight exceeds MAX_ACTIVE=90",
+                "abd5b78d2ef1ec5229362b83244a7f5a",
+                "cecb684d19b4f44ee3cbd66142c315f4",
+                precondition,
+            ),
+        )
+        assertFalse("different panic reason must not group", a == c)
+        // Same panic, different in-flight count and build-ids: still groups.
+        val d = fp(
+            tombstone(
+                "CommandBufferAgeCounter: 137 ages in flight exceeds MAX_ACTIVE=90",
+                "11111111111111111111111111111111",
+                "22222222222222222222222222222222",
+                precondition,
+            ),
+        )
+        assertEquals("panic counts must not split the fingerprint", c, d)
+    }
+
+    @Test
     fun persistedSessionContextRoundTripsRedactsAndGatesByExitTime() {
         val exitTs = 1_797_600_000_000L
         val context = PersistedSessionContext(

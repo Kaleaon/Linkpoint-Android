@@ -242,6 +242,11 @@ object RenderSettingBounds {
     const val MAX_DRAW_DISTANCE_METERS: Float = 512f
     const val DEFAULT_DRAW_DISTANCE_METERS: Float = 128f
 
+    const val PROGRESSIVE_DRAW_DISTANCE_START_METERS: Float = 32f
+    const val MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS: Int = 5
+    const val MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS: Int = 30
+    const val DEFAULT_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS: Int = 20
+
     const val MIN_DRAWN_OBJECTS: Int = 300
     const val MAX_DRAWN_OBJECTS: Int = 2500
     const val DEFAULT_DRAWN_OBJECTS: Int = 1000
@@ -350,6 +355,11 @@ object RenderSettingBounds {
     }
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
+
+    fun clampProgressiveDrawDistanceIntervalSeconds(seconds: Int): Int = seconds.coerceIn(
+        MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS,
+        MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS,
+    )
 
     fun clampMaxObjects(count: Int): Int = count.coerceIn(MIN_DRAWN_OBJECTS, MAX_DRAWN_OBJECTS)
 

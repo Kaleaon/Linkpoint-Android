@@ -1356,6 +1356,7 @@ class PressQuietReadingScreensTest {
 
         val boxedUnselected = resolveRadarCardBorderStyle(boxLook, boxCs, isSelected = false)
         assertNotNull("Boxed unselected radar card must keep 4-sided border", boxedUnselected.border)
+        assertEquals(boxLook.cardBorder, boxedUnselected.border)
         assertEquals(1.dp, boxedUnselected.border!!.width)
         assertNull(boxedUnselected.borderColor)
         assertNull(boxedUnselected.accentBarColor)
@@ -1363,7 +1364,7 @@ class PressQuietReadingScreensTest {
 
         val boxedSelected = resolveRadarCardBorderStyle(boxLook, boxCs, isSelected = true)
         assertNotNull("Boxed selected radar card must keep 4-sided border", boxedSelected.border)
-        assertEquals(1.5.dp, boxedSelected.border!!.width)
+        assertEquals(boxLook.emphasisBorderWidth(), boxedSelected.border!!.width)
         val boxedRule = resolveThemedCardRuleStyle(
             look = boxLook,
             accentBarColor = boxedSelected.accentBarColor,
@@ -1374,6 +1375,28 @@ class PressQuietReadingScreensTest {
             borderColor = boxedSelected.borderColor,
         )
         assertEquals(0.dp, boxedRule.bottomRuleWidth)
+
+        val hcBoxCs = buildLinkpointColorScheme(palette, boxPack, highContrast = true)
+        val hcBoxLook = LookResolver.resolve(
+            boxPack,
+            hcBoxCs,
+            buildLinkpointExtraColors(palette, boxPack, highContrast = true),
+            highContrast = true,
+        )
+        val hcUnselected = resolveRadarCardBorderStyle(hcBoxLook, hcBoxCs, isSelected = false)
+        val hcSelected = resolveRadarCardBorderStyle(hcBoxLook, hcBoxCs, isSelected = true)
+        val hcUnselectedBorder = requireNotNull(hcUnselected.border) {
+            "High Contrast unselected boxed radar card must keep 4-sided border"
+        }
+        val hcSelectedBorder = requireNotNull(hcSelected.border) {
+            "High Contrast selected boxed radar card must keep 4-sided border"
+        }
+        assertEquals(hcBoxLook.cardBorder, hcUnselectedBorder)
+        assertEquals(2.dp, hcUnselectedBorder.width)
+        assertTrue(
+            "High Contrast selected radar card border must be strictly thicker than unselected 2.dp border",
+            hcSelectedBorder.width > hcUnselectedBorder.width,
+        )
     }
 
     @Test

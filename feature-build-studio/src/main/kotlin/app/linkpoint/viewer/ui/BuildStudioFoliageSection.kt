@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.FoliageCanopyStyle
 import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -40,7 +41,6 @@ import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**

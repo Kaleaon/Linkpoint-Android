@@ -24,8 +24,8 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlinx.coroutines.launch
 
 @Composable
 fun AccountMaturitySettingsPanel(

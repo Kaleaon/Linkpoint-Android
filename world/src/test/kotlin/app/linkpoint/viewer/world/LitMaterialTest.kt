@@ -1945,8 +1945,30 @@ class LitMaterialTest {
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
+        for (optionalExtMat in listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        )) {
+            assertTrue(
+                "Attaching $optionalExtMat must trigger forceSync",
+                WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(optionalExtMat),
+            )
+        }
     }
 
     @Test

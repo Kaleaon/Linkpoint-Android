@@ -1942,6 +1942,11 @@
     <string name="settings_graphics_preset_ultra">Massima</string>
     <string name="settings_graphics_progressive_avatar_summary">Carica il tuo avatar, i residenti vicini e gli allegati prima dello scenario</string>
     <string name="settings_graphics_progressive_avatar_title">Caricamento progressivo degli avatar</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">Intervallo di incremento</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">Tempo tra ogni raddoppio della distanza di disegno (5s–30s)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">Inizia a 32 m all\'accesso o al teletrasporto e raddoppia fino alla distanza impostata</string>
+    <string name="settings_graphics_progressive_draw_distance_title">Distanza di disegno progressiva</string>
     <string name="settings_graphics_section_aurora_shaders">Atmosfera aurora e shader</string>
     <string name="settings_graphics_section_custom">Impostazioni grafiche personalizzate</string>
     <string name="settings_graphics_section_quality_speed">Qualità e velocità (da Bassa a Ultra)</string>
