@@ -418,6 +418,9 @@ internal fun resolveStringResChunk9(name: String): Int = when (name) {
     "offline_build_sub_object_section_title" -> R.string.offline_build_sub_object_section_title
     "offline_build_sub_object_selection_hint" -> R.string.offline_build_sub_object_selection_hint
     "offline_build_sub_object_selection_summary" -> R.string.offline_build_sub_object_selection_summary
+    "offline_build_sub_object_unsupported_foliage" -> R.string.offline_build_sub_object_unsupported_foliage
+    "offline_build_sub_object_unsupported_geometry" -> R.string.offline_build_sub_object_unsupported_geometry
+    "offline_build_sub_object_unsupported_loading" -> R.string.offline_build_sub_object_unsupported_loading
     "offline_dressing_room_light_neutral_daylight" -> R.string.offline_dressing_room_light_neutral_daylight
     "offline_dressing_room_light_rim_drama" -> R.string.offline_dressing_room_light_rim_drama
     "offline_dressing_room_light_soft_studio" -> R.string.offline_dressing_room_light_soft_studio

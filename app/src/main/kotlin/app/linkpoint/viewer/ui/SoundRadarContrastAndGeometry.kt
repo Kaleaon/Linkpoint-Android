@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
@@ -357,7 +358,7 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
     highContrast: Boolean = false,
 ): SoundRadarCaptionPillContrastColors {
     val useFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-    val useGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS
+    val useGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS || look.look.card == CardStyle.GLOSS
     val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
     val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
     val fill: Color

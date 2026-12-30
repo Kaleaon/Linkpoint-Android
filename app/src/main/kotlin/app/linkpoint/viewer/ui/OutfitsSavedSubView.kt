@@ -100,6 +100,9 @@ internal fun OutfitsSavedSubView(
     var showColorMatcher by remember { mutableStateOf(false) }
     var changeThumbnailTargetFolderId by rememberSaveable { mutableStateOf<String?>(null) }
     var gridViewMode by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(host, gridViewMode) {
+        host.subViews.setOutfitsGridMode("saved", gridViewMode)
+    }
     val loadContentsFailedMsg = stringResource(R.string.outfits_load_contents_failed)
 
     val myOutfitsId = outfitsSnapshot.myOutfitsId

@@ -2482,6 +2482,27 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale 'pendingCalibration'"):
             verifier.validate_baseline_document(redundant_pending, "redundant_pending.json")
 
+    def test_region_crossing_thermal_report_discovered_and_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            crossing_report = _valid_report("filament")
+            crossing_report["workloadContract"] = baseline_common.build_report_workload_contract("region-crossing")
+            with open(
+                os.path.join(tmp, "thermal-stability-region-crossing-report-filament.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(crossing_report, fh)
+            with open(
+                os.path.join(tmp, "thermal-stability-region-crossing-diagnostics-filament-nominal.json"),
+                "w",
+                encoding="utf-8",
+            ) as fh:
+                json.dump(_valid_diagnostics_snapshot(), fh)
+            summaries, diag_count, errors = verifier.verify_directory(tmp)
+            self.assertEqual(errors, [])
+            self.assertEqual(len(summaries), 1)
+            self.assertEqual(diag_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
