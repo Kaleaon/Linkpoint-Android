@@ -42,6 +42,9 @@ internal class FilamentArrayGhostOverlayRenderer {
             return total.coerceAtLeast(0L)
         }
 
+    internal val entities: List<Int>
+        get() = activeEntities
+
     internal val activeEntityCount: Int
         get() = activeEntities.size
 
