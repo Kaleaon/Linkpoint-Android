@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -388,6 +391,102 @@ class WinampClassicShellRobolectricTest {
             "Non-retro topbar_sound_button must keep a flat border modifier",
             flatSoundModifiers.any { it.javaClass.simpleName.contains("Border") },
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun topBarBellAndAccountButtonsFillSurfaceWithRaisedBevelOnWinampAndStayTransparentOnNonRetroPack() {
+        val host = testHost()
+        var activePackKey by mutableStateOf("winamp")
+        var winampSurfaceColor: Color? = null
+
+        composeRule.setContent {
+            val paletteKey = if (activePackKey == "winamp") "winamp_classic" else "cyber_ice"
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(activePackKey),
+            ) {
+                if (activePackKey == "winamp") {
+                    winampSurfaceColor = MaterialTheme.colorScheme.surface
+                    WinampClassicShell(
+                        state = makeWinampState(
+                            isWide = true,
+                            selected = NavDestination.INVENTORY,
+                        ),
+                    ) {
+                        Text("Winamp header action fill body")
+                    }
+                } else {
+                    Row {
+                        HeaderActionIcons(
+                            balance = "L$1,250",
+                            host = host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedSurface = requireNotNull(winampSurfaceColor) { "Winamp surface color must be captured" }
+        val retroActionTags = listOf("topbar_notifications_button", "topbar_account_hub_button")
+        for (tag in retroActionTags) {
+            val bounds = composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("Winamp $tag width ${bounds.width} must be >= 48.dp", bounds.width >= 47.5.dp)
+            assertTrue("Winamp $tag height ${bounds.height} must be >= 48.dp", bounds.height >= 47.5.dp)
+
+            val modifiers = composeRule
+                .onNodeWithTag(tag, useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            val bgColors = extractBackgroundColors(modifiers)
+            assertTrue(
+                "Winamp $tag must paint cs.surface ($expectedSurface) via BackgroundElement, got $bgColors",
+                bgColors.any { it == expectedSurface && it.alpha >= 0.999f },
+            )
+            val bevels = modifiers.filterIsInstance<Bevel3DFrameElement>()
+            assertEquals("Winamp $tag must attach one Bevel3DFrameElement", 1, bevels.size)
+            assertFalse("Idle Winamp $tag must render raised bevel", bevels.single().sunken)
+        }
+
+        activePackKey = "firestorm"
+        composeRule.waitForIdle()
+
+        for (tag in retroActionTags) {
+            val modifiers = composeRule
+                .onNodeWithTag(tag, useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .layoutInfo
+                .getModifierInfo()
+                .map { it.modifier }
+            val bgColors = extractBackgroundColors(modifiers)
+            assertTrue(
+                "Non-retro $tag must keep transparent container without opaque BackgroundElement, got $bgColors",
+                bgColors.none { it.alpha > 0f },
+            )
+            assertTrue(
+                "Non-retro $tag must not attach Bevel3DFrameElement",
+                modifiers.none { it is Bevel3DFrameElement },
+            )
+        }
+    }
+
+    private fun extractBackgroundColors(modifiers: List<Modifier>): List<Color> = modifiers.mapNotNull { modifier ->
+        if (modifier.javaClass.simpleName != "BackgroundElement") return@mapNotNull null
+        val colorField = modifier.javaClass.declaredFields.firstOrNull { it.name == "color" }
+            ?: return@mapNotNull null
+        colorField.isAccessible = true
+        when (val rawColor = colorField.get(modifier)) {
+            is Color -> rawColor
+            is Long -> Color(rawColor.toULong())
+            else -> null
+        }
     }
 
     private fun rectsOverlap(a: DpRect, b: DpRect): Boolean {
