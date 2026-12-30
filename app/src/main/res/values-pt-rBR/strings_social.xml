@@ -846,7 +846,6 @@
     <string name="radar_action_derender">Ocultar</string>
     <string name="radar_action_estate_ban">Banir da propriedade</string>
     <string name="radar_action_freeze">Congelar</string>
-    <string name="radar_action_moderation">Moderação</string>
     <string name="radar_action_mute_owner">Silenciar dono</string>
     <string name="radar_always_render_toggle_enable">Sempre renderizar</string>
     <string name="radar_always_render_toggle_enable_cd">Sempre renderizar %1$s em detalhes completos</string>
@@ -929,7 +928,6 @@
     <string name="region_restart_from_my_landmarks">De Meus Marcos</string>
     <string name="region_restart_landmark_fallback_name">Marco</string>
     <string name="region_restart_landmark_selector_cd">Selecionar destino de marco salvo</string>
-    <string name="region_restart_remaining">restantes</string>
     <string name="region_restart_stay">Fique.</string>
     <string name="region_restart_teleport_home">TELEPORTO PARA CASA</string>
     <string name="region_restart_teleport_landmark">Teletransportar para o marco</string>
