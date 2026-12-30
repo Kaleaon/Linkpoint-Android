@@ -965,6 +965,9 @@
     <string name="settings_chat_behavior_subtitle_default">入力表示・吹き出しオフ</string>
     <string name="settings_chat_behavior_subtitle_dictation">音声入力の自動送信</string>
     <string name="settings_chat_behavior_subtitle_font_size">文字サイズ: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">グループミラーリング</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IMミラーリング</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IMとグループのミラーリング</string>
     <string name="settings_chat_behavior_subtitle_timestamps">タイムスタンプ</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">タイムスタンプ（秒あり）</string>
     <string name="settings_chat_behavior_subtitle_typing">入力インジケーター</string>
@@ -2944,8 +2947,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">タイムスタンプに秒を表示</string>
     <string name="settings_show_chat_timestamps_summary">周辺チャット、IM、グループ、会議チャットにメッセージ時刻を表示します</string>
     <string name="settings_show_chat_timestamps_title">チャットタイムスタンプを表示</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">アクティブなグループチャットをローカルチャットに表示します</string>
+    <string name="settings_show_group_chat_in_local_chat_title">グループチャットをローカルチャットに表示</string>
     <string name="settings_show_huds_in_mouselook_summary">RLVaで制限されていない限り、マウスルック中も装着中のHUDを表示・操作可能にします。</string>
     <string name="settings_show_huds_in_mouselook_title">マウスルック時にHUDを表示</string>
+    <string name="settings_show_ims_in_local_chat_summary">受信した1対1および会議IMをローカルチャットに表示します</string>
+    <string name="settings_show_ims_in_local_chat_title">IMをローカルチャットに表示</string>
     <string name="settings_sound_3d_ambient">3D オブジェクトと環境音</string>
     <string name="settings_sound_music_stream_summary">Media3 エンジン · SHOUTcast、Icecast、MP3、AAC+、Ogg、HLS、.pls/.m3u 対応</string>
     <string name="settings_sound_music_stream_title">音楽ストリーム</string>

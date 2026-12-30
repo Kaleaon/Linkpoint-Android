@@ -217,6 +217,7 @@
         <item quantity="other">下方有 %1$d 条新消息。跳转到最新。</item>
     </plurals>
     <string name="chat_message_hint">信件 %1$s</string>
+    <string name="chat_mirrored_reply_cd">回复 %1$s</string>
     <string name="chat_open_profile_cd">打开配置文件</string>
     <string name="chat_previous_session_divider">上次会话</string>
     <string name="chat_previous_session_full_log">完整日志</string>

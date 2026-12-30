@@ -1043,6 +1043,9 @@
     <string name="settings_chat_behavior_subtitle_default">Набор и облака отключены</string>
     <string name="settings_chat_behavior_subtitle_dictation">Автоотправка диктовки</string>
     <string name="settings_chat_behavior_subtitle_font_size">Текст: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Дублирование групп</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">Дублирование ЛС</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">Дублирование ЛС и групп</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Метки времени</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Метки времени (секунды)</string>
     <string name="settings_chat_behavior_subtitle_typing">Индикаторы набора</string>
@@ -3175,8 +3178,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Показывать секунды в метках времени</string>
     <string name="settings_show_chat_timestamps_summary">Показывать время сообщений в локальном, личном, групповом и конференц-чате</string>
     <string name="settings_show_chat_timestamps_title">Показывать метки времени в чате</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Показывать активный групповой чат в локальном чате</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Показывать групповой чат в локальном чате</string>
     <string name="settings_show_huds_in_mouselook_summary">Оставлять надетые HUD видимыми и интерактивными в режиме обзора от первого лица, если это не запрещено RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Показывать HUD от первого лица</string>
+    <string name="settings_show_ims_in_local_chat_summary">Показывать входящие личные и конференц-сообщения в локальном чате</string>
+    <string name="settings_show_ims_in_local_chat_title">Показывать ЛС в локальном чате</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_music_stream_summary">Движок Media3 · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS и .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Музыкальный поток</string>

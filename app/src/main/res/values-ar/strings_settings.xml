@@ -1095,6 +1095,9 @@
     <string name="settings_chat_behavior_subtitle_default">الكتابة والفقاعات متوقفة</string>
     <string name="settings_chat_behavior_subtitle_dictation">إرسال الإملاء تلقائياً</string>
     <string name="settings_chat_behavior_subtitle_font_size">نص %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">عرض دردشة المجموعات</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">عرض الرسائل الفورية</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">عرض الرسائل الفورية والمجموعات</string>
     <string name="settings_chat_behavior_subtitle_timestamps">الطوابع الزمنية</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">الطوابع الزمنية (بالثواني)</string>
     <string name="settings_chat_behavior_subtitle_typing">مؤشرات الكتابة</string>
@@ -3329,8 +3332,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">إظهار الثواني في الطوابع الزمنية</string>
     <string name="settings_show_chat_timestamps_summary">عرض أوقات الرسائل في الدردشة القريبة والخاصة والمجموعات والمؤتمرات</string>
     <string name="settings_show_chat_timestamps_title">إظهار الطوابع الزمنية للدردشة</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">عرض دردشة المجموعات النشطة في الدردشة المحلية</string>
+    <string name="settings_show_group_chat_in_local_chat_title">إظهار دردشة المجموعات في الدردشة المحلية</string>
     <string name="settings_show_huds_in_mouselook_summary">إبقاء شاشات HUD المرتداة مرئية وتفاعلية أثناء منظور الشخص الأول ما لم يمنعها RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">إظهار شاشات HUD في منظور الشخص الأول</string>
+    <string name="settings_show_ims_in_local_chat_summary">عرض الرسائل الفورية الفردية ورسائل المؤتمرات الواردة في الدردشة المحلية</string>
+    <string name="settings_show_ims_in_local_chat_title">إظهار الرسائل الفورية في الدردشة المحلية</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_music_stream_summary">محرّك Media3 · SHOUTcast وIcecast وMP3 وAAC+ وOgg وHLS و.pls/.m3u</string>
     <string name="settings_sound_music_stream_title">بث الموسيقى</string>
