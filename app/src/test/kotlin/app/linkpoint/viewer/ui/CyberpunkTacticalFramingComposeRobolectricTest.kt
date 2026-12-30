@@ -21,8 +21,10 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,10 +40,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPolicyController
@@ -53,8 +57,10 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -66,6 +72,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.cyberpunkChamferShape
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -100,6 +107,8 @@ import org.robolectric.Shadows
  */
 @RunWith(RobolectricTestRunner::class)
 class CyberpunkTacticalFramingComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1298,5 +1307,82 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun cyberpunkMoreHubTileAndAppearanceLivePreviewCardAlignChamferCutsWithClippedShapes() {
+        val palette = Palettes.byKey("vaporwave")
+        var activeLayout by mutableStateOf(LayoutPacks.CYBERPUNK)
+        var highContrast by mutableStateOf(false)
+        var capturedTileShape: Shape? = null
+        var capturedCardShape: Shape? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = activeLayout,
+                highContrastOverride = highContrast,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedTileShape = look.tileShape
+                capturedCardShape = look.cardShape
+                val hubChrome = resolveMoreHubChromeConfig(
+                    layout = activeLayout,
+                    look = look,
+                    glassEnabled = false,
+                )
+                androidx.compose.foundation.layout.Column {
+                    MoreHubTile(
+                        tile = MoreHubTileModel(
+                            testTag = "cyberpunk_hub_tile_chamfer_test",
+                            title = "Inventory",
+                            subtitle = "Items & outfits",
+                            icon = LinkpointIcons.Inventory.Object,
+                            onClick = {},
+                        ),
+                        layout = activeLayout,
+                        look = look,
+                        hubChrome = hubChrome,
+                        tileShape = look.tileShape,
+                        tileSurfaceColor = look.tileSurface,
+                        profileAndTileBorder = look.cardBorder,
+                        isFrosted = false,
+                    )
+                    LiveDesignPreviewCard(
+                        activeLayout = activeLayout,
+                        activePalette = palette,
+                        crtEffectsEnabled = false,
+                        glassEffectsEnabled = false,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("cyberpunk_hub_tile_chamfer_test").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+
+        val density = Density(1f)
+        val sampleSize = Size(100f, 100f)
+        assertEquals(8.dp, resolveChamferCutSize(LayoutPacks.CYBERPUNK, ChamferSurfaceRole.TILE))
+        assertEquals(8.dp, resolveChamferCutSize(LayoutPacks.CYBERPUNK, ChamferSurfaceRole.CARD))
+        assertEquals(8f, (capturedTileShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(8f, (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            highContrast = false
+            activeLayout = LayoutPacks.STARGATE
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("cyberpunk_hub_tile_chamfer_test").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        assertEquals(5.dp, resolveChamferCutSize(LayoutPacks.STARGATE, ChamferSurfaceRole.TILE))
+        assertEquals(6.dp, resolveChamferCutSize(LayoutPacks.STARGATE, ChamferSurfaceRole.CARD))
+        assertEquals(5f, (capturedTileShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
+        assertEquals(6f, (capturedCardShape as CutCornerShape).topEnd.toPx(sampleSize, density), 0.001f)
     }
 }

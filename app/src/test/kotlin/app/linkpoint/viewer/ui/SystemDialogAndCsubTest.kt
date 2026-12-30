@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ExperiencePermissionPrompt
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
@@ -70,6 +71,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class SystemDialogAndCsubTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -939,7 +942,7 @@ class SystemDialogAndCsubTest {
         assertTrue("RadarScreen must render RadarElevationBadge", people.contains("RadarElevationBadge("))
         assertTrue("RadarScreen must wire SCREEN_RADAR", people.contains("ScreenSubViewRegistry.SCREEN_RADAR"))
 
-        val map = readUiSymbol("MapScreen") + "\n" + readUiSymbol("MiniMapView")
+        val map = readUiSymbol("MapScreen")
         assertTrue("MapScreen must wire SCREEN_MAP", map.contains("ScreenSubViewRegistry.SCREEN_MAP"))
         assertTrue("MapScreen must render mini view", map.contains("map_mini_view"))
         assertTrue("MapScreen must render world view", map.contains("map_world_view"))

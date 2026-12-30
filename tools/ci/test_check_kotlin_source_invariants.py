@@ -4143,8 +4143,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                     exists = (repo_root / WIDGETS_KOTLIN_REL_PATH / key[len("widgets/") :]).is_file()
                 else:
                     exists = any(
-                        (repo_root / root / key).is_file()
-                        for root in manifest.ui_kotlin_source_roots
+                        (repo_root / ui_root / key).is_file()
+                        for ui_root in manifest.ui_kotlin_source_roots
                     )
                 self.assertTrue(exists, f"Missing ratcheted density file: {key}")
         for mapping in (
@@ -4156,8 +4156,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             for key in mapping:
                 self.assertTrue(
                     any(
-                        (repo_root / root / key).is_file()
-                        for root in manifest.ui_kotlin_source_roots
+                        (repo_root / ui_root / key).is_file()
+                        for ui_root in manifest.ui_kotlin_source_roots
                     ),
                     f"Missing ratcheted UI file: {key}",
                 )
@@ -4353,10 +4353,25 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 expected_lines.update(matched)
             return expected_lines
 
+        from ui_semantic_token_invariants import (
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            load_ui_token_exemption_manifest,
+        )
+
         repo_root = Path(__file__).resolve().parents[2]
-        settings_src = (
-            repo_root / "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsThemeStyleCards.kt"
-        ).read_text(encoding="utf-8")
+        manifest, manifest_errors = load_ui_token_exemption_manifest(
+            repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+        )
+        self.assertEqual(manifest_errors, [])
+
+        def _read_manifest_ui_file(rel_ui: str) -> str:
+            for ui_root in manifest.ui_kotlin_source_roots:
+                candidate = repo_root / ui_root / rel_ui
+                if candidate.is_file():
+                    return candidate.read_text(encoding="utf-8")
+            self.fail(f"Missing UI file in manifest ui_kotlin_source_roots: {rel_ui}")
+
+        settings_src = _read_manifest_ui_file("SettingsThemeStyleCards.kt")
         settings_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(settings_src, _LCARS_CONTEXT_HEADER_RE)
         }
@@ -4377,9 +4392,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
         )
 
-        palettes_src = (
-            repo_root / "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControlPalettes.kt"
-        ).read_text(encoding="utf-8")
+        palettes_src = _read_manifest_ui_file("components/SkinNativeControlPalettes.kt")
         palettes_lines = {
             line_no for line_no, _, _ in collect_lcars_branch_lines(palettes_src, _LCARS_CONTEXT_HEADER_RE)
         }
@@ -5473,6 +5486,73 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             wash_violations = [v for v in violations if "unguarded sub-opaque .copy(alpha" in v]
             self.assertEqual(len(wash_violations), 1, msg=f"Unexpected wash violations: {wash_violations}")
             self.assertIn("FeatureCard.kt:3:", wash_violations[0])
+
+    def test_unguarded_brutalist_ui_wash_checks_extracted_non_app_ui_roots(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        manifest = default_ui_token_exemption_manifest()
+        extracted_src = (
+            "package app.linkpoint.viewer.ui.components\n"
+            "fun ExtractedCard() {\n"
+            "    val borderColor = primary.copy(alpha = 0.38f)\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            theme_dir = root / "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components"
+            theme_dir.mkdir(parents=True, exist_ok=True)
+            rel_repo = "viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui/components/ExtractedCard.kt"
+            (root / rel_repo).write_text(extracted_src, encoding="utf-8")
+            violations = check_ui_semantic_token_invariants(
+                root,
+                {rel_repo: extracted_src},
+                manifest,
+                strict_manifest_checks=False,
+            )
+            wash_violations = [v for v in violations if "unguarded sub-opaque .copy(alpha" in v]
+            self.assertEqual(len(wash_violations), 1, msg=f"Unexpected wash violations: {wash_violations}")
+            self.assertIn(rel_repo, wash_violations[0])
+
+    def test_duplicate_app_and_compose_library_kotlin_path_is_flagged(self) -> None:
+        from check_kotlin_source_invariants import (
+            COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+            find_duplicate_app_and_library_kotlin_path_violations,
+        )
+
+        self.assertGreaterEqual(len(COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS), 3)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel_root in (
+                Path("app/src/main/kotlin"),
+                COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS[0],
+            ):
+                target = root / rel_root / "app/linkpoint/viewer/ui/DuplicateSample.kt"
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("package app.linkpoint.viewer.ui\n", encoding="utf-8")
+            violations = find_duplicate_app_and_library_kotlin_path_violations(root)
+            self.assertEqual(len(violations), 1, msg=f"Unexpected violations: {violations}")
+            self.assertIn("DuplicateSample.kt", violations[0])
+
+    def test_extracted_module_test_roots_are_registered_in_test_kotlin_rel_paths(self) -> None:
+        from check_kotlin_source_invariants import TEST_KOTLIN_REL_PATHS
+
+        expected = {
+            Path("world/src/test/kotlin"),
+            Path("viewer-contracts/src/test/kotlin"),
+            Path("viewer-data/src/test/kotlin"),
+            Path("media-audio/src/test/kotlin"),
+            Path("viewer-host/src/test/kotlin"),
+            Path("viewer-theme/src/test/kotlin"),
+            Path("viewer-ui-state/src/test/kotlin"),
+            Path("viewer-ui-components/src/test/kotlin"),
+            Path("feature-build-studio/src/test/kotlin"),
+            Path("feature-settings/src/test/kotlin"),
+        }
+        missing = expected - set(TEST_KOTLIN_REL_PATHS)
+        self.assertEqual(missing, set(), msg=f"Missing extracted test roots: {missing}")
 
     def test_themed_surface_material_shapes_scanner(self) -> None:
         from ui_semantic_token_invariants import find_themed_surface_material_shapes_violations

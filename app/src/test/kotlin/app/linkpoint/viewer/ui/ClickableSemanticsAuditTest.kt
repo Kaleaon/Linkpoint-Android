@@ -15,8 +15,8 @@ class ClickableSemanticsAuditTest {
 
     @Test
     fun allAudioCombinedClickableCallsInUiScreensProvideRoleAndActionLabels() {
-        val uiRoot = ClickableSemanticsScanner.resolveUiRoot()
-        val violations = ClickableSemanticsScanner.scanDirectory(uiRoot)
+        val uiRoots = ClickableSemanticsScanner.resolveUiRoots()
+        val violations = ClickableSemanticsScanner.scanDirectories(uiRoots)
 
         assertTrue(
             "audioCombinedClickable calls missing explicit role, onClickLabel, or onLongClickLabel:\n" +

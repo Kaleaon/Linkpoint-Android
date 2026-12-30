@@ -728,6 +728,7 @@ class GlesWorldRenderer(
     internal val skipFrameStats = GlesSkipFrameStatsTracker()
     internal val gpuMemoryBreakdown = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val ownedDrawnGeometryTracker = GlesOwnedGeometryTracker()
+    internal var lastReconciledWireframeBytesRevision: Long = 0L
     internal var godRaysExecutedThisFrame: Boolean = false
     internal var refractionCapturedThisFrame: Boolean = false
 

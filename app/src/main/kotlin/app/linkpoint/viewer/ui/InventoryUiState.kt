@@ -175,6 +175,14 @@ internal class InventoryUiState(
     var showInventoryHygieneSheet by mutableStateOf(false)
     var smartCollections by mutableStateOf<List<InventorySmartCollection>>(emptyList())
     var activeSmartCollectionId by mutableStateOf<String?>(null)
+    var activeSmartCollectionBaselineRecentWindow by mutableStateOf<RecentTimeWindow?>(null)
+    var pendingSmartCollectionTabSwitchTarget by mutableStateOf<InventoryTab?>(null)
+
+    fun clearActiveSmartCollection() {
+        activeSmartCollectionId = null
+        activeSmartCollectionBaselineRecentWindow = null
+        pendingSmartCollectionTabSwitchTarget = null
+    }
     var itemTags by mutableStateOf<Map<UUID, InventoryItemTagEntry>>(emptyMap())
     var showSaveSmartCollectionDialog by mutableStateOf(false)
     var managingSmartCollection by mutableStateOf<InventorySmartCollection?>(null)

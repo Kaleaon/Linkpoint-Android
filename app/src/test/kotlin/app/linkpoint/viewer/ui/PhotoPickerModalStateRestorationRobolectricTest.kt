@@ -27,6 +27,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.lsl.LslPreprocessorConfig
@@ -61,6 +62,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class PhotoPickerModalStateRestorationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

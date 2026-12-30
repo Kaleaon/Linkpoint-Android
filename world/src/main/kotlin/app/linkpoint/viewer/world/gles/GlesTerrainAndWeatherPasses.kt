@@ -29,6 +29,7 @@ import app.linkpoint.viewer.world.AdjacentTerrainHeights
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.TerrainEdgeStitcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
+import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.reconcileTerrainPbrLayers
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
 import app.linkpoint.viewer.world.releaseUnusedSecondaryTerrainPbrArrays
@@ -1648,10 +1649,21 @@ internal fun GlesEnvironmentPasses.drawWeatherPrecipImpl(
     maxDropCount: Int = weatherDropCount,
     linearOutput: Boolean = false,
     counters: GlesFrameCounters? = null,
+    waterHeight: Float = Float.NEGATIVE_INFINITY,
 ) {
     if (program == null) return
     val activeDropCount = resolveActiveWeatherDropCount(maxDropCount, weatherDropCount)
-    if (activeDropCount <= 0 || !frame.isPrecipitationVisible || frame.activeDensity <= 0.01f) return
+    if (
+        !WeatherRenderer.shouldDrawPrecipitation(
+            frame = frame,
+            cameraZ = cameraPos[2],
+            enabledByFilter = true,
+            effectiveDropCount = activeDropCount,
+            waterHeight = waterHeight,
+        )
+    ) {
+        return
+    }
     if (!ensureWeatherBuffers()) return
 
     GLES20.glEnable(GLES20.GL_DEPTH_TEST)
@@ -1673,6 +1685,7 @@ internal fun GlesEnvironmentPasses.drawWeatherPrecipImpl(
     GLES20.glUniform1f(program.uniform("uSwayAmp"), frame.swayAmplitudeMeters)
     GLES20.glUniform3f(program.uniform("uTint"), frame.tintR, frame.tintG, frame.tintB)
     GLES20.glUniform1f(program.uniform("uLightningBoost"), frame.lightningFlashIntensity)
+    GLES20.glUniform1f(program.uniform("uWaterHeight"), WeatherRenderer.resolveShaderWaterHeight(waterHeight))
     val linearOutLoc = program.uniform("uLinearOutput")
     if (linearOutLoc >= 0) {
         GLES20.glUniform1f(linearOutLoc, if (linearOutput) 1f else 0f)
