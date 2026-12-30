@@ -63,6 +63,10 @@ internal enum class OarWorkloadProfile(
         CanonicalWorkloads.TELEPORT_CHURN_ID,
         CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID).description,
     ),
+    HEAVY_COMBINED(
+        CanonicalWorkloads.HEAVY_COMBINED_ID,
+        CanonicalWorkloads.tierById(CanonicalWorkloads.HEAVY_COMBINED_ID).description,
+    ),
     ;
 
     companion object {
@@ -1430,6 +1434,296 @@ private fun buildTeleportChurnSpec(
     )
 }
 
+private fun buildHeavyCombinedSpec(
+    seed: Long,
+    regionIndex: Int,
+): WorkloadSpec {
+    val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.HEAVY_COMBINED_ID)
+    val ns = "${tier.id}-$seed-$regionIndex"
+    val assets = LinkedHashMap<String, ByteArray>()
+
+    // Deterministic mixed-resolution textures spanning 256px, 512px, and 1024px
+    val texIds =
+        List(tier.textureBudgetPerRegion) { i ->
+            val u = deterministicUuid("$ns-tex-$i")
+            val size = tier.textureDimensions[i % tier.textureDimensions.size]
+            assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = size)
+            u
+        }
+
+    // Multi-LOD static meshes
+    val staticMeshIds =
+        List(tier.staticMeshVariantCount) { m ->
+            val u = deterministicUuid("$ns-static-mesh-$m")
+            assets["assets/${u}_mesh.llmesh"] = multiLodMesh(m)
+            u
+        }
+
+    // Rigged LLMesh assets for Animesh and remote avatars
+    val jointSets =
+        listOf(
+            listOf("mShoulderLeft", "mElbowLeft", "mWristLeft", "mHandThumb1Left"),
+            listOf("mShoulderRight", "mElbowRight", "mWristRight", "mHandThumb1Right"),
+            listOf("mPelvis", "mTorso", "mChest", "mNeck"),
+            listOf("mHipLeft", "mKneeLeft", "mAnkleLeft", "mFootLeft"),
+        )
+    val riggedMeshIds =
+        List(tier.riggedMeshVariantCount) { i ->
+            val joints = jointSets[i % jointSets.size]
+            val u = deterministicUuid("$ns-rigged-mesh-$i")
+            assets["assets/${u}_mesh.llmesh"] = Wire.riggedLimbMesh(jointNames = joints)
+            u
+        }
+
+    // Sculpt map
+    val sculptId =
+        if (tier.sculptCount > 0) {
+            deterministicUuid("$ns-sculpt-map").also { u ->
+                assets["assets/${u}_texture.jp2"] = bundledResource("sculpt_sphere.j2k")
+            }
+        } else {
+            null
+        }
+
+    // glTF PBR materials
+    val materialIds =
+        List(tier.pbrMaterialCount) { m ->
+            val u = deterministicUuid("$ns-pbr-mat-$m")
+            val baseTex = texIds[(m * 3) % texIds.size]
+            val normalTex = texIds[(m * 3 + 1) % texIds.size]
+            val mrTex = texIds[(m * 3 + 2) % texIds.size]
+            val mat =
+                GltfMaterial(
+                    baseColor = floatArrayOf(0.5f + 0.06f * (m % 6), 0.45f + 0.07f * (m % 5), 0.6f - 0.05f * (m % 4), 1f),
+                    metallicFactor = if (m % 2 == 0) 0.85f else 0.15f,
+                    roughnessFactor = (0.2f + 0.1f * (m % 6)).coerceAtMost(0.95f),
+                    alphaMode = if (m == tier.pbrMaterialCount - 1) AlphaMode.BLEND else AlphaMode.OPAQUE,
+                    textures =
+                    mapOf(
+                        TextureSlot.BASE_COLOR to baseTex,
+                        TextureSlot.NORMAL to normalTex,
+                        TextureSlot.METALLIC_ROUGHNESS to mrTex,
+                    ),
+                )
+            assets["assets/${u}_prmat.dat"] = encodeGltfMaterialAsset(mat)
+            u
+        }
+
+    // BoM wearables
+    val bomWearables =
+        listOf(
+            Triple(
+                "$ns-bom-skin",
+                "bodypart.txt",
+                LLWearable.createDefault(
+                    wearableType = WearableType.SKIN,
+                    name = "Heavy Combined BoM Skin",
+                    description = "Deterministic BoM skin wearable for heavy-combined workload",
+                    creatorId = OWNER,
+                    ownerId = OWNER,
+                ).withTexture(AvatarTextureSlots.HEAD_BODYPAINT, texIds[0])
+                    .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, texIds[1 % texIds.size])
+                    .withTexture(AvatarTextureSlots.LOWER_BODYPAINT, texIds[2 % texIds.size]),
+            ),
+            Triple(
+                "$ns-bom-shirt",
+                "clothing.txt",
+                LLWearable.createDefault(
+                    wearableType = WearableType.SHIRT,
+                    name = "Heavy Combined BoM Shirt",
+                    description = "Deterministic BoM shirt wearable for heavy-combined workload",
+                    creatorId = OWNER,
+                    ownerId = OWNER,
+                ).withTexture(AvatarTextureSlots.UPPER_SHIRT, texIds[3 % texIds.size]),
+            ),
+            Triple(
+                "$ns-bom-pants",
+                "clothing.txt",
+                LLWearable.createDefault(
+                    wearableType = WearableType.PANTS,
+                    name = "Heavy Combined BoM Pants",
+                    description = "Deterministic BoM pants wearable for heavy-combined workload",
+                    creatorId = OWNER,
+                    ownerId = OWNER,
+                ).withTexture(AvatarTextureSlots.LOWER_PANTS, texIds[4 % texIds.size]),
+            ),
+            Triple(
+                "$ns-bom-tattoo",
+                "clothing.txt",
+                LLWearable.createDefault(
+                    wearableType = WearableType.TATTOO,
+                    name = "Heavy Combined BoM Tattoo",
+                    description = "Deterministic BoM tattoo overlay for heavy-combined workload",
+                    creatorId = OWNER,
+                    ownerId = OWNER,
+                ).withTexture(AvatarTextureSlots.HEAD_TATTOO, texIds[5 % texIds.size])
+                    .withTexture(AvatarTextureSlots.UPPER_TATTOO, texIds[6 % texIds.size])
+                    .withTexture(AvatarTextureSlots.LOWER_TATTOO, texIds[7 % texIds.size]),
+            ),
+        )
+    for ((key, suffix, wearable) in bomWearables.take(tier.bomWearableCount)) {
+        val u = deterministicUuid(key)
+        assets["assets/${u}_$suffix"] = wearable.serializeBytes()
+    }
+
+    val prims = ArrayList<Prim>(tier.rootPrimCount)
+    val cx = 128f
+    val cy = 128f
+    val baseZ = 28f
+
+    // Animesh rigged figures around the plaza
+    for (i in 0 until tier.animeshCount) {
+        val angle = (2.0 * PI * i / tier.animeshCount.coerceAtLeast(1).toDouble()).toFloat()
+        val ax = cx + cos(angle) * 10f
+        val ay = cy + sin(angle) * 10f
+        val matList = if (materialIds.isNotEmpty()) listOf(materialIds[i % materialIds.size]) else emptyList()
+        prims +=
+            Prim(
+                name = "HeavyAnimesh_$i",
+                x = ax,
+                y = ay,
+                z = baseZ,
+                sx = 1.0f,
+                sy = 1.0f,
+                sz = 2.2f,
+                profileCurve = 0,
+                sculpt = riggedMeshIds[i % riggedMeshIds.size] to 5,
+                faces = Wire.textureEntry(FaceSpec(texIds[i % texIds.size])),
+                materialIds = matList,
+                text = "Heavy Animesh #$i",
+                isAnimesh = true,
+            )
+    }
+
+    // Remaining standalone root meshes (static multi-LOD meshes with PBR materials)
+    val remainingRootMeshes = (tier.rootMeshCount - tier.animeshCount).coerceAtLeast(0)
+    for (i in 0 until remainingRootMeshes) {
+        val row = i / 5
+        val col = i % 5
+        val texA = texIds[(i + 2) % texIds.size]
+        val matList = if (materialIds.isNotEmpty()) listOf(materialIds[i % materialIds.size]) else emptyList()
+        prims +=
+            Prim(
+                name = "HeavyStaticMesh_$i",
+                x = 96f + col * 14f,
+                y = 96f + row * 14f,
+                z = baseZ + (i % 3) * 1.2f,
+                sx = 2.2f,
+                sy = 2.2f,
+                sz = 3.0f,
+                profileCurve = 0,
+                sculpt = staticMeshIds[i % staticMeshIds.size] to 5,
+                faces = Wire.textureEntry(FaceSpec(texA)),
+                materialIds = matList,
+            )
+    }
+
+    // Sculpts
+    for (i in 0 until tier.sculptCount) {
+        val texA = texIds[(i + 6) % texIds.size]
+        val matList = if (materialIds.isNotEmpty()) listOf(materialIds[i % materialIds.size]) else emptyList()
+        prims +=
+            Prim(
+                name = "HeavySculpt_$i",
+                x = 88f + (i % 6) * 12f,
+                y = 152f + (i / 6) * 12f,
+                z = baseZ,
+                sx = 2.0f,
+                sy = 2.0f,
+                sz = 2.0f,
+                profileCurve = 0,
+                sculpt = sculptId!! to 1,
+                faces = Wire.textureEntry(FaceSpec(texA)),
+                materialIds = matList,
+            )
+    }
+
+    // Standalone root prims
+    for (i in 0 until tier.standaloneRootPrimCount) {
+        val row = i / 10
+        val col = i % 10
+        val texA = texIds[i % texIds.size]
+        val texB = texIds[(i + 5) % texIds.size]
+        val matList = if (materialIds.isNotEmpty()) listOf(materialIds[i % materialIds.size]) else emptyList()
+        prims +=
+            Prim(
+                name = "HeavyPbrPrim_$i",
+                x = 86f + col * 8f,
+                y = 86f + row * 8f,
+                z = baseZ + (i % 3) * 1.4f,
+                sx = 2.0f,
+                sy = 2.0f,
+                sz = 2.0f,
+                faces = Wire.textureEntry(FaceSpec(texA), mapOf(1 to FaceSpec(texB))),
+                materialIds = matList,
+            )
+    }
+
+    // Multi-child linksets
+    val childCountPerLinkset = (tier.primsPerLinkset - 1).coerceAtLeast(0)
+    var remainingLinksetMeshes = tier.linksetMeshChildCount
+    for (i in 0 until tier.linksetCount) {
+        val texA = texIds[(i * 2) % texIds.size]
+        val texB = texIds[(i * 2 + 1) % texIds.size]
+        val matList = if (materialIds.isNotEmpty()) listOf(materialIds[i % materialIds.size]) else emptyList()
+        val children =
+            List(childCountPerLinkset) { childIdx ->
+                if (childIdx == 0 && remainingLinksetMeshes > 0 && staticMeshIds.isNotEmpty()) {
+                    remainingLinksetMeshes--
+                    Prim(
+                        name = "HeavyLinkset_${i}_MeshChild",
+                        x = 0f,
+                        y = 0f,
+                        z = 1.8f,
+                        sx = 1.6f,
+                        sy = 1.6f,
+                        sz = 2.0f,
+                        profileCurve = 0,
+                        sculpt = staticMeshIds[i % staticMeshIds.size] to 5,
+                        faces = Wire.textureEntry(FaceSpec(texB)),
+                        materialIds = matList,
+                    )
+                } else {
+                    Prim(
+                        name = "HeavyLinkset_${i}_PrimChild_$childIdx",
+                        x = 0f,
+                        y = 0f,
+                        z = 1.8f + childIdx * 1.6f,
+                        sx = 1.2f,
+                        sy = 1.2f,
+                        sz = 1.2f,
+                        profileCurve = 5,
+                        pathCurve = 32,
+                        faces = Wire.textureEntry(FaceSpec(texA, fullbright = true, glow = 0.2f)),
+                        materialIds = matList,
+                    )
+                }
+            }
+        prims +=
+            Prim(
+                name = "HeavyLinkset_$i",
+                x = 84f + (i % 6) * 14f,
+                y = 170f + (i / 6) * 12f,
+                z = baseZ,
+                sx = 2.5f,
+                sy = 2.5f,
+                sz = 1.0f,
+                faces = Wire.textureEntry(FaceSpec(texA)),
+                materialIds = matList,
+                children = children,
+            )
+    }
+
+    return WorkloadSpec(
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
+        assets = assets,
+        parcelId = deterministicUuid("$ns-parcel"),
+        parcelName = "Heavy Combined PBR & Avatar Parcel",
+        parcelMediaTextureId = texIds[0],
+        uuidNamespace = ns,
+    )
+}
+
 internal fun parseOarArgs(args: Array<String>): OarBuildConfig {
     var profile = OarWorkloadProfile.DEFAULT
     var seed = DEFAULT_OAR_SEED
@@ -1497,6 +1791,7 @@ internal fun buildWorkloadOar(config: OarBuildConfig): OarBuildResult {
             OarWorkloadProfile.DENSE_PBR -> buildDensePbrSpec(config.seed, config.regionIndex)
             OarWorkloadProfile.CROWDED_AVATARS -> buildCrowdedAvatarsSpec(config.seed, config.regionIndex)
             OarWorkloadProfile.TELEPORT_CHURN -> buildTeleportChurnSpec(config.seed, config.regionIndex)
+            OarWorkloadProfile.HEAVY_COMBINED -> buildHeavyCombinedSpec(config.seed, config.regionIndex)
         }
     val archiveId = deterministicUuid("archive-${config.profile.cliName}-${config.seed}-${config.regionIndex}")
     val tar = Tar()

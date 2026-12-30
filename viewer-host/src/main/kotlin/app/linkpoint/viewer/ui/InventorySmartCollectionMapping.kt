@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.viewer.data.InventoryColorLabel
 import app.linkpoint.viewer.data.InventoryItemTagEntry
+import app.linkpoint.viewer.data.InventorySmartCollection
 import app.linkpoint.viewer.data.InventorySmartCollectionFilterSpec
 
 /**
@@ -82,3 +83,122 @@ fun InventorySmartCollectionFilterSpec.toInventorySelection(): InventorySmartCol
         sortOrder = resolvedSortOrder,
     )
 }
+
+/**
+ * Returns true when the live inventory filter state matches this decoded Smart Collection
+ * selection with no active search query and (on [InventoryTab.RECENT]) an unchanged
+ * [recentWindow] compared against [baselineRecentWindow].
+ */
+fun InventorySmartCollectionSelection.matchesLiveState(
+    filterState: InventoryFilterState,
+    selectedAssetTypes: Set<Int>,
+    sortOrder: InventorySortOrder,
+    filterQuery: String = "",
+    recentWindow: RecentTimeWindow? = null,
+    baselineRecentWindow: RecentTimeWindow? = null,
+): Boolean {
+    if (filterQuery.isNotBlank()) return false
+    if (selectedAssetTypes != this.selectedAssetTypes) return false
+    if (this.sortOrder != null && sortOrder != this.sortOrder) return false
+    if (this.filterState.tab == InventoryTab.RECENT &&
+        baselineRecentWindow != null &&
+        recentWindow != baselineRecentWindow
+    ) {
+        return false
+    }
+    return filterState.matchesSmartCollectionFilterState(this.filterState)
+}
+
+/**
+ * Returns true when the live inventory filter state matches this persisted
+ * [InventorySmartCollectionFilterSpec]. Short-circuits before decoding when [filterQuery] is
+ * non-blank so recomposition while typing stays allocation-light.
+ */
+fun InventorySmartCollectionFilterSpec.matchesLiveState(
+    filterState: InventoryFilterState,
+    selectedAssetTypes: Set<Int>,
+    sortOrder: InventorySortOrder,
+    filterQuery: String = "",
+    recentWindow: RecentTimeWindow? = null,
+    baselineRecentWindow: RecentTimeWindow? = null,
+): Boolean {
+    if (filterQuery.isNotBlank()) return false
+    return toInventorySelection().matchesLiveState(
+        filterState = filterState,
+        selectedAssetTypes = selectedAssetTypes,
+        sortOrder = sortOrder,
+        filterQuery = filterQuery,
+        recentWindow = recentWindow,
+        baselineRecentWindow = baselineRecentWindow,
+    )
+}
+
+/**
+ * Derives the effective active Smart Collection ID from [candidatePresetId] and live inventory
+ * controls. Only [candidatePresetId] can match so duplicate presets with identical filter specs
+ * remain deterministically disambiguated.
+ */
+fun resolveEffectiveActiveSmartCollectionId(
+    candidatePresetId: String?,
+    presets: List<InventorySmartCollection>,
+    filterState: InventoryFilterState,
+    selectedAssetTypes: Set<Int>,
+    sortOrder: InventorySortOrder,
+    filterQuery: String = "",
+    recentWindow: RecentTimeWindow? = null,
+    baselineRecentWindow: RecentTimeWindow? = null,
+): String? {
+    if (candidatePresetId == null || filterQuery.isNotBlank()) return null
+    val candidate = presets.firstOrNull { it.id == candidatePresetId } ?: return null
+    return candidate.id.takeIf {
+        candidate.filterSpec.matchesLiveState(
+            filterState = filterState,
+            selectedAssetTypes = selectedAssetTypes,
+            sortOrder = sortOrder,
+            filterQuery = filterQuery,
+            recentWindow = recentWindow,
+            baselineRecentWindow = baselineRecentWindow,
+        )
+    }
+}
+
+/**
+ * Returns the default [InventorySortOrder] applied on a manual switch to [tab], or `null` when
+ * [tab] does not reset the current sort order.
+ */
+fun defaultInventoryTabSortOrder(tab: InventoryTab): InventorySortOrder? = when (tab) {
+    InventoryTab.RECENT -> InventorySortOrder.NEWEST_FIRST
+    InventoryTab.ALL, InventoryTab.LIBRARY -> InventorySortOrder.NAME_ASC
+    else -> null
+}
+
+/**
+ * Resolves the next [InventorySortOrder] for an [activeTab] transition. Preserves
+ * [currentSortOrder] only for a one-shot preset-triggered tab switch targeting [activeTab];
+ * every other tab transition resets to [defaultInventoryTabSortOrder] when defined.
+ */
+fun resolveTabSwitchSortOrder(
+    activeTab: InventoryTab,
+    currentSortOrder: InventorySortOrder,
+    pendingPresetTabTarget: InventoryTab?,
+): InventorySortOrder = if (pendingPresetTabTarget == activeTab) {
+    currentSortOrder
+} else {
+    defaultInventoryTabSortOrder(activeTab) ?: currentSortOrder
+}
+
+private fun InventoryFilterState.matchesSmartCollectionFilterState(
+    expected: InventoryFilterState,
+): Boolean = tab == expected.tab &&
+    assetFilter == expected.assetFilter &&
+    permissionFilters == expected.permissionFilters &&
+    includeTrash == expected.includeTrash &&
+    demosOnly == expected.demosOnly &&
+    dateFilter.sinceLogoff == expected.dateFilter.sinceLogoff &&
+    dateFilter.direction == expected.dateFilter.direction &&
+    dateFilter.sanitizedHoursAgo == expected.dateFilter.sanitizedHoursAgo &&
+    dateFilter.sanitizedDaysAgo == expected.dateFilter.sanitizedDaysAgo &&
+    effectiveLinkFilter == expected.effectiveLinkFilter &&
+    emptyFolderVisibility == expected.emptyFolderVisibility &&
+    normalizedTagFilter.equals(expected.normalizedTagFilter, ignoreCase = true) &&
+    colorLabelFilter == expected.colorLabelFilter

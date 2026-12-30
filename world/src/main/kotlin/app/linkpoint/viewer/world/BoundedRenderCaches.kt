@@ -652,7 +652,7 @@ class BoundedGpuGeometryCache<K, F>(
 ) {
     private data class Entry<F>(
         val faces: List<F>,
-        val estimatedBytes: Long,
+        var estimatedBytes: Long,
     )
 
     var maxEntries: Int = maxEntries.coerceAtLeast(1)
@@ -703,6 +703,34 @@ class BoundedGpuGeometryCache<K, F>(
     }
 
     /**
+     * Recompute cached entry byte estimates from [estimateFaceBytes] (for example after lazy
+     * wireframe IBO creation or eviction mutates a face's live GPU footprint) and update
+     * [totalEstimatedBytes]. When [evictOverflow] is true, immediately invokes [evictToLimits]
+     * if [totalEstimatedBytes] now exceeds [maxEstimatedBytes].
+     *
+     * Returns the signed net change in [totalEstimatedBytes].
+     */
+    fun reconcileEstimatedBytes(evictOverflow: Boolean = true): Long {
+        if (lru.isEmpty()) {
+            val previous = totalEstimatedBytes
+            totalEstimatedBytes = 0L
+            return -previous
+        }
+        val previous = totalEstimatedBytes
+        var recomputedTotal = 0L
+        for (entry in lru.values) {
+            val updated = entry.faces.sumOf { estimateFaceBytes(it).coerceAtLeast(0L) }
+            entry.estimatedBytes = updated
+            recomputedTotal += updated
+        }
+        totalEstimatedBytes = recomputedTotal
+        if (evictOverflow && totalEstimatedBytes > maxEstimatedBytes) {
+            evictToLimits(protectedKey = null, entryLimit = maxEntries, byteLimit = maxEstimatedBytes)
+        }
+        return totalEstimatedBytes - previous
+    }
+
+    /**
      * Update entry-count and estimated-byte ceilings at runtime and immediately retire excess
      * inactive entries into [pendingRetirement] while preserving any entry referencing [activeFaces].
      */
@@ -714,6 +742,7 @@ class BoundedGpuGeometryCache<K, F>(
         maxEntries = newMaxEntries.coerceAtLeast(1)
         maxEstimatedBytes = newMaxEstimatedBytes.coerceAtLeast(1L)
         if (lru.isEmpty()) return
+        val _ = reconcileEstimatedBytes(evictOverflow = false)
         val it = lru.entries.iterator()
         while (it.hasNext() && (lru.size > maxEntries || totalEstimatedBytes > maxEstimatedBytes)) {
             val entry = it.next()
@@ -748,6 +777,7 @@ class BoundedGpuGeometryCache<K, F>(
      */
     fun trim(aggressive: Boolean, activeFaces: Set<F>) {
         if (lru.isEmpty()) return
+        val _ = reconcileEstimatedBytes(evictOverflow = false)
         if (aggressive) {
             val it = lru.entries.iterator()
             while (it.hasNext()) {
