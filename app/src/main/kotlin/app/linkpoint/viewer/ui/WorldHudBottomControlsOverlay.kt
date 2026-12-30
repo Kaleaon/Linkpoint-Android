@@ -230,7 +230,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     joystickDiameter = joystickDiameter,
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
-                    isCompactPhone = isCompactPhone,
+                    isCompactPhone = isCompactPane,
                     imeVisible = imeVisible,
                     isSeated = isSeated,
                     isGroundSitting = isGroundSitting,
@@ -248,6 +248,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     centerBandWidth = resolveWorldInlineStripMaxWidthDp(inlineHudScale),
                     isOneHandedActive = isOneHandedActive,
                     measuredUtilityRailHeight = with(density) { oneHandedUtilityRailHeightPx.toDp() },
+                    isTabletViewport = isTabletViewport,
                 )
                 val effectiveInlineViewportHeight = resolveWorldInlineEffectiveViewportHeightDp(
                     viewportHeightDp = maxHeight,

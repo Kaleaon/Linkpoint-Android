@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -172,6 +173,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
             .fillMaxWidth()
             .testTag("parcel_prim_usage_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
@@ -193,17 +195,17 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
                     ),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = stringResource(R.string.parcel_area_sqm_label, p.areaSqm.toString()),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             ThemedLinearTrack(
                 progress = primFraction,
-                fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
+                fillColor = if (primFraction >= 0.90f) contentCs.error else contentCs.primary,
                 contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                 modifier =
                 Modifier
@@ -222,7 +224,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
                         remainingPrims?.toString() ?: "—",
                     ),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (remainingPrims == 0) cs.error else cs.onSurfaceVariant,
+                    color = if (remainingPrims == 0) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("parcel_prim_remaining"),
                 )
                 val validDwell = p.dwell?.takeIf { it.isFinite() && it >= 0f }
@@ -236,7 +238,7 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
                         stringResource(R.string.parcel_traffic_loading)
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (validDwell != null) cs.onSurface else cs.onSurfaceVariant,
+                    color = if (validDwell != null) contentCs.onSurface else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("parcel_traffic_value"),
                 )
             }
@@ -291,10 +293,10 @@ internal fun ParcelAdminScreenState.GeneralTabContent(
                     enabled = canManage,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = cs.error,
+                        contentColor = contentCs.error,
                     ),
                     border = LocalLinkpointLook.current.borderStroke(
-                        color = cs.error,
+                        color = contentCs.error,
                         width = LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
                     ),
                     modifier = Modifier
@@ -376,7 +378,6 @@ internal fun ParcelAdminScreenState.MediaTabContent(
     audioState: app.linkpoint.viewer.audio.ParcelAudioState,
     audioSettings: app.linkpoint.viewer.audio.AudioSettings,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val isMusicObscuredForVisitor = !canManage && p.obscureMusic
     val isMediaObscuredForVisitor = !canManage && p.obscureMedia
@@ -422,6 +423,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
             .fillMaxWidth()
             .testTag("parcel_audio_stream_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
@@ -438,12 +440,12 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                     text = stringResource(R.string.parcel_audio_stream_card_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (isMusicActive) cs.primaryContainer else cs.surfaceContainerHigh,
-                    contentColor = if (isMusicActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                    containerColor = if (isMusicActive) contentCs.primaryContainer else contentCs.surfaceContainerHigh,
+                    contentColor = if (isMusicActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                     useDefaultBorder = false,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
@@ -477,14 +479,14 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.chipShape,
-                        containerColor = cs.surfaceContainer,
+                        containerColor = contentCs.surfaceContainer,
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = LinkpointIcons.Media.MusicNote,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = contentCs.primary,
                             )
                         }
                     }
@@ -543,7 +545,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                 Icon(
                     imageVector = LinkpointIcons.Media.VolumeOn,
                     contentDescription = stringResource(R.string.parcel_audio_volume_label),
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                 )
                 ThemedLabeledSlider(
                     label = stringResource(R.string.parcel_audio_volume_label),
@@ -692,6 +694,7 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
             .fillMaxWidth()
             .testTag("parcel_landing_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
@@ -751,7 +754,7 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
                     stringResource(R.string.settings_parcel_admin_landing_not_set)
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("parcel_landing_coords"),
             )
             AdaptiveActionButtonGroup(
@@ -856,6 +859,7 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
             .fillMaxWidth()
             .testTag("parcel_avatar_privacy_card"),
     ) {
+        val frostedCs = MaterialTheme.colorScheme
         Column(
             modifier =
             Modifier
@@ -870,7 +874,7 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
                 Icon(
                     imageVector = LinkpointIcons.Action.VisibilityOff,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = frostedCs.primary,
                     modifier = Modifier.size(20.dp),
                 )
                 ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_avatar_privacy_title))
@@ -879,7 +883,7 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
                 Text(
                     text = stringResource(R.string.settings_parcel_admin_see_avatars_unsupported),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = frostedCs.onSurfaceVariant,
                     modifier = Modifier.testTag("parcel_see_avatars_unsupported_note"),
                 )
             }
@@ -904,13 +908,13 @@ internal fun ParcelAdminScreenState.PermissionsTabContent(
                     Icon(
                         imageVector = LinkpointIcons.System.Locked,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = frostedCs.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = stringResource(R.string.settings_parcel_admin_see_avatars_private_caption),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = frostedCs.primary,
                     )
                 }
             }
@@ -1205,7 +1209,7 @@ internal fun ParcelAdminScreenState.AccessTabContent(
     )
 
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_allowed_banned))
-    ThemedTextField(
+    ThemedSearchTextField(
         value = residentQuery,
         onValueChange = {
             if (canManage) {

@@ -98,14 +98,14 @@ object WorldHudSlotLayout {
         releaseKeysVisible: Boolean = false,
         systemTopInsetDp: Float = 0f,
         systemBottomInsetDp: Float = 0f,
-    ): WorldHudOneHandedLayoutGeometry? {
-        val normalizedLayout = layoutSettings.normalized()
-        val windowClass = classifyLinkpointWindowClass(
+        windowClass: LinkpointWindowClass = classifyLinkpointWindowClass(
             widthDp = viewportWidthDp,
             heightDp = viewportHeightDp,
             posture = posture,
             desktopFloatersEnabled = desktopFloatersEnabled,
-        )
+        ),
+    ): WorldHudOneHandedLayoutGeometry? {
+        val normalizedLayout = layoutSettings.normalized()
         val effectiveMode = resolveEffectiveOneHandedHudMode(
             requestedMode = normalizedLayout.oneHandedMode,
             windowClass = windowClass,

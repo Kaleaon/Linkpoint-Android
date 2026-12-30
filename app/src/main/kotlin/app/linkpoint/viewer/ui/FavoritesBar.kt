@@ -69,6 +69,7 @@ fun FavoritesBar(
         containerColor = cs.surfaceContainerLow,
         useDefaultBorder = false,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             val density = LocalLinkpointLook.current.densityTokens
             Row(
@@ -83,7 +84,7 @@ fun FavoritesBar(
                         onClick = host::openPlacesDrawer,
                         role = ThemedSurfaceRole.CARD,
                         shape = LocalLinkpointLook.current.chipShape,
-                        color = cs.surfaceContainerHigh,
+                        color = contentCs.surfaceContainerHigh,
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
@@ -96,7 +97,7 @@ fun FavoritesBar(
                             Text(
                                 text = stringResource(R.string.world_places_no_favorites_chip),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -123,7 +124,7 @@ fun FavoritesBar(
                                 enabled = isConnected && resolvedAssetId != null,
                                 role = ThemedSurfaceRole.CARD,
                                 shape = LocalLinkpointLook.current.chipShape,
-                                color = cs.surfaceContainerHigh,
+                                color = contentCs.surfaceContainerHigh,
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("favorites_bar_chip_${item.id}"),
@@ -135,7 +136,7 @@ fun FavoritesBar(
                                     Text(
                                         text = item.name,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = cs.onSurface,
+                                        color = contentCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -150,7 +151,7 @@ fun FavoritesBar(
                     onClick = host::openPlacesDrawer,
                     role = ThemedSurfaceRole.CARD,
                     shape = LocalLinkpointLook.current.chipShape,
-                    color = cs.surfaceContainerHigh,
+                    color = contentCs.surfaceContainerHigh,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("favorites_bar_places_button"),
@@ -163,13 +164,13 @@ fun FavoritesBar(
                         Icon(
                             imageVector = LinkpointIcons.Action.Favorite,
                             contentDescription = null,
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = stringResource(R.string.world_map_places),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -185,7 +186,7 @@ fun FavoritesBar(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronUp,
                         contentDescription = stringResource(R.string.world_places_hide_favorites_bar_cd),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }

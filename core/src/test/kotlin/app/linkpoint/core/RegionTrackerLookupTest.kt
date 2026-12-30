@@ -1,7 +1,6 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
@@ -74,7 +73,7 @@ class RegionTrackerLookupTest {
     fun queryTrackedRegionByNameIfIdleReturnsOnlineAndOfflineBlocks() = runBlocking {
         val scope = liveIoTestScope()
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope)
             session.connect(makeLogin(sim))
 
             // 1. Online region with agents & Moderate rating (access=21)
@@ -127,7 +126,7 @@ class RegionTrackerLookupTest {
     fun queryTrackedRegionByNameIfIdleYieldsWhenWorldMapSearchOrTeleportIsBusy() = runBlocking {
         val scope = liveIoTestScope()
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope)
             session.connect(makeLogin(sim))
 
             // Start a World Map search and keep it in flight.

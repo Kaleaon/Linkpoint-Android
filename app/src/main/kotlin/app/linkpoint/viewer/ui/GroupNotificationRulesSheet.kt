@@ -47,6 +47,7 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -54,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -95,6 +97,7 @@ internal fun GroupNotificationRulesSheet(
         sheetState = sheetState,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
+        compactBodyHeaderReserve = 260.dp * currentEffectiveFontScale().coerceAtLeast(1f),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("group_notif_rules_sheet"),
     ) {
@@ -355,6 +358,7 @@ internal fun GroupNotificationRulesSheetContent(
                     shape = look.cardShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -392,12 +396,12 @@ internal fun GroupNotificationRulesSheetContent(
                                     text = rangeLabel,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (quietHoursEnabled) cs.onSurface else stateTokens.listRowDisabledTitleColor,
+                                    color = if (quietHoursEnabled) contentCs.onSurface else stateTokens.listRowDisabledTitleColor,
                                 )
                                 Text(
                                     text = stringResource(R.string.group_notif_quiet_hours_local_time),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (quietHoursEnabled) cs.onSurfaceVariant else stateTokens.listRowDisabledIconColor,
+                                    color = if (quietHoursEnabled) contentCs.onSurfaceVariant else stateTokens.listRowDisabledIconColor,
                                 )
                             }
                             ThemedSwitch(
@@ -477,10 +481,11 @@ internal fun GroupNotificationRulesSheetContent(
                             6 to (stringResource(R.string.group_notif_day_sat_short) to stringResource(R.string.group_notif_day_sat)),
                             7 to (stringResource(R.string.group_notif_day_sun_short) to stringResource(R.string.group_notif_day_sun)),
                         )
-                        Row(
+                        ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             for ((isoDay, labels) in daySpecs) {
                                 val (shortLabel, fullDayName) = labels
@@ -494,14 +499,14 @@ internal fun GroupNotificationRulesSheetContent(
                                 val chipContainerColor = when {
                                     !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedContainerColor
                                     !quietHoursEnabled -> stateTokens.chipDisabledContainerColor
-                                    isActive -> cs.primaryContainer
-                                    else -> cs.surfaceContainerHighest
+                                    isActive -> contentCs.primaryContainer
+                                    else -> contentCs.surfaceContainerHighest
                                 }
                                 val chipContentColor = when {
                                     !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedContentColor
                                     !quietHoursEnabled -> stateTokens.chipDisabledContentColor
-                                    isActive -> cs.onPrimaryContainer
-                                    else -> cs.onSurfaceVariant
+                                    isActive -> contentCs.onPrimaryContainer
+                                    else -> contentCs.onSurfaceVariant
                                 }
                                 val chipBorderColor = when {
                                     !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedBorderColor
@@ -510,8 +515,7 @@ internal fun GroupNotificationRulesSheetContent(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 48.dp)
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .clip(look.badgeShape)
                                         .themedAudioClickable(
                                             enabled = quietHoursEnabled,
@@ -567,7 +571,7 @@ internal fun GroupNotificationRulesSheetContent(
                             Text(
                                 text = allowMentionsTitle,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (quietHoursEnabled) cs.onSurface else stateTokens.listRowDisabledTitleColor,
+                                color = if (quietHoursEnabled) contentCs.onSurface else stateTokens.listRowDisabledTitleColor,
                                 modifier = Modifier
                                     .weight(1f)
                                     .padding(end = density.controlHorizontalPadding),
@@ -757,6 +761,7 @@ private fun KeywordChipEditorSection(
                             .semantics(mergeDescendants = true) { contentDescription = removeCd }
                             .testTag("$chipTestTagPrefix${word.lowercase(Locale.ROOT)}"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.padding(
                                 horizontal = density.controlHorizontalPadding,
@@ -768,12 +773,12 @@ private fun KeywordChipEditorSection(
                             Text(
                                 text = word,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
                         }

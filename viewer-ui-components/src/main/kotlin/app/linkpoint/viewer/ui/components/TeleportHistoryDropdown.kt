@@ -191,6 +191,7 @@ fun SearchableTeleportHistoryDropdown(
                         .testTag(triggerTag)
                 },
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -201,7 +202,7 @@ fun SearchableTeleportHistoryDropdown(
                     Icon(
                         imageVector = LinkpointIcons.Nav.History,
                         contentDescription = null,
-                        tint = if (isExpanded) expandedColors.content else cs.primary,
+                        tint = if (isExpanded) expandedColors.content else contentCs.primary,
                         modifier = Modifier.size(18.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -225,7 +226,7 @@ fun SearchableTeleportHistoryDropdown(
                                 )
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -233,7 +234,7 @@ fun SearchableTeleportHistoryDropdown(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ExpandMore,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .size(20.dp)
                             .rotate(chevronRotation),
@@ -257,6 +258,7 @@ fun SearchableTeleportHistoryDropdown(
                     .fillMaxWidth()
                     .testTag(panelTag),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -268,7 +270,7 @@ fun SearchableTeleportHistoryDropdown(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
-                        ThemedTextField(
+                        ThemedSearchTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             modifier = Modifier
@@ -320,7 +322,7 @@ fun SearchableTeleportHistoryDropdown(
                                 Icon(
                                     imageVector = LinkpointIcons.Action.ClearList,
                                     contentDescription = viewerStringResource("world_tp_history_clear_recent_cd", "Clear recent teleport history"),
-                                    tint = cs.onSurfaceVariant,
+                                    tint = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -336,7 +338,7 @@ fun SearchableTeleportHistoryDropdown(
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = viewerStringResource("world_tp_history_close_recent_cd", "Close recent teleport history"),
-                                    tint = cs.onSurfaceVariant,
+                                    tint = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -355,18 +357,18 @@ fun SearchableTeleportHistoryDropdown(
                                 Icon(
                                     imageVector = LinkpointIcons.World.LocationPlace,
                                     contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
+                                    tint = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp),
                                 )
                                 Text(
                                     text = viewerStringResource("shell_teleport_history_dropd_no_recent_teleport_locations_yet", "No recent teleport locations yet"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = cs.onSurface,
+                                    color = frostedCs.onSurface,
                                 )
                                 Text(
                                     text = viewerStringResource("shell_teleport_history_dropd_regions_you_teleport_from_or", "Regions you teleport from or arrive in appear here."),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -382,13 +384,13 @@ fun SearchableTeleportHistoryDropdown(
                                 Icon(
                                     imageVector = LinkpointIcons.Status.NoResults,
                                     contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
+                                    tint = frostedCs.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Text(
                                     text = viewerStringResource("shell_teleport_history_dropd_no_locations_match", "No locations match \"%1\$s\"", searchQuery),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -445,14 +447,14 @@ fun SearchableTeleportHistoryDropdown(
                                         Icon(
                                             imageVector = LinkpointIcons.World.LocationPlace,
                                             contentDescription = null,
-                                            tint = cs.primary,
+                                            tint = frostedCs.primary,
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = entry.regionName,
                                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = cs.onSurface,
+                                                color = frostedCs.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -463,7 +465,7 @@ fun SearchableTeleportHistoryDropdown(
                                                     entry.coordinatesLabel
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = cs.onSurfaceVariant,
+                                                color = frostedCs.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -476,7 +478,7 @@ fun SearchableTeleportHistoryDropdown(
                                         Icon(
                                             imageVector = LinkpointIcons.World.TxOutgoing,
                                             contentDescription = viewerStringResource("world_tp_history_teleport_to_cd", "Teleport to %1\$s", entry.displayLabel),
-                                            tint = cs.primary,
+                                            tint = frostedCs.primary,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }

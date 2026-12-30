@@ -915,6 +915,7 @@ internal fun InventoryHygieneSheetContent(
                 }
             },
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
                 val bodyText = when (action) {
                     is PendingHygieneAction.TrashDuplicates -> pluralStringResource(
@@ -944,7 +945,7 @@ internal fun InventoryHygieneSheetContent(
                 Text(
                     text = bodyText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.testTag("inventory_hygiene_confirm_body"),
                 )
                 if (action is PendingHygieneAction.TrashDuplicates && action.totalRetargetableLinks > 0) {
@@ -972,7 +973,7 @@ internal fun InventoryHygieneSheetContent(
                                 action.totalRetargetableLinks,
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1078,6 +1079,7 @@ private fun HygieneFindingsBadge(
         containerColor = cs.surfaceContainerHigh,
         modifier = modifier.testTag("inventory_hygiene_findings_badge"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = if (findingsCount > 0) {
                 pluralStringResource(
@@ -1089,7 +1091,7 @@ private fun HygieneFindingsBadge(
                 stringResource(R.string.inventory_hygiene_clean_badge)
             },
             style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
             modifier = Modifier.padding(
                 horizontal = density.textButtonHorizontalPadding,
                 vertical = 2.dp,
@@ -1121,6 +1123,7 @@ private fun HygieneCrawlStatusBanner(
             .padding(bottom = density.listSpacing)
             .testTag("inventory_hygiene_crawl_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (isCrawlComplete) {
             Row(
                 modifier = Modifier
@@ -1133,7 +1136,7 @@ private fun HygieneCrawlStatusBanner(
                 Icon(
                     imageVector = LinkpointIcons.Status.CheckCircle,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
@@ -1143,7 +1146,7 @@ private fun HygieneCrawlStatusBanner(
                         totalFolders,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 if (findingsCount != null) {
@@ -1165,7 +1168,7 @@ private fun HygieneCrawlStatusBanner(
                     Icon(
                         imageVector = LinkpointIcons.Status.Warning,
                         contentDescription = null,
-                        tint = cs.secondary,
+                        tint = contentCs.secondary,
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
@@ -1176,7 +1179,7 @@ private fun HygieneCrawlStatusBanner(
                             totalFolders,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     if (findingsCount != null) {
@@ -1204,7 +1207,6 @@ private fun DuplicateAssetGroupCard(
     selectedIds: Set<UUID>,
     onToggleCopy: (UUID) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val selectedInGroup = group.copies.count { it.item.id in selectedIds }
     val unselectedInGroup = group.copies.size - selectedInGroup
@@ -1214,6 +1216,7 @@ private fun DuplicateAssetGroupCard(
             .fillMaxWidth()
             .testTag("inventory_hygiene_dup_group_${group.assetId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -1227,7 +1230,7 @@ private fun DuplicateAssetGroupCard(
                         text = LocaleFormatters.isolateBidi(group.displayName),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.linkpointHeading(),
@@ -1243,7 +1246,7 @@ private fun DuplicateAssetGroupCard(
                             ),
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
                 if (selectedInGroup > 0) {
@@ -1254,7 +1257,7 @@ private fun DuplicateAssetGroupCard(
                             selectedInGroup,
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         modifier = Modifier
                             .padding(start = density.compactSpacing)
                             .testTag("inventory_hygiene_dup_selected_count_${group.assetId}"),
@@ -1406,7 +1409,6 @@ private fun HygieneCrawlBlockedCard(
     isCrawling: Boolean,
     onScanRemainingFolders: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
 
     ThemedCard(
@@ -1414,6 +1416,7 @@ private fun HygieneCrawlBlockedCard(
             .fillMaxWidth()
             .testTag("inventory_hygiene_empty_blocked_notice"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1422,13 +1425,13 @@ private fun HygieneCrawlBlockedCard(
                 text = stringResource(R.string.inventory_hygiene_empty_crawl_blocked_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.linkpointHeading(),
             )
             Text(
                 text = stringResource(R.string.inventory_hygiene_empty_crawl_blocked_body),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             ThemedButton(
                 onClick = onScanRemainingFolders,
@@ -1450,7 +1453,6 @@ private fun EmptyFolderHygieneRow(
     selected: Boolean,
     onToggle: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
 
     ThemedCard(
@@ -1458,6 +1460,7 @@ private fun EmptyFolderHygieneRow(
             .fillMaxWidth()
             .testTag("inventory_hygiene_empty_row_${entry.folder.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1479,14 +1482,14 @@ private fun EmptyFolderHygieneRow(
                     text = LocaleFormatters.isolateBidi(entry.folder.name),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1498,7 +1501,7 @@ private fun EmptyFolderHygieneRow(
                             entry.nestedEmptyChildCount,
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = contentCs.primary,
                     )
                 }
             }
@@ -1512,7 +1515,6 @@ private fun FolderBloatRow(
     entry: FolderBloatEntry,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
 
     ThemedCard(
@@ -1520,6 +1522,7 @@ private fun FolderBloatRow(
             .fillMaxWidth()
             .testTag("inventory_hygiene_bloat_row_${entry.folder.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1532,21 +1535,21 @@ private fun FolderBloatRow(
                 text = stringResource(R.string.inventory_hygiene_bloat_rank, rank),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.primary,
+                color = contentCs.primary,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = LocaleFormatters.isolateBidi(entry.folder.name),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1565,13 +1568,13 @@ private fun FolderBloatRow(
                         ),
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
             Icon(
                 imageVector = LinkpointIcons.Nav.ChevronRight,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -1585,7 +1588,6 @@ private fun BrokenLinkHygieneRow(
     onToggle: () -> Unit,
     onJump: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
 
     ThemedCard(
@@ -1593,6 +1595,7 @@ private fun BrokenLinkHygieneRow(
             .fillMaxWidth()
             .testTag("inventory_hygiene_broken_row_${entry.linkItem.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1618,7 +1621,7 @@ private fun BrokenLinkHygieneRow(
                 Icon(
                     imageVector = LinkpointIcons.System.Locked,
                     contentDescription = stringResource(R.string.inventory_hygiene_locked_cd),
-                    tint = cs.secondary,
+                    tint = contentCs.secondary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -1627,21 +1630,21 @@ private fun BrokenLinkHygieneRow(
                     text = LocaleFormatters.isolateBidi(entry.linkItem.name),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = brokenLinkReasonLabel(entry.reason),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.secondary,
+                    color = contentCs.secondary,
                 )
             }
             ThemedEntityIconButton(
@@ -1650,7 +1653,7 @@ private fun BrokenLinkHygieneRow(
                 entityName = entry.linkItem.name,
                 fallbackEntity = entry.folderBreadcrumb,
                 onClick = onJump,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("inventory_hygiene_broken_jump_${entry.linkItem.id}"),
             )
         }
@@ -1663,7 +1666,6 @@ private fun DemoHygieneRow(
     selected: Boolean,
     onToggle: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
 
@@ -1672,6 +1674,7 @@ private fun DemoHygieneRow(
             .fillMaxWidth()
             .testTag("inventory_hygiene_demo_row_${entry.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val rowModifier = if (entry.isLockedFromTrash) {
             Modifier
                 .fillMaxWidth()
@@ -1695,7 +1698,7 @@ private fun DemoHygieneRow(
                 Icon(
                     imageVector = LinkpointIcons.System.Locked,
                     contentDescription = stringResource(R.string.inventory_hygiene_locked_cd),
-                    tint = cs.secondary,
+                    tint = contentCs.secondary,
                     modifier = Modifier.size(20.dp),
                 )
             } else {
@@ -1707,7 +1710,7 @@ private fun DemoHygieneRow(
             Icon(
                 imageVector = if (entry.isFolder) LinkpointIcons.Inventory.Folder else LinkpointIcons.Inventory.Object,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = contentCs.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -1715,14 +1718,14 @@ private fun DemoHygieneRow(
                     text = LocaleFormatters.isolateBidi(entry.name),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = LocaleFormatters.isolateBidi(entry.folderBreadcrumb),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1734,7 +1737,7 @@ private fun DemoHygieneRow(
                     }
                     ThemedTintedBadge(
                         text = lockLabel,
-                        tintColor = cs.secondary,
+                        tintColor = contentCs.secondary,
                         tintAlpha = 0.15f,
                         useDefaultBorder = true,
                     )
@@ -1749,7 +1752,6 @@ private fun HygieneEmptyState(
     message: String,
     testTag: String,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
 
     ThemedCard(
@@ -1757,6 +1759,7 @@ private fun HygieneEmptyState(
             .fillMaxWidth()
             .testTag(testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1765,13 +1768,13 @@ private fun HygieneEmptyState(
             Icon(
                 imageVector = LinkpointIcons.Status.CheckCircle,
                 contentDescription = null,
-                tint = cs.primary,
+                tint = contentCs.primary,
                 modifier = Modifier.size(20.dp),
             )
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
         }

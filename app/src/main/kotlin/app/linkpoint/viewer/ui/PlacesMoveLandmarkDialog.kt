@@ -42,7 +42,6 @@ internal fun PlacesMoveLandmarkDialog(
     onFolderExpanded: (UUID) -> Unit,
     onStatus: (isError: Boolean, message: String) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val destinationFolders = landmarkTree.destinationFolders
     ThemedDialog(
         title = stringResource(R.string.world_places_move_landmark_title),
@@ -60,6 +59,7 @@ internal fun PlacesMoveLandmarkDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -87,7 +87,7 @@ internal fun PlacesMoveLandmarkDialog(
                     },
                     enabled = isConnected && !isCurrent,
                     shape = LocalLinkpointLook.current.tileShape,
-                    color = if (isCurrent) cs.surfaceContainerHigh else cs.surfaceContainerLow,
+                    color = if (isCurrent) contentCs.surfaceContainerHigh else contentCs.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -103,13 +103,13 @@ internal fun PlacesMoveLandmarkDialog(
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Folder,
                             contentDescription = null,
-                            tint = if (isCurrent) cs.onSurfaceVariant else cs.primary,
+                            tint = if (isCurrent) contentCs.onSurfaceVariant else contentCs.primary,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = folder.name,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (isCurrent) cs.onSurfaceVariant else cs.onSurface,
+                            color = if (isCurrent) contentCs.onSurfaceVariant else contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

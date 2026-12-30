@@ -510,6 +510,7 @@ class OfflineBuildStudioSession(
         peekSculpt = localSculptResolver,
         peekMeshCached = localMeshResolver,
         requestMeshForLod = { _, _ -> },
+        editableMeshProvider = editableMeshProvider,
     )
 
     val gizmoController: ViewportGizmoController = ViewportGizmoController(
@@ -755,6 +756,8 @@ class OfflineBuildStudioSession(
             isRiggedProvider = { false },
             riggedHalfExtentsProvider = { null },
             ignoreAvatars = true,
+            localHalfExtentsProvider = pickingSupport::editableLocalHalfExtentsForObject,
+            usesNormalizedUnitSpaceProvider = pickingSupport::usesNormalizedUnitSpaceForPick,
         )
     }
 

@@ -127,7 +127,6 @@ fun SnapshotPreviewSheet(
     val profileFeedUploaderOverride = LocalSnapshotProfileFeedUploader.current
     val postcardSenderOverride = LocalSnapshotPostcardSender.current
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
 
@@ -428,6 +427,7 @@ fun SnapshotPreviewSheet(
         closeTestTag = "snapshot_preview_close",
         closeContentDescription = stringResource(R.string.snapshot_preview_close_cd),
         headerActions = {
+            val contentCs = MaterialTheme.colorScheme
             ThemedButton(
                 onClick = {
                     invalidateQuote()
@@ -449,7 +449,7 @@ fun SnapshotPreviewSheet(
                     imageVector = LinkpointIcons.Action.Refresh,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                 )
                 Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                 Text(stringResource(R.string.snapshot_preview_retake))

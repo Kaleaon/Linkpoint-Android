@@ -1685,6 +1685,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             batterySaverEnabled = effectiveBatterySaver,
             thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
             budgetTier = currentBudget.tier,
+            counters = frameCounters,
         )
     }
 

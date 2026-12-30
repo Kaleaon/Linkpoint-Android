@@ -44,7 +44,6 @@ internal fun AutomationRuleCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val triggerText = formatTriggerDescription(rule, availableContactSets)
     val stepsSummary = routine?.let { LocalizedQuickRoutines.localizedStepsSummary(context, it) }
@@ -55,6 +54,7 @@ internal fun AutomationRuleCard(
             .fillMaxWidth()
             .testTag("automation_rule_card_${rule.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -68,7 +68,7 @@ internal fun AutomationRuleCard(
                     text = rule.name,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -85,14 +85,14 @@ internal fun AutomationRuleCard(
             Text(
                 text = triggerText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stepsSummary,
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.secondary,
+                color = contentCs.secondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

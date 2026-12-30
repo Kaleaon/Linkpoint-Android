@@ -345,7 +345,9 @@ fun ColumnScope.LoginSavedAccountsSection(
             }
         }
         if (activeAccount != null && activeGridLabel != null) {
-            val removeAccountCd = viewerStringResource("shell_login_remove_account_cd", "Remove saved account %1\$s",
+            val removeAccountCd = viewerStringResource(
+                "shell_login_remove_account_cd",
+                "Remove saved account %1\$s",
                 activeAccount.residentName,
             )
             ThemedButton(
