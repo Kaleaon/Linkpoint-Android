@@ -56,6 +56,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -193,7 +194,13 @@ internal fun SpatialPinDetailSheet(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(look.badgeShape)
-                            .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                            .background(
+                                cs.themedSurfaceTint(
+                                    tint = accent,
+                                    alpha = SPATIAL_PIN_BADGE_FILL_ALPHA,
+                                    opaqueFallback = ColorContrast.blend(cs.surfaceContainerHigh, accent, SPATIAL_PIN_BADGE_FILL_ALPHA),
+                                ),
+                            )
                             .themedBorder(width = look.emphasisBorderWidth(1.5.dp), color = accent, shape = look.badgeShape),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -687,7 +694,13 @@ private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
                 modifier = Modifier
                     .size(32.dp)
                     .clip(look.badgeShape)
-                    .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                    .background(
+                        cs.themedSurfaceTint(
+                            tint = accent,
+                            alpha = SPATIAL_PIN_BADGE_FILL_ALPHA,
+                            opaqueFallback = ColorContrast.blend(cardSurface, accent, SPATIAL_PIN_BADGE_FILL_ALPHA),
+                        ),
+                    )
                     .themedBorder(width = look.emphasisBorderWidth(1.5.dp), color = accent, shape = look.badgeShape),
                 contentAlignment = Alignment.Center,
             ) {

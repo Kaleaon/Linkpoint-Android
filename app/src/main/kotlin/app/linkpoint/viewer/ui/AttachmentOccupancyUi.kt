@@ -97,8 +97,8 @@ internal enum class WornAttachmentsViewMode {
 @Composable
 internal fun AttachmentBudgetMeter(
     wornCount: Int,
-    maxCount: Int = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
     modifier: Modifier = Modifier,
+    maxCount: Int = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -115,7 +115,7 @@ internal fun AttachmentBudgetMeter(
         isWarning -> cs.tertiary
         else -> cs.primary
     }
-    val countLabel = stringResource(R.string.outfits_attachment_budget_count, clampedCount, safeMax)
+    val countLabel = pluralStringResource(R.plurals.outfits_attachment_budget_count, safeMax, clampedCount, safeMax)
     val statusLabel = if (isFull) {
         stringResource(R.string.outfits_attachment_budget_full)
     } else {
@@ -198,8 +198,8 @@ internal fun AttachmentSlotsOccupancySection(
     canMutate: Boolean,
     onMoveItemToFreeSlot: (OccupiedAttachmentEntry) -> Unit,
     onDetachItem: (OccupiedAttachmentEntry, pointName: String) -> Unit,
-    onInspectItem: ((OccupiedAttachmentEntry) -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onInspectItem: ((OccupiedAttachmentEntry) -> Unit)? = null,
 ) {
     val look = LocalLinkpointLook.current
     var selectedHudPointId by remember { mutableStateOf<Int?>(null) }
