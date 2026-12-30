@@ -17,9 +17,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 const val CACHE_BUDGET_SLIDER_CURVE = 2.2
 

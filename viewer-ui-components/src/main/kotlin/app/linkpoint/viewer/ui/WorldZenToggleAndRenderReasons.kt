@@ -11,9 +11,9 @@ import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.shouldDrawHudIconButtonExplicitBorder
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 fun shouldDrawWorldZenToggleExplicitBorder(
     surfaceTreatment: SurfaceTreatment,
