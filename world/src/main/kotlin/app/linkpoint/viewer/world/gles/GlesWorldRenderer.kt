@@ -266,6 +266,10 @@ class GlesWorldRenderer(
     internal val animeshCullRadiusLookup: (Long) -> Float? = { animeshCullRadii[it] }
     internal var initialPaletteScratch: FloatArray? = null
     internal var flexiFrameCounter = 0L
+    internal var texAnimFrameCounter = 0L
+    internal var currentTexAnimFrameIndex = 0L
+    internal var currentTexAnimStepDivisor = app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy.FULL_STEP_DIVISOR
+    internal var currentMaxTexAnimDistanceMeters = Float.POSITIVE_INFINITY
     internal val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
         val _ = GlesGeometryBuilder.updateStaticVertices(
             buffer = buf,
@@ -1121,6 +1125,9 @@ class GlesWorldRenderer(
                 skipFrameSpuriousCount = skipFrameStats.spuriousCount,
                 skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
                 skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
+                pboStagingBytes = textures?.pboRingBytes ?: 0L,
+                pboUploadCount = textures?.pboUploadCount ?: 0L,
+                pboCpuFallbackCount = textures?.pboCpuFallbackCount ?: 0L,
             ),
             frameTelemetry = frameTelemetry.toDiagnosticsTelemetry(
                 fps = stats.fps,

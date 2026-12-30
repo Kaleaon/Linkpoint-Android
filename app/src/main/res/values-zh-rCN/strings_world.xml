@@ -618,9 +618,13 @@
     <string name="hud_visibility_voice_captions_summary">语音会话期间的屏幕实时语音字幕</string>
     <string name="hud_visibility_voice_captions_title">语音实时字幕</string>
     <string name="land_watchdog_action_calendar">日历</string>
+    <string name="land_watchdog_action_calendar_cd">将 %1$s 导出到日历</string>
     <string name="land_watchdog_action_delete">删除</string>
+    <string name="land_watchdog_action_delete_cd">删除 %1$s</string>
     <string name="land_watchdog_action_edit">编辑</string>
+    <string name="land_watchdog_action_edit_cd">编辑 %1$s</string>
     <string name="land_watchdog_action_teleport">传送</string>
+    <string name="land_watchdog_action_teleport_cd">传送到 %1$s</string>
     <string name="land_watchdog_add_lease">添加租约</string>
     <string name="land_watchdog_add_lease_title">添加租赁合约</string>
     <string name="land_watchdog_confirm_subtitle">通过提前 48 小时、24 小时和 2 小时的离线续租提醒跟踪此租箱。</string>
@@ -658,6 +662,7 @@
     <string name="land_watchdog_stage_48h">提前 48 小时</string>
     <string name="land_watchdog_stages_summary">自动安排提前 48 小时、24 小时和 2 小时的到期提醒。</string>
     <string name="land_watchdog_track_lease">跟踪租约</string>
+    <string name="land_watchdog_urgent_badge">紧急</string>
     <string name="my_land_action_map">地图</string>
     <string name="my_land_action_refresh">刷新</string>
     <string name="my_land_action_retry">重试</string>
@@ -684,6 +689,9 @@
     <string name="my_land_tier_percent_used">已使用 %1$s%%</string>
     <string name="my_land_tier_used_of_total">已使用 %1$s / %2$s m²</string>
     <string name="offline_build_asset_picker_textures_only">离线浏览仅支持本地纹理。</string>
+    <string name="offline_build_sub_object_unsupported_foliage">植物对象无法转换为可编辑网格。</string>
+    <string name="offline_build_sub_object_unsupported_geometry">不支持的网格几何体</string>
+    <string name="offline_build_sub_object_unsupported_loading">必须先完成网格或雕塑几何体加载，才能转换为可编辑网格。</string>
     <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
@@ -1587,12 +1595,15 @@
     <string name="world_area_search_empty_selection">尚未选择对象。请从附近列表中选择对象，或检查最近的对象。</string>
     <string name="world_area_search_filter_all">全部</string>
     <string name="world_area_search_filter_click_action_any">任意</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s已清除%2$s。</string>
     <string name="world_area_search_filter_creator_placeholder">创建者名称或 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">包含描述文本…</string>
     <string name="world_area_search_filter_display_header">显示与范围</string>
     <string name="world_area_search_filter_distance_header">距离 (米)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">排除%1$s</string>
     <string name="world_area_search_filter_exclude_header">排除</string>
     <string name="world_area_search_filter_group_placeholder">群组名称或 UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">包含%1$s</string>
     <string name="world_area_search_filter_max_distance">最大 (米)</string>
     <string name="world_area_search_filter_min_distance">最小 (米)</string>
     <string name="world_area_search_filter_mine">我的</string>
@@ -1600,7 +1611,9 @@
     <string name="world_area_search_filter_object_flags_header">对象标志</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名称或 UUID…</string>
     <string name="world_area_search_filter_permissions_header">权限</string>
+    <string name="world_area_search_filter_range_header">范围</string>
     <string name="world_area_search_filter_reset">重置筛选</string>
+    <string name="world_area_search_filter_sort_header">排序方式</string>
     <string name="world_area_search_filter_temp">临时</string>
     <string name="world_area_search_filters_subtitle">按标志、点击操作、距离、元数据和出售筛选</string>
     <string name="world_area_search_filters_title">区域搜索筛选</string>
@@ -1791,7 +1804,6 @@
     <string name="world_build_array_param_count">数量</string>
     <string name="world_build_array_param_grid_x">列数 (X)</string>
     <string name="world_build_array_param_grid_y">行数 (Y)</string>
-    <string name="world_build_array_param_grid_z">层数 (Z)</string>
     <string name="world_build_array_param_offset_x">偏移 X</string>
     <string name="world_build_array_param_offset_y">偏移 Y</string>
     <string name="world_build_array_param_offset_z">偏移 Z</string>
@@ -1800,7 +1812,6 @@
     <string name="world_build_array_param_rot_step_z">旋转步进 Z</string>
     <string name="world_build_array_param_spacing_x">间距 X</string>
     <string name="world_build_array_param_spacing_y">间距 Y</string>
-    <string name="world_build_array_param_spacing_z">间距 Z</string>
     <string name="world_build_array_param_span_angle">跨度角</string>
     <string name="world_build_array_param_steps">台阶数</string>
     <string name="world_build_array_param_total_sweep">总旋转角</string>
@@ -1826,6 +1837,7 @@
     <plurals name="world_build_array_status_cleaned_partial">
         <item quantity="other">已删除 %1$d 个部分图元。</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">无法提交生成的阵列。</string>
     <string name="world_build_array_status_failed">阵列生成失败。</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="other">已生成 %1$d 个图元。</item>
@@ -1871,12 +1883,39 @@
     <string name="world_build_edit_kind_transform">变换</string>
     <string name="world_build_foliage_grass">草丛</string>
     <string name="world_build_foliage_grass_catalog_hint">6 种草丛或随机</string>
+    <string name="world_build_foliage_grass_species_0">草地 0</string>
+    <string name="world_build_foliage_grass_species_1">草地 1</string>
+    <string name="world_build_foliage_grass_species_2">草地 2</string>
+    <string name="world_build_foliage_grass_species_3">草地 3</string>
+    <string name="world_build_foliage_grass_species_4">草地 4</string>
+    <string name="world_build_foliage_grass_species_5">林下灌丛 1</string>
     <string name="world_build_foliage_rez_grass">创建草丛 (%1$s)</string>
     <string name="world_build_foliage_rez_tree">创建树木 (%1$s)</string>
     <string name="world_build_foliage_species_label">品种</string>
     <string name="world_build_foliage_species_random">随机</string>
     <string name="world_build_foliage_tree">树木</string>
     <string name="world_build_foliage_tree_catalog_hint">21 种树木或随机</string>
+    <string name="world_build_foliage_tree_species_0">松树 1</string>
+    <string name="world_build_foliage_tree_species_1">橡树</string>
+    <string name="world_build_foliage_tree_species_10">鸡蛋花</string>
+    <string name="world_build_foliage_tree_species_11">冬松 1</string>
+    <string name="world_build_foliage_tree_species_12">冬杨</string>
+    <string name="world_build_foliage_tree_species_13">冬松 2</string>
+    <string name="world_build_foliage_tree_species_14">桉树</string>
+    <string name="world_build_foliage_tree_species_15">蕨类植物</string>
+    <string name="world_build_foliage_tree_species_16">大叶藻</string>
+    <string name="world_build_foliage_tree_species_17">海剑草</string>
+    <string name="world_build_foliage_tree_species_18">海带 1</string>
+    <string name="world_build_foliage_tree_species_19">海滩草 1</string>
+    <string name="world_build_foliage_tree_species_2">热带灌木 1</string>
+    <string name="world_build_foliage_tree_species_20">海带 2</string>
+    <string name="world_build_foliage_tree_species_3">棕榈树 1</string>
+    <string name="world_build_foliage_tree_species_4">山茱萸</string>
+    <string name="world_build_foliage_tree_species_5">热带灌木 2</string>
+    <string name="world_build_foliage_tree_species_6">棕榈树 2</string>
+    <string name="world_build_foliage_tree_species_7">柏树 1</string>
+    <string name="world_build_foliage_tree_species_8">柏树 2</string>
+    <string name="world_build_foliage_tree_species_9">松树 2</string>
     <string name="world_build_import_oxp_linkset">导入链接组 (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
@@ -1909,6 +1948,9 @@
     <string name="world_build_rez_studio_plan_budget_label">目标预算：%1$d LI（剩余 %2$d）</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">参考估算（~%1$d LI）超出目标预算（%2$d LI）%3$d LI。</string>
     <string name="world_build_rez_studio_plan_cancel_button">取消</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">已取消生成。已保存 %1$d 个图元。点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">已取消生成。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -1974,6 +2016,9 @@
         <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">生成失败（%2$s）。已保存 %1$d 个图元。点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
     </plurals>
@@ -1990,6 +2035,9 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">在上传第 %1$d/%2$d 个 PBR 材质前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">在上传第 %1$d/%2$d 张纹理前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">生成期间连接丢失。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">连接已断开（%2$s）。已保存 %1$d 个图元。重新连接后点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">连接中断（%2$s）。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -2040,6 +2088,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">继续生成</string>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
     <string name="world_build_rez_studio_plan_section_external_import">导入的项目标识</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>
@@ -4028,7 +4077,6 @@
     <string name="world_map_landmarks_resolving">正在解析坐标…</string>
     <string name="world_map_landmarks_teleport">传送</string>
     <string name="world_map_landmarks_unresolved">坐标待解析 — 点按“传送”以使用该地标</string>
-    <string name="world_map_legend_button_cd">地图图例与图层</string>
     <string name="world_map_legend_layer_adult_events">成人活动</string>
     <string name="world_map_legend_layer_general_events">常规活动</string>
     <string name="world_map_legend_layer_infohubs">信息中心与传送枢纽</string>
@@ -4038,15 +4086,11 @@
     <string name="world_map_legend_layer_photo_memories">照片回忆</string>
     <string name="world_map_legend_reset">重置</string>
     <string name="world_map_legend_title">地图图例与图层</string>
-    <string name="world_map_mini_bookmark">书签</string>
-    <string name="world_map_mini_home">远程端口主机</string>
     <string name="world_map_mini_north">不详</string>
-    <string name="world_map_mini_recenter">近期</string>
     <plurals name="world_map_mini_status">
         <item quantity="other">• 附近%1$d居民</item>
     </plurals>
     <string name="world_map_mini_status_north_up">小地图 · 北朝上</string>
-    <string name="world_map_mini_title">%1$s 微型地图</string>
     <string name="world_map_navigation_mode_active_state">%1$s · 导航已激活</string>
     <string name="world_map_no_regions_found">没有找到匹配\"%1$s\"的在线区域.</string>
     <string name="world_map_offline_water">离线/ 水</string>
@@ -4574,7 +4618,6 @@
     <string name="world_phototools_dof_rack_set_b">设为 B</string>
     <string name="world_phototools_dof_rack_set_b_value">设为 B · %1$.1f 米</string>
     <string name="world_phototools_dof_rack_title">跟焦切换</string>
-    <string name="world_phototools_dof_reticle_cd">位于 %1$.1f 米处的对焦准星</string>
     <string name="world_phototools_dof_tap_focus">点按对焦</string>
     <string name="world_phototools_dof_tap_focus_prompt">点按主体以对焦</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">点按主体以设为 A 点</string>
@@ -4650,9 +4693,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2D 影棚灯光轨道板</string>
     <string name="world_phototools_studio_light_orbit_readout">方位角 %1$d° · 仰角 %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">补光</string>
-    <string name="world_phototools_studio_light_placement_front">正面光</string>
     <string name="world_phototools_studio_light_placement_key">主光</string>
-    <string name="world_phototools_studio_light_placement_overhead">顶光</string>
     <string name="world_phototools_studio_light_preset_butterfly">蝴蝶光</string>
     <string name="world_phototools_studio_light_preset_neon_rim">霓虹轮廓光</string>
     <string name="world_phototools_studio_light_preset_rembrandt">伦勃朗光</string>
@@ -5130,7 +5171,7 @@
     <string name="world_script_debug_chat_type_whisper">耳语</string>
     <string name="world_script_debug_clear_on_close">关闭时清除</string>
     <string name="world_script_debug_command_input_cd">LSL 频道命令输入</string>
-    <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令...</string>
+    <string name="world_script_debug_command_placeholder">在频道 %1$d 发送命令…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">已复制到剪贴板</string>
     <string name="world_script_debug_copy_line_cd">复制错误行</string>
@@ -5166,7 +5207,6 @@
     <string name="world_script_debug_tag_error">[错误]</string>
     <string name="world_script_debug_tag_object">[物体]</string>
     <string name="world_script_debug_tag_owner_say">[所有者]</string>
-    <string name="world_script_debug_title">脚本调试</string>
     <plurals name="world_script_dialog_byte_count">
         <item quantity="other">%1$d / %2$d 字节</item>
     </plurals>
@@ -5239,14 +5279,12 @@
     <string name="world_soft_key_move">移动</string>
     <string name="world_sound_3d_ambient_summary">距离衰减与等功率立体声声像；混合引擎同时支持短音效与 10–30 秒环境循环。</string>
     <string name="world_sound_3d_volume_label">3D 物体与环境音量</string>
-    <string name="world_sound_bookmark_delete_cd">删除 %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">收藏音频流</string>
     <string name="world_sound_bookmark_dialog_rename_title">重命名收藏</string>
     <string name="world_sound_bookmark_label_field">收藏名称</string>
     <string name="world_sound_bookmark_label_placeholder">霓虹俱乐部 DJ 电台</string>
     <string name="world_sound_bookmark_more_cd">%1$s 的更多操作</string>
     <string name="world_sound_bookmark_play_cd">播放 %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">重命名 %1$s</string>
     <string name="world_sound_bookmark_save_action">保存</string>
     <string name="world_sound_bookmark_stream">收藏音频流</string>
     <string name="world_sound_bookmarks_empty">暂无收藏的音频流。保存当前地块音频流或自定义链接即可随时播放。</string>
@@ -5390,9 +5428,7 @@
     <string name="world_sound_track_copy_cd">复制 %1$s</string>
     <string name="world_sound_track_more_cd">%1$s 的更多操作</string>
     <string name="world_sound_track_search">搜索曲目</string>
-    <string name="world_sound_track_search_cd">搜索 %1$s</string>
     <string name="world_sound_track_share">分享曲目</string>
-    <string name="world_sound_track_share_cd">分享 %1$s</string>
     <string name="world_sound_track_share_chooser">分享曲目</string>
     <string name="world_sound_underwater_rolloff_factor">水下衰减</string>
     <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
@@ -5531,7 +5567,6 @@
     <string name="world_tools_snapshot">快照</string>
     <string name="world_tools_stats">点数</string>
     <string name="world_tools_stats_on">目标 o</string>
-    <string name="world_tools_teleports">电信</string>
     <string name="world_tools_terrain_sculpt">地形雕刻</string>
     <string name="world_tools_visual_comfort">视觉舒适</string>
     <string name="world_tools_visual_comfort_active">视觉舒适 · %1$s</string>
