@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -11,6 +12,7 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -19,6 +21,8 @@ import org.junit.Test
  * (4.5:1 text / 3.0:1 chrome) and high-contrast (7.0:1 text / 4.5:1 chrome) modes.
  */
 class ContactSheetTileContrastTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun allPalettesMeetEmptySlotTextAndTileBorderContrastAcrossAllBackdrops() {
