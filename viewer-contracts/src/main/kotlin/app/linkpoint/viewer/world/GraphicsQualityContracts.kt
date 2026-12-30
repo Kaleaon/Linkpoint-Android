@@ -320,12 +320,11 @@ object RenderSettingBounds {
         else -> DEFAULT_AVATAR_LOD_FACTOR
     }
 
-    fun defaultAvatarPbrMaterialsModeForPresetLevel(level: Int): AvatarPbrMaterialsMode =
-        when (clampBasePresetLevel(level)) {
-            0 -> AvatarPbrMaterialsMode.OFF
-            1 -> AvatarPbrMaterialsMode.BASE_COLOR_ONLY
-            else -> AvatarPbrMaterialsMode.DEFAULT
-        }
+    fun defaultAvatarPbrMaterialsModeForPresetLevel(level: Int): AvatarPbrMaterialsMode = when (clampBasePresetLevel(level)) {
+        0 -> AvatarPbrMaterialsMode.OFF
+        1 -> AvatarPbrMaterialsMode.BASE_COLOR_ONLY
+        else -> AvatarPbrMaterialsMode.DEFAULT
+    }
 
     fun defaultAvatarDrawDistanceForPresetLevel(level: Int): Float = when (clampBasePresetLevel(level)) {
         0 -> 48f
@@ -407,11 +406,12 @@ fun clampMaxTextureDimension(dimension: Int): Int = RenderSettingBounds.clampMax
  * Domain scope controlling which fields of a [GraphicsQualitySnapshot] are applied or compared
  * during preset switching and preset matching.
  *
- * - [ALL]: Applies or compares all 24 world and avatar fields.
- * - [WORLD_ONLY]: Applies or compares the 20 world/rendering fields while preserving the 4 avatar
+ * - [ALL]: Applies or compares all 34 world and avatar fields.
+ * - [WORLD_ONLY]: Applies or compares the 26 world/rendering fields while preserving the 8 avatar
  *   fields (`gpuSkinningEnabled`, `maxAvatarComplexity`, `maxNonImpostorAvatars`,
- *   `avatarPhysicsDetail`).
- * - [AVATAR_ONLY]: Applies or compares only the 4 avatar fields.
+ *   `avatarPhysicsDetail`, `avatarLodFactor`, `avatarPbrMaterialsMode`,
+ *   `avatarDrawDistanceMeters`, `maxAttachmentsPerAvatar`).
+ * - [AVATAR_ONLY]: Applies or compares only the 8 avatar fields.
  */
 enum class GraphicsPresetApplyScope {
     ALL,
