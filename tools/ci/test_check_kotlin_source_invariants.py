@@ -3559,6 +3559,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
+                "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
