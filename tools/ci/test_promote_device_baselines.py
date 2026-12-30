@@ -424,6 +424,15 @@ def _build_valid_opensim_workload_candidate(
             "median": 28.4,
             "p95": 41.2,
         },
+        "region-crossing::borderCrossingAvgDurationMs": {
+            "suite": "region-crossing",
+            "metric": "borderCrossingAvgDurationMs",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 5,
+            "median": 215.0,
+            "p95": 295.0,
+        },
     }
     digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
     return {
