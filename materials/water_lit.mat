@@ -336,8 +336,10 @@ fragment {
             refracted = mix(sampled * 0.85, refracted, refractFog);
         }
 
-        float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);
-        refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;
+        if (materialParams.uCaustics > 0.001) {
+            float caustic = pow(clamp((1.0 - normal.z) * 4.0, 0.0, 1.0), 2.0);
+            refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;
+        }
 
         float facing = max(viewDir.z, 0.12);
         float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);

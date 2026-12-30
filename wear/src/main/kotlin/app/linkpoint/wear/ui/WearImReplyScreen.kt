@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
@@ -26,7 +29,6 @@ import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.SurfaceTransformation
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TitleCard
 import androidx.wear.compose.material3.lazy.rememberTransformationSpec
 import androidx.wear.compose.material3.lazy.transformedHeight
 import app.linkpoint.core.wear.WearCommand
@@ -82,7 +84,7 @@ internal fun WearImReplyScreen(
                 Text(
                     text = stringResource(R.string.wear_im_title),
                     color = palette.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -124,7 +126,7 @@ internal fun WearImReplyScreen(
                     title = {
                         Text(
                             text = thread.peerName,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -135,7 +137,8 @@ internal fun WearImReplyScreen(
                                 thread.unreadCount,
                                 thread.unreadCount,
                             ),
-                            maxLines = 1,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
@@ -161,7 +164,7 @@ internal fun WearImReplyScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
@@ -229,7 +232,7 @@ internal fun WearImThreadScreen(
                 Text(
                     text = selectedThread?.peerName ?: stringResource(R.string.wear_im_title),
                     color = palette.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -246,25 +249,22 @@ internal fun WearImThreadScreen(
 
         if (selectedThread != null) {
             item {
-                TitleCard(
-                    onClick = {},
-                    enabled = false,
-                    colors = CardDefaults.cardColors(
-                        containerColor = palette.cardSurface,
-                        contentColor = palette.textSecondary,
-                        titleColor = palette.textPrimary,
-                    ),
+                WearInfoCard(
+                    containerColor = palette.cardSurface,
+                    contentColor = palette.textSecondary,
+                    titleColor = palette.textPrimary,
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
                             text = selectedThread.peerName,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .transformedHeight(this, transformationSpec),
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.IM_THREAD_PREVIEW_CARD),
                 ) {
                     Text(
                         text = selectedThread.lastMessagePreview,
@@ -292,7 +292,7 @@ internal fun WearImThreadScreen(
                     label = {
                         Text(
                             text = stringResource(R.string.wear_im_reply_dictate),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -309,7 +309,10 @@ internal fun WearImThreadScreen(
                         text = stringResource(R.string.wear_im_dictate_unavailable),
                         color = palette.error,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Assertive }
+                            .testTag(WearCompanionTestTags.IM_DICTATE_UNAVAILABLE_TEXT),
                     )
                 }
             }
@@ -331,7 +334,7 @@ internal fun WearImThreadScreen(
                     label = {
                         Text(
                             text = replyText,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -363,7 +366,7 @@ internal fun WearImThreadScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },

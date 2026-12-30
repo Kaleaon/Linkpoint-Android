@@ -5,6 +5,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -818,12 +819,23 @@ fun ThemedDropdownMenuItem(
     sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
 ) {
     val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
     val resolvedColors = colors ?: resolveThemedDropdownMenuItemColors(look, cs, selected, stateTokens)
     val resolvedContentPadding = contentPadding ?: look.densityTokens.menuItemContentPadding
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    val isPressed = if (isSkeuomorphBevel) {
+        resolvedInteractionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val applySkeuomorphRecessedBevel = isSkeuomorphBevel &&
+        !highContrast &&
+        (selected == true || (enabled && isPressed))
     val stateSemantics = buildThemedButtonStateSemantics(
         selected = selected,
         stateDescription = stateDescription,
@@ -852,6 +864,19 @@ fun ThemedDropdownMenuItem(
             stateTokens = stateTokens,
         )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)
+        .then(
+            if (applySkeuomorphRecessedBevel) {
+                Modifier.skeuomorphRoundedBevelForShape(
+                    shape = look.tileShape,
+                    fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(10.dp),
+                    raised = false,
+                    drawRim = false,
+                    enabled = enabled,
+                )
+            } else {
+                Modifier
+            },
+        )
 
     CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {
         // ui-audio-primitive: ThemedDropdownMenuItem wraps Material3 DropdownMenuItem with UI audio

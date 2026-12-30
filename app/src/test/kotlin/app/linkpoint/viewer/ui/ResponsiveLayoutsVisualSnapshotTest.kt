@@ -51,6 +51,7 @@ import org.junit.Test
 import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -183,6 +184,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
 
     @After
     fun restoreTimeZone() {
+        RuntimeEnvironment.setFontScale(1.0f)
         TimeZone.setDefault(previousTimeZone)
     }
 
@@ -475,97 +477,112 @@ class ResponsiveLayoutsVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpFontScale200NotecardBottomSheet() {
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
-            ) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    NotecardReaderBottomSheet(
-                        notecardKey = "note-360-2x",
-                        title = "Welcome Note",
-                        loading = false,
-                        error = null,
-                        body = "Hello world from Linkpoint responsive snapshot coverage.",
-                        embeddedItems = emptyList(),
-                        canEdit = false,
-                        onDismiss = {},
-                        onRetryLoad = {},
-                        onEdit = {},
-                        onTeleportSlurl = {},
-                        onCopyItem = {},
-                    )
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        NotecardReaderBottomSheet(
+                            notecardKey = "note-360-2x",
+                            title = "Welcome Note",
+                            loading = false,
+                            error = null,
+                            body = "Hello world from Linkpoint responsive snapshot coverage.",
+                            embeddedItems = emptyList(),
+                            canEdit = false,
+                            onDismiss = {},
+                            onRetryLoad = {},
+                            onEdit = {},
+                            onTeleportSlurl = {},
+                            onCopyItem = {},
+                        )
+                    }
                 }
             }
+            captureAndAssertModalSheetInvariants(
+                surfaceId = "notecard_reader_sheet",
+                surfaceDisplayName = "NotecardReaderBottomSheet",
+                configName = "compact_phone_360dp_font_scale_2.0x_notecard_sheet",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                fontScale = 2.0f,
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
         }
-        captureAndAssertModalSheetInvariants(
-            surfaceId = "notecard_reader_sheet",
-            surfaceDisplayName = "NotecardReaderBottomSheet",
-            configName = "compact_phone_360dp_font_scale_2.0x_notecard_sheet",
-            viewportWidthDp = 360f,
-            viewportHeightDp = 800f,
-            fontScale = 2.0f,
-        )
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpFontScale200AppearanceBottomSheet() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
-            ) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    AppearanceBottomSheet(host = app.host, onDismiss = {})
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        AppearanceBottomSheet(host = app.host, onDismiss = {})
+                    }
                 }
             }
+            captureAndAssertModalSheetInvariants(
+                surfaceId = "appearance_sheet",
+                surfaceDisplayName = "AppearanceBottomSheet",
+                configName = "compact_phone_360dp_font_scale_2.0x_appearance_sheet",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                fontScale = 2.0f,
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
         }
-        captureAndAssertModalSheetInvariants(
-            surfaceId = "appearance_sheet",
-            surfaceDisplayName = "AppearanceBottomSheet",
-            configName = "compact_phone_360dp_font_scale_2.0x_appearance_sheet",
-            viewportWidthDp = 360f,
-            viewportHeightDp = 800f,
-            fontScale = 2.0f,
-        )
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpFontScale200InventoryCreateMenuBottomSheet() {
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
-            ) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    InventoryCreateMenuBottomSheet(
-                        folderId = UUID(0L, 1L),
-                        folderName = "Clothing",
-                        initialPage = InventoryCreateMenuPage.ROOT,
-                        onDismiss = {},
-                        onNewFolder = {},
-                        onNewNotecard = {},
-                        onNewScript = {},
-                        onCreateWearable = { _, _ -> },
-                        onUploadLocalAsset = {},
-                    )
+        RuntimeEnvironment.setFontScale(2.0f)
+        try {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        InventoryCreateMenuBottomSheet(
+                            folderId = UUID(0L, 1L),
+                            folderName = "Clothing",
+                            initialPage = InventoryCreateMenuPage.ROOT,
+                            onDismiss = {},
+                            onNewFolder = {},
+                            onNewNotecard = {},
+                            onNewScript = {},
+                            onCreateWearable = { _, _ -> },
+                            onUploadLocalAsset = {},
+                        )
+                    }
                 }
             }
+            captureAndAssertModalSheetInvariants(
+                surfaceId = "inventory_create_menu_sheet",
+                surfaceDisplayName = "InventoryCreateMenuBottomSheet",
+                configName = "compact_phone_360dp_font_scale_2.0x_inventory_create_menu_sheet",
+                viewportWidthDp = 360f,
+                viewportHeightDp = 800f,
+                fontScale = 2.0f,
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
         }
-        captureAndAssertModalSheetInvariants(
-            surfaceId = "inventory_create_menu_sheet",
-            surfaceDisplayName = "InventoryCreateMenuBottomSheet",
-            configName = "compact_phone_360dp_font_scale_2.0x_inventory_create_menu_sheet",
-            viewportWidthDp = 360f,
-            viewportHeightDp = 800f,
-            fontScale = 2.0f,
-        )
     }
 
     @Test
@@ -949,128 +966,133 @@ class ResponsiveLayoutsVisualSnapshotTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sheets = ModalSheetVisualSnapshotSpec.REQUIRED_SHEETS
         val deterministicFolderId = UUID.fromString("00000000-0000-0000-0000-000000000042")
-        composeRule.mainClock.autoAdvance = false
+        RuntimeEnvironment.setFontScale(fontScale)
+        try {
+            composeRule.mainClock.autoAdvance = false
 
-        var activeSheet by mutableStateOf(sheets.first())
-        composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
-                LocalReduceMotionPreference provides true,
-            ) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    key(activeSheet) {
-                        when (activeSheet) {
-                            ModalSheetVisualSnapshotSpec.SHEET_NOTECARD_READER -> {
-                                NotecardReaderBottomSheet(
-                                    notecardKey = "note-1",
-                                    title = "Welcome Note",
-                                    loading = false,
-                                    error = null,
-                                    body = "Hello world from Linkpoint responsive snapshot coverage.",
-                                    embeddedItems = emptyList(),
-                                    canEdit = false,
-                                    onDismiss = {},
-                                    onRetryLoad = {},
-                                    onEdit = {},
-                                    onTeleportSlurl = {},
-                                    onCopyItem = {},
-                                )
-                            }
+            var activeSheet by mutableStateOf(sheets.first())
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = fontScale),
+                    LocalReduceMotionPreference provides true,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        key(activeSheet) {
+                            when (activeSheet) {
+                                ModalSheetVisualSnapshotSpec.SHEET_NOTECARD_READER -> {
+                                    NotecardReaderBottomSheet(
+                                        notecardKey = "note-1",
+                                        title = "Welcome Note",
+                                        loading = false,
+                                        error = null,
+                                        body = "Hello world from Linkpoint responsive snapshot coverage.",
+                                        embeddedItems = emptyList(),
+                                        canEdit = false,
+                                        onDismiss = {},
+                                        onRetryLoad = {},
+                                        onEdit = {},
+                                        onTeleportSlurl = {},
+                                        onCopyItem = {},
+                                    )
+                                }
 
-                            ModalSheetVisualSnapshotSpec.SHEET_APPEARANCE -> {
-                                AppearanceBottomSheet(host = app.host, onDismiss = {})
-                            }
+                                ModalSheetVisualSnapshotSpec.SHEET_APPEARANCE -> {
+                                    AppearanceBottomSheet(host = app.host, onDismiss = {})
+                                }
 
-                            ModalSheetVisualSnapshotSpec.SHEET_INVENTORY_CREATE_MENU -> {
-                                InventoryCreateMenuBottomSheet(
-                                    folderId = deterministicFolderId,
-                                    folderName = "My Inventory",
-                                    initialPage = InventoryCreateMenuPage.ROOT,
-                                    onDismiss = {},
-                                    onNewFolder = {},
-                                    onNewNotecard = {},
-                                    onNewScript = {},
-                                    onCreateWearable = { _, _ -> },
-                                    onUploadLocalAsset = {},
-                                )
-                            }
+                                ModalSheetVisualSnapshotSpec.SHEET_INVENTORY_CREATE_MENU -> {
+                                    InventoryCreateMenuBottomSheet(
+                                        folderId = deterministicFolderId,
+                                        folderName = "My Inventory",
+                                        initialPage = InventoryCreateMenuPage.ROOT,
+                                        onDismiss = {},
+                                        onNewFolder = {},
+                                        onNewNotecard = {},
+                                        onNewScript = {},
+                                        onCreateWearable = { _, _ -> },
+                                        onUploadLocalAsset = {},
+                                    )
+                                }
 
-                            ModalSheetVisualSnapshotSpec.SHEET_RADAR_ALERTS -> {
-                                RadarPresenceAlertsBottomSheet(
-                                    chatRangeEnabled = true,
-                                    onChatRangeChange = {},
-                                    drawDistanceEnabled = true,
-                                    onDrawDistanceChange = {},
-                                    regionEnabled = false,
-                                    onRegionChange = {},
-                                    localChatEnabled = true,
-                                    onLocalChatChange = {},
-                                    toastEnabled = true,
-                                    onToastChange = {},
-                                    soundEnabled = false,
-                                    onSoundChange = {},
-                                    backgroundEnabled = false,
-                                    onBackgroundChange = {},
-                                    onDismiss = {},
-                                )
+                                ModalSheetVisualSnapshotSpec.SHEET_RADAR_ALERTS -> {
+                                    RadarPresenceAlertsBottomSheet(
+                                        chatRangeEnabled = true,
+                                        onChatRangeChange = {},
+                                        drawDistanceEnabled = true,
+                                        onDrawDistanceChange = {},
+                                        regionEnabled = false,
+                                        onRegionChange = {},
+                                        localChatEnabled = true,
+                                        onLocalChatChange = {},
+                                        toastEnabled = true,
+                                        onToastChange = {},
+                                        soundEnabled = false,
+                                        onSoundChange = {},
+                                        backgroundEnabled = false,
+                                        onBackgroundChange = {},
+                                        onDismiss = {},
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+
+            val allViolations = mutableListOf<String>()
+            for ((index, sheetId) in sheets.withIndex()) {
+                if (index > 0) {
+                    composeRule.runOnUiThread { activeSheet = sheetId }
+                }
+                ShadowLooper.idleMainLooper()
+                advanceDeterministicFrames(frameCount = 4)
+                ShadowLooper.idleMainLooper()
+                advanceDeterministicFrames(frameCount = 6, settleTimeMs = 1500L)
+                ShadowLooper.idleMainLooper()
+
+                val config = FormFactorMatrixConfig(
+                    name = bucket,
+                    viewportWidthDp = viewportWidthDp,
+                    viewportHeightDp = viewportHeightDp,
+                    postureKind = DevicePostureKind.FLAT,
+                    fontScale = fontScale,
+                    useSplitHost = false,
+                )
+                val rootTag = when (sheetId) {
+                    ModalSheetVisualSnapshotSpec.SHEET_INVENTORY_CREATE_MENU -> "inventory_create_menu_sheet"
+                    ModalSheetVisualSnapshotSpec.SHEET_RADAR_ALERTS -> "radar_alerts_sheet"
+                    else -> null
+                }
+                val violations = LayoutInvariantChecker.collectViolationsForStandaloneRoot(
+                    composeRule = composeRule,
+                    screenId = sheetId,
+                    screenDisplayName = sheetId,
+                    config = config,
+                    rootTag = rootTag,
+                )
+                for (v in violations) {
+                    allViolations += v.formatMessage()
+                }
+
+                val snapshotFile = File(
+                    roborazziSystemPropertyOutputDirectory(),
+                    ModalSheetVisualSnapshotSpec.snapshotFileName(bucket = bucket, sheetId = sheetId),
+                )
+                composeRule.onRoot().captureRoboImage(
+                    file = snapshotFile,
+                    roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+                )
+            }
+
+            assertTrue(
+                "Expected zero layout invariant violations for modal bottom sheets in bucket '$bucket'; got ${allViolations.size}:\n" +
+                    allViolations.joinToString("\n"),
+                allViolations.isEmpty(),
+            )
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
         }
-
-        val allViolations = mutableListOf<String>()
-        for ((index, sheetId) in sheets.withIndex()) {
-            if (index > 0) {
-                composeRule.runOnUiThread { activeSheet = sheetId }
-            }
-            ShadowLooper.idleMainLooper()
-            advanceDeterministicFrames(frameCount = 4)
-            ShadowLooper.idleMainLooper()
-            advanceDeterministicFrames(frameCount = 6, settleTimeMs = 1500L)
-            ShadowLooper.idleMainLooper()
-
-            val config = FormFactorMatrixConfig(
-                name = bucket,
-                viewportWidthDp = viewportWidthDp,
-                viewportHeightDp = viewportHeightDp,
-                postureKind = DevicePostureKind.FLAT,
-                fontScale = fontScale,
-                useSplitHost = false,
-            )
-            val rootTag = when (sheetId) {
-                ModalSheetVisualSnapshotSpec.SHEET_INVENTORY_CREATE_MENU -> "inventory_create_menu_sheet"
-                ModalSheetVisualSnapshotSpec.SHEET_RADAR_ALERTS -> "radar_alerts_sheet"
-                else -> null
-            }
-            val violations = LayoutInvariantChecker.collectViolationsForStandaloneRoot(
-                composeRule = composeRule,
-                screenId = sheetId,
-                screenDisplayName = sheetId,
-                config = config,
-                rootTag = rootTag,
-            )
-            for (v in violations) {
-                allViolations += v.formatMessage()
-            }
-
-            val snapshotFile = File(
-                roborazziSystemPropertyOutputDirectory(),
-                ModalSheetVisualSnapshotSpec.snapshotFileName(bucket = bucket, sheetId = sheetId),
-            )
-            composeRule.onRoot().captureRoboImage(
-                file = snapshotFile,
-                roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
-            )
-        }
-
-        assertTrue(
-            "Expected zero layout invariant violations for modal bottom sheets in bucket '$bucket'; got ${allViolations.size}:\n" +
-                allViolations.joinToString("\n"),
-            allViolations.isEmpty(),
-        )
     }
 
     @Test

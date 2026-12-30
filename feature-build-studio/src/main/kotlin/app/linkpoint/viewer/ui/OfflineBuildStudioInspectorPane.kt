@@ -1079,7 +1079,16 @@ fun OfflineBuildStudioInspectorPane(
                             }
 
                             is ConvertEditableMeshResult.UnsupportedGeometry -> {
-                                setStatus(result.reason, true)
+                                val msg = result.reasonRes?.let(resources::getString)
+                                    ?: result.reason.ifBlank {
+                                        resources.getString(
+                                            ViewerResourceBridge.stringResByName(
+                                                "offline_build_sub_object_unsupported_geometry",
+                                                "Unsupported mesh geometry",
+                                            ),
+                                        )
+                                    }
+                                setStatus(msg, true)
                             }
 
                             ConvertEditableMeshResult.MissingPrim -> Unit

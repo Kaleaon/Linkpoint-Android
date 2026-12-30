@@ -1692,6 +1692,7 @@
     <string name="shell_login_custom_profile">— カスタムプロフィール —</string>
     <string name="shell_login_custom_region_or_slurl">カスタム領域またはSLurl …</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // グリッドオース</string>
+    <string name="shell_login_delete_active_custom_grid_error">アクティブなカスタムグリッドを削除する前に、切断するか再接続をキャンセルしてください。</string>
     <string name="shell_login_delete_grid_cd">%1$s を削除</string>
     <string name="shell_login_destination">宛先: %1$s</string>
     <string name="shell_login_edit_grid_cd">%1$s を編集</string>
@@ -1774,6 +1775,7 @@
     <string name="shell_login_start_custom_placeholder">カスタムリージョンまたはSLurl</string>
     <string name="shell_login_start_favorites">お気に入り</string>
     <string name="shell_login_start_recent_locations">最近の場所</string>
+    <string name="shell_login_start_region_prefix">リージョン: %1$s</string>
     <string name="shell_login_swiss_grid_access">01・GRIDアクセス</string>
     <string name="shell_login_tab_sign_in">サインイン</string>
     <string name="shell_login_tab_splash_destinations">スプラッシュと目的地</string>
@@ -2225,4 +2227,6 @@
     <string name="tab_transactions">取引履歴</string>
     <string name="tab_world">ワールド</string>
     <string name="tab_world_rail">3Dワールド</string>
+    <string name="time_picker_switch_to_dial_cd">時計ダイヤルに切り替え</string>
+    <string name="time_picker_switch_to_input_cd">テキスト入力に切り替え</string>
 </resources>
