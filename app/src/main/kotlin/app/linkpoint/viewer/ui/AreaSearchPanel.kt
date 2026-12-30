@@ -1194,11 +1194,12 @@ fun AreaSearchPanel(
 
                 sitStandStatus?.let { status ->
                     item(key = "area_search_sit_stand_banner") {
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            modifier = Modifier.linkpointPoliteStatus(),
+                        ThemedInlineStatusBanner(
+                            message = status,
+                            tone = StatusBadgeTone.PRIMARY,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_sit_stand_status"),
                         )
                     }
                 }
