@@ -170,9 +170,11 @@ fun previewCardInnerContainerColor(
     useEditorialInkRules: Boolean,
     colorScheme: ColorScheme,
     previewCardChrome: PreviewCardChrome = PreviewCardChrome.STANDARD,
+    highContrast: Boolean = false,
 ): Color = when {
     useEditorialInkRules -> Color.Transparent
     previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> colorScheme.surfaceContainer
+    highContrast -> colorScheme.surfaceBright
     else -> colorScheme.surfaceBright.copy(alpha = 0.85f)
 }
 
@@ -180,8 +182,13 @@ fun previewCardInnerBorder(
     useEditorialInkRules: Boolean,
     previewLook: ResolvedLook,
     colorScheme: ColorScheme,
+    glassEnabled: Boolean = true,
 ): BorderStroke? = when {
     useEditorialInkRules -> null
+
+    previewLook.previewCardChrome == PreviewCardChrome.LIQUID_GLASS &&
+        glassEnabled &&
+        !previewLook.highContrast -> null
 
     previewLook.previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> previewLook.borderStroke(
         color = colorScheme.outlineVariant,
@@ -190,7 +197,18 @@ fun previewCardInnerBorder(
         enforceMinWidth = true,
     )
 
-    else -> previewLook.borderStroke(colorScheme.outlineVariant, width = 0.75.dp, enforceMinWidth = false)
+    else -> {
+        val innerContainerColor = previewCardInnerContainerColor(
+            useEditorialInkRules = false,
+            colorScheme = colorScheme,
+            previewCardChrome = previewLook.previewCardChrome,
+            highContrast = previewLook.highContrast,
+        )
+        previewLook.borderStroke(
+            color = colorScheme.outlineVariant,
+            containerColor = innerContainerColor,
+        )
+    }
 }
 
 fun previewCardTitleStyle(
@@ -438,6 +456,7 @@ fun LiveDesignPreviewCard(
                                     useEditorialInkRules = useHairlineInnerFrame,
                                     colorScheme = cs,
                                     previewCardChrome = previewLook.previewCardChrome,
+                                    highContrast = previewLook.highContrast,
                                 )
                                 val opaqueInnerContainerColor = if (innerContainerColor.alpha < 1f) {
                                     innerContainerColor.compositeOver(cardColor.takeIf { it.alpha > 0f } ?: cs.surface)
@@ -449,8 +468,13 @@ fun LiveDesignPreviewCard(
                                     shape = previewLook.cardShape,
                                     containerColor = innerContainerColor,
                                     contentColor = if (isFrostedPreview && !outerCardIsFrostedHost) previewLook.liquidGlassForeground else null,
-                                    border = previewCardInnerBorder(useHairlineInnerFrame, previewLook, cs),
-                                    useDefaultBorder = false,
+                                    border = previewCardInnerBorder(
+                                        useEditorialInkRules = useHairlineInnerFrame,
+                                        previewLook = previewLook,
+                                        colorScheme = cs,
+                                        glassEnabled = effectiveGlassEnabled,
+                                    ),
+                                    useDefaultBorder = outerCardIsFrostedHost && !useHairlineInnerFrame,
                                     applySurfaceTreatment = !useHairlineInnerFrame,
                                     modifier = Modifier
                                         .fillMaxWidth()
