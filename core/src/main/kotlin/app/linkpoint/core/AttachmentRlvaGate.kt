@@ -41,6 +41,72 @@ internal class AttachmentRlvaGate(
     }
 
     /**
+     * Explicit attachment operation intent evaluated by [AttachmentRlvaGate], separating logical
+     * attachment point IDs (`0` = default point, `1..127` = explicit slot) from wire-level
+     * `0x80` add flags.
+     */
+    sealed class AttachIntent {
+        /** Logical attachment point ID (`0` for default point, `1..127` for an explicit point). */
+        abstract val pointId: Int
+
+        /** Whether this attach stacks additively (`true`) or replaces existing attachments (`false`). */
+        abstract val add: Boolean
+
+        /**
+         * Non-displacing additive wear at the item's default/last-used point (e.g., outfit wear,
+         * folder wear, single-item default add, or try-on restore with `pointId == 0`).
+         * Does not move or detach an already-worn item whose current point is temporarily unknown.
+         */
+        data object AddAtDefaultPoint : AttachIntent() {
+            override val pointId: Int = 0
+            override val add: Boolean = true
+        }
+
+        /**
+         * Additive attach to an explicit attachment point (`1..127`). Enforces detach locks when
+         * moving an already-worn item to a different point or when its current point is unknown.
+         */
+        data class AddAtPoint(override val pointId: Int) : AttachIntent() {
+            init {
+                require(pointId in 1..ATTACHMENT_POINT_MASK) {
+                    "pointId must be in 1..$ATTACHMENT_POINT_MASK, got $pointId"
+                }
+            }
+
+            override val add: Boolean = true
+        }
+
+        /**
+         * Slot replacement at [pointId] (`0` for default point, `1..127` for an explicit point).
+         * Enforces detach locks when moving a worn item or when its current point is unknown.
+         */
+        data class ReplaceAtPoint(override val pointId: Int = 0) : AttachIntent() {
+            init {
+                require(pointId in 0..ATTACHMENT_POINT_MASK) {
+                    "pointId must be in 0..$ATTACHMENT_POINT_MASK, got $pointId"
+                }
+            }
+
+            override val add: Boolean = false
+        }
+
+        companion object {
+            /**
+             * Map a logical or wire-masked [attachmentPt] and [add] flag onto an explicit
+             * [AttachIntent]. Strips any wire-level add bit (`0x80`) from [attachmentPt].
+             */
+            fun from(attachmentPt: Int, add: Boolean): AttachIntent {
+                val basePt = attachmentPt.coerceAtLeast(0) and ATTACHMENT_POINT_MASK
+                return when {
+                    !add -> ReplaceAtPoint(basePt)
+                    basePt == 0 -> AddAtDefaultPoint
+                    else -> AddAtPoint(basePt)
+                }
+            }
+        }
+    }
+
+    /**
      * Evaluate whether attaching (or replacing when [add] is `false`) an object at [attachmentPt]
      * is permitted by RLVa (`@addattach`, `@attach:<point>`, `@defaultwear`, `@remattach`,
      * `@detach:<point>`, and per-object `@detach=n` self-locks on displaced attachments).
@@ -154,16 +220,18 @@ internal class AttachmentRlvaGate(
     }
 
     /**
-     * Evaluate whether attaching (or replacing when [add] is `false`) an inventory attachment item
-     * identified by [itemId] / [targetId] at [attachmentPt] is permitted by RLVa.
+     * Evaluate whether attaching (or replacing) an inventory attachment item identified by
+     * [itemId] / [targetId] with explicit [intent] is permitted by RLVa.
      *
-     * When the target item (or any of its identity aliases) is already worn and the resolved
-     * destination point differs from its current point (or its current point is unknown),
-     * enforces [canDetachInventoryItem] before evaluating destination attach rules. When the
-     * resolved destination matches its current point, skips the current-item detach check so
-     * same-point re-attaches continue to work.
+     * When the target item (or any of its identity aliases) is already worn, enforces
+     * [canDetachInventoryItem] whenever [intent] is an explicit-point move ([AttachIntent.AddAtPoint])
+     * or slot replacement ([AttachIntent.ReplaceAtPoint]) whose destination differs from the item's
+     * current point (or whose current point is unknown). Non-displacing default-point stacking
+     * ([AttachIntent.AddAtDefaultPoint]) skips the current-item detach check even when `currentPt`
+     * is temporarily unknown, while still enforcing all attach restrictions (`@defaultwear=n`,
+     * `@addattach=n`, `@addattach:<point>=n`, shared/unshared rules).
      *
-     * When the requested [attachmentPt] masks to `0`, resolves any known attachment point from
+     * When [intent] targets the default point (`0`), resolves any known attachment point from
      * [WornAttachmentTracker] and live [SceneStore] roots before evaluating `@defaultwear=n`,
      * per-point `@addattach:<point>=n` / `@attach:<point>=n`, per-point `@detach:<point>=n`,
      * and displaced-item locks. Excludes the target item's own identity aliases from displaced-item
@@ -172,8 +240,7 @@ internal class AttachmentRlvaGate(
     fun canAttachInventoryItem(
         itemId: UUID,
         targetId: UUID,
-        attachmentPt: Int = 0,
-        add: Boolean,
+        intent: AttachIntent,
         excludeItemIds: Set<UUID> = emptySet(),
         origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
@@ -192,22 +259,19 @@ internal class AttachmentRlvaGate(
         }
         val effectiveExclude = if (excludeItemIds.isEmpty()) itemAliases else itemAliases + excludeItemIds
         val currentPt = resolveKnownPointIdForItems(seedIds, itemAliases)
-        val basePt = attachmentPt and ATTACHMENT_POINT_MASK
-        val resolvedPt = if (basePt > 0) {
-            basePt
+        val resolvedPt = if (intent.pointId > 0) {
+            intent.pointId
         } else {
             currentPt ?: 0
         }
         val isWorn = isInventoryItemCurrentlyWorn(itemAliases)
-        // Only the explicit additive form (raw 0x80 flag at the default point, e.g. the
-        // 1-arg attachInventoryItemResult(item)) asserts a non-displacing stack, so
-        // removal locks (@remattach/@remoutfit) must not block it. The ambiguous
-        // attachmentPt == 0 / add == true form, an explicit destination point, and a
-        // replace (add == false) keep the detach check below.
-        val explicitAdditiveDefault =
-            add && basePt == 0 && (attachmentPt and ATTACHMENT_ADD_FLAG) != 0
-        val movesFromCurrentPoint =
-            !explicitAdditiveDefault && (currentPt == null || resolvedPt != currentPt)
+        val movesFromCurrentPoint = when (intent) {
+            AttachIntent.AddAtDefaultPoint -> false
+
+            is AttachIntent.AddAtPoint,
+            is AttachIntent.ReplaceAtPoint,
+            -> currentPt == null || resolvedPt != currentPt
+        }
         if (isWorn && movesFromCurrentPoint) {
             val detachDecision = canDetachInventoryItem(
                 itemId = itemId,
@@ -221,29 +285,31 @@ internal class AttachmentRlvaGate(
         }
         return canAttach(
             attachmentPt = resolvedPt,
-            add = add,
+            add = intent.add,
             excludeItemIds = effectiveExclude,
             origin = origin,
         )
     }
 
     /**
-     * Evaluate whether attaching (or replacing when [add] is `false`) a rezzed world object
-     * identified by [localId] / [worldObj] at [attachmentPt] is permitted by RLVa.
+     * Evaluate whether attaching (or replacing) a rezzed world object identified by
+     * [localId] / [worldObj] with explicit [intent] is permitted by RLVa.
      *
-     * When the target scene object is already worn by the avatar and the resolved destination
-     * point differs from its current point (or its current point is unknown), enforces
-     * [canDetachSceneObject] before evaluating destination attach rules.
+     * When the target scene object is already worn by the avatar, enforces [canDetachSceneObject]
+     * whenever [intent] is an explicit-point move ([AttachIntent.AddAtPoint]) or slot replacement
+     * ([AttachIntent.ReplaceAtPoint]) whose destination differs from its current point (or whose
+     * current point is unknown). Non-displacing default-point stacking
+     * ([AttachIntent.AddAtDefaultPoint]) skips the current-object detach check while still
+     * enforcing destination attach rules.
      *
-     * When the requested [attachmentPt] masks to `0`, resolves any known attachment point from
+     * When [intent] targets the default point (`0`), resolves any known attachment point from
      * [SimObject.attachmentPoint], [WornAttachmentTracker], and live [SceneStore] roots before
      * evaluating locks. Excludes the object's own identity aliases from displaced-item replace checks.
      */
     fun canAttachWorldObject(
         localId: Long,
         worldObj: SimObject? = null,
-        attachmentPt: Int = 0,
-        add: Boolean,
+        intent: AttachIntent,
         origin: RlvaMutationOrigin = RlvaMutationOrigin.USER,
     ): Decision {
         if (!rlva.enabled) return Decision.Allowed
@@ -263,18 +329,19 @@ internal class AttachmentRlvaGate(
                 ?: root?.attachItemId?.let { wornAttachmentTracker.resolvePointId(it, scene, selfId) }?.takeIf { it > 0 }
                 ?: obj?.attachItemId?.let { wornAttachmentTracker.resolvePointId(it, scene, selfId) }?.takeIf { it > 0 }
                 ?: resolveKnownPointIdForItems(emptyList(), objectIds)
-        val basePt = attachmentPt and ATTACHMENT_POINT_MASK
-        val resolvedPt = if (basePt > 0) {
-            basePt
+        val resolvedPt = if (intent.pointId > 0) {
+            intent.pointId
         } else {
             currentPt ?: 0
         }
         val isWornBySelf = isSceneObjectWornBySelf(obj, root, objectIds)
-        // Same explicit-0x80 additive rule as canAttachInventoryItem: no detach check.
-        val explicitAdditiveDefault =
-            add && basePt == 0 && (attachmentPt and ATTACHMENT_ADD_FLAG) != 0
-        val movesFromCurrentPoint =
-            !explicitAdditiveDefault && (currentPt == null || resolvedPt != currentPt)
+        val movesFromCurrentPoint = when (intent) {
+            AttachIntent.AddAtDefaultPoint -> false
+
+            is AttachIntent.AddAtPoint,
+            is AttachIntent.ReplaceAtPoint,
+            -> currentPt == null || resolvedPt != currentPt
+        }
         if (isWornBySelf && movesFromCurrentPoint) {
             val detachDecision = canDetachSceneObject(
                 localId = root?.localId ?: localId,
@@ -288,7 +355,7 @@ internal class AttachmentRlvaGate(
         }
         return canAttach(
             attachmentPt = resolvedPt,
-            add = add,
+            add = intent.add,
             excludeItemIds = objectIds,
             origin = origin,
         )
@@ -1155,6 +1222,5 @@ internal class AttachmentRlvaGate(
 
     companion object {
         private const val ATTACHMENT_POINT_MASK = 0x7F
-        private const val ATTACHMENT_ADD_FLAG = 0x80
     }
 }

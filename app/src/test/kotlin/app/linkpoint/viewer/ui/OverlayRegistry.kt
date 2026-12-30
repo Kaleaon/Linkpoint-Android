@@ -1510,7 +1510,17 @@ object OverlayRegistry {
      * coordinator hosts).
      */
     val CONCRETE_ENTRIES: List<ConcreteOverlayEntry> by lazy {
-        buildConcreteOverlayEntries()
+        buildConcreteOverlayEntries().also { entries ->
+            val duplicateSurfaceIds = entries
+                .groupingBy { it.surfaceId }
+                .eachCount()
+                .filterValues { it > 1 }
+                .keys
+                .sorted()
+            require(duplicateSurfaceIds.isEmpty()) {
+                "Duplicate surfaceId(s) detected in OverlayRegistry.CONCRETE_ENTRIES: $duplicateSurfaceIds"
+            }
+        }
     }
 
     /**

@@ -188,7 +188,6 @@ internal fun UploadGridCapabilityPill(
     ThemedStatusCard(
         tone = if (hasUploadCap) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
         role = ThemedSurfaceRole.CARD,
-        shape = MaterialTheme.shapes.small,
         blendFraction = if (hasUploadCap) 0.14f else null,
         modifier = Modifier
             .fillMaxWidth()

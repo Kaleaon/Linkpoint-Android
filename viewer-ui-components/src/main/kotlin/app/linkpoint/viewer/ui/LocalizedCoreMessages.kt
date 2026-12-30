@@ -16,11 +16,11 @@ import app.linkpoint.core.model.TrashBlockedAction
 import app.linkpoint.core.model.WorldObjectAction
 import app.linkpoint.core.model.WornItemBlockedAction
 import app.linkpoint.core.net.RecoveryErrorCode
-import app.linkpoint.viewer.ui.components.LocaleFormatters
-import java.util.Locale
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import java.util.Locale
 
 fun LocalizedMessageSpec.toUiText(): UiText = when (this) {
     is LocalizedStringSpec -> UiText.StringResource(
@@ -587,12 +587,22 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
         }
     }
 
+    is SessionNoticeReason.WornItemCannotAddToObject -> {
+        val name = itemName?.takeIf { it.isNotBlank() }
+        if (name != null) {
+            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_add_object", "%1\$s is currently worn and cannot be added to an object without copy permission. Take off or detach it first."), listOf(name))
+        } else {
+            LocalizedStringSpec(ViewerResourceBridge.stringResByName("core_notice_worn_item_cannot_add_object_generic", "Worn no-copy items cannot be added to an object. Take off or detach the worn item first."))
+        }
+    }
+
     is SessionNoticeReason.AncestorContainsWornItem -> {
         val resId = when (action) {
             WornItemBlockedAction.TRASH -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item", "Folder %1\$s contains worn item %2\$s and cannot be moved to Trash. Take off or detach it first.")
             WornItemBlockedAction.DELETE -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_delete", "Folder %1\$s contains worn item %2\$s and cannot be deleted. Take off or detach it first.")
             WornItemBlockedAction.EMPTY -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_empty", "Folder %1\$s contains worn item %2\$s and cannot be emptied. Take off or detach it first.")
             WornItemBlockedAction.SHARE -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_share", "Folder %1\$s contains worn no-copy item %2\$s and cannot be shared. Take off or detach it first.")
+            WornItemBlockedAction.ADD_TO_OBJECT -> ViewerResourceBridge.stringResByName("core_notice_ancestor_contains_worn_item_add_object", "Folder %1\$s contains worn no-copy item %2\$s and cannot be added to an object. Take off or detach it first.")
         }
         LocalizedStringSpec(
             resId,
@@ -651,6 +661,7 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
             CurrentOutfitItemAction.COPY -> ViewerResourceBridge.stringResByName("core_notice_cof_item_copy", "Cannot copy items from Current Outfit.")
             CurrentOutfitItemAction.CREATE_LINK -> ViewerResourceBridge.stringResByName("core_notice_cof_item_create_link", "Cannot create links from items in Current Outfit.")
             CurrentOutfitItemAction.DELETE -> ViewerResourceBridge.stringResByName("core_notice_cof_item_delete", "Cannot delete items directly from Current Outfit.")
+            CurrentOutfitItemAction.ADD_TO_OBJECT -> ViewerResourceBridge.stringResByName("core_notice_cof_item_add_object", "Cannot add items directly from Current Outfit to an object.")
         },
     )
 

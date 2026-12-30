@@ -264,7 +264,7 @@ class DesktopRealPanelsVisualSnapshotTest {
                         viewportWidthDp = 1440f,
                         viewportHeightDp = 900f,
                         filePath = snapshotOutputPath(pack.key),
-                        roborazziOptions = VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS,
+                        roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
                         baselineEntries = baselineEntries,
                     )
                 }.onFailure { error ->
