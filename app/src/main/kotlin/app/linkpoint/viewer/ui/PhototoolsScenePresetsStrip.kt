@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnifiedPresetApplyResult
+import app.linkpoint.viewer.UnifiedPresetClampReason
 import app.linkpoint.viewer.UnifiedPresetDomain
 import app.linkpoint.viewer.UnifiedPresetSkipReason
 import app.linkpoint.viewer.UnifiedVisualPreset
@@ -456,9 +457,9 @@ internal fun PhototoolsScenePresetsStrip(
             )
         }
 
-        // Inline notice when any domain was skipped (RLVa lock, thermal throttling, missing asset/rig, etc.)
-        lastApplyResult?.takeIf { it.skippedDomains.isNotEmpty() }?.let { result ->
-            val noticeText = formatUnifiedPresetSkippedNotice(result)
+        // Inline notice when any domain was clamped or skipped (constrained tier, battery saver, thermal, RLVa, etc.)
+        lastApplyResult?.takeIf { it.hasNotices }?.let { result ->
+            val noticeText = formatUnifiedPresetNotice(result)
             ThemedInlineStatusBanner(
                 message = noticeText,
                 tone = StatusBadgeTone.NEUTRAL,
@@ -550,29 +551,65 @@ private fun SceneDomainToggleRow(
 }
 
 @Composable
-private fun formatUnifiedPresetSkippedNotice(result: UnifiedPresetApplyResult): String {
-    val skippedParts = result.skippedDomains.entries.map { (domain, reason) ->
-        val domainLabel = when (domain) {
-            UnifiedPresetDomain.SKY -> stringResource(R.string.phototools_scene_preset_domain_sky)
-            UnifiedPresetDomain.LOOK -> stringResource(R.string.phototools_scene_preset_domain_look)
-            UnifiedPresetDomain.QUALITY -> stringResource(R.string.phototools_scene_preset_domain_quality)
-            UnifiedPresetDomain.CAMERA -> stringResource(R.string.phototools_scene_preset_domain_camera)
+private fun unifiedPresetDomainLabel(domain: UnifiedPresetDomain): String = when (domain) {
+    UnifiedPresetDomain.SKY -> stringResource(R.string.phototools_scene_preset_domain_sky)
+    UnifiedPresetDomain.LOOK -> stringResource(R.string.phototools_scene_preset_domain_look)
+    UnifiedPresetDomain.QUALITY -> stringResource(R.string.phototools_scene_preset_domain_quality)
+    UnifiedPresetDomain.CAMERA -> stringResource(R.string.phototools_scene_preset_domain_camera)
+}
+
+@Composable
+private fun formatUnifiedPresetNotice(result: UnifiedPresetApplyResult): String {
+    val clampedSummary = result.clampedDomains.entries.map { (domain, reason) ->
+        val domainLabel = unifiedPresetDomainLabel(domain)
+        val reasonLabel = when (reason) {
+            UnifiedPresetClampReason.BATTERY_SAVER -> stringResource(R.string.phototools_scene_preset_skip_battery)
+            UnifiedPresetClampReason.THERMAL_THROTTLING -> stringResource(R.string.phototools_scene_preset_skip_thermal)
+            UnifiedPresetClampReason.THERMAL_PRE_THROTTLE -> stringResource(R.string.phototools_scene_preset_skip_thermal_pre_throttle)
+            UnifiedPresetClampReason.CONSTRAINED_TIER -> stringResource(R.string.phototools_scene_preset_skip_constrained_tier)
+            UnifiedPresetClampReason.GLES_UNSUPPORTED -> stringResource(R.string.phototools_scene_preset_skip_gles)
         }
+        "$domainLabel ($reasonLabel)"
+    }.joinToString(", ")
+    val skippedSummary = result.skippedDomains.entries.map { (domain, reason) ->
+        val domainLabel = unifiedPresetDomainLabel(domain)
         val reasonLabel = when (reason) {
             UnifiedPresetSkipReason.RLVA_ENVIRONMENT_LOCKED -> stringResource(R.string.phototools_scene_preset_skip_rlva)
             UnifiedPresetSkipReason.INVENTORY_ASSET_UNAVAILABLE -> stringResource(R.string.phototools_scene_preset_skip_inventory)
             UnifiedPresetSkipReason.CAMERA_RIG_UNAVAILABLE -> stringResource(R.string.phototools_scene_preset_skip_camera_unavailable)
             UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER -> stringResource(R.string.phototools_scene_preset_skip_battery)
             UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING -> stringResource(R.string.phototools_scene_preset_skip_thermal)
+            UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE -> stringResource(R.string.phototools_scene_preset_skip_thermal_pre_throttle)
+            UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER -> stringResource(R.string.phototools_scene_preset_skip_constrained_tier)
             UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED -> stringResource(R.string.phototools_scene_preset_skip_gles2)
             UnifiedPresetSkipReason.DOMAIN_NOT_IN_PRESET -> stringResource(R.string.phototools_scene_preset_skip_not_saved)
         }
         "$domainLabel ($reasonLabel)"
-    }
-    val skippedSummary = skippedParts.joinToString(", ")
-    return if (result.appliedDomains.isEmpty()) {
-        stringResource(R.string.phototools_scene_preset_notice_only_skips, result.presetName, skippedSummary)
-    } else {
-        stringResource(R.string.phototools_scene_preset_notice_applied_with_skips, result.presetName, skippedSummary)
+    }.joinToString(", ")
+    return when {
+        clampedSummary.isNotEmpty() && skippedSummary.isNotEmpty() -> stringResource(
+            R.string.phototools_scene_preset_notice_applied_with_clamps_and_skips,
+            result.presetName,
+            clampedSummary,
+            skippedSummary,
+        )
+
+        clampedSummary.isNotEmpty() -> stringResource(
+            R.string.phototools_scene_preset_notice_applied_with_clamps,
+            result.presetName,
+            clampedSummary,
+        )
+
+        result.appliedDomains.isEmpty() -> stringResource(
+            R.string.phototools_scene_preset_notice_only_skips,
+            result.presetName,
+            skippedSummary,
+        )
+
+        else -> stringResource(
+            R.string.phototools_scene_preset_notice_applied_with_skips,
+            result.presetName,
+            skippedSummary,
+        )
     }
 }

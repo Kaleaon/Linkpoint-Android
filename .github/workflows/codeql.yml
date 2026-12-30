@@ -57,7 +57,7 @@ jobs:
     name: Check CodeQL Default Setup
     if: >-
       (github.event_name == 'workflow_dispatch' || vars.CODEQL_ADVANCED_ENABLED == 'true') &&
-      (github.event_name != 'pull_request' || (github.event.action != 'closed' && !github.event.pull_request.draft))
+      (github.event_name != 'pull_request' || (github.event.action != 'closed' && !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -161,7 +161,7 @@ jobs:
     needs: check-default-setup
     if: >-
       (github.event_name == 'workflow_dispatch' || vars.CODEQL_ADVANCED_ENABLED == 'true') &&
-      (github.event_name != 'pull_request' || (github.event.action != 'closed' && !github.event.pull_request.draft))
+      (github.event_name != 'pull_request' || (github.event.action != 'closed' && !github.event.pull_request.draft && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

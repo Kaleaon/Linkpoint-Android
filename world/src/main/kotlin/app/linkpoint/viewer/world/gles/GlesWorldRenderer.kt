@@ -266,6 +266,10 @@ class GlesWorldRenderer(
     internal val animeshCullRadiusLookup: (Long) -> Float? = { animeshCullRadii[it] }
     internal var initialPaletteScratch: FloatArray? = null
     internal var flexiFrameCounter = 0L
+    internal var texAnimFrameCounter = 0L
+    internal var currentTexAnimFrameIndex = 0L
+    internal var currentTexAnimStepDivisor = app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy.FULL_STEP_DIVISOR
+    internal var currentMaxTexAnimDistanceMeters = Float.POSITIVE_INFINITY
     internal val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
         val _ = GlesGeometryBuilder.updateStaticVertices(
             buffer = buf,
@@ -346,6 +350,10 @@ class GlesWorldRenderer(
     @Volatile override var pocketModeEnabled: Boolean = false
 
     @Volatile override var shadowDetail: Int = 1
+
+    /** User shadow detail, hard-gated to 0 where shadow mapping cannot run. */
+    internal val effectiveShadowDetail: Int
+        get() = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
 
     @Volatile override var shadowResolutionScale: Float = 1f
 
@@ -436,7 +444,7 @@ class GlesWorldRenderer(
         userAvatarLodFactor = avatarLodFactor,
         worldPbrMaterialsEnabled = pbrMaterialsEnabled,
         userAvatarPbrMaterialsMode = avatarPbrMaterialsMode,
-        worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+        worldDrawDistanceMeters = drawDistanceMeters,
         userAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
         rlvaMaxAvatarDistanceMeters = rlvaMaxAvatarDistanceMeters,
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
@@ -863,11 +871,15 @@ class GlesWorldRenderer(
 
     internal fun resolveAvatarSkinDistances(
         maxAvatarDistanceMeters: Float? = null,
+        avatarDrawDistanceMeters: Float? = resolveAvatarQualityPolicy().effectiveAvatarDrawDistanceMeters,
     ): WorldRenderOptimization.AvatarSkinDistances = GlesDynamicGeometryStepper.resolveAvatarSkinDistances(
         deviceTier = deviceTier,
         budgetTier = currentBudget.tier,
         batterySaverEnabled = effectiveBatterySaver,
-        drawDistanceMeters = effectiveDrawDistanceMeters(),
+        drawDistanceMeters = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = effectiveDrawDistanceMeters(),
+            effectiveAvatarDrawDistanceMeters = avatarDrawDistanceMeters,
+        ),
     ).clampedToMaxDistance(maxAvatarDistanceMeters)
 
     internal fun effectiveMaxDrawnObjects(): Int = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
@@ -896,7 +908,7 @@ class GlesWorldRenderer(
             { session.selfId },
             sharedPool,
             textureFetcher,
-            peekMaterial = { id -> if (pbrMaterialsEnabled) materialFetcher?.peek(id) else null },
+            peekMaterial = { id -> materialFetcher?.peek(id) },
             maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
         )
     internal val lightPosRangeBuf = FloatArray(GlesShaderCatalog.MAX_POINT_LIGHTS_ES3 * 4)
@@ -1121,6 +1133,9 @@ class GlesWorldRenderer(
                 skipFrameSpuriousCount = skipFrameStats.spuriousCount,
                 skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
                 skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
+                pboStagingBytes = textures?.pboRingBytes ?: 0L,
+                pboUploadCount = textures?.pboUploadCount ?: 0L,
+                pboCpuFallbackCount = textures?.pboCpuFallbackCount ?: 0L,
             ),
             frameTelemetry = frameTelemetry.toDiagnosticsTelemetry(
                 fps = stats.fps,

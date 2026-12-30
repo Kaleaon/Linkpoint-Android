@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
+import app.linkpoint.viewer.theme.isContrastExemptBorder
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 
 fun SurfaceTreatment.usesShaderBackdrop(): Boolean = this == SurfaceTreatment.FROSTED || this == SurfaceTreatment.GLOSS
@@ -348,7 +349,7 @@ fun resolveThemedSurfaceStyle(
     } else {
         border?.let { stroke ->
             val solidColor = (stroke.brush as? SolidColor)?.value
-            if (solidColor != null) {
+            if (solidColor != null && !isContrastExemptBorder(stroke)) {
                 val clampedColor = look.resolveInteractiveBorderColor(
                     color = solidColor,
                     containerColor = contrastBg,

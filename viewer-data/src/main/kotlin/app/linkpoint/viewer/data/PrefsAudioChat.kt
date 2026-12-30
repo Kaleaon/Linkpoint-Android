@@ -14,6 +14,9 @@ var Prefs.masterMuted: Boolean
 var Prefs.masterVolume: Float
     get() = sp.getFloat("master_volume", 1.0f).coerceIn(0f, 1f)
     set(v) = editPrefs { putFloat("master_volume", v.coerceIn(0f, 1f)) }
+var Prefs.muteWhenMinimized: Boolean
+    get() = sp.getBoolean("mute_when_minimized", true)
+    set(v) = editPrefs { putBoolean("mute_when_minimized", v) }
 var Prefs.soundOn: Boolean
     get() = sp.getBoolean("sound_on", true)
     set(v) = editPrefs { putBoolean("sound_on", v) }
@@ -253,6 +256,16 @@ var Prefs.sendImTypingIndicators: Boolean
 var Prefs.chatBarCommandLineEnabled: Boolean
     get() = sp.getBoolean("chat_bar_command_line_enabled", true)
     set(v) = editPrefs { putBoolean("chat_bar_command_line_enabled", v) }
+var Prefs.rezPlatformSizeMeters: Float
+    get() = sp.getFloat(Prefs.KEY_REZ_PLATFORM_SIZE_METERS, Prefs.DEFAULT_REZ_PLATFORM_SIZE_METERS)
+        .takeIf { it.isFinite() }
+        ?.coerceIn(Prefs.MIN_REZ_PLATFORM_SIZE_METERS, Prefs.MAX_REZ_PLATFORM_SIZE_METERS)
+        ?: Prefs.DEFAULT_REZ_PLATFORM_SIZE_METERS
+    set(v) = editPrefs {
+        val clamped = (if (v.isFinite()) v else Prefs.DEFAULT_REZ_PLATFORM_SIZE_METERS)
+            .coerceIn(Prefs.MIN_REZ_PLATFORM_SIZE_METERS, Prefs.MAX_REZ_PLATFORM_SIZE_METERS)
+        putFloat(Prefs.KEY_REZ_PLATFORM_SIZE_METERS, clamped)
+    }
 var Prefs.chatAllowMuPose: Boolean
     get() = sp.getBoolean(Prefs.KEY_CHAT_ALLOW_MU_POSE, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_ALLOW_MU_POSE, v) }
