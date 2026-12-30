@@ -218,9 +218,29 @@ data class LayoutPack(
             else -> PackFontRegistry.MONOSPACE
         }
 
+    /**
+     * Typed chamfer geometry policy derived from [look] and [key]:
+     * [ChamferMode.ASYMMETRIC_TWO_CORNER] for [LayoutPacks.CYBERPUNK],
+     * [ChamferMode.SYMMETRIC_FOUR_CORNER] for other [CardStyle.CHAMFER] packs such as
+     * [LayoutPacks.STARGATE], and [ChamferMode.NONE] for all other packs.
+     */
+    val chamferMode: ChamferMode
+        get() = when {
+            look.card != CardStyle.CHAMFER -> ChamferMode.NONE
+            key == LayoutPacks.CYBERPUNK.key -> ChamferMode.ASYMMETRIC_TWO_CORNER
+            else -> ChamferMode.SYMMETRIC_FOUR_CORNER
+        }
+
     /** Bottom-anchored or inspector sheet shape; emits cut corners on chamfer packs and collapses to 0dp on zero-radius sharp packs. */
     fun topSheetShape(): CornerBasedShape = when {
-        look.card == CardStyle.CHAMFER -> CutCornerShape(
+        chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER -> CutCornerShape(
+            topStart = 0.dp,
+            topEnd = cornerLarge.coerceAtLeast(8.dp),
+            bottomEnd = 0.dp,
+            bottomStart = cornerSmall.coerceAtLeast(4.dp),
+        )
+
+        chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER -> CutCornerShape(
             topStart = cornerLarge.coerceAtLeast(8.dp),
             topEnd = cornerLarge.coerceAtLeast(8.dp),
             bottomStart = cornerSmall.coerceAtLeast(4.dp),
@@ -273,15 +293,27 @@ data class LayoutPack(
 
     /** Floating desktop camera HUD control button shape driven by [cameraHud] tokens. */
     fun cameraHudButtonShape(): CornerBasedShape = when {
-        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHud.buttonRadius.coerceAtLeast(2.dp))
+        chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER ->
+            cyberpunkChamferShape(cameraHud.buttonRadius.coerceAtLeast(2.dp))
+
+        chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER ->
+            CutCornerShape(cameraHud.buttonRadius.coerceAtLeast(2.dp))
+
         cameraHud.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
+
         else -> RoundedCornerShape(cameraHud.buttonRadius)
     }
 
     /** Floating desktop camera HUD control button shape driven by resolved [DesktopAdaptationCameraHudTokens]. */
     fun cameraHudButtonShape(cameraHudTokens: DesktopAdaptationCameraHudTokens): CornerBasedShape = when {
-        look.card == CardStyle.CHAMFER -> CutCornerShape(cameraHudTokens.buttonRadius.coerceAtLeast(2.dp))
+        chamferMode == ChamferMode.ASYMMETRIC_TWO_CORNER ->
+            cyberpunkChamferShape(cameraHudTokens.buttonRadius.coerceAtLeast(2.dp))
+
+        chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER ->
+            CutCornerShape(cameraHudTokens.buttonRadius.coerceAtLeast(2.dp))
+
         cameraHudTokens.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
+
         else -> RoundedCornerShape(cameraHudTokens.buttonRadius)
     }
 }

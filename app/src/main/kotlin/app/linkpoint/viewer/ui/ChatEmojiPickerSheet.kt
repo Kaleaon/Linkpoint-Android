@@ -15,8 +15,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,7 +50,9 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 
 private enum class EmojiPickerTab(
     val id: String,
@@ -122,76 +126,86 @@ internal fun ChatEmojiPickerSheet(
     ) {
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         val isCompactHeight = rememberWindowHeightDp() < 480.dp
+        val searchHeaderFocusController = rememberMovableFocusController(unifiedScroll)
         val searchAndTabsHeader: @Composable ColumnScope.() -> Unit = {
-            // Search input
-            ThemedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Search,
-                        contentDescription = null,
-                        tint = cs.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                trailingIcon = if (searchQuery.isNotEmpty()) {
-                    {
-                        ThemedIconButton(
-                            onClick = { searchQuery = "" },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("chat_emoji_picker_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(R.string.social_chat_emoji_search_clear_cd),
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.social_chat_emoji_search_placeholder),
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                accessibilityLabel = stringResource(R.string.social_chat_emoji_search_placeholder),
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("chat_emoji_picker_search"),
-            )
-
-            // Category tabs (hidden while actively filtering by search query)
-            if (searchQuery.isBlank()) {
-                ThemedSegmentedSelector(
-                    options = EmojiPickerTab.entries.map { tab ->
-                        ThemedSegmentedOption(
-                            value = tab,
-                            label = stringResource(tab.labelRes),
-                            testTag = "chat_emoji_tab_${tab.id}",
+                    .movableFocusPreserving(searchHeaderFocusController),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (isCompactHeight) density.microSpacing else density.listSpacing,
+                ),
+            ) {
+                // Search input
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
                     },
-                    selectedValue = selectedTab,
-                    onSelect = { tab ->
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        selectedTab = tab
+                    trailingIcon = if (searchQuery.isNotEmpty()) {
+                        {
+                            ThemedIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("chat_emoji_picker_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.social_chat_emoji_search_clear_cd),
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    } else {
+                        null
                     },
-                    role = Role.Tab,
-                    fillMaxWidth = true,
-                    scrollable = true,
-                    compact = true,
-                    containerTestTag = "chat_emoji_picker_tabs",
-                    hapticEffect = null,
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.social_chat_emoji_search_placeholder),
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    accessibilityLabel = stringResource(R.string.social_chat_emoji_search_placeholder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("chat_emoji_picker_search"),
                 )
+
+                // Category tabs (hidden while actively filtering by search query)
+                if (searchQuery.isBlank()) {
+                    ThemedSegmentedSelector(
+                        options = EmojiPickerTab.entries.map { tab ->
+                            ThemedSegmentedOption(
+                                value = tab,
+                                label = stringResource(tab.labelRes),
+                                testTag = "chat_emoji_tab_${tab.id}",
+                            )
+                        },
+                        selectedValue = selectedTab,
+                        onSelect = { tab ->
+                            performHaptic(HapticEffect.CHIP_TAP)
+                            selectedTab = tab
+                        },
+                        role = Role.Tab,
+                        fillMaxWidth = true,
+                        scrollable = true,
+                        compact = true,
+                        containerTestTag = "chat_emoji_picker_tabs",
+                        hapticEffect = null,
+                    )
+                }
             }
         }
         val gridSections: List<CompactChromeAdaptiveGridSection<EmojiEntry>> = when {
@@ -263,12 +277,15 @@ internal fun ChatEmojiPickerSheet(
             )
         }
         val emojiGrid: @Composable (Modifier) -> Unit = { gridModifier ->
+            // guardrail-allow-unbounded-adaptive-grid: 48dp icon-only emoji cells intentionally stay in a dense multi-column grid
             CompactChromeAdaptiveGrid(
                 sections = gridSections,
                 minCellSize = EMOJI_GRID_CELL_MIN_SIZE,
                 contentPadding = PaddingValues(bottom = density.listSpacing),
                 horizontalSpacing = density.microSpacing,
                 verticalSpacing = density.microSpacing,
+                maxColumns = 8,
+                collapseFontScale = null,
                 modifier = gridModifier.testTag("chat_emoji_picker_grid"),
             ) { entry ->
                 EmojiGridCell(
@@ -278,6 +295,12 @@ internal fun ChatEmojiPickerSheet(
                         onSelectEmoji(entry)
                     },
                 )
+            }
+        }
+        val latestSearchAndTabsHeader by rememberUpdatedState(searchAndTabsHeader)
+        val movableSearchAndTabsHeader = remember {
+            movableContentOf<ColumnScope> { scope ->
+                with(scope) { latestSearchAndTabsHeader() }
             }
         }
         if (unifiedScroll) {
@@ -292,7 +315,7 @@ internal fun ChatEmojiPickerSheet(
                     if (isCompactHeight) density.microSpacing else density.listSpacing,
                 ),
             ) {
-                searchAndTabsHeader()
+                movableSearchAndTabsHeader(this)
                 emojiGrid(Modifier.fillMaxWidth())
             }
         } else {
@@ -300,7 +323,7 @@ internal fun ChatEmojiPickerSheet(
                 modifier = Modifier.padding(vertical = if (isCompactHeight) 0.dp else density.compactSpacing),
                 horizontalPadding = density.cardPadding,
                 verticalSpacing = if (isCompactHeight) density.microSpacing else density.listSpacing,
-                header = searchAndTabsHeader,
+                header = { movableSearchAndTabsHeader(this) },
                 body = { _ ->
                     emojiGrid(
                         Modifier

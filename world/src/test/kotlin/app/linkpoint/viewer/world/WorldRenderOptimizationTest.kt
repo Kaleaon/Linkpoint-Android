@@ -21,10 +21,12 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentSsrQualityPlan
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -5301,6 +5303,411 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `shouldRebindForExtPbrRoutingChange and isExtPbrReadyForFace track projector, probe, FL2, and tier-downgrade transitions`() {
+        // 1. FL1 projector activation on resident prim_lit_ext_probe face triggers rebind when proj material is ready,
+        //    and stays steady (no thrashing) when proj material is not yet loaded.
+        val projNotLoaded = shouldRebindForExtPbrRoutingChange(
+            hasExtendedTexture = true,
+            appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            extMaterialReady = true,
+            extProbeMaterialReady = true,
+            hasActiveProjector = true,
+            extProjMaterialReady = false,
+        )
+        assertFalse("Unloaded projector material must not thrash resident probe face", projNotLoaded)
+
+        val projActivated = shouldRebindForExtPbrRoutingChange(
+            hasExtendedTexture = true,
+            appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            extMaterialReady = true,
+            extProbeMaterialReady = true,
+            hasActiveProjector = true,
+            extProjMaterialReady = true,
+        )
+        assertTrue("Active projector with ready proj material must rebind prim_lit_ext_probe face", projActivated)
+        assertTrue(
+            "hasRefreshFaceShaderTierChange must propagate extPbrRoutingChanged",
+            hasRefreshFaceShaderTierChange(
+                gateStateChanged = false,
+                mirrorTierChanged = false,
+                refractTierChanged = false,
+                bomSkinSssTierChanged = false,
+                coreLitMaterialChanged = false,
+                localProbeBucketChanged = false,
+                extProbeUpgradePending = false,
+                blendTierChanged = false,
+                extPbrRoutingChanged = projActivated,
+            ),
+        )
+
+        // Steady state once bound to prim_lit_ext_proj.
+        assertFalse(
+            "Steady-state prim_lit_ext_proj face should stay on fast path",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+                extMaterialReady = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+            ),
+        )
+
+        // 2. Projector deactivation rebinds prim_lit_ext_proj back to prim_lit_ext_probe to restore local probes.
+        assertTrue(
+            "Deactivating projector must rebind prim_lit_ext_proj back to probe variant",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+                extMaterialReady = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = false,
+                extProjMaterialReady = true,
+            ),
+        )
+
+        // 3. FL2 routing transitions: anisotropy + projector or probe + projector promotes to FL2 and demotes back.
+        assertTrue(
+            "FL2 device with anisotropy + active projector must promote prim_lit_ext to prim_lit_ext_fl2",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                hasActiveProjector = true,
+                supportsFeatureLevel2 = true,
+                extFl2MaterialReady = true,
+            ),
+        )
+        assertFalse(
+            "Steady-state prim_lit_ext_fl2 face with anisotropy + active projector should not rebind",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                hasActiveProjector = true,
+                supportsFeatureLevel2 = true,
+                extFl2MaterialReady = true,
+            ),
+        )
+        assertTrue(
+            "FL2 face with anisotropy must demote back to prim_lit_ext when projector and probe both clear",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                hasActiveProjector = false,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+            ),
+        )
+        assertTrue(
+            "FL2 blend 2-pass face must rebind when projector turns off without anisotropy",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+                extMaterialReady = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = false,
+                wantTwoPassBlend = true,
+                extTwoPassMaterialReady = true,
+                extProbeTwoPassMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+            ),
+        )
+
+        // 4. Tier downgrade retirement invalidates resident probe, projector, and FL2 opaque/mask/blend faces.
+        for (retiredPath in listOf(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        )) {
+            assertTrue(
+                "Retired $retiredPath must trigger rebind when extended materials are unloaded",
+                shouldRebindForExtPbrRoutingChange(
+                    hasExtendedTexture = true,
+                    appliedShaderPath = retiredPath,
+                    extMaterialReady = false,
+                    extProbeMaterialReady = false,
+                    hasActiveProjector = true,
+                    extProjMaterialReady = false,
+                    wantTwoPassBlend = retiredPath.endsWith("_2pass"),
+                    extTwoPassMaterialReady = false,
+                    extProbeTwoPassMaterialReady = false,
+                    extProjTwoPassMaterialReady = false,
+                    supportsFeatureLevel2 = true,
+                    hasLocalProbe = true,
+                    extFl2MaterialReady = false,
+                    extFl2TwoPassMaterialReady = false,
+                ),
+            )
+        }
+
+        // 5. Non-extended shader paths never trigger extPbrRoutingChanged.
+        for (nonExtPath in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim", "hidden", "prim_lit_refract")) {
+            assertFalse(
+                "Non-extended shader path $nonExtPath must not trigger extPbrRoutingChanged",
+                shouldRebindForExtPbrRoutingChange(
+                    hasExtendedTexture = true,
+                    appliedShaderPath = nonExtPath,
+                    extMaterialReady = true,
+                    extProbeMaterialReady = true,
+                    hasActiveProjector = true,
+                    extProjMaterialReady = true,
+                    supportsFeatureLevel2 = true,
+                    hasLocalProbe = true,
+                    extFl2MaterialReady = true,
+                ),
+            )
+        }
+
+        // 6. isExtPbrReadyForFace includes projector and FL2 readiness per alpha mode.
+        assertTrue(
+            "Opaque face with only proj ready and active projector must report extPbrReadyForFace",
+            isExtPbrReadyForFace(
+                hasExtendedTexture = true,
+                alphaMode = AlphaMode.OPAQUE,
+                hasAnisotropyTexture = false,
+                hasActiveProjector = true,
+                hasLocalProbe = false,
+                supportsFeatureLevel2 = false,
+                extMaterialReady = false,
+                extProbeMaterialReady = false,
+                extProjMaterialReady = true,
+                extFl2MaterialReady = false,
+            ),
+        )
+        assertFalse(
+            "Opaque face with only proj ready but no active projector must not report extPbrReadyForFace",
+            isExtPbrReadyForFace(
+                hasExtendedTexture = true,
+                alphaMode = AlphaMode.OPAQUE,
+                hasAnisotropyTexture = false,
+                hasActiveProjector = false,
+                hasLocalProbe = false,
+                supportsFeatureLevel2 = false,
+                extMaterialReady = false,
+                extProbeMaterialReady = false,
+                extProjMaterialReady = true,
+                extFl2MaterialReady = false,
+            ),
+        )
+        assertTrue(
+            "Blend face with only FL2 2-pass ready on FL2 with anisotropy + probe must report extPbrReadyForFace",
+            isExtPbrReadyForFace(
+                hasExtendedTexture = true,
+                alphaMode = AlphaMode.BLEND,
+                hasAnisotropyTexture = true,
+                hasActiveProjector = false,
+                hasLocalProbe = true,
+                supportsFeatureLevel2 = true,
+                extMaterialReady = false,
+                extProbeMaterialReady = false,
+                extProjMaterialReady = false,
+                extFl2MaterialReady = false,
+                extFl2TwoPassMaterialReady = true,
+            ),
+        )
+        assertTrue(
+            "Masked face with only FL2 mask ready on FL2 with probe + projector must report extPbrReadyForFace",
+            isExtPbrReadyForFace(
+                hasExtendedTexture = true,
+                alphaMode = AlphaMode.MASK,
+                hasAnisotropyTexture = false,
+                hasActiveProjector = true,
+                hasLocalProbe = true,
+                supportsFeatureLevel2 = true,
+                extMaterialReady = false,
+                extProbeMaterialReady = false,
+                extProjMaterialReady = false,
+                extFl2MaterialReady = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldRebindForBomSkinSssTierChange handles PBR diffuse transmission steady-state extended lit upgrades and downgrades`() {
+        val dtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.7f), null)
+        val zeroDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0f), null)
+        val unlitDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.7f, unlit = true), null)
+
+        val pbrSssEligible = isSubsurfaceShaderFace(
+            isBom = false,
+            bomSlot = null,
+            pbr = dtPbr,
+            hud = false,
+            fullbright = false,
+            allowExtendedPbrPasses = true,
+        )
+        assertTrue("PBR diffuse-transmission face must be subsurface-eligible", pbrSssEligible)
+
+        // Steady-state bound PBR diffuse-transmission faces stay on the fast continue path.
+        for (sssPath in listOf(RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK)) {
+            assertFalse(
+                "Steady-state PBR diffuse-transmission face on $sssPath must not rebind",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = pbrSssEligible,
+                    appliedShaderPath = sssPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+
+        // Deferred-load opaque standard and extended lit fallbacks upgrade once avatar_skin_sss attaches.
+        val opaqueFallbacks = listOf(
+            "prim_lit",
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+        )
+        for (fallbackPath in opaqueFallbacks) {
+            assertTrue(
+                "Opaque PBR diffuse-transmission face on $fallbackPath should upgrade when opaque SSS becomes allowed",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = pbrSssEligible,
+                    appliedShaderPath = fallbackPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = false,
+                ),
+            )
+            assertFalse(
+                "Opaque PBR diffuse-transmission face on $fallbackPath must stay steady while opaque SSS is disallowed",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = pbrSssEligible,
+                    appliedShaderPath = fallbackPath,
+                    allowOpaqueSubsurface = false,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+
+        // Deferred-load masked standard and extended lit fallbacks upgrade once avatar_skin_sss_mask attaches.
+        val maskedFallbacks = listOf(
+            "prim_lit_mask",
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+        )
+        for (fallbackPath in maskedFallbacks) {
+            assertTrue(
+                "Masked PBR diffuse-transmission face on $fallbackPath should upgrade when masked SSS becomes allowed",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = pbrSssEligible,
+                    appliedShaderPath = fallbackPath,
+                    allowOpaqueSubsurface = false,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+            assertFalse(
+                "Masked PBR diffuse-transmission face on $fallbackPath must stay steady while masked SSS is disallowed",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = pbrSssEligible,
+                    appliedShaderPath = fallbackPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = false,
+                ),
+            )
+        }
+
+        // Thermal/tier downgrade forces rebind off subsurface for both opaque and masked PBR faces.
+        assertTrue(
+            "Opaque PBR diffuse-transmission face must downgrade from avatar_skin_sss when disallowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = pbrSssEligible,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                allowOpaqueSubsurface = false,
+                allowMaskedSubsurface = true,
+            ),
+        )
+        assertTrue(
+            "Masked PBR diffuse-transmission face must downgrade from avatar_skin_sss_mask when disallowed",
+            shouldRebindForBomSkinSssTierChange(
+                bomSkinSssEligible = pbrSssEligible,
+                appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+                allowOpaqueSubsurface = true,
+                allowMaskedSubsurface = false,
+            ),
+        )
+
+        // Blended, hidden, highlight-transparent, and refractive paths must not trigger subsurface rebinds.
+        val nonSubsurfacePaths = listOf(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT,
+            "hidden",
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+        )
+        for (nonSssPath in nonSubsurfacePaths) {
+            assertFalse(
+                "PBR diffuse-transmission face on $nonSssPath must not trigger subsurface rebind",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = pbrSssEligible,
+                    appliedShaderPath = nonSssPath,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+
+        // Ineligible PBR faces (HUD, fullbright, unlit, zero-factor, extended passes disabled)
+        // exit subsurface once and never rebind on lit/ext fallbacks.
+        val ineligibleCases = listOf(
+            "hud" to isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = dtPbr, hud = true),
+            "fullbright" to isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = dtPbr, fullbright = true),
+            "unlit" to isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = unlitDtPbr),
+            "zeroFactor" to isSubsurfaceShaderFace(isBom = false, bomSlot = null, pbr = zeroDtPbr),
+            "extendedDisabled" to isSubsurfaceShaderFace(
+                isBom = false,
+                bomSlot = null,
+                pbr = dtPbr,
+                allowExtendedPbrPasses = false,
+            ),
+        )
+        for ((label, eligible) in ineligibleCases) {
+            assertFalse("Case $label must not be subsurface-eligible", eligible)
+            assertTrue(
+                "Case $label currently on avatar_skin_sss must exit subsurface once",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = eligible,
+                    appliedShaderPath = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+            assertFalse(
+                "Case $label on prim_lit_ext must not rebind after exiting subsurface",
+                shouldRebindForBomSkinSssTierChange(
+                    bomSkinSssEligible = eligible,
+                    appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+                    allowOpaqueSubsurface = true,
+                    allowMaskedSubsurface = true,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun `shouldRebindForRefractTierChange and hasRefreshFaceShaderTierChange handle transmissive PBR transitions and ineligible faces`() {
         // Resident opaque and blended transmissive PBR faces upgrade to prim_lit_refract when allowed.
         for (basePath in listOf("prim_lit", "prim_lit_ext", "prim_lit_blend", "prim_blend")) {
@@ -5485,7 +5892,16 @@ class WorldRenderOptimizationTest {
             ),
         )
         // Non-refractable alpha/hidden/highlight paths do not thrash even with transmission > 0.
-        for (excludedPath in listOf("prim_lit_mask", "prim_mask", "prim_lit_ext_mask", "hidden", "prim_blend_highlight")) {
+        for (excludedPath in listOf(
+            "prim_lit_mask",
+            "prim_mask",
+            "prim_lit_ext_mask",
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+            "hidden",
+            "prim_blend_highlight",
+        )) {
             assertFalse(
                 "Transmissive face on $excludedPath must not trigger refraction rebind",
                 shouldRebindForRefractTierChange(

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.groups
 
 import android.Manifest
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -11,18 +12,25 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
+import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.NotificationPrivacyPolicy
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.calendar.EventReminderNotification
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
+import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notificationToneUri
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
@@ -32,6 +40,7 @@ interface ScheduledNoticeSessionAdapter {
     val accountScope: String
     val isConnected: Boolean
     val rlvaBlocksShare: Boolean
+    val inventoryState: InventoryState
     fun findInventoryItem(itemId: UUID): InventoryItem?
     fun sendGroupNotice(
         groupId: UUID,
@@ -53,6 +62,9 @@ class ViewerHostScheduledNoticeAdapter(
 
     override val rlvaBlocksShare: Boolean
         get() = host.rlvaEnabled.value && !host.session.rlva.canShare()
+
+    override val inventoryState: InventoryState
+        get() = host.session.inventory.value
 
     override fun findInventoryItem(itemId: UUID): InventoryItem? = host.session.inventory.value.findItem(itemId)
 
@@ -119,6 +131,9 @@ object ScheduledGroupNoticeCoordinator {
     @Volatile
     internal var workCanceller: (Context, String) -> Unit = ::cancelWorkManagerJob
 
+    @Volatile
+    internal var notifyInvokerForTest: ((NotificationManager, Int, android.app.Notification) -> Unit)? = null
+
     fun store(context: Context): GroupNoticeComposerStore {
         testStoreOverride?.let { return it }
         registeredHost?.groupNoticeComposerStore?.let { return it }
@@ -147,6 +162,7 @@ object ScheduledGroupNoticeCoordinator {
         notificationPoster = ::postOfflineReminderNotification
         workEnqueuer = ::enqueueWorkManagerJob
         workCanceller = ::cancelWorkManagerJob
+        notifyInvokerForTest = null
     }
 
     fun registerActiveHost(host: ViewerHost) {
@@ -216,14 +232,15 @@ object ScheduledGroupNoticeCoordinator {
         return saved
     }
 
-    /** Cancels any pending WorkManager job and removes [noticeId] from local storage. */
+    /** Cancels any pending alarm / legacy WorkManager job and removes [noticeId] from local storage. */
     fun cancelAndDeleteNotice(
         context: Context,
         accountScope: String,
         noticeId: String,
     ): Boolean {
+        val deleted = store(context).deleteScheduledNotice(accountScope, noticeId)
         workCanceller(context.applicationContext, noticeId)
-        return store(context).deleteScheduledNotice(accountScope, noticeId)
+        return deleted
     }
 
     /**
@@ -277,6 +294,7 @@ object ScheduledGroupNoticeCoordinator {
                 }
             }
         }
+        val _ = EventReminderScheduler.syncBootReceiverState(context.applicationContext, nowMs = nowMs)
         return ScheduledNoticeDispatchReport(
             sentCount = sentCount,
             queuedOfflineCount = queuedOfflineCount,
@@ -297,8 +315,9 @@ object ScheduledGroupNoticeCoordinator {
         if (!session.isConnected) {
             return Result.failure(IllegalStateException("Not connected"))
         }
+        val result = dispatchWithSession(store(context), notice, session, nowMs)
         workCanceller(context.applicationContext, notice.id)
-        return dispatchWithSession(store(context), notice, session, nowMs)
+        return result
     }
 
     private fun dispatchWithSession(
@@ -318,11 +337,12 @@ object ScheduledGroupNoticeCoordinator {
                 ?: return failNotice(noticeStore, notice, "Invalid attachment ID")
             val found = session.findInventoryItem(itemUuid)
                 ?: return failNotice(noticeStore, notice, "Attached inventory item is no longer available")
-            if (found.isLink) {
-                return failNotice(noticeStore, notice, "Inventory links cannot be attached to a group notice")
-            }
-            if (!found.canOwnerCopy || !found.canOwnerTransfer) {
-                return failNotice(noticeStore, notice, "Group notice attachments must have Copy and Transfer permissions")
+            InventoryActionLogic.groupNoticeAttachmentValidationError(
+                state = session.inventoryState,
+                item = found,
+                rlvaAllowsShare = !session.rlvaBlocksShare,
+            )?.let { validationError ->
+                return failNotice(noticeStore, notice, validationError)
             }
             found
         }
@@ -368,9 +388,13 @@ object ScheduledGroupNoticeCoordinator {
     private fun enqueueWorkManagerJob(
         context: Context,
         notice: ScheduledGroupNotice,
-        delayMs: Long,
+        @Suppress("UNUSED_PARAMETER") delayMs: Long,
     ) {
-        ScheduledGroupNoticeWorkScheduler.enqueue(context, notice.id, delayMs)
+        val _ = ScheduledGroupNoticeWorkScheduler.schedule(
+            context = context,
+            noticeId = notice.id,
+            scheduledAtMs = notice.scheduledAtMs,
+        )
     }
 
     private fun cancelWorkManagerJob(context: Context, noticeId: String) {
@@ -420,7 +444,56 @@ object ScheduledGroupNoticeCoordinator {
         }
     }
 
-    private fun postOfflineReminderNotification(
+    internal fun ensureOfflineReminderChannel(context: Context): String {
+        val channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
+        val prefs = runCatching { Prefs(context) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val revision = (
+            runCatching { prefs?.notificationChannelRevision(channel.channelId) }
+                .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+                .getOrNull() ?: 1
+            ).coerceAtLeast(1)
+        val storedToneUri = runCatching { prefs?.notificationToneUri(channel.channelId) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val currentChannelId = channel.versionedChannelId(revision)
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return currentChannelId
+        val localized = LocalizedContextProvider.wrap(context)
+        val existing = runCatching { nm.getNotificationChannel(currentChannelId) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        if (existing != null) {
+            val desiredName = localized.getString(channel.displayNameRes)
+            val desiredDesc = localized.getString(channel.descriptionRes)
+            if (existing.name?.toString() != desiredName || existing.description != desiredDesc) {
+                val updated = NotificationChannel(currentChannelId, desiredName, existing.importance).apply {
+                    description = desiredDesc
+                    setShowBadge(channel.showBadge)
+                }
+                val _ = runCatching { nm.createNotificationChannel(updated) }
+            }
+            return currentChannelId
+        }
+        val created = NotificationChannel(
+            currentChannelId,
+            localized.getString(channel.displayNameRes),
+            channel.importance,
+        ).apply {
+            description = localized.getString(channel.descriptionRes)
+            setShowBadge(channel.showBadge)
+            AndroidBackgroundNotificationPoster.applyChannelSound(
+                toneUri = storedToneUri,
+                setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                resolveSound = { uri -> AndroidBackgroundNotificationPoster.resolveSoundUri(context, uri) },
+                audioAttributes = AndroidBackgroundNotificationPoster::notificationAudioAttributes,
+            )
+        }
+        val _ = runCatching { nm.createNotificationChannel(created) }
+        return currentChannelId
+    }
+
+    internal fun postOfflineReminderNotification(
         context: Context,
         notice: ScheduledGroupNotice,
     ): Boolean {
@@ -432,7 +505,7 @@ object ScheduledGroupNoticeCoordinator {
             if (!granted) return false
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        val channelId = EventReminderNotification.ensureChannel(context)
+        val channelId = ensureOfflineReminderChannel(context)
         val privacyPolicy = resolveOfflineReminderPrivacyPolicy(context)
         val shouldRedact = privacyPolicy.hideNames
         val launchIntent = buildOfflineReminderLaunchIntent(
@@ -471,7 +544,16 @@ object ScheduledGroupNoticeCoordinator {
             val _ = builder.setVisibility(visibility)
         }
         val notification = builder.build()
-        nm.notify(notificationIdFor(notice.id), notification)
-        return true
+        return try {
+            val invoker = notifyInvokerForTest
+            if (invoker != null) {
+                invoker(nm, notificationIdFor(notice.id), notification)
+            } else {
+                nm.notify(notificationIdFor(notice.id), notification)
+            }
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }

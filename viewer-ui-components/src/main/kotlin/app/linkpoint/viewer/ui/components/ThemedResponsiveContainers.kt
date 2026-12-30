@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -312,11 +311,10 @@ class MovableFocusController(initialKey: Any?) {
     var restoreFocusPending by mutableStateOf(false)
     var transitionToken by mutableStateOf(0)
 
-    @OptIn(ExperimentalComposeUiApi::class)
     fun onTransitionKey(nextKey: Any?) {
         if (nextKey != lastKnownKey) {
             if (hasFocus) {
-                focusRequester.saveFocusedChild()
+                val _ = focusRequester.saveFocusedChildSafely()
                 restoreFocusPending = true
                 transitionToken++
             }
@@ -333,7 +331,6 @@ fun rememberMovableFocusController(transitionKey: Any?): MovableFocusController?
     return controller
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun Modifier.movableFocusPreserving(
     controller: MovableFocusController?,
@@ -343,8 +340,8 @@ fun Modifier.movableFocusPreserving(
     LaunchedEffect(controller.transitionToken, controller.restoreFocusPending, deferRestore) {
         if (controller.restoreFocusPending && !deferRestore) {
             controller.restoreFocusPending = false
-            if (!controller.focusRequester.restoreFocusedChild()) {
-                controller.focusRequester.requestFocus()
+            if (!controller.focusRequester.restoreFocusedChildSafely()) {
+                val _ = controller.focusRequester.requestFocusSafely()
             }
         }
     }
@@ -353,7 +350,7 @@ fun Modifier.movableFocusPreserving(
         .onFocusChanged { state ->
             if (state.hasFocus) {
                 controller.hasFocus = true
-                controller.focusRequester.saveFocusedChild()
+                val _ = controller.focusRequester.saveFocusedChildSafely()
             } else if (!controller.restoreFocusPending && !deferRestore) {
                 controller.hasFocus = false
             }
@@ -410,6 +407,23 @@ fun rememberMovableHeaderSlot(
 }
 
 /**
+ * Zero-argument movable slot helper wrapping [content] in [movableContentOf] backed by
+ * [rememberUpdatedState]. Callers must invoke the returned composable at most once per composition
+ * frame.
+ */
+@Composable
+fun rememberMovableSlot(
+    content: @Composable () -> Unit,
+): @Composable () -> Unit {
+    val currentContent = rememberUpdatedState(content)
+    return remember {
+        movableContentOf {
+            currentContent.value()
+        }
+    }
+}
+
+/**
  * Parameterized movable slot helper wrapping [content] in [movableContentOf] backed by
  * [rememberUpdatedState]. Callers must invoke the returned composable at most once per composition
  * frame.
@@ -422,6 +436,47 @@ fun <T> rememberMovableSlot(
     return remember {
         movableContentOf<T> { param ->
             currentContent.value(param)
+        }
+    }
+}
+
+/**
+ * Modifier-parameterized movable slot helper wrapping [content] in [movableContentOf] backed by
+ * [rememberUpdatedState] and [rememberMovableFocusController] so reparenting a focused text field
+ * across responsive layout branches (e.g., `Column` <-> `Row`) preserves keyboard focus and node
+ * identity. Callers must invoke the returned composable at most once per composition frame.
+ */
+@Composable
+fun rememberMovableSlot(
+    transitionKey: Any?,
+    content: @Composable (Modifier) -> Unit,
+): @Composable (Modifier) -> Unit {
+    val focusController = rememberMovableFocusController(transitionKey)
+    val currentContent = rememberUpdatedState(content)
+    val currentFocusController = rememberUpdatedState(focusController)
+    return remember {
+        movableContentOf<Modifier> { slotModifier ->
+            currentContent.value(slotModifier.movableFocusPreserving(currentFocusController.value))
+        }
+    }
+}
+
+/**
+ * Modifier-parameterized movable slot helper backed by an externally driven
+ * [MovableFocusController] for call sites whose transition key is computed inside a
+ * `BoxWithConstraints` scope. Callers must invoke the returned composable at most once per
+ * composition frame.
+ */
+@Composable
+fun rememberMovableSlot(
+    focusController: MovableFocusController,
+    content: @Composable (Modifier) -> Unit,
+): @Composable (Modifier) -> Unit {
+    val currentContent = rememberUpdatedState(content)
+    val currentFocusController = rememberUpdatedState(focusController)
+    return remember {
+        movableContentOf<Modifier> { slotModifier ->
+            currentContent.value(slotModifier.movableFocusPreserving(currentFocusController.value))
         }
     }
 }

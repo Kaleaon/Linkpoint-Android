@@ -22,6 +22,21 @@ class ViewerContractsUnitTest {
         assertEquals(RenderSettingBounds.MAX_DRAW_DISTANCE_METERS, RenderSettingBounds.clampDrawDistance(999f), 0.001f)
         assertEquals(192f, RenderSettingBounds.clampDrawDistance(192f), 0.001f)
 
+        assertEquals(32f, RenderSettingBounds.PROGRESSIVE_DRAW_DISTANCE_START_METERS, 0.001f)
+        assertEquals(
+            RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS,
+            RenderSettingBounds.clampProgressiveDrawDistanceIntervalSeconds(0),
+        )
+        assertEquals(
+            RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS,
+            RenderSettingBounds.clampProgressiveDrawDistanceIntervalSeconds(-5),
+        )
+        assertEquals(20, RenderSettingBounds.clampProgressiveDrawDistanceIntervalSeconds(20))
+        assertEquals(
+            RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS,
+            RenderSettingBounds.clampProgressiveDrawDistanceIntervalSeconds(60),
+        )
+
         assertEquals(RenderSettingBounds.MIN_DRAWN_OBJECTS, RenderSettingBounds.clampMaxObjects(1))
         assertEquals(RenderSettingBounds.MAX_DRAWN_OBJECTS, RenderSettingBounds.clampMaxObjects(99_999))
 

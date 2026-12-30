@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -133,6 +133,7 @@ import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.resolveRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
@@ -308,9 +309,9 @@ internal fun FloaterWindowFrame(
         if (!geometryPopoverOpen && shouldRestoreGeometryTriggerFocus) {
             shouldRestoreGeometryTriggerFocus = false
             if (useCompactOverflow) {
-                overflowTriggerFocusRequester.requestFocus()
+                val _ = overflowTriggerFocusRequester.requestFocusSafely()
             } else {
-                geometryTriggerFocusRequester.requestFocus()
+                val _ = geometryTriggerFocusRequester.requestFocusSafely()
             }
         }
     }
@@ -319,7 +320,7 @@ internal fun FloaterWindowFrame(
         if (!overflowMenuOpen && shouldRestoreOverflowTriggerFocus) {
             shouldRestoreOverflowTriggerFocus = false
             if (useCompactOverflow) {
-                overflowTriggerFocusRequester.requestFocus()
+                val _ = overflowTriggerFocusRequester.requestFocusSafely()
             }
         }
     }
@@ -400,7 +401,7 @@ internal fun FloaterWindowFrame(
 
     Box(
         modifier = modifier
-            .offset { IntOffset(offsetXPx - resizeOutsetPx, offsetYPx - resizeOutsetPx) }
+            .absoluteOffset { IntOffset(offsetXPx - resizeOutsetPx, offsetYPx - resizeOutsetPx) }
             .zIndex(stackIndex.toFloat())
             .width(clampedRect.widthDp.dp + resizeOutset * 2)
             .then(
@@ -636,14 +637,20 @@ internal fun FloaterWindowFrame(
                                 )
                             }
 
-                            DesktopHeaderStyle.RULE -> Modifier.drawBehind {
-                                val stroke = (if (chrome.isActive) 2.dp else 1.dp).toPx()
-                                drawLine(
-                                    color = chrome.headerAccentRuleColor,
-                                    start = Offset(0f, size.height - stroke / 2f),
-                                    end = Offset(size.width, size.height - stroke / 2f),
-                                    strokeWidth = stroke,
+                            DesktopHeaderStyle.RULE -> {
+                                val ruleStrokeWidth = resolveRuleHeaderStrokeWidth(
+                                    isActive = chrome.isActive,
+                                    highContrast = look.highContrast,
                                 )
+                                Modifier.drawBehind {
+                                    val stroke = ruleStrokeWidth.toPx()
+                                    drawLine(
+                                        color = chrome.headerAccentRuleColor,
+                                        start = Offset(0f, size.height - stroke / 2f),
+                                        end = Offset(size.width, size.height - stroke / 2f),
+                                        strokeWidth = stroke,
+                                    )
+                                }
                             }
 
                             DesktopHeaderStyle.EDITORIAL -> {

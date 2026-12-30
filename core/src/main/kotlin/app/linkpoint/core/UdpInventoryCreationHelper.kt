@@ -256,20 +256,25 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
         }
     }
     requireCreationSession()
-    val beforeIds = _inventory.value.items[folderId]
-        .orEmpty()
-        .mapNotNullTo(HashSet()) { item -> item.id.takeUnless { it == Messages.NULL_UUID } }
-    val replyDeferred = CompletableDeferred<InventoryItem>()
-    val registeredPending = ArrayList<PendingInventoryCreation>(2)
-    val observedDeliveryEvents = AtomicInteger(0)
-    var pollAttemptsExecuted = 0
-    var lastFolderFetchErrorType: String? = null
-
     fun resolveSecondarySystemFolderId(): UUID? {
         val inv = _inventory.value
         if (folderId != inv.rootId) return null
         return inv.personalSystemFolderId(assetType)?.takeIf { it != folderId && it != Messages.NULL_UUID }
     }
+    val initialInventory = _inventory.value
+    val beforeIds = initialInventory.items[folderId]
+        .orEmpty()
+        .mapNotNullTo(HashSet()) { item -> item.id.takeUnless { it == Messages.NULL_UUID } }
+    resolveSecondarySystemFolderId()?.let { secondaryFolder ->
+        val _ = initialInventory.items[secondaryFolder]
+            .orEmpty()
+            .mapNotNullTo(beforeIds) { item -> item.id.takeUnless { it == Messages.NULL_UUID } }
+    }
+    val replyDeferred = CompletableDeferred<InventoryItem>()
+    val registeredPending = ArrayList<PendingInventoryCreation>(2)
+    val observedDeliveryEvents = AtomicInteger(0)
+    var pollAttemptsExecuted = 0
+    var lastFolderFetchErrorType: String? = null
 
     fun sendCreateRequest() {
         requireCreationSession()
@@ -427,7 +432,7 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
                 requireCreationSession()
                 if (created != null) break
                 pollAttemptsExecuted++
-                val fetched = try {
+                val fetchedPrimary = try {
                     markInventoryFolderStale(folderId)
                     fetchInventoryFolder(folderId, force = true)
                     true
@@ -438,8 +443,24 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
                     false
                 }
                 requireCreationSession()
-                created = awaitCompletedReplyOrNull() ?: if (fetched) findInFolder() else null
+                created = awaitCompletedReplyOrNull() ?: if (fetchedPrimary) findInFolder() else null
                 if (created != null) break
+                val secondaryFolder = resolveSecondarySystemFolderId()
+                if (secondaryFolder != null) {
+                    val fetchedSecondary = try {
+                        markInventoryFolderStale(secondaryFolder)
+                        fetchInventoryFolder(secondaryFolder, force = true)
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        lastFolderFetchErrorType = e::class.java.simpleName
+                        false
+                    }
+                    requireCreationSession()
+                    created = awaitCompletedReplyOrNull() ?: if (fetchedSecondary) findInFolder() else null
+                    if (created != null) break
+                }
                 // An empty folder snapshot cannot prove the first non-idempotent
                 // create did not commit. Never send a fresh transaction here.
             }
@@ -504,7 +525,13 @@ internal suspend fun executeCreateInventoryItemViaUdpWithDiagnostics(
             }
         }
     }
-    val finalFolderItems = _inventory.value.items[folderId].orEmpty()
+    val finalInventory = _inventory.value
+    val finalSecondaryFolder = resolveSecondarySystemFolderId()
+    val finalFolderItems = if (finalSecondaryFolder != null) {
+        finalInventory.items[folderId].orEmpty() + finalInventory.items[finalSecondaryFolder].orEmpty()
+    } else {
+        finalInventory.items[folderId].orEmpty()
+    }
     val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
     UdpInventoryCreationOutcome(
         item = resultItem,

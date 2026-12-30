@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -74,6 +75,20 @@ import java.util.UUID
  */
 @Composable
 fun GesturesScreen(host: ViewerHost) {
+    GesturesScreenInternal(host = host)
+}
+
+@Composable
+internal fun GesturesScreenInternal(
+    host: ViewerHost,
+    playActiveAction: (ActiveGesture) -> Unit = { host.session.playGesture(it) },
+    playInventoryAction: (InventoryItem) -> Unit = { host.session.playGestureItem(it) },
+    activateSingleAction: (InventoryItem) -> Unit = { host.session.activateGesture(it) },
+    deactivateSingleAction: (UUID) -> Unit = { host.session.deactivateGesture(it) },
+    activateBatchAction: (List<InventoryItem>) -> Unit = { val _ = host.session.activateGesturesBatch(it) },
+    deactivateBatchAction: (Set<UUID>) -> Unit = { host.session.deactivateGesturesBatch(it) },
+) {
+    val context = LocalContext.current
     val rlvaInventoryLocked = rememberRlvaInventoryLocked(host)
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
@@ -166,12 +181,12 @@ fun GesturesScreen(host: ViewerHost) {
         onSetGesturesEnabled = { host.setGesturesEnabled(it) },
         onNewGesture = { targetGestureFolderId?.let { creatingGestureFolderId = it } },
         onPlayActive = { gesture ->
-            runCatching { host.session.playGesture(gesture) }
-                .onFailure { actionError = it.message }
+            runCatching { playActiveAction(gesture) }
+                .onFailure { actionError = it.toUserFacingError(context) }
         },
         onPlayInventory = { item ->
-            runCatching { host.session.playGestureItem(item) }
-                .onFailure { actionError = it.message }
+            runCatching { playInventoryAction(item) }
+                .onFailure { actionError = it.toUserFacingError(context) }
         },
         onEditActive = { gesture, displayName ->
             val cached = inv.findItem(gesture.itemId)
@@ -189,12 +204,12 @@ fun GesturesScreen(host: ViewerHost) {
             editingGestureTarget = GestureEditorTarget.Item(item)
         },
         onActivateSingle = { item ->
-            runCatching { host.session.activateGesture(item) }
-                .onFailure { actionError = it.message }
+            runCatching { activateSingleAction(item) }
+                .onFailure { actionError = it.toUserFacingError(context) }
         },
         onDeactivateSingle = { itemId ->
-            runCatching { host.session.deactivateGesture(itemId) }
-                .onFailure { actionError = it.message }
+            runCatching { deactivateSingleAction(itemId) }
+                .onFailure { actionError = it.toUserFacingError(context) }
         },
         onActivateBatch = { selectedIds ->
             val itemsToActivate = GesturesManagerLogic.resolveItemsForBatchActivation(
@@ -204,14 +219,14 @@ fun GesturesScreen(host: ViewerHost) {
             )
             if (itemsToActivate.isNotEmpty()) {
                 runCatching {
-                    val _ = host.session.activateGesturesBatch(itemsToActivate)
-                }.onFailure { actionError = it.message }
+                    activateBatchAction(itemsToActivate)
+                }.onFailure { actionError = it.toUserFacingError(context) }
             }
         },
         onDeactivateBatch = { selectedIds ->
             if (selectedIds.isNotEmpty()) {
-                runCatching { host.session.deactivateGesturesBatch(selectedIds) }
-                    .onFailure { actionError = it.message }
+                runCatching { deactivateBatchAction(selectedIds) }
+                    .onFailure { actionError = it.toUserFacingError(context) }
             }
         },
     )
@@ -1113,6 +1128,8 @@ internal fun GestureAuthoringFailure.formatLocalized(context: Context): String =
     GestureAuthoringError.LIBRARY_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_library_folder)
 
     GestureAuthoringError.TRASH_FOLDER_READ_ONLY -> context.getString(R.string.world_gesture_editor_error_trash_folder)
+
+    GestureAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY -> context.getString(R.string.core_notice_cannot_create_in_cof)
 
     GestureAuthoringError.CAPABILITY_UNAVAILABLE -> context.getString(R.string.world_gesture_editor_error_capability_unavailable)
 

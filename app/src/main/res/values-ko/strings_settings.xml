@@ -1057,6 +1057,10 @@
     <plurals name="settings_clear_history_count_messages">
         <item quantity="other">%1$,d개 메시지</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">기록을 삭제할 수 없습니다: %1$s</string>
+    <string name="settings_clear_history_error_load">기록 개수를 불러올 수 없습니다: %1$s</string>
+    <string name="settings_clear_history_error_partial">%1$s 항목을 삭제할 수 없으므로 다시 시도해 주세요.</string>
+    <string name="settings_clear_history_retry">다시 시도</string>
     <string name="settings_clear_history_scope_active">활성 그리드 (%1$s)</string>
     <string name="settings_clear_history_scope_all">모든 그리드</string>
     <string name="settings_clear_history_sheet_subtitle">3D 텍스처와 메시 캐시는 그대로 유지됩니다.</string>
@@ -1671,6 +1675,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">아바타 가시거리</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">월드 설정과 동일</string>
     <string name="settings_graphics_avatar_draw_distance_summary">월드 가시거리를 줄이지 않고 원격 아바타와 부착물의 표시 거리를 제한합니다. 내 아바타는 항상 표시됩니다.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">월드 렌더링 거리, 프레임 거버너 또는 RLVa가 현재 원격 아바타의 활성 표시 거리를 제한하고 있습니다.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 미터</string>
     <string name="settings_graphics_avatar_lod_label">아바타 메시 디테일 (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">월드 설정과 동일</string>
@@ -1710,6 +1715,7 @@
     <string name="settings_graphics_badge_governor_balanced">거버너: 균형</string>
     <string name="settings_graphics_badge_governor_conserve">거버너: 절전</string>
     <string name="settings_graphics_badge_hardware_limit">하드웨어 제한</string>
+    <string name="settings_graphics_badge_high_end_tier">고성능 등급</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 배터리 절약 (30 FPS)"</string>
@@ -1848,6 +1854,11 @@
     <string name="settings_graphics_preset_ultra">최고</string>
     <string name="settings_graphics_progressive_avatar_summary">월드 배경보다 내 아바타, 주변 주민 및 착용 부착물을 먼저 스트리밍합니다</string>
     <string name="settings_graphics_progressive_avatar_title">점진적 아바타 로딩</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">단계 간격</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">그리기 거리를 2배씩 늘리는 각 단계 사이의 시간(5초–30초)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d초</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">로그인 또는 텔레포트 시 32m에서 시작해 목표 그리기 거리까지 2배씩 확대합니다</string>
+    <string name="settings_graphics_progressive_draw_distance_title">점진적 그리기 거리</string>
     <string name="settings_graphics_section_aurora_shaders">오로라 대기 및 셰이더</string>
     <string name="settings_graphics_section_custom">사용자 지정 그래픽 설정</string>
     <string name="settings_graphics_section_quality_speed">품질 및 속도 (낮음~울트라)</string>

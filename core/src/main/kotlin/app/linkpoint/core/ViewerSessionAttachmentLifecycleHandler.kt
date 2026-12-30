@@ -10,6 +10,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.tools.RlvaMutationOrigin
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.util.UUID
@@ -134,13 +135,10 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
         )
     }
     val basePt = attachmentPt and 0x7F
-    // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
-    // additive form; it masks the point itself.
     val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
         itemId = sourceItemId,
         targetId = targetId,
-        attachmentPt = attachmentPt,
-        add = add,
+        intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = basePt, add = add),
     )
     if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
         _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
@@ -221,10 +219,15 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     )
     appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
         try {
-            val _ = cofCoordinator.syncAddItems(
-                itemsToLink = listOf(resolved),
-                replacedItemIds = replacedIds,
-            )
+            val earlyDetachedIds = attachmentStateReconciler.consumeDetachedDuringPendingOptimisticCofAdds(listOf(targetId))
+            val effectiveItemsToLink = if (targetId in earlyDetachedIds) emptyList() else listOf(resolved)
+            val effectiveReplacedIds = if (earlyDetachedIds.isEmpty()) replacedIds else replacedIds + earlyDetachedIds
+            if (effectiveItemsToLink.isNotEmpty() || effectiveReplacedIds.isNotEmpty()) {
+                val _ = cofCoordinator.syncAddItems(
+                    itemsToLink = effectiveItemsToLink,
+                    replacedItemIds = effectiveReplacedIds,
+                )
+            }
         } finally {
             attachmentStateReconciler.clearPendingOptimisticCofAdd(targetId)
         }
@@ -667,7 +670,15 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
             "Detached $detachedCount $itemWord"
         }
     system(detail)
-    return OutfitActionResult.Success(itemCount = detachedCount, detail = detail)
+    val detachedLocalIds = sceneLocalIdsToDetach.toSet()
+    val detachedItemIds = (detachedTargetIds + tempSceneItemIds)
+        .filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+    return OutfitActionResult.Success(
+        itemCount = detachedCount,
+        detail = detail,
+        detachedLocalIds = detachedLocalIds,
+        detachedItemIds = detachedItemIds,
+    )
 }
 
 /**
@@ -686,13 +697,10 @@ internal fun ViewerSession.attachWorldObjectImpl(
     val basePt = attachmentPt and 0x7F
     val worldObj = target.obj
     val targetLocalId = target.localId
-    // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
-    // additive form; it masks the point itself.
     val attachDecision = attachmentRlvaGate.canAttachWorldObject(
         localId = targetLocalId,
         worldObj = worldObj,
-        attachmentPt = attachmentPt,
-        add = add,
+        intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = basePt, add = add),
     )
     if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
         _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
@@ -1256,6 +1264,23 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     attachmentPoint = event.attachmentPoint,
                     expandIds = ::expandAttachmentItemIds,
                 )
+                if (canProcessLifecycle && event.attachmentPoint > 0) {
+                    val expandedAttachedIds = expandAttachmentItemIds(setOf(attachItemId))
+                    val replaceMatches = attachmentStateReconciler.consumePendingUnknownPointReplaceMatches(
+                        attachItemIds = expandedAttachedIds,
+                        attachmentPoint = event.attachmentPoint,
+                    )
+                    if (replaceMatches.isNotEmpty()) {
+                        if (detachPreBatchDisplacedAttachmentsOnConfirm(
+                                ownerLocalId = ownerLocalId,
+                                matches = replaceMatches,
+                                cofId = cofId,
+                            )
+                        ) {
+                            rlvaChanged = true
+                        }
+                    }
+                }
                 val matchedPendingWorldAttach =
                     attachmentStateReconciler.consumePendingWorldAttach(event.localId, event.fullId)
                 val inv = _inventory.value
@@ -1333,6 +1358,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     }
                     if (!canMutateCofFromSimulatorLifecycle()) continue
                 }
+                val hadPendingOptimisticCofAdd = attachmentStateReconciler.hasAnyPendingOptimisticCofAdd(idsToClear)
                 attachmentStateReconciler.onSimulatorDetached(idsToClear)
                 for (id in idsToClear) {
                     rlva.releaseObject(id)
@@ -1348,7 +1374,7 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                     if (cofId != null) {
                         val inv = _inventory.value
                         val cofLoaded = cofId in inv.loaded
-                        if (!cofLoaded || isItemLinkedInCof(cofId, attachItemId)) {
+                        if (!cofLoaded || hadPendingOptimisticCofAdd || isItemLinkedInCof(cofId, attachItemId)) {
                             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
                                 val _ = cofCoordinator.removeLinksMatching(cofId, idsToClear)
                             }
@@ -1374,4 +1400,113 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
     if (!transitionOutcome.completed) {
         flushDeferredCofRemovals()
     }
+}
+
+private fun ViewerSession.detachPreBatchDisplacedAttachmentsOnConfirm(
+    ownerLocalId: Long,
+    matches: List<AttachmentStateReconciler.PendingReplacePointMatch>,
+    cofId: UUID?,
+): Boolean {
+    val c = circuit ?: return false
+    val inv = _inventory.value
+    val currentWornIds = attachmentStateReconciler.snapshotAttachedItemIds()
+    val sceneLocalIdsToDetach = ArrayList<Long>()
+    val sceneSeenLocalIds = HashSet<Long>()
+    val handledItemIds = HashSet<UUID>()
+    val fallbackTargetsToDetach = LinkedHashSet<UUID>()
+    val detachedItemIds = LinkedHashSet<UUID>()
+    var rlvaChanged = false
+
+    val liveRoots = buildList {
+        val seen = HashSet<Long>()
+        for (hud in scene.wornHudCandidates(ownerLocalId)) {
+            if (hud.parentId == ownerLocalId && hud.attachmentPoint > 0 && !hud.isTemporaryOnRez && seen.add(hud.localId)) {
+                add(hud)
+            }
+        }
+        for (obj in scene.bodyAttachmentsOf(ownerLocalId)) {
+            if (obj.parentId == ownerLocalId && obj.attachmentPoint > 0 && !obj.isTemporaryOnRez && seen.add(obj.localId)) {
+                add(obj)
+            }
+        }
+    }
+
+    for (match in matches) {
+        val pointId = match.attachmentPoint
+        val batchItemIds = match.batchItemIds
+        val snapshot = match.preBatchSnapshot
+
+        for (root in liveRoots) {
+            if (root.attachmentPoint != pointId) continue
+            val rootAttachItemId = root.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+            val expandedRootIds = rootAttachItemId?.let { expandAttachmentItemIds(setOf(it)) }.orEmpty()
+            if (expandedRootIds.any { it in batchItemIds }) continue
+            val wasPreBatch = root.localId in snapshot.preBatchSceneLocalIds ||
+                expandedRootIds.any { it in snapshot.preBatchWornItemIds }
+            if (!wasPreBatch) continue
+
+            if (!attachmentRlvaGate.canDetachSceneObject(
+                    localId = root.localId,
+                    origin = RlvaMutationOrigin.SCRIPT,
+                    worldObj = root,
+                ).isAllowed
+            ) {
+                val _ = handledItemIds.addAll(expandedRootIds)
+                continue
+            }
+
+            if (sceneSeenLocalIds.add(root.localId)) {
+                sceneLocalIdsToDetach += root.localId
+                attachmentRlvaGate.releaseDetachedSceneObject(root, root)
+                rlvaChanged = true
+                if (rootAttachItemId != null) {
+                    val _ = handledItemIds.addAll(expandedRootIds)
+                    val _ = detachedItemIds.addAll(expandedRootIds)
+                }
+            }
+        }
+
+        val fallbackCandidates = snapshot.preBatchItemIdsByPoint[pointId].orEmpty()
+        for (candidateId in fallbackCandidates) {
+            if (candidateId == Messages.NULL_UUID || candidateId in batchItemIds || candidateId in handledItemIds) continue
+            val targetId = inv.findItem(candidateId)?.let { inv.linkTargetId(it) } ?: candidateId
+            val expanded = expandAttachmentItemIds(setOf(candidateId, targetId))
+            if (expanded.any { it in batchItemIds || it in handledItemIds }) continue
+            if (expanded.none { it in currentWornIds }) continue
+            if (!attachmentRlvaGate.canDetachInventoryItem(
+                    itemId = candidateId,
+                    targetId = targetId,
+                    rawPointName = AttachmentPoints.nameOf(pointId),
+                    origin = RlvaMutationOrigin.SCRIPT,
+                ).isAllowed
+            ) {
+                val _ = handledItemIds.addAll(expanded)
+                continue
+            }
+            val _ = handledItemIds.addAll(expanded)
+            fallbackTargetsToDetach += targetId
+            val _ = detachedItemIds.addAll(expanded)
+            attachmentRlvaGate.releaseDetachedItem(candidateId, targetId)
+            rlvaChanged = true
+        }
+    }
+
+    if (sceneLocalIdsToDetach.isNotEmpty()) {
+        for (chunk in chunkObjectDetachIds(sceneLocalIdsToDetach)) {
+            c.send(Messages.objectDetach(agentId, sessionId, chunk))
+        }
+    }
+    for (targetId in fallbackTargetsToDetach) {
+        c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
+    }
+    if (detachedItemIds.isNotEmpty()) {
+        val _ = recordDetachAndSyncCof(
+            itemIds = detachedItemIds,
+            syncCof = true,
+            cofId = cofId,
+            recordOptimisticCofRemovalWithoutSync = false,
+            syncAppearanceWhenCofMissing = false,
+        )
+    }
+    return rlvaChanged
 }

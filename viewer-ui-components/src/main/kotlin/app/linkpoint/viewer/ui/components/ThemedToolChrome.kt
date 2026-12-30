@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -43,9 +44,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -585,6 +588,13 @@ fun panelChromeStyle(
         bodyPadding = PaddingValues(bodyPad),
         bodySpacing = bodyGap,
         bodyContentColor = bodyContentColor,
+    ).withMacAquaChromeColors(
+        navChrome = pack.navChrome,
+        resolved = resolved,
+        colorScheme = colorScheme,
+        effectivePanelSurface = effectivePanelSurface,
+        isBeveled = isBeveled,
+        glassEnabled = glassEnabled,
     )
 }
 
@@ -894,6 +904,7 @@ val LocalEmbeddedInFloater = compositionLocalOf { false }
 fun ThemedToolPanel(
     title: String,
     modifier: Modifier = Modifier,
+    titleTestTag: String? = null,
     subtitle: String? = null,
     subtitleTestTag: String? = null,
     accentColor: Color = MaterialTheme.colorScheme.primary,
@@ -1071,6 +1082,7 @@ fun ThemedToolPanel(
                         },
                     ),
                     hasFocusableHeaderPadding = headerFocusRequester != null,
+                    titleTestTag = titleTestTag,
                     subtitle = subtitle,
                     subtitleTestTag = subtitleTestTag,
                     onClose = resolvedOnClose,
@@ -1091,11 +1103,12 @@ fun ThemedToolPanel(
             }
         }
         val bodyInnerContent: @Composable (Boolean) -> Unit = { enableScroll ->
+            val bodyScrollState = rememberScrollState()
             Column(
                 modifier = Modifier
                     .then(if (maxMeasure != null) Modifier.widthIn(max = maxMeasure) else Modifier)
                     .fillMaxWidth()
-                    .then(if (enableScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                    .then(if (enableScroll) Modifier.verticalScroll(bodyScrollState) else Modifier)
                     .padding(bodyPaddingOverride ?: style.bodyPadding),
                 verticalArrangement = Arrangement.spacedBy(bodySpacingOverride ?: style.bodySpacing),
             ) {
@@ -1177,31 +1190,26 @@ fun ThemedToolPanel(
                 }
             }
         }
-        val renderUnifiedScrollLayout: @Composable (Modifier) -> Unit = { layoutModifier ->
-            Column(
-                modifier = layoutModifier
-                    .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides true) {
-                    measuredHeaderSlot()
-                    if (effectiveShowBody) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            bodyInnerContent(false)
-                        }
-                    }
-                    if (hasFooter && measuredFooterSlot != null) {
-                        measuredFooterSlot()
-                    }
+        val unifiedScrollState = rememberScrollState()
+        val currentMeasuredHeaderSlot by rememberUpdatedState(measuredHeaderSlot)
+        val currentBodyInnerContent by rememberUpdatedState(bodyInnerContent)
+        val currentMeasuredFooterSlot by rememberUpdatedState(measuredFooterSlot)
+        val movableHeaderSlot = remember { movableContentOf { currentMeasuredHeaderSlot() } }
+        val movableBodySlot = remember {
+            movableContentOf<Boolean> { enableScroll ->
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    currentBodyInnerContent(enableScroll)
                 }
             }
         }
-        val renderPinnedLayout: @Composable (Modifier, Boolean) -> Unit = { layoutModifier, enableBoundedScroll ->
+        val movableFooterSlot = remember { movableContentOf { currentMeasuredFooterSlot?.invoke() } }
+        val renderAdaptiveLayout: @Composable (Modifier, Boolean, Boolean) -> Unit = { layoutModifier, unifiedScroll, enableBoundedScroll ->
             if (fillHeight || collapsible) {
-                Column(modifier = layoutModifier) {
+                Column(
+                    modifier = layoutModifier
+                        .then(if (unifiedScroll && fillHeight) Modifier.fillMaxHeight() else Modifier)
+                        .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
+                ) {
                     measuredHeaderSlot()
                     if (collapsible && !fillHeight) {
                         val themeMotion = LocalLinkpointMotion.current
@@ -1226,7 +1234,7 @@ fun ThemedToolPanel(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f),
+                                .then(if (!unifiedScroll) Modifier.weight(1f) else Modifier),
                             contentAlignment = Alignment.TopCenter,
                         ) {
                             bodyInnerContent(enableBoundedScroll)
@@ -1240,21 +1248,15 @@ fun ThemedToolPanel(
                 // Measure header (and optional pinned footer) first and cap body height to remaining
                 // space when height is bounded (sheets, dialogs, docked panels) without collapsing to
                 // 0dp inside unbounded scroll containers such as LazyColumn or verticalScroll.
+                // Keeping a single persistent Layout with conditional verticalScroll avoids
+                // reparenting LayoutNodes (which detaches FocusTargetNode) across compact transitions.
                 Layout(
-                    modifier = layoutModifier,
+                    modifier = layoutModifier
+                        .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
                     content = {
-                        measuredHeaderSlot()
-                        if (effectiveShowBody) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.TopCenter,
-                            ) {
-                                bodyInnerContent(enableBoundedScroll)
-                            }
-                        }
-                        if (hasFooter && measuredFooterSlot != null) {
-                            measuredFooterSlot()
-                        }
+                        movableHeaderSlot()
+                        if (effectiveShowBody) movableBodySlot(enableBoundedScroll)
+                        if (hasFooter && measuredFooterSlot != null) movableFooterSlot()
                     },
                 ) { measurables, constraints ->
                     val headerPlaceable = measurables[0].measure(
@@ -1315,14 +1317,16 @@ fun ThemedToolPanel(
                     (measuredHeaderHeightPx > 0 || effectiveFooterHeightPx > 0) &&
                     (constraints.maxHeight - measuredHeaderHeightPx - effectiveFooterHeightPx) < minBodyHeightPx
                 val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-                if (shouldUnpinChrome) {
-                    renderUnifiedScrollLayout(innerModifier)
-                } else {
-                    renderPinnedLayout(innerModifier, scrollableBody && constraints.hasBoundedHeight)
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides shouldUnpinChrome) {
+                    renderAdaptiveLayout(
+                        innerModifier,
+                        shouldUnpinChrome,
+                        !shouldUnpinChrome && scrollableBody && constraints.hasBoundedHeight,
+                    )
                 }
             }
         } else {
-            renderPinnedLayout(containerModifier, false)
+            renderAdaptiveLayout(containerModifier, false, false)
         }
     }
 
@@ -1402,6 +1406,7 @@ fun PanelChromeHeader(
     modifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
     hasFocusableHeaderPadding: Boolean = false,
+    titleTestTag: String? = null,
     subtitle: String? = null,
     subtitleTestTag: String? = null,
     onClose: (() -> Unit)? = null,
@@ -1500,7 +1505,9 @@ fun PanelChromeHeader(
         )
         val headerPrimaryContent: @Composable RowScope.(Boolean) -> Unit = { includeInlineActions ->
             if (leadingHeaderContent != null) {
-                leadingHeaderContent()
+                CompositionLocalProvider(LocalContentColor provides style.titleColor) {
+                    leadingHeaderContent()
+                }
             } else {
                 PanelLeadingDecoration(
                     badge = style.leadingBadge,
@@ -1521,13 +1528,18 @@ fun PanelChromeHeader(
             }
             Column(modifier = Modifier.weight(1f)) {
                 val formattedTitle = style.formatTitle(title)
+                val taggedTitleModifier = if (titleTestTag != null) {
+                    effectiveTitleModifier.testTag(titleTestTag)
+                } else {
+                    effectiveTitleModifier
+                }
                 Text(
                     text = formattedTitle,
                     style = style.titleStyle,
                     color = style.titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = if (formattedTitle != title) effectiveTitleModifier.semantics { contentDescription = title } else effectiveTitleModifier,
+                    modifier = if (formattedTitle != title) taggedTitleModifier.semantics { contentDescription = title } else taggedTitleModifier,
                 )
                 if (showSubtitleInHeader) {
                     val rawSubtitle = subtitle.orEmpty()

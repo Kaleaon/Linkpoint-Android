@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +82,8 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -159,9 +162,14 @@ fun PlacesDrawer(
     )
     val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
     val hopItineraryState by host.hopItineraryController.state.collectAsStateWithLifecycle()
-    DisposableEffect(host.hopItineraryController) {
+    val regionTrackerState by host.regionTrackerController.state.collectAsStateWithLifecycle()
+    DisposableEffect(host.hopItineraryController, host.regionTrackerController) {
         host.hopItineraryController.onPanelOpened()
-        onDispose { host.hopItineraryController.onPanelClosed() }
+        host.regionTrackerController.onPanelOpened()
+        onDispose {
+            host.hopItineraryController.onPanelClosed()
+            host.regionTrackerController.onPanelClosed()
+        }
     }
     val destinationsUrl = remember(activeGrid) {
         PlacesUiLogic.destinationsUrlForGrid(activeGrid)
@@ -545,12 +553,15 @@ fun PlacesDrawer(
     }
 
     val placesTitle = stringResource(R.string.world_map_places)
-    val placesPanelContent: @Composable (
-        onCloseAction: () -> Unit,
-        panelModifier: Modifier,
-        showCollapseToggle: Boolean,
-        panelFillHeight: Boolean,
-    ) -> Unit = { onCloseAction, panelModifier, showCollapseToggle, panelFillHeight ->
+    val placesPanelFocusController = rememberMovableFocusController(embeddedInSheet)
+    val currentPlacesPanelContent = rememberUpdatedState<
+        @Composable (
+            onCloseAction: () -> Unit,
+            panelModifier: Modifier,
+            showCollapseToggle: Boolean,
+            panelFillHeight: Boolean,
+        ) -> Unit,
+        > { onCloseAction, panelModifier, showCollapseToggle, panelFillHeight ->
         val density = LocalLinkpointDensity.current
         ThemedToolPanel(
             title = placesTitle,
@@ -601,7 +612,7 @@ fun PlacesDrawer(
                 null
             },
             bodySpacingOverride = if (isCompactHeight) density.microSpacing else null,
-            modifier = panelModifier,
+            modifier = panelModifier.movableFocusPreserving(placesPanelFocusController),
         ) {
             PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
@@ -1076,7 +1087,53 @@ fun PlacesDrawer(
                         },
                     )
                 }
+
+                PlacesTab.TRACKER -> {
+                    PlacesRegionTrackerTabContent(
+                        state = regionTrackerState,
+                        isConnected = isConnected,
+                        canTeleport = canLocationTeleport,
+                        onVisibilityChanged = host.regionTrackerController::onTrackerVisibilityChanged,
+                        onRefreshNow = host.regionTrackerController::refreshNow,
+                        onSelectSortMode = host.regionTrackerController::setSortMode,
+                        onAddRegion = { regionName, customLabel ->
+                            host.regionTrackerController.trackRegion(
+                                regionName = regionName,
+                                customLabel = customLabel,
+                            )
+                        },
+                        onEditLabel = host.regionTrackerController::updateLabel,
+                        onRemoveRegion = host.regionTrackerController::removeRegion,
+                        onTeleportRegion = { item ->
+                            host.teleportToLocation(item.entry.regionName)
+                            onDismiss()
+                        },
+                        onOpenOnMap = { item ->
+                            host.previewRegionOnMap(item.entry.regionName)
+                            onDismiss()
+                        },
+                        onStatusMessage = { msg, isErr ->
+                            statusMessage = msg
+                            statusIsError = isErr
+                        },
+                    )
+                }
             }
+        }
+    }
+    val placesPanelContent = remember {
+        movableContentOf<() -> Unit, Modifier, Boolean, Boolean> {
+                onCloseAction,
+                panelModifier,
+                showCollapseToggle,
+                panelFillHeight,
+            ->
+            currentPlacesPanelContent.value(
+                onCloseAction,
+                panelModifier,
+                showCollapseToggle,
+                panelFillHeight,
+            )
         }
     }
 
@@ -1419,13 +1476,22 @@ private fun PlacesTabStrip(
     val historyLabel = stringResource(R.string.world_places_tab_history)
     val destinationsLabel = stringResource(R.string.world_places_tab_destinations)
     val itinerariesLabel = stringResource(R.string.world_places_tab_itineraries)
-    val tabEntries = remember(favoritesLabel, landmarksLabel, historyLabel, destinationsLabel, itinerariesLabel) {
+    val trackerLabel = stringResource(R.string.world_places_tab_tracker)
+    val tabEntries = remember(
+        favoritesLabel,
+        landmarksLabel,
+        historyLabel,
+        destinationsLabel,
+        itinerariesLabel,
+        trackerLabel,
+    ) {
         listOf(
             SubViewEntry(id = "favorites", label = favoritesLabel),
             SubViewEntry(id = "landmarks", label = landmarksLabel),
             SubViewEntry(id = "history", label = historyLabel),
             SubViewEntry(id = "destinations", label = destinationsLabel),
             SubViewEntry(id = "itineraries", label = itinerariesLabel),
+            SubViewEntry(id = "tracker", label = trackerLabel),
         )
     }
     ThemedSegmentedSubViewBar(

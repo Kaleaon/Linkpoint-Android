@@ -7,6 +7,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.EditableInventoryItemIssue
 import app.linkpoint.core.model.EditableInventoryItemKind
 import app.linkpoint.core.model.InventoryCreationKind
+import app.linkpoint.core.model.InventoryGuardException
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TrashBlockedAction
@@ -224,6 +225,19 @@ internal class ViewerSessionGestureHandler(
             )
             throw GestureAuthoringValidationException(
                 error = GestureAuthoringError.TRASH_FOLDER_READ_ONLY,
+                message = msg,
+            )
+        }
+        if (inv.isCurrentOutfitFolder(folderId)) {
+            val msg = "Cannot create gestures inside Current Outfit."
+            val _ = session._notices.tryEmit(
+                ViewerNotice.Error(
+                    text = msg,
+                    typedReason = SessionNoticeReason.CannotCreateInCurrentOutfit,
+                ),
+            )
+            throw GestureAuthoringValidationException(
+                error = GestureAuthoringError.CURRENT_OUTFIT_FOLDER_READ_ONLY,
                 message = msg,
             )
         }
@@ -472,16 +486,17 @@ internal class ViewerSessionGestureHandler(
         val resolved = inv.resolveItem(item)
         if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
             val msg = "Restore \"${item.name}\" from Trash before activating it."
+            val typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
+                itemName = item.name,
+                action = TrashBlockedAction.ACTIVATE_GESTURE,
+            )
             val _ = session._notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
-                    typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
-                        itemName = item.name,
-                        action = TrashBlockedAction.ACTIVATE_GESTURE,
-                    ),
+                    typedReason = typedReason,
                 ),
             )
-            throw IllegalArgumentException(msg)
+            throw InventoryGuardException(typedReason, msg)
         }
         if (resolved.isLink) return
         val assetId = resolved.assetId?.takeUnless { isSentinelGestureId(it) } ?: return
@@ -805,16 +820,17 @@ internal class ViewerSessionGestureHandler(
         val resolved = inv.resolveItem(item)
         if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
             val msg = "Restore \"${item.name}\" from Trash before playing it."
+            val typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
+                itemName = item.name,
+                action = TrashBlockedAction.PLAY_GESTURE,
+            )
             val _ = session._notices.tryEmit(
                 ViewerNotice.Error(
                     text = msg,
-                    typedReason = SessionNoticeReason.ItemInTrashBeforeAction(
-                        itemName = item.name,
-                        action = TrashBlockedAction.PLAY_GESTURE,
-                    ),
+                    typedReason = typedReason,
                 ),
             )
-            throw IllegalArgumentException(msg)
+            throw InventoryGuardException(typedReason, msg)
         }
         if (resolved.isLink) return
         val assetId = resolved.assetId?.takeUnless { isSentinelGestureId(it) } ?: return

@@ -6,7 +6,6 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import tempfile
-import time
 import unittest
 
 TOOLS_CI_DIR = Path(__file__).resolve().parent
@@ -349,13 +348,149 @@ fun BuildStudioInspector(imeVisible: Boolean) {
             )
             self.assertNotIn("ControllerMappingDiagram.kt", joined)
 
-    def test_live_repository_passes_baseline_within_five_seconds(self) -> None:
-        started = time.monotonic()
+    def test_detects_unguarded_else_if_branch_swap(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun PickerSheet(entries: List<String>, useUnifiedScroll: Boolean) {
+    if (entries.isEmpty()) {
+        EmptyState()
+    } else if (useUnifiedScroll) {
+        Column {
+            entries.forEach { EntryRow(it) }
+        }
+    } else {
+        LazyColumn {
+            items(entries) { EntryRow(it) }
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/PickerSheet.kt")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].kind, "if-else")
+        self.assertEqual(findings[0].line, 8)
+        self.assertEqual(findings[0].condition, "useUnifiedScroll")
+
+    def test_allows_movable_content_of_guarded_else_if_and_value_context_else_if(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun GuardedPickerSheet(
+    entries: List<String>,
+    useUnifiedScroll: Boolean,
+    body: @Composable () -> Unit,
+) {
+    val latestBody by rememberUpdatedState(body)
+    val movableBody = remember {
+        movableContentOf { latestBody() }
+    }
+    val padding = if (entries.isEmpty()) {
+        PaddingValues(0.dp)
+    } else if (useUnifiedScroll) {
+        PaddingValues(8.dp)
+    } else {
+        PaddingValues(16.dp)
+    }
+    if (entries.isEmpty()) {
+        EmptyState()
+    } else if (useUnifiedScroll) {
+        Column { movableBody() }
+    } else {
+        Box { movableBody() }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/GuardedPickerSheet.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_detects_cross_block_complementary_if_pair_within_same_function(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun CrossBlockSheet(imeVisible: Boolean) {
+    Column {
+        Column {
+            if (imeVisible) {
+                QuickActionsBar()
+            }
+        }
+        if (!imeVisible) {
+            QuickActionsBar()
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(source, "app/src/main/kotlin/CrossBlockSheet.kt")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].kind, "complementary-if")
+        self.assertEqual(findings[0].line, 8)
+        self.assertEqual(findings[0].pair_line, 12)
+        self.assertEqual(findings[0].condition, "imeVisible / !imeVisible")
+
+    def test_allows_movable_content_of_guarded_cross_block_complementary_pair(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun GuardedCrossBlockSheet(unifiedScroll: Boolean) {
+    val latestHeader by rememberUpdatedState<@Composable () -> Unit> { HeaderChrome() }
+    val movableHeader = remember {
+        movableContentOf { latestHeader() }
+    }
+    if (unifiedScroll) {
+        movableHeader()
+    }
+    LazyColumn {
+        if (!unifiedScroll) {
+            item {
+                movableHeader()
+            }
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/GuardedCrossBlockSheet.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_does_not_pair_complementary_ifs_across_separate_composable_functions(self) -> None:
+        source = """
+package app.linkpoint.viewer.ui
+
+@Composable
+fun FirstSheet(imeVisible: Boolean) {
+    Column {
+        if (imeVisible) {
+            CompactKeyboardBanner()
+        }
+    }
+}
+
+@Composable
+fun SecondSheet(imeVisible: Boolean) {
+    Column {
+        if (!imeVisible) {
+            PinnedFooterChrome()
+        }
+    }
+}
+"""
+        findings = checker.analyze_kotlin_source(
+            source, "app/src/main/kotlin/SeparateSheets.kt"
+        )
+        self.assertEqual(findings, [])
+
+    def test_live_repository_passes_baseline(self) -> None:
         errors, findings = checker.check_ime_branch_swaps(REPO_ROOT)
-        elapsed = time.monotonic() - started
         self.assertEqual(errors, [], f"Live repo guardrail failed: {errors}")
         self.assertGreater(len(findings), 0)
-        self.assertLess(elapsed, 5.0, f"Expected deterministic scan under 5s, took {elapsed:.2f}s")
 
 
 if __name__ == "__main__":

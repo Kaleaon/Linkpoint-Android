@@ -1123,6 +1123,10 @@
         <item quantity="many">%1$,d mensagens</item>
         <item quantity="other">%1$,d mensagens</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Não foi possível limpar o histórico: %1$s</string>
+    <string name="settings_clear_history_error_load">Não foi possível carregar as contagens do histórico: %1$s</string>
+    <string name="settings_clear_history_error_partial">Não foi possível limpar %1$s; tente novamente.</string>
+    <string name="settings_clear_history_retry">Tentar novamente</string>
     <string name="settings_clear_history_scope_active">Grid ativa (%1$s)</string>
     <string name="settings_clear_history_scope_all">Todas as grids</string>
     <string name="settings_clear_history_sheet_subtitle">Os caches de texturas e malhas 3D permanecem intactos.</string>
@@ -1751,6 +1755,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Distância de desenho de avatares</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Igual ao mundo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita a distância de avatares remotos e seus anexos sem reduzir a distância de desenho do mundo. Seu próprio avatar sempre permanece visível.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">A distância de desenho do mundo, o regulador de quadros ou o RLVa estão limitando atualmente a distância ativa de avatares remotos.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 metros</string>
     <string name="settings_graphics_avatar_lod_label">Detalhe da malha do avatar (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Igual ao mundo</string>
@@ -1790,6 +1795,7 @@
     <string name="settings_graphics_badge_governor_balanced">Regulador: Equilibrado</string>
     <string name="settings_graphics_badge_governor_conserve">Regulador: Economia</string>
     <string name="settings_graphics_badge_hardware_limit">Limite de hardware</string>
+    <string name="settings_graphics_badge_high_end_tier">Nível avançado</string>
     <string name="settings_graphics_badge_thermal_limit">Limite térmico</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Economia de bateria (30 FPS)"</string>
@@ -1936,6 +1942,11 @@
     <string name="settings_graphics_preset_ultra">Máximo</string>
     <string name="settings_graphics_progressive_avatar_summary">Carrega seu avatar, residentes próximos e anexos vestidos antes do cenário</string>
     <string name="settings_graphics_progressive_avatar_title">Carregamento progressivo de avatares</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">Intervalo de passo</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">Tempo entre cada duplicação da distância de desenho (5s–30s)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">Começa em 32 m ao entrar ou teletransportar e dobra até a distância alvo</string>
+    <string name="settings_graphics_progressive_draw_distance_title">Distância de desenho progressiva</string>
     <string name="settings_graphics_section_aurora_shaders">Atmosfera aurora e shaders</string>
     <string name="settings_graphics_section_custom">Configurações gráficas personalizadas</string>
     <string name="settings_graphics_section_quality_speed">Qualidade e velocidade (Baixa a Ultra)</string>
