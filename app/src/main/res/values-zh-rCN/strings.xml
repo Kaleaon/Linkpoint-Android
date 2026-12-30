@@ -4899,9 +4899,13 @@
     <string name="inventory_unprotect_folder">取消保护文件夹</string>
     <string name="inventory_window_numbered_title">物品栏 #%1$d</string>
     <string name="land_watchdog_action_calendar">日历</string>
+    <string name="land_watchdog_action_calendar_cd">将 %1$s 导出到日历</string>
     <string name="land_watchdog_action_delete">删除</string>
+    <string name="land_watchdog_action_delete_cd">删除 %1$s</string>
     <string name="land_watchdog_action_edit">编辑</string>
+    <string name="land_watchdog_action_edit_cd">编辑 %1$s</string>
     <string name="land_watchdog_action_teleport">传送</string>
+    <string name="land_watchdog_action_teleport_cd">传送到 %1$s</string>
     <string name="land_watchdog_add_lease">添加租约</string>
     <string name="land_watchdog_add_lease_title">添加租赁合约</string>
     <string name="land_watchdog_confirm_subtitle">通过提前 48 小时、24 小时和 2 小时的离线续租提醒跟踪此租箱。</string>
@@ -4939,6 +4943,7 @@
     <string name="land_watchdog_stage_48h">提前 48 小时</string>
     <string name="land_watchdog_stages_summary">自动安排提前 48 小时、24 小时和 2 小时的到期提醒。</string>
     <string name="land_watchdog_track_lease">跟踪租约</string>
+    <string name="land_watchdog_urgent_badge">紧急</string>
     <string name="link_manager_action_clean_up">清理</string>
     <string name="link_manager_affected_folders">受影响的装扮和文件夹 (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">循环链接</string>
@@ -5632,6 +5637,9 @@
     <string name="offline_build_sub_object_section_title">子对象网格编辑器</string>
     <string name="offline_build_sub_object_selection_hint">在视口中点按顶点、边或三角形，然后拖动坐标轴进行平移。</string>
     <string name="offline_build_sub_object_selection_summary">已选：%1$d · 顶:%2$d 边:%3$d 面:%4$d</string>
+    <string name="offline_build_sub_object_unsupported_foliage">植物对象无法转换为可编辑网格。</string>
+    <string name="offline_build_sub_object_unsupported_geometry">不支持的网格几何体</string>
+    <string name="offline_build_sub_object_unsupported_loading">必须先完成网格或雕塑几何体加载，才能转换为可编辑网格。</string>
     <string name="offline_dressing_room_backend_fallback_banner">当前图形后端不支持 3D 预览，改为显示 2D 造型缩略图。</string>
     <string name="offline_dressing_room_close_cd">关闭试衣间</string>
     <string name="offline_dressing_room_light_neutral_daylight">日光</string>
@@ -6522,6 +6530,8 @@
     <string name="phototools_scene_preset_empty">保存场景即可一键恢复天空、风格、画质和镜头设置。</string>
     <string name="phototools_scene_preset_menu_cd">%1$s 的选项</string>
     <string name="phototools_scene_preset_name_placeholder">预设名称</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">已应用 %1$s · 已限制：%2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">已应用 %1$s · 已限制：%2$s · 已跳过：%3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">已应用 %1$s · 已跳过：%2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">%1$s 已跳过：%2$s</string>
     <string name="phototools_scene_preset_overwrite">用当前设置覆盖</string>
@@ -6532,11 +6542,14 @@
     <string name="phototools_scene_preset_selective_apply">选择性应用…</string>
     <string name="phototools_scene_preset_skip_battery">省电模式</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">镜头不可用</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">受限设备</string>
+    <string name="phototools_scene_preset_skip_gles">GLES 限制</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 限制</string>
     <string name="phototools_scene_preset_skip_inventory">EEP 资产不可用</string>
     <string name="phototools_scene_preset_skip_not_saved">未保存</string>
     <string name="phototools_scene_preset_skip_rlva">已被 RLVa 锁定</string>
     <string name="phototools_scene_preset_skip_thermal">温控降频</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">温控预限制</string>
     <string name="phototools_show_hud_label">显示 HUD</string>
     <string name="phototools_show_hud_summary">在快照中包含已穿戴的 3D HUD 附着物</string>
     <string name="phototools_show_ui_label">显示界面</string>
@@ -10632,6 +10645,7 @@
     <string name="shell_login_custom_profile">— 自定义配置文件 —</string>
     <string name="shell_login_custom_region_or_slurl">自定义区域或 SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // 全球资源信息数据库</string>
+    <string name="shell_login_delete_active_custom_grid_error">删除活动自定义网格前，请先断开连接或取消重新连接。</string>
     <string name="shell_login_delete_grid_cd">删除 %1$s</string>
     <string name="shell_login_destination">目标:%1$s</string>
     <string name="shell_login_edit_grid_cd">编辑 %1$s</string>
@@ -10714,6 +10728,7 @@
     <string name="shell_login_start_custom_placeholder">自定义区域或 SLurl</string>
     <string name="shell_login_start_favorites">收藏夹</string>
     <string name="shell_login_start_recent_locations">最近位置</string>
+    <string name="shell_login_start_region_prefix">区域：%1$s</string>
     <string name="shell_login_swiss_grid_access">01 资源获取</string>
     <string name="shell_login_tab_sign_in">登录</string>
     <string name="shell_login_tab_splash_destinations">欢迎页与目的地</string>
@@ -13280,6 +13295,8 @@
     <string name="thumbnail_upload_source_title">快照来源</string>
     <string name="thumbnail_upload_source_viewport">捕获 3D 视口</string>
     <string name="thumbnail_upload_uploading">正在上传并同步缩略图…</string>
+    <string name="time_picker_switch_to_dial_cd">切换到时钟表盘</string>
+    <string name="time_picker_switch_to_input_cd">切换到文本输入</string>
     <string name="transactions_30d_inflow">30日收入</string>
     <string name="transactions_30d_net">30日净额</string>
     <string name="transactions_30d_outflow">30日支出</string>
@@ -14271,12 +14288,15 @@
     <string name="world_area_search_empty_selection">尚未选择对象。请从附近列表中选择对象，或检查最近的对象。</string>
     <string name="world_area_search_filter_all">全部</string>
     <string name="world_area_search_filter_click_action_any">任意</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s已清除%2$s。</string>
     <string name="world_area_search_filter_creator_placeholder">创建者名称或 UUID…</string>
     <string name="world_area_search_filter_description_placeholder">包含描述文本…</string>
     <string name="world_area_search_filter_display_header">显示与范围</string>
     <string name="world_area_search_filter_distance_header">距离 (米)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">排除%1$s</string>
     <string name="world_area_search_filter_exclude_header">排除</string>
     <string name="world_area_search_filter_group_placeholder">群组名称或 UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">包含%1$s</string>
     <string name="world_area_search_filter_max_distance">最大 (米)</string>
     <string name="world_area_search_filter_min_distance">最小 (米)</string>
     <string name="world_area_search_filter_mine">我的</string>
@@ -14284,7 +14304,9 @@
     <string name="world_area_search_filter_object_flags_header">对象标志</string>
     <string name="world_area_search_filter_owner_placeholder">所有者名称或 UUID…</string>
     <string name="world_area_search_filter_permissions_header">权限</string>
+    <string name="world_area_search_filter_range_header">范围</string>
     <string name="world_area_search_filter_reset">重置筛选</string>
+    <string name="world_area_search_filter_sort_header">排序方式</string>
     <string name="world_area_search_filter_temp">临时</string>
     <string name="world_area_search_filters_subtitle">按标志、点击操作、距离、元数据和出售筛选</string>
     <string name="world_area_search_filters_title">区域搜索筛选</string>
@@ -14508,6 +14530,7 @@
     <plurals name="world_build_array_status_cleaned_partial">
         <item quantity="other">已删除 %1$d 个部分图元。</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">无法提交生成的阵列。</string>
     <string name="world_build_array_status_failed">阵列生成失败。</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="other">已生成 %1$d 个图元。</item>
@@ -14553,12 +14576,39 @@
     <string name="world_build_edit_kind_transform">变换</string>
     <string name="world_build_foliage_grass">草丛</string>
     <string name="world_build_foliage_grass_catalog_hint">6 种草丛或随机</string>
+    <string name="world_build_foliage_grass_species_0">草地 0</string>
+    <string name="world_build_foliage_grass_species_1">草地 1</string>
+    <string name="world_build_foliage_grass_species_2">草地 2</string>
+    <string name="world_build_foliage_grass_species_3">草地 3</string>
+    <string name="world_build_foliage_grass_species_4">草地 4</string>
+    <string name="world_build_foliage_grass_species_5">林下灌丛 1</string>
     <string name="world_build_foliage_rez_grass">创建草丛 (%1$s)</string>
     <string name="world_build_foliage_rez_tree">创建树木 (%1$s)</string>
     <string name="world_build_foliage_species_label">品种</string>
     <string name="world_build_foliage_species_random">随机</string>
     <string name="world_build_foliage_tree">树木</string>
     <string name="world_build_foliage_tree_catalog_hint">21 种树木或随机</string>
+    <string name="world_build_foliage_tree_species_0">松树 1</string>
+    <string name="world_build_foliage_tree_species_1">橡树</string>
+    <string name="world_build_foliage_tree_species_10">鸡蛋花</string>
+    <string name="world_build_foliage_tree_species_11">冬松 1</string>
+    <string name="world_build_foliage_tree_species_12">冬杨</string>
+    <string name="world_build_foliage_tree_species_13">冬松 2</string>
+    <string name="world_build_foliage_tree_species_14">桉树</string>
+    <string name="world_build_foliage_tree_species_15">蕨类植物</string>
+    <string name="world_build_foliage_tree_species_16">大叶藻</string>
+    <string name="world_build_foliage_tree_species_17">海剑草</string>
+    <string name="world_build_foliage_tree_species_18">海带 1</string>
+    <string name="world_build_foliage_tree_species_19">海滩草 1</string>
+    <string name="world_build_foliage_tree_species_2">热带灌木 1</string>
+    <string name="world_build_foliage_tree_species_20">海带 2</string>
+    <string name="world_build_foliage_tree_species_3">棕榈树 1</string>
+    <string name="world_build_foliage_tree_species_4">山茱萸</string>
+    <string name="world_build_foliage_tree_species_5">热带灌木 2</string>
+    <string name="world_build_foliage_tree_species_6">棕榈树 2</string>
+    <string name="world_build_foliage_tree_species_7">柏树 1</string>
+    <string name="world_build_foliage_tree_species_8">柏树 2</string>
+    <string name="world_build_foliage_tree_species_9">松树 2</string>
     <string name="world_build_import_oxp_linkset">导入链接组 (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">移动物品至库存</string>
     <string name="world_build_redo_kind_applied">已重做%1$s编辑</string>
@@ -14591,6 +14641,9 @@
     <string name="world_build_rez_studio_plan_budget_label">目标预算：%1$d LI（剩余 %2$d）</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">参考估算（~%1$d LI）超出目标预算（%2$d LI）%3$d LI。</string>
     <string name="world_build_rez_studio_plan_cancel_button">取消</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="other">已取消生成。已保存 %1$d 个图元。点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="other">已取消生成。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -14656,6 +14709,9 @@
         <item quantity="other">已在任何上传或生成图元之前停止：缺少 %1$d 个所引用的捆绑资产数据。请连同资产重新导出方案，或关闭捆绑资产上传。</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">等待模拟器返回“%1$s”的 ObjectUpdate 超时。</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="other">生成失败（%2$s）。已保存 %1$d 个图元。点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="other">生成失败（%2$s）。世界内已生成 %1$d 个图元。</item>
     </plurals>
@@ -14672,6 +14728,9 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">在上传第 %1$d/%2$d 个 PBR 材质前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">在上传第 %1$d/%2$d 张纹理前已断开连接。</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">生成期间连接丢失。</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="other">连接已断开（%2$s）。已保存 %1$d 个图元。重新连接后点按“继续生成”可接着完成，不会重复生成图元或重复收取上传费。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="other">连接中断（%2$s）。世界内已生成 %1$d 个图元。重试前请先在世界内删除部分生成的图元。</item>
     </plurals>
@@ -14722,6 +14781,7 @@
     <plurals name="world_build_rez_studio_plan_removed_prims_count">
         <item quantity="other">自上次同步以来，已从此计划中移除 %1$d 个图元。</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">继续生成</string>
     <string name="world_build_rez_studio_plan_rez_button">生成方案</string>
     <string name="world_build_rez_studio_plan_section_external_import">导入的项目标识</string>
     <string name="world_build_rez_studio_plan_section_plan">已选方案</string>

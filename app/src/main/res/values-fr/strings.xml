@@ -5221,9 +5221,13 @@
     <string name="inventory_unprotect_folder">Retirer la protection du dossier</string>
     <string name="inventory_window_numbered_title">Inventaire #%1$d</string>
     <string name="land_watchdog_action_calendar">Calendrier</string>
+    <string name="land_watchdog_action_calendar_cd">Exporter %1$s vers le calendrier</string>
     <string name="land_watchdog_action_delete">Supprimer</string>
+    <string name="land_watchdog_action_delete_cd">Supprimer %1$s</string>
     <string name="land_watchdog_action_edit">Modifier</string>
+    <string name="land_watchdog_action_edit_cd">Modifier %1$s</string>
     <string name="land_watchdog_action_teleport">Téléporter</string>
+    <string name="land_watchdog_action_teleport_cd">Téléporter vers %1$s</string>
     <string name="land_watchdog_add_lease">Ajouter un bail</string>
     <string name="land_watchdog_add_lease_title">Ajouter un contrat de location</string>
     <string name="land_watchdog_confirm_subtitle">Suivez cette boîte de location avec des rappels hors ligne 48 h, 24 h et 2 h avant l\'échéance.</string>
@@ -5261,6 +5265,7 @@
     <string name="land_watchdog_stage_48h">48 h avant</string>
     <string name="land_watchdog_stages_summary">Programme automatiquement des rappels 48 h, 24 h et 2 h avant l\'expiration.</string>
     <string name="land_watchdog_track_lease">Suivre le bail</string>
+    <string name="land_watchdog_urgent_badge">Échéance proche</string>
     <string name="link_manager_action_clean_up">Nettoyer</string>
     <string name="link_manager_affected_folders">Tenues et dossiers concernés (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Lien cyclique</string>
@@ -6014,6 +6019,9 @@
     <string name="offline_build_sub_object_section_title">Éditeur de maillage de sous-objets</string>
     <string name="offline_build_sub_object_selection_hint">Appuyez sur un sommet, une arête ou un triangle dans la vue, puis faites glisser le gizmo pour déplacer.</string>
     <string name="offline_build_sub_object_selection_summary">Sélection : %1$d · S:%2$d A:%3$d T:%4$d</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Les objets de feuillage ne peuvent pas être convertis en maillages modifiables.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Géométrie de maillage non prise en charge</string>
+    <string name="offline_build_sub_object_unsupported_loading">La géométrie de maillage ou de sculpture doit finir de se charger avant la conversion en maillage modifiable.</string>
     <string name="offline_dressing_room_backend_fallback_banner">L\'aperçu 3D est indisponible sur ce moteur graphique ; affichage de la miniature 2D à la place.</string>
     <string name="offline_dressing_room_close_cd">Fermer la cabine d\'essayage</string>
     <string name="offline_dressing_room_light_neutral_daylight">Lumière du jour</string>
@@ -6964,6 +6972,8 @@
     <string name="phototools_scene_preset_empty">Enregistrez une scène pour rappeler Ciel, Rendu, Qualité et Caméra en un geste.</string>
     <string name="phototools_scene_preset_menu_cd">Options pour %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Nom du préréglage</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">%1$s appliqué · Limité : %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">%1$s appliqué · Limité : %2$s · Ignorés : %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">%1$s appliqué · Ignoré : %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Ignoré pour %1$s : %2$s</string>
     <string name="phototools_scene_preset_overwrite">Écraser avec l’actuel</string>
@@ -6974,11 +6984,14 @@
     <string name="phototools_scene_preset_selective_apply">Application sélective…</string>
     <string name="phototools_scene_preset_skip_battery">Économiseur de batterie</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Caméra indisponible</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Appareil limité</string>
+    <string name="phototools_scene_preset_skip_gles">Limite GLES</string>
     <string name="phototools_scene_preset_skip_gles2">Limite GLES 2</string>
     <string name="phototools_scene_preset_skip_inventory">Ressource EEP indisponible</string>
     <string name="phototools_scene_preset_skip_not_saved">Non enregistré</string>
     <string name="phototools_scene_preset_skip_rlva">Verrouillé par RLVa</string>
     <string name="phototools_scene_preset_skip_thermal">Limitation thermique</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Pré-limitation thermique</string>
     <string name="phototools_show_hud_label">Afficher les HUD</string>
     <string name="phototools_show_hud_summary">Inclure les accessoires HUD 3D portés dans les instantanés</string>
     <string name="phototools_show_ui_label">Afficher l\'interface</string>
@@ -11300,6 +11313,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_custom_profile">— Profil personnalisé —</string>
     <string name="shell_login_custom_region_or_slurl">Région personnalisée ou SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // ACCÈS GRILLE</string>
+    <string name="shell_login_delete_active_custom_grid_error">Déconnectez-vous ou annulez la reconnexion avant de supprimer une grille personnalisée active.</string>
     <string name="shell_login_delete_grid_cd">Supprimer %1$s</string>
     <string name="shell_login_destination">Destination: %1$s</string>
     <string name="shell_login_edit_grid_cd">Modifier %1$s</string>
@@ -11384,6 +11398,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_login_start_custom_placeholder">Région personnalisée ou SLurl</string>
     <string name="shell_login_start_favorites">Favoris</string>
     <string name="shell_login_start_recent_locations">Lieux récents</string>
+    <string name="shell_login_start_region_prefix">Région : %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · ACCÈS AU GRID</string>
     <string name="shell_login_tab_sign_in">Connexion</string>
     <string name="shell_login_tab_splash_destinations">Accueil et destinations</string>
@@ -14096,6 +14111,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="thumbnail_upload_source_title">Source de l\'instantané</string>
     <string name="thumbnail_upload_source_viewport">Capturer la vue 3D</string>
     <string name="thumbnail_upload_uploading">Import et synchronisation de la miniature…</string>
+    <string name="time_picker_switch_to_dial_cd">Passer au cadran d\'horloge</string>
+    <string name="time_picker_switch_to_input_cd">Passer à la saisie texte</string>
     <string name="transactions_30d_inflow">Recettes (30 j)</string>
     <string name="transactions_30d_net">Net (30 jours)</string>
     <string name="transactions_30d_outflow">Dépenses (30 j)</string>
@@ -15193,12 +15210,15 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_area_search_empty_selection">Aucun objet sélectionné pour l’instant. Choisissez un objet dans À proximité ou inspectez le plus proche.</string>
     <string name="world_area_search_filter_all">Tous</string>
     <string name="world_area_search_filter_click_action_any">Toutes</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s a désactivé %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">Nom du créateur ou UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contient le texte de description…</string>
     <string name="world_area_search_filter_display_header">Affichage et portée</string>
     <string name="world_area_search_filter_distance_header">Portée (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Exclure %1$s</string>
     <string name="world_area_search_filter_exclude_header">Exclure</string>
     <string name="world_area_search_filter_group_placeholder">Nom du groupe ou UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Inclure %1$s</string>
     <string name="world_area_search_filter_max_distance">Maximum (m)</string>
     <string name="world_area_search_filter_min_distance">Minimum (m)</string>
     <string name="world_area_search_filter_mine">À moi</string>
@@ -15206,7 +15226,9 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_area_search_filter_object_flags_header">Indicateurs objet</string>
     <string name="world_area_search_filter_owner_placeholder">Nom du propriétaire ou UUID…</string>
     <string name="world_area_search_filter_permissions_header">Autorisations</string>
+    <string name="world_area_search_filter_range_header">Portée</string>
     <string name="world_area_search_filter_reset">Réinitialiser les filtres</string>
+    <string name="world_area_search_filter_sort_header">Ordre de tri</string>
     <string name="world_area_search_filter_temp">Temporaire</string>
     <string name="world_area_search_filters_subtitle">Filtrer par indicateurs, action au clic, portée, métadonnées et vente</string>
     <string name="world_area_search_filters_title">Filtres de recherche de zone</string>
@@ -15486,6 +15508,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d prims partielles supprimées.</item>
         <item quantity="other">%1$d prims partielles supprimées.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Échec de l\'enregistrement du réseau généré.</string>
     <string name="world_build_array_status_failed">Échec de la génération de la matrice.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">%1$d prim générée.</item>
@@ -15537,12 +15560,39 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
     <string name="world_build_foliage_grass">Herbe</string>
     <string name="world_build_foliage_grass_catalog_hint">6 espèces d\'herbe ou Aléatoire</string>
+    <string name="world_build_foliage_grass_species_0">Herbe 0</string>
+    <string name="world_build_foliage_grass_species_1">Herbe 1</string>
+    <string name="world_build_foliage_grass_species_2">Herbe 2</string>
+    <string name="world_build_foliage_grass_species_3">Herbe 3</string>
+    <string name="world_build_foliage_grass_species_4">Herbe 4</string>
+    <string name="world_build_foliage_grass_species_5">Sous-bois 1</string>
     <string name="world_build_foliage_rez_grass">Créer de l\'herbe (%1$s)</string>
     <string name="world_build_foliage_rez_tree">Créer un arbre (%1$s)</string>
     <string name="world_build_foliage_species_label">Espèce</string>
     <string name="world_build_foliage_species_random">Aléatoire</string>
     <string name="world_build_foliage_tree">Arbre</string>
     <string name="world_build_foliage_tree_catalog_hint">21 espèces d\'arbres ou Aléatoire</string>
+    <string name="world_build_foliage_tree_species_0">Pin 1</string>
+    <string name="world_build_foliage_tree_species_1">Chêne</string>
+    <string name="world_build_foliage_tree_species_10">Frangipanier</string>
+    <string name="world_build_foliage_tree_species_11">Pin d\'hiver 1</string>
+    <string name="world_build_foliage_tree_species_12">Tremble d\'hiver</string>
+    <string name="world_build_foliage_tree_species_13">Pin d\'hiver 2</string>
+    <string name="world_build_foliage_tree_species_14">Gommier</string>
+    <string name="world_build_foliage_tree_species_15">Fougère</string>
+    <string name="world_build_foliage_tree_species_16">Zostère</string>
+    <string name="world_build_foliage_tree_species_17">Épée marine</string>
+    <string name="world_build_foliage_tree_species_18">Varech 1</string>
+    <string name="world_build_foliage_tree_species_19">Oyat 1</string>
+    <string name="world_build_foliage_tree_species_2">Buisson tropical 1</string>
+    <string name="world_build_foliage_tree_species_20">Varech 2</string>
+    <string name="world_build_foliage_tree_species_3">Palmier 1</string>
+    <string name="world_build_foliage_tree_species_4">Cornouiller</string>
+    <string name="world_build_foliage_tree_species_5">Buisson tropical 2</string>
+    <string name="world_build_foliage_tree_species_6">Palmier 2</string>
+    <string name="world_build_foliage_tree_species_7">Cyprès 1</string>
+    <string name="world_build_foliage_tree_species_8">Cyprès 2</string>
+    <string name="world_build_foliage_tree_species_9">Pin 2</string>
     <string name="world_build_import_oxp_linkset">Importer un ensemble (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Déplacer l\'élément dans l\'inventaire</string>
     <string name="world_build_redo_kind_applied">Modification (%1$s) rétablie</string>
@@ -15579,6 +15629,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_rez_studio_plan_budget_label">Budget cible : %1$d LI (%2$d restants)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">L\'estimation indicative (~%1$d LI) dépasse le budget cible (%2$d LI) de %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Annuler</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rez annulé. %1$d prim enregistré. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="many">Rez annulé. %1$d prims enregistrés. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="other">Rez annulé. %1$d prims enregistrés. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rez annulé. %1$d prim a déjà été rezzé dans le monde. Supprimez les prims partiels avant de réessayer.</item>
         <item quantity="many">Rez annulé. %1$d prims ont déjà été rezzés dans le monde. Supprimez les prims partiels avant de réessayer.</item>
@@ -15676,6 +15731,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="other">Le rez s’est arrêté avant tout envoi ou prim : %1$d fichiers de données d’assets intégrés référencés sont manquants. Réexportez le plan avec ses assets ou désactivez l’envoi des assets intégrés.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Délai dépassé en attendant ObjectUpdate du simulateur pour « %1$s ».</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Échec du rez (%2$s). %1$d prim enregistré. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="many">Échec du rez (%2$s). %1$d prims enregistrés. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="other">Échec du rez (%2$s). %1$d prims enregistrés. Appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Échec du rez (%2$s). %1$d prim a déjà été rezzé dans le monde.</item>
         <item quantity="many">Échec du rez (%2$s). %1$d prims ont déjà été rezzés dans le monde.</item>
@@ -15698,6 +15758,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Déconnecté avant l\'envoi du matériau PBR %1$d sur %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Déconnecté avant l\'envoi de la texture %1$d sur %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connexion perdue pendant le rez.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Connexion perdue (%2$s). %1$d prim enregistré. Reconnectez-vous et appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="many">Connexion perdue (%2$s). %1$d prims enregistrés. Reconnectez-vous et appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+        <item quantity="other">Connexion perdue (%2$s). %1$d prims enregistrés. Reconnectez-vous et appuyez sur Reprendre le rez pour continuer sans dupliquer les prims ni les frais d\'import.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connexion perdue (%2$s). %1$d prim a déjà été rezzé dans le monde. Supprimez les prims partiels avant de réessayer.</item>
         <item quantity="many">Connexion perdue (%2$s). %1$d prims ont déjà été rezzés dans le monde. Supprimez les prims partiels avant de réessayer.</item>
@@ -15764,6 +15829,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
         <item quantity="other">%1$d prims ont été retirés de ce plan depuis la dernière synchronisation.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Reprendre le rez</string>
     <string name="world_build_rez_studio_plan_rez_button">Rezzer le plan</string>
     <string name="world_build_rez_studio_plan_section_external_import">Identité du projet importé</string>
     <string name="world_build_rez_studio_plan_section_plan">Plan sélectionné</string>

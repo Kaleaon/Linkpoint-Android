@@ -5075,9 +5075,13 @@
     <string name="inventory_unprotect_folder">Unprotect folder</string>
     <string name="inventory_window_numbered_title">Inventory #%1$d</string>
     <string name="land_watchdog_action_calendar">Calendar</string>
+    <string name="land_watchdog_action_calendar_cd">Export %1$s to calendar</string>
     <string name="land_watchdog_action_delete">Delete</string>
+    <string name="land_watchdog_action_delete_cd">Delete %1$s</string>
     <string name="land_watchdog_action_edit">Edit</string>
+    <string name="land_watchdog_action_edit_cd">Edit %1$s</string>
     <string name="land_watchdog_action_teleport">Teleport</string>
+    <string name="land_watchdog_action_teleport_cd">Teleport to %1$s</string>
     <string name="land_watchdog_add_lease">Add Lease</string>
     <string name="land_watchdog_add_lease_title">Add Rent Lease</string>
     <string name="land_watchdog_confirm_subtitle">Track this rent box with 48h, 24h, and 2h offline renewal reminders.</string>
@@ -5115,6 +5119,7 @@
     <string name="land_watchdog_stage_48h">48h before</string>
     <string name="land_watchdog_stages_summary">Schedules 48h, 24h, and 2h expiry reminders automatically.</string>
     <string name="land_watchdog_track_lease">Track Lease</string>
+    <string name="land_watchdog_urgent_badge">Urgent</string>
     <string name="link_manager_action_clean_up">Clean Up</string>
     <string name="link_manager_affected_folders">Affected outfits &amp; folders (%1$d)</string>
     <string name="link_manager_broken_reason_cycle">Cyclic link</string>
@@ -5840,6 +5845,9 @@
     <string name="offline_build_sub_object_section_title">Sub-Object Mesh Editor</string>
     <string name="offline_build_sub_object_selection_hint">Tap a vertex, edge, or triangle in the viewport, then drag the gizmo to translate.</string>
     <string name="offline_build_sub_object_selection_summary">Selected: %1$d · V:%2$d E:%3$d T:%4$d</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Foliage objects cannot be converted to editable meshes.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Unsupported mesh geometry</string>
+    <string name="offline_build_sub_object_unsupported_loading">Mesh or sculpt geometry must finish loading before converting to an editable mesh.</string>
     <string name="offline_dressing_room_backend_fallback_banner">3D preview is unavailable on this graphics backend; showing the 2D lookbook thumbnail instead.</string>
     <string name="offline_dressing_room_close_cd">Close dressing room</string>
     <string name="offline_dressing_room_light_neutral_daylight">Daylight</string>
@@ -6762,6 +6770,8 @@
     <string name="phototools_scene_preset_empty">Save a scene to recall Sky, Look, Quality, and Camera in one tap.</string>
     <string name="phototools_scene_preset_menu_cd">Options for %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Preset name</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">Applied %1$s · Capped: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">Applied %1$s · Capped: %2$s · Skipped: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Applied %1$s · Skipped: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Skipped for %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Overwrite with current</string>
@@ -6772,11 +6782,14 @@
     <string name="phototools_scene_preset_selective_apply">Selective apply…</string>
     <string name="phototools_scene_preset_skip_battery">Battery Saver</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Camera unavailable</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Constrained device</string>
+    <string name="phototools_scene_preset_skip_gles">GLES limit</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 limit</string>
     <string name="phototools_scene_preset_skip_inventory">EEP asset unavailable</string>
     <string name="phototools_scene_preset_skip_not_saved">Not saved</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa locked</string>
     <string name="phototools_scene_preset_skip_thermal">Thermal throttling</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Thermal pre-throttle</string>
     <string name="phototools_show_hud_label">Show HUDs</string>
     <string name="phototools_show_hud_summary">Include worn 3D HUD attachments in snapshots</string>
     <string name="phototools_show_ui_label">Show UI</string>
@@ -11004,6 +11017,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_custom_profile">— Custom Profile —</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID AUTH</string>
+    <string name="shell_login_delete_active_custom_grid_error">Disconnect or cancel reconnect before deleting an active custom grid.</string>
     <string name="shell_login_delete_grid_cd">Delete %1$s</string>
     <string name="shell_login_destination">Destination: %1$s</string>
     <string name="shell_login_edit_grid_cd">Edit %1$s</string>
@@ -11088,6 +11102,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
     <string name="shell_login_start_recent_locations">Recent locations</string>
+    <string name="shell_login_start_region_prefix">Region: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ACCESS</string>
     <string name="shell_login_tab_sign_in">Sign In</string>
     <string name="shell_login_tab_splash_destinations">Splash &amp; Destinations</string>
@@ -13750,6 +13765,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="thumbnail_upload_source_title">Snapshot Source</string>
     <string name="thumbnail_upload_source_viewport">Capture 3D Viewport</string>
     <string name="thumbnail_upload_uploading">Uploading &amp; syncing thumbnail…</string>
+    <string name="time_picker_switch_to_dial_cd">Switch to clock dial</string>
+    <string name="time_picker_switch_to_input_cd">Switch to text input</string>
     <string name="transactions_30d_inflow">30-Day Inflow</string>
     <string name="transactions_30d_net">30-Day Net</string>
     <string name="transactions_30d_outflow">30-Day Outflow</string>
@@ -14795,12 +14812,15 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
     <string name="world_area_search_filter_all">All</string>
     <string name="world_area_search_filter_click_action_any">Any</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s cleared %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
     <string name="world_area_search_filter_display_header">Display &amp; Range</string>
     <string name="world_area_search_filter_distance_header">Distance (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Exclude %1$s</string>
     <string name="world_area_search_filter_exclude_header">Exclude</string>
     <string name="world_area_search_filter_group_placeholder">Group name or UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Include %1$s</string>
     <string name="world_area_search_filter_max_distance">Max (m)</string>
     <string name="world_area_search_filter_min_distance">Min (m)</string>
     <string name="world_area_search_filter_mine">Mine</string>
@@ -14808,7 +14828,9 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_area_search_filter_object_flags_header">Object Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Owner name or UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permissions</string>
+    <string name="world_area_search_filter_range_header">Range</string>
     <string name="world_area_search_filter_reset">Reset Filters</string>
+    <string name="world_area_search_filter_sort_header">Sort Order</string>
     <string name="world_area_search_filter_temp">Temp</string>
     <string name="world_area_search_filters_subtitle">Filter by flags, click action, distance, metadata, and sale</string>
     <string name="world_area_search_filters_title">Area Search Filters</string>
@@ -15060,6 +15082,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">Deleted %1$d partial prim.</item>
         <item quantity="other">Deleted %1$d partial prims.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Failed to commit generated array.</string>
     <string name="world_build_array_status_failed">Array generation failed.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">Generated %1$d prim.</item>
@@ -15110,12 +15133,39 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_edit_kind_transform">Transform</string>
     <string name="world_build_foliage_grass">Grass</string>
     <string name="world_build_foliage_grass_catalog_hint">6 grass species or Random</string>
+    <string name="world_build_foliage_grass_species_0">Grass 0</string>
+    <string name="world_build_foliage_grass_species_1">Grass 1</string>
+    <string name="world_build_foliage_grass_species_2">Grass 2</string>
+    <string name="world_build_foliage_grass_species_3">Grass 3</string>
+    <string name="world_build_foliage_grass_species_4">Grass 4</string>
+    <string name="world_build_foliage_grass_species_5">Undergrowth 1</string>
     <string name="world_build_foliage_rez_grass">Rez Grass (%1$s)</string>
     <string name="world_build_foliage_rez_tree">Rez Tree (%1$s)</string>
     <string name="world_build_foliage_species_label">Species</string>
     <string name="world_build_foliage_species_random">Random</string>
     <string name="world_build_foliage_tree">Tree</string>
     <string name="world_build_foliage_tree_catalog_hint">21 tree species or Random</string>
+    <string name="world_build_foliage_tree_species_0">Pine 1</string>
+    <string name="world_build_foliage_tree_species_1">Oak</string>
+    <string name="world_build_foliage_tree_species_10">Plumeria</string>
+    <string name="world_build_foliage_tree_species_11">Winter Pine 1</string>
+    <string name="world_build_foliage_tree_species_12">Winter Aspen</string>
+    <string name="world_build_foliage_tree_species_13">Winter Pine 2</string>
+    <string name="world_build_foliage_tree_species_14">Eucalyptus</string>
+    <string name="world_build_foliage_tree_species_15">Fern</string>
+    <string name="world_build_foliage_tree_species_16">Eelgrass</string>
+    <string name="world_build_foliage_tree_species_17">Sea Sword</string>
+    <string name="world_build_foliage_tree_species_18">Kelp 1</string>
+    <string name="world_build_foliage_tree_species_19">Beach Grass 1</string>
+    <string name="world_build_foliage_tree_species_2">Tropical Bush 1</string>
+    <string name="world_build_foliage_tree_species_20">Kelp 2</string>
+    <string name="world_build_foliage_tree_species_3">Palm 1</string>
+    <string name="world_build_foliage_tree_species_4">Dogwood</string>
+    <string name="world_build_foliage_tree_species_5">Tropical Bush 2</string>
+    <string name="world_build_foliage_tree_species_6">Palm 2</string>
+    <string name="world_build_foliage_tree_species_7">Cypress 1</string>
+    <string name="world_build_foliage_tree_species_8">Cypress 2</string>
+    <string name="world_build_foliage_tree_species_9">Pine 2</string>
     <string name="world_build_import_oxp_linkset">Import Linkset (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_applied">Redid %1$s edit</string>
@@ -15150,6 +15200,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rezzing canceled. %1$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Rezzing canceled. %1$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzing canceled. %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Rezzing canceled. %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -15231,6 +15285,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="other">Rez stopped before any upload or prim: %1$d referenced bundled asset payloads are missing. Re-export the plan with its assets, or turn off bundled-asset upload.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Rez failed (%2$s). %1$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Rez failed (%2$s). %1$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez failed (%2$s). %1$d prim was already rezzed in-world.</item>
         <item quantity="other">Rez failed (%2$s). %1$d prims were already rezzed in-world.</item>
@@ -15250,6 +15308,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnected before PBR material upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnected before texture upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connection lost during rez.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Connection lost (%2$s). %1$d prim saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Connection lost (%2$s). %1$d prims saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connection lost (%2$s). %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Connection lost (%2$s). %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -15308,6 +15370,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d prim was removed from this plan since the last sync.</item>
         <item quantity="other">%1$d prims were removed from this plan since the last sync.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Resume Rez</string>
     <string name="world_build_rez_studio_plan_rez_button">Rez Plan</string>
     <string name="world_build_rez_studio_plan_section_external_import">Imported Project Identity</string>
     <string name="world_build_rez_studio_plan_section_plan">Selected Plan</string>
@@ -17964,6 +18027,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Join %4$s · Err %5$s (%6$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s · sculpt %4$s</string>
+    <string name="world_perf_overlay_asset_pbo" translatable="false">PBO: %1$s MB · %2$s up · %3$s CPU fallback</string>
     <string name="world_perf_overlay_asset_rates" translatable="false">J2K: %1$s MP/s · %2$s MB/s · HTTP err: %3$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
