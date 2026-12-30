@@ -410,7 +410,7 @@ def validate_report_payload(
         _validate_texture_dimensions(
             payload,
             f"{path} ({backend})",
-            expected_tier_id=EXPECTED_STABILITY_WORKLOAD_TIER_ID,
+            expected_tier_id=expected_tier_id,
             require_hardware_soak=require_hardware_soak,
             validate_texture_size_field=True,
         )
