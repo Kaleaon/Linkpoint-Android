@@ -407,6 +407,8 @@ internal fun ViewerHost.trimMemoryImpl(tier: MemoryTrimTier) {
     trimRecentPeopleMemory(tier)
     appearanceBomPreview.trimMemory(tier)
     uiSounds.trimMemory(aggressive = aggressive)
+    spokenReadout.trimMemory(tier)
+    documentAudioReader.trimMemory(tier)
     meshes.clearPhysicsGeometryCache()
     val _ = scope.launch(Dispatchers.IO) {
         val activeUpload = pendingInboundUpload.value

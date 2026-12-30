@@ -55,6 +55,7 @@ import app.linkpoint.viewer.audio.DocumentAudioReaderController
 import app.linkpoint.viewer.audio.HeadTrackingHub
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
+import app.linkpoint.viewer.audio.SharedSpokenReadoutTtsEngine
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SpokenReadoutCoordinator
 import app.linkpoint.viewer.audio.SpokenReadoutDialogStrings
@@ -678,9 +679,14 @@ internal class ViewerHostRuntime(
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
 
+    /** Shared rebindable Android TTS engine coordinator backing live readout and document playback. */
+    internal val sharedTtsEngine = SharedSpokenReadoutTtsEngine(
+        delegate = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
+    )
+
     /** Commute spoken readout coordinator with priority queueing, audio focus, and locale routing. */
     override val spokenReadout = SpokenReadoutCoordinator(
-        engine = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
+        engine = sharedTtsEngine.createClient(),
         audioFocusCoordinator = audioFocusCoordinator,
         settingsProvider = { with(host) { audioSettings.value } },
         policyGate = systemAudioPolicyGate,
@@ -706,7 +712,7 @@ internal class ViewerHostRuntime(
 
     /** Long-form document audio reader controller for notecards and group notices. */
     override val documentAudioReader = DocumentAudioReaderController(
-        engine = AndroidSpokenReadoutTtsEngine(appContext = app, scope = scope),
+        engine = sharedTtsEngine.createClient(),
         audioFocusCoordinator = audioFocusCoordinator,
         settingsProvider = { with(host) { audioSettings.value } },
         scope = scope,
