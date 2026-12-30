@@ -17,6 +17,10 @@ class ScheduledGroupNoticeWorker(
     workerParams: WorkerParameters,
 ) : Worker(appContext, workerParams) {
     override fun doWork(): Result {
+        val liveHost = ViewerHostBridge.hostOrNull(applicationContext)
+        if (liveHost != null) {
+            ViewerHostBridge.registerScheduledGroupNoticeHost(liveHost)
+        }
         ViewerHostBridge.processDueScheduledGroupNotices(applicationContext)
         return Result.success()
     }
