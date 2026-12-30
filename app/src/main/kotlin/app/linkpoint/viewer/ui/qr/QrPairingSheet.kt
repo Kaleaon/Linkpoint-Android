@@ -116,7 +116,6 @@ fun QrPairingSheet(
     headerContent: (@Composable () -> Unit)? = null,
     footerNotice: String? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val panelShape = look.panelShape
     val context = LocalContext.current
@@ -240,6 +239,7 @@ fun QrPairingSheet(
         modifier = modifier.testTag("qr_pairing_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         SecureWindowEffect(enabled = isSensitive)
 
         Column(
@@ -310,12 +310,12 @@ fun QrPairingSheet(
                         Text(
                             text = includeSecretsTitle,
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                         Text(
                             text = stringResource(R.string.qr_mcp_include_secrets_summary),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     ThemedSwitch(
@@ -340,8 +340,8 @@ fun QrPairingSheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.error),
+                        containerColor = contentCs.themedSubtleContainerTint(ContainerTone.ERROR),
+                        border = LocalLinkpointLook.current.borderStroke(color = contentCs.error),
                         modifier =
                         Modifier
                             .fillMaxWidth()
@@ -357,12 +357,12 @@ fun QrPairingSheet(
                             Text(
                                 text = stringResource(R.string.qr_mcp_secrets_warning_title),
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             Text(
                                 text = stringResource(R.string.qr_mcp_secrets_warning_body),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             ThemedFlowActionRow(
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),
@@ -405,7 +405,7 @@ fun QrPairingSheet(
                 ThemedSurface(
                     role = ThemedSurfaceRole.PANEL,
                     shape = panelShape,
-                    containerColor = cs.surface,
+                    containerColor = contentCs.surface,
                     modifier =
                     Modifier
                         .fillMaxWidth()
@@ -427,7 +427,7 @@ fun QrPairingSheet(
                                 Text(
                                     text = row.label,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                                 Text(
                                     text = row.value,
@@ -435,7 +435,7 @@ fun QrPairingSheet(
                                     MaterialTheme.typography.bodySmall.copy(
                                         fontFamily = LocalLinkpointLook.current.monoFontFamily,
                                     ),
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                 )
                             }
                         }
@@ -509,8 +509,8 @@ fun QrPairingSheet(
                     ThemedSurface(
                         role = ThemedSurfaceRole.PANEL,
                         shape = panelShape,
-                        containerColor = cs.surfaceContainer,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+                        containerColor = contentCs.surfaceContainer,
+                        border = LocalLinkpointLook.current.borderStroke(color = contentCs.primary),
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus(mergeDescendants = true)
@@ -527,19 +527,19 @@ fun QrPairingSheet(
                                 Icon(
                                     imageVector = LinkpointIcons.System.Nfc,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
                                     text = stringResource(R.string.qr_nfc_waiting_title),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                 )
                             }
                             Text(
                                 text = stringResource(R.string.qr_nfc_waiting_body),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -618,7 +618,6 @@ fun ScannedLocalRegionConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     ThemedDialog(
         title = stringResource(R.string.qr_scan_confirm_local_region_title),
@@ -647,15 +646,16 @@ fun ScannedLocalRegionConfirmDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = stringResource(R.string.qr_scan_confirm_local_region_body),
             style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
         )
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = look.panelShape,
-            containerColor = cs.surface,
+            containerColor = contentCs.surface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -665,22 +665,22 @@ fun ScannedLocalRegionConfirmDialog(
                 Text(
                     text = stringResource(R.string.qr_summary_login_url),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Text(
                     text = payload.loginUrl,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Text(
                     text = stringResource(R.string.qr_summary_invite_code),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 Text(
                     text = payload.inviteCode,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
             }
         }

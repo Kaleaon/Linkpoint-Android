@@ -126,6 +126,7 @@ private fun PlacesHomeActionsBarContent(
             .fillMaxWidth()
             .testTag("places_home_actions_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         ThemedFlowActionRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -144,13 +145,13 @@ private fun PlacesHomeActionsBarContent(
                     Icon(
                         imageVector = LinkpointIcons.World.LandmarkPin,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = locationLabel,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

@@ -542,6 +542,7 @@ fun IncomingVoiceCallBanner(
             .fillMaxWidth()
             .testTag("voice_incoming_call_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -555,13 +556,13 @@ fun IncomingVoiceCallBanner(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
+                        .background(contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.Comms.VoiceCall,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -569,14 +570,14 @@ fun IncomingVoiceCallBanner(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = displayLabel,
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -584,7 +585,7 @@ fun IncomingVoiceCallBanner(
                         Text(
                             text = stringResource(R.string.social_voice_incoming_call_from, displayFromName),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -592,7 +593,7 @@ fun IncomingVoiceCallBanner(
                         Text(
                             text = stringResource(R.string.social_voice_incoming_ringing_status),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -614,8 +615,8 @@ fun IncomingVoiceCallBanner(
                     enabled = !busy,
                     variant = ThemedButtonVariant.PRIMARY,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
+                        containerColor = contentCs.primaryContainer,
+                        contentColor = contentCs.onPrimaryContainer,
                     ),
                     contentPadding = actionButtonPadding,
                     modifier = Modifier
@@ -630,8 +631,8 @@ fun IncomingVoiceCallBanner(
                     onClick = onDecline,
                     enabled = !busy,
                     variant = ThemedButtonVariant.OUTLINED,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = LocalLinkpointLook.current.borderStroke(cs.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
+                    border = LocalLinkpointLook.current.borderStroke(contentCs.error),
                     contentPadding = actionButtonPadding,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -824,6 +825,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
             .fillMaxWidth()
             .testTag("voice_audio_focus_suspended_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -836,7 +838,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
                 Icon(
                     imageVector = LinkpointIcons.Media.VolumeMuted,
                     contentDescription = null,
-                    tint = cs.tertiary,
+                    tint = contentCs.tertiary,
                     modifier = Modifier.size(20.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -844,12 +846,12 @@ internal fun VoiceAudioFocusSuspendedBanner(
                         text = stringResource(R.string.social_voice_audio_paused_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     Text(
                         text = stringResource(R.string.social_voice_audio_paused_body),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -857,8 +859,8 @@ internal fun VoiceAudioFocusSuspendedBanner(
                 onClick = onResumeAudio,
                 variant = ThemedButtonVariant.PRIMARY,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.tertiaryContainer,
-                    contentColor = cs.onTertiaryContainer,
+                    containerColor = contentCs.tertiaryContainer,
+                    contentColor = contentCs.onTertiaryContainer,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()

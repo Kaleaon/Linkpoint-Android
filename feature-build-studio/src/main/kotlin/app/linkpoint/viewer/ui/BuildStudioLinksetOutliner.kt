@@ -55,10 +55,10 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
@@ -135,7 +135,7 @@ fun BuildStudioLinksetOutliner(
     ) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
-        ThemedTextField(
+        ThemedSearchTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
             accessibilityLabel = viewerPluralStringResource(
@@ -581,6 +581,7 @@ fun OfflineBuildStudioLinksetOutlinerSection(
             .fillMaxWidth()
             .testTag("offline_build_prim_list"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -598,7 +599,7 @@ fun OfflineBuildStudioLinksetOutlinerSection(
 
             ThemedSurface(
                 onClick = { expanded = !expanded },
-                containerColor = cs.surfaceContainerHigh,
+                containerColor = contentCs.surfaceContainerHigh,
                 useDefaultBorder = true,
                 tonalElevation = 0.dp,
                 shadowElevation = 0.dp,
@@ -621,7 +622,7 @@ fun OfflineBuildStudioLinksetOutlinerSection(
                     Text(
                         text = summaryText,
                         style = MaterialTheme.typography.labelLarge,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -629,7 +630,7 @@ fun OfflineBuildStudioLinksetOutlinerSection(
                     Icon(
                         imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }

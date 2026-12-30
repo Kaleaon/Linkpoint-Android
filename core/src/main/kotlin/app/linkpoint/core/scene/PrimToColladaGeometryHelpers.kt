@@ -236,15 +236,25 @@ internal fun buildLowerLodMeshForNode(
 
 internal fun decimatePrimMesh(mesh: PrimMesh, targetRatio: Float, gridCells: Int): PrimMesh {
     val outFaces = mesh.faces.map { face ->
+        val indices = if (face.indices.isNotEmpty()) {
+            face.indices
+        } else {
+            IntArray((face.vertexCount / 3) * 3) { it }
+        }
         val sub = MeshUploadEncoder.SubmeshInput(
             name = "face_${face.faceIndex}",
             positions = face.positions,
             normals = face.normals,
             uvs = face.uvs,
-            indices = face.indices,
+            indices = indices,
         )
         val dec = MeshUploadEncoder.decimateSubmesh(sub, targetRatio = targetRatio, gridCells = gridCells)
-        val cleanNormals = computeSmoothNormals(dec.positions, dec.indices, fallback = Vec3(0f, 0f, 1f))
+        val cleanNormals = computeSmoothNormals(
+            dec.positions,
+            dec.indices,
+            fallback = Vec3(0f, 0f, 1f),
+            fallbackNormals = dec.normals,
+        )
         MeshFace(
             faceIndex = face.faceIndex,
             positions = dec.positions,

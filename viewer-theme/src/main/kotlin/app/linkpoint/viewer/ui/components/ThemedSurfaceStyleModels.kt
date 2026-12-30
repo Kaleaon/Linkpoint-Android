@@ -211,6 +211,15 @@ internal fun resolveSteppedTonalCardContainerColor(
     TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGHEST -> look.cardSurface
 }
 
+internal fun resolveSteppedTonalTileContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    parentTonalTier: TonalSurfaceTier,
+): Color = when (parentTonalTier) {
+    TonalSurfaceTier.STANDARD -> colorScheme.surfaceContainerLow
+    TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGH, TonalSurfaceTier.HIGHEST -> look.tileSurface
+}
+
 /**
  * Resolves the [TonalSurfaceTier] that a [ThemedSurface] or [ThemedCard] should provide to nested
  * descendants via [app.linkpoint.viewer.theme.LocalTonalContainerTier].
@@ -223,16 +232,30 @@ fun resolveThemedSurfaceChildTonalTier(
     resolvedContainerColor: Color,
     parentTonalTier: TonalSurfaceTier,
 ): TonalSurfaceTier {
-    if (
-        containerColor == null &&
-        role == ThemedSurfaceRole.CARD &&
-        look.look.card == CardStyle.TONAL &&
-        !look.highContrast
-    ) {
-        return when (parentTonalTier) {
-            TonalSurfaceTier.HIGH -> TonalSurfaceTier.STANDARD
-            TonalSurfaceTier.STANDARD -> TonalSurfaceTier.LOW
-            TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGHEST -> TonalSurfaceTier.HIGH
+    if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+        when (role) {
+            ThemedSurfaceRole.CARD -> {
+                val stepped = resolveSteppedTonalCardContainerColor(look, colorScheme, parentTonalTier)
+                if (containerColor == null || resolvedContainerColor == stepped) {
+                    return when (parentTonalTier) {
+                        TonalSurfaceTier.HIGH -> TonalSurfaceTier.STANDARD
+                        TonalSurfaceTier.STANDARD -> TonalSurfaceTier.LOW
+                        TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGHEST -> TonalSurfaceTier.HIGH
+                    }
+                }
+            }
+
+            ThemedSurfaceRole.TILE -> {
+                val stepped = resolveSteppedTonalTileContainerColor(look, colorScheme, parentTonalTier)
+                if (containerColor == null || resolvedContainerColor == stepped) {
+                    return when (parentTonalTier) {
+                        TonalSurfaceTier.STANDARD -> TonalSurfaceTier.LOW
+                        TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGH, TonalSurfaceTier.HIGHEST -> TonalSurfaceTier.STANDARD
+                    }
+                }
+            }
+
+            ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> Unit
         }
     }
     return resolveTonalSurfaceTier(

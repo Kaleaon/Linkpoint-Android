@@ -272,6 +272,54 @@ class ProceduralArraySolverTest {
         assertTrue(disconnected.blockers.any { it is ProceduralArrayPreflightBlocker.NotConnected })
     }
 
+    @Test
+    fun preflight_usesSimWidePoolAndBonusPrimCapacity() {
+        val solution = ProceduralArraySolver.solve(
+            origin = origin,
+            config = ProceduralArrayConfig(mode = ProceduralArrayMode.LINEAR, count = 12, linearStep = Vec3(1f, 0f, 0f)),
+        )
+        val pooledParcel = ParcelInfo(
+            localId = 2,
+            name = "Pooled Parcel",
+            description = "",
+            areaSqm = 512,
+            ownerId = null,
+            maxPrims = 100,
+            totalPrims = 120, // exceeds base maxPrims
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+            simWideMaxPrims = 400,
+            simWideTotalPrims = 350, // 50 remaining in sim-wide pool
+        )
+        val pooledPreflight = ProceduralArraySolver.evaluatePreflight(
+            solution = solution,
+            autoLink = true,
+            isLiveSession = true,
+            isConnected = true,
+            parcel = pooledParcel,
+            selfId = UUID.randomUUID(),
+        )
+        assertTrue(pooledPreflight.canGenerate)
+        assertEquals(50, pooledPreflight.remainingParcelPrims)
+
+        val bonusParcel = pooledParcel.copy(
+            simWideMaxPrims = null,
+            simWideTotalPrims = null,
+            parcelPrimBonus = 2.0f, // 200 effective max - 120 = 80 remaining
+        )
+        val bonusPreflight = ProceduralArraySolver.evaluatePreflight(
+            solution = solution,
+            autoLink = true,
+            isLiveSession = true,
+            isConnected = true,
+            parcel = bonusParcel,
+            selfId = UUID.randomUUID(),
+        )
+        assertTrue(bonusPreflight.canGenerate)
+        assertEquals(80, bonusPreflight.remainingParcelPrims)
+    }
+
     private fun assertVec3Near(expected: Vec3, actual: Vec3, eps: Float = 1e-2f) {
         assertTrue(
             "Expected $expected but got $actual (eps=$eps)",

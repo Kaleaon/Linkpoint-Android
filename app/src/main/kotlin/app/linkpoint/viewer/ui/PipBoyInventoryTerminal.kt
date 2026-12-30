@@ -195,6 +195,7 @@ internal fun PipBoyInventoryThumbTabs(
                         )
                         .testTag("inventory_tab_${entry.id}"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Row(
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
@@ -207,7 +208,7 @@ internal fun PipBoyInventoryThumbTabs(
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = 0.8.sp,
-                                    color = cs.onPrimary,
+                                    color = contentCs.onPrimary,
                                     testTagValue = "inventory_tab_${entry.id}_pipboy_prompt",
                                 )
                             }
@@ -216,7 +217,7 @@ internal fun PipBoyInventoryThumbTabs(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 letterSpacing = 0.8.sp,
-                                color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                                color = if (selected) contentCs.onPrimary else contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 softWrap = false,

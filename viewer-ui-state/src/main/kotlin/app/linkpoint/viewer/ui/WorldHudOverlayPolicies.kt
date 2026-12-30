@@ -77,6 +77,7 @@ fun computeMinimapAndBannerClearance(
     hasWornHud: Boolean = false,
     hudAdjustActive: Boolean = false,
     postureExpanded: Boolean = false,
+    isTabletViewport: Boolean = false,
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
         hudTopClearance = hudTopClearance,
@@ -97,10 +98,7 @@ fun computeMinimapAndBannerClearance(
         autoHideWhenIdle = autoHideWhenIdle,
         movementPadRevealed = movementPadRevealed,
         joystickDiameterDp = joystickDiameterDp,
-        isTabletViewport = classifyLinkpointWindowClass(
-            widthDp = viewportWidthDp.value,
-            heightDp = viewportMaxHeightDp.value,
-        ).useTabletHud,
+        isTabletViewport = isTabletViewport,
         movementPadScale = movementPadScale,
     )
     val fallbackActionClusterHeight = computeActionClusterFallbackHeightDp(
@@ -492,6 +490,7 @@ fun resolveDockedBottomCenterBandBottomPadding(
     centerBandWidth: Dp = HUD_STAND_BUTTON_WIDTH,
     isOneHandedActive: Boolean = false,
     measuredUtilityRailHeight: Dp = 0.dp,
+    isTabletViewport: Boolean = false,
 ): Dp {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
@@ -502,11 +501,6 @@ fun resolveDockedBottomCenterBandBottomPadding(
         (isOneHandedActive || isBottomClusterInBottomRow(activeClusterPositions[Hud2dClusterId.MOVEMENT_PAD]))
     val actionClusterAtBottom = showActionCluster &&
         (isOneHandedActive || isBottomClusterInBottomRow(activeClusterPositions[Hud2dClusterId.ACTION_CLUSTER]))
-    val isTabletViewport = if (viewportHeightDp != Dp.Unspecified) {
-        isTabletHudViewport(viewportWidthDp = viewportWidthDp, viewportHeightDp = viewportHeightDp)
-    } else {
-        viewportWidthDp >= HUD_TABLET_MIN_WIDTH
-    }
     val (fallbackMovementPadWidth, fallbackMovementPadHeight) = computeMovementPadFallbackSizeDp(
         isNarrowToolbar = isNarrowActionStack,
         useDpad = useDpad,

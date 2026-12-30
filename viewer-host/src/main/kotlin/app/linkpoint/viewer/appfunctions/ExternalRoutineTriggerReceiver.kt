@@ -4,6 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import app.linkpoint.viewer.AsyncBroadcastReceiverRunner
+import app.linkpoint.viewer.LocalizedContextProvider
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -59,12 +62,16 @@ class ExternalRoutineTriggerReceiver constructor(
         if (context == null || intent == null) return
         if (intent.action != ACTION_RUN_ROUTINE) return
         val appContext = context.applicationContext ?: context
+        val localizedContext = LocalizedContextProvider.wrap(appContext)
         val pendingHandle = beginAsync(this)
         runner.launchManaged(
             dispatcher = ioDispatcher,
             finishPendingResult = pendingHandle?.let { handle -> { handle.finish() } },
             onUnhandledError = {
-                pendingHandle?.setResult(RESULT_CODE_ERROR, RESULT_DATA_UNEXPECTED_ERROR)
+                pendingHandle?.setResult(
+                    RESULT_CODE_ERROR,
+                    resolveUnexpectedErrorMessage(localizedContext),
+                )
             },
         ) {
             // Launch handleIntent() on the runner's detached scope rather than as a child of
@@ -85,11 +92,14 @@ class ExternalRoutineTriggerReceiver constructor(
             if (pendingHandle != null) {
                 when {
                     outcome == null -> {
-                        pendingHandle.setResult(RESULT_CODE_ERROR, RESULT_DATA_TIMEOUT)
+                        pendingHandle.setResult(
+                            RESULT_CODE_ERROR,
+                            resolveTimeoutMessage(localizedContext),
+                        )
                     }
 
                     outcome.isSuccess -> {
-                        applyBroadcastResult(pendingHandle, appContext, outcome.getOrThrow())
+                        applyBroadcastResult(pendingHandle, localizedContext, outcome.getOrThrow())
                     }
 
                     else -> {
@@ -98,8 +108,10 @@ class ExternalRoutineTriggerReceiver constructor(
                             AppFunctionDispatchResult.Error(
                                 kind = AppFunctionErrorKind.APP_ERROR,
                                 reason = AppFunctionErrorReason.Unexpected(error?.message),
-                            ).formatMessage(appContext)
-                        }.getOrDefault(RESULT_DATA_UNEXPECTED_ERROR)
+                            ).formatMessage(localizedContext)
+                        }.getOrElse {
+                            resolveUnexpectedErrorMessage(localizedContext)
+                        }
                         pendingHandle.setResult(RESULT_CODE_ERROR, message)
                     }
                 }
@@ -125,6 +137,20 @@ class ExternalRoutineTriggerReceiver constructor(
             "Routine execution exceeded broadcast wait timeout and continues in background."
         const val RESULT_DATA_UNEXPECTED_ERROR: String =
             "Unexpected error while handling external routine broadcast."
+
+        fun resolveTimeoutMessage(context: Context): String = runCatching {
+            ViewerHostBridge.getString(
+                context,
+                ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_TIMEOUT,
+            )
+        }.getOrDefault(RESULT_DATA_TIMEOUT)
+
+        fun resolveUnexpectedErrorMessage(context: Context): String = runCatching {
+            ViewerHostBridge.getString(
+                context,
+                ViewerHostStringKey.APP_FUNCTIONS_ERROR_EXTERNAL_ROUTINE_UNEXPECTED,
+            )
+        }.getOrDefault(RESULT_DATA_UNEXPECTED_ERROR)
 
         private val runner = AsyncBroadcastReceiverRunner()
 

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -145,6 +146,7 @@ internal fun LinkedAltBadge(
         border = look.borderStroke(color = cs.secondary),
         modifier = modifier.testTagForPersonId("linked_alt_badge", residentId),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
@@ -153,13 +155,13 @@ internal fun LinkedAltBadge(
             Icon(
                 imageVector = LinkpointIcons.Action.LinkSlurl,
                 contentDescription = null,
-                tint = cs.secondary,
+                tint = contentCs.secondary,
                 modifier = Modifier.size(12.dp),
             )
             Text(
                 text = badgeText,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.secondary,
+                color = contentCs.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -625,6 +627,7 @@ private fun LinkAltPickerDialog(
         title = stringResource(R.string.social_identity_link_alt_dialog_title, targetDisplayName),
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 140.dp,
         confirmButton = {
             ThemedButton(
                 onClick = onDismiss,
@@ -642,7 +645,7 @@ private fun LinkAltPickerDialog(
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             val placeholder = stringResource(R.string.social_identity_link_alt_search_placeholder)
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text(placeholder) },

@@ -29,7 +29,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.cappedFractionalWidth
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 
 @Composable
 internal fun PlacesDrawerModalOverlay(
@@ -44,22 +44,24 @@ internal fun PlacesDrawerModalOverlay(
     val hostSnack = LocalSnackbarHostState.current
     val localSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: localSnack
-    val reducedMotion = rememberReducedMotionEnabled()
-    val drawerWidthFraction by animateFloatAsState(
-        targetValue = if (isFullWidth) 1f else 0.90f,
-        label = "places_drawer_width_fraction",
-    )
-    val effectiveWidthFraction = if (reducedMotion) {
-        if (isFullWidth) 1f else 0.90f
+    val motion = rememberEffectiveLinkpointMotion()
+    val targetWidthFraction = if (isFullWidth) 1f else 0.90f
+    val effectiveWidthFraction = if (motion.isMotionCollapsed) {
+        targetWidthFraction
     } else {
-        drawerWidthFraction
+        val animatedWidthFraction by animateFloatAsState(
+            targetValue = targetWidthFraction,
+            animationSpec = motion.reflowSpec(),
+            label = "places_drawer_width_fraction",
+        )
+        animatedWidthFraction
     }
     var backProgress by remember { mutableFloatStateOf(0f) }
     val scrimAlpha = PredictiveBackDefaults.computeDrawerTransform(
         progress = backProgress,
         widthPx = 0f,
         baseScrimAlpha = 0.55f,
-        reducedMotion = reducedMotion,
+        reducedMotion = motion.isMotionCollapsed,
     ).scrimAlpha
     AccessibleModalOverlayHost(
         paneTitle = placesTitle,

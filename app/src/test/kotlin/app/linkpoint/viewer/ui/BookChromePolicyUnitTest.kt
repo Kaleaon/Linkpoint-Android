@@ -298,6 +298,126 @@ class BookChromePolicyUnitTest {
     }
 
     @Test
+    fun resolveWideHorizontalPostRailLeadingPaneWidthDp_computesCompensatedWidthAndGuardsEdgeCases() {
+        // Canonical compensated formula: S + 0.56 * (W - D - S)
+        assertEquals(
+            84f + (1280f - 1f - 84f) * SPLIT_COCKPIT_WORLD_WEIGHT,
+            resolveWideHorizontalPostRailLeadingPaneWidthDp(
+                containerWidthDp = 1280f,
+                dividerWidthDp = 1f,
+                floatingStartInsetDp = 84f,
+            ),
+            0.001f,
+        )
+        // Zero inset matches uncompensated (W - D) * 0.56
+        assertEquals(
+            1279f * SPLIT_COCKPIT_WORLD_WEIGHT,
+            resolveWideHorizontalPostRailLeadingPaneWidthDp(
+                containerWidthDp = 1280f,
+                dividerWidthDp = 1f,
+                floatingStartInsetDp = 0f,
+            ),
+            0.001f,
+        )
+        // Negative, out-of-range, or non-finite start inset falls back to uncompensated 56%.
+        for (badInset in listOf(-12f, 1279f, 1400f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertEquals(
+                "Expected uncompensated fallback for inset=$badInset",
+                1279f * SPLIT_COCKPIT_WORLD_WEIGHT,
+                resolveWideHorizontalPostRailLeadingPaneWidthDp(
+                    containerWidthDp = 1280f,
+                    dividerWidthDp = 1f,
+                    floatingStartInsetDp = badInset,
+                ),
+                0.001f,
+            )
+        }
+        // Non-finite or non-positive container widths and dividers >= container width return 0f.
+        for (badWidth in listOf(0f, -100f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertEquals(
+                0f,
+                resolveWideHorizontalPostRailLeadingPaneWidthDp(
+                    containerWidthDp = badWidth,
+                    dividerWidthDp = 1f,
+                    floatingStartInsetDp = 84f,
+                ),
+                0.001f,
+            )
+        }
+        assertEquals(
+            0f,
+            resolveWideHorizontalPostRailLeadingPaneWidthDp(
+                containerWidthDp = 100f,
+                dividerWidthDp = 120f,
+                floatingStartInsetDp = 20f,
+            ),
+            0.001f,
+        )
+        // Non-finite or negative divider is coerced to 0f.
+        assertEquals(
+            84f + (1280f - 84f) * SPLIT_COCKPIT_WORLD_WEIGHT,
+            resolveWideHorizontalPostRailLeadingPaneWidthDp(
+                containerWidthDp = 1280f,
+                dividerWidthDp = Float.NaN,
+                floatingStartInsetDp = 84f,
+            ),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun resolveHorizontalSplitLeadingPaneWidthDp_wideHorizontalCompensatesFloatingStartInsetAndGuardsEdgeCases() {
+        for (insetDp in listOf(84f, 120f, 156f)) {
+            val expected = insetDp + (1280f - 1f - insetDp) * SPLIT_COCKPIT_WORLD_WEIGHT
+            val actual = resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 1280.dp,
+                dividerWidthDp = 1.dp,
+                floatingStartInsetDp = insetDp.dp,
+            )
+            assertEquals(expected, actual!!.value, 0.01f)
+        }
+
+        // Inset exceeding available width or non-finite falls back safely to uncompensated 56%.
+        for (badInset in listOf(0.dp, (-16).dp, 1279.dp, 1400.dp, Float.NaN.dp, Float.POSITIVE_INFINITY.dp)) {
+            val actual = resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 1280.dp,
+                dividerWidthDp = 1.dp,
+                floatingStartInsetDp = badInset,
+            )
+            assertEquals(1279f * SPLIT_COCKPIT_WORLD_WEIGHT, actual!!.value, 0.01f)
+        }
+
+        // BOOK hinge override ignores floatingStartInsetDp and returns hinge width unchanged.
+        assertEquals(
+            412.dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.BOOK,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 840.dp,
+                bookLeadingPaneWidthDp = 412.dp,
+                dividerWidthDp = 1.dp,
+                floatingStartInsetDp = 84.dp,
+            ),
+        )
+
+        // BOOK fallback without hinge stays at 50% regardless of floatingStartInsetDp.
+        assertEquals(
+            420.dp,
+            resolveHorizontalSplitLeadingPaneWidthDp(
+                splitMode = SplitCockpitMode.BOOK,
+                isSplitCockpitOpen = true,
+                containerWidthDp = 840.dp,
+                bookLeadingPaneWidthDp = null,
+                floatingStartInsetDp = 84.dp,
+            ),
+        )
+    }
+
+    @Test
     fun resolveHorizontalSplitLeadingPaneWidthDp_closedOrNonHorizontalModesReturnNull() {
         assertNull(
             resolveHorizontalSplitLeadingPaneWidthDp(

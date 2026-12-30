@@ -67,9 +67,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import kotlinx.coroutines.CancellationException
@@ -280,7 +280,7 @@ internal fun MyLandScreenContent(
 
             if (searchVisible) {
                 item(key = "my_land_parcels_search") {
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         singleLine = true,
@@ -638,6 +638,7 @@ private fun OwnedParcelCard(
         shape = look.cardShape,
         containerColor = cs.surfaceContainerLow,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -657,14 +658,14 @@ private fun OwnedParcelCard(
                         text = parcel.name.ifBlank { "—" },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = subtitleText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -673,7 +674,7 @@ private fun OwnedParcelCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.chipShape,
-                    containerColor = cs.surfaceContainerHigh,
+                    containerColor = contentCs.surfaceContainerHigh,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
                         .testTag("my_land_parcel_type_$index"),
@@ -754,6 +755,7 @@ private fun GroupContributionsSection(
         shape = look.cardShape,
         containerColor = cs.surfaceContainerLow,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             contributions.forEachIndexed { index, group ->
                 if (index > 0) {
@@ -777,7 +779,7 @@ private fun GroupContributionsSection(
                             text = group.name.ifBlank { "—" },
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Medium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -787,7 +789,7 @@ private fun GroupContributionsSection(
                                 LocaleFormatters.formatInteger(group.contribution),
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -795,7 +797,7 @@ private fun GroupContributionsSection(
                     Icon(
                         imageVector = LinkpointIcons.Nav.ChevronRight,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                         modifier = Modifier.size(22.dp),
                     )
                 }
@@ -819,10 +821,11 @@ private fun MyLandCountPill(
             .semantics(mergeDescendants = true) {}
             .testTag(testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = count.toString(),
             style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
         )
     }

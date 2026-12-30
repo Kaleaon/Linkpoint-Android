@@ -681,10 +681,11 @@ internal fun ArSpatialInspectorContent(
                                 },
                             ),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Text(
                                 text = statusText,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (state.isArMode) cs.primary else cs.onSurfaceVariant,
+                                color = if (state.isArMode) contentCs.primary else contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(
@@ -947,13 +948,14 @@ private fun MetricCalloutPill(
         borderColor = cs.hudOverlayBorderColor(look),
         modifier = modifier,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFeatureSettings = "tnum",
                 lineHeight = metadataLineHeight(MaterialTheme.typography.labelSmall.fontSize, 18.sp),
             ),
-            color = cs.primary,
+            color = contentCs.primary,
             // The center slot can be only one metadata line tall in landscape.
             // Keep the full text metrics; reclaim padding from non-interactive callouts.
             modifier = Modifier.padding(

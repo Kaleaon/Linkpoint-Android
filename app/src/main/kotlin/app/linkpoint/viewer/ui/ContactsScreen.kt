@@ -87,6 +87,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -605,9 +606,8 @@ internal fun ContactsScreen(
                                                         }
                                                     }
                                                 },
-                                                trailingContent = {
+                                                bottomContent = {
                                                     ThemedFlowActionRow(
-                                                        fillMaxWidth = false,
                                                         horizontalSpacing = 0.dp,
                                                         verticalSpacing = 2.dp,
                                                         itemVerticalAlignment = Alignment.CenterVertically,
@@ -783,7 +783,7 @@ private fun ContactsDirectoryHeader(
             .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        ThemedTextField(
+        ThemedSearchTextField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
             label = { Text(stringResource(R.string.social_contacts_search_label)) },
@@ -840,7 +840,6 @@ private fun AddContactDialog(
     onDismiss: () -> Unit,
     onSave: (Contact) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     var nameInput by rememberSaveable { mutableStateOf("") }
     var uuidInput by rememberSaveable { mutableStateOf("") }
     var noteInput by rememberSaveable { mutableStateOf("") }
@@ -902,6 +901,7 @@ private fun AddContactDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -909,7 +909,7 @@ private fun AddContactDialog(
             Text(
                 text = stringResource(R.string.social_contacts_add_dialog_hint),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             if (candidates.isNotEmpty()) {
                 ThemedSectionTitle(
@@ -927,8 +927,8 @@ private fun AddContactDialog(
                                 uuidError = null
                             },
                             role = ThemedSurfaceRole.CARD,
-                            containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else null,
+                            containerColor = if (isSelected) contentCs.primaryContainer else contentCs.surfaceContainerLow,
+                            borderColor = if (isSelected) contentCs.primary else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
@@ -953,14 +953,14 @@ private fun AddContactDialog(
                                     Text(
                                         text = candidate.sourceLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                        color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                                     )
                                 }
                                 if (isSelected) {
                                     Icon(
                                         imageVector = LinkpointIcons.Status.Confirm,
                                         contentDescription = null,
-                                        tint = cs.onPrimaryContainer,
+                                        tint = contentCs.onPrimaryContainer,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }

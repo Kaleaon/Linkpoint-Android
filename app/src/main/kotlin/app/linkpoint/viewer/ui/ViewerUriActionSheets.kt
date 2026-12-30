@@ -143,6 +143,7 @@ internal fun UriAgentActionConfirmSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("uri_agent_action_confirm_sheet"),
         footer = {
+            val contentCs = MaterialTheme.colorScheme
             AdaptiveCardActionBar(
                 strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
                 horizontalSpacing = look.densityTokens.listSpacing,
@@ -161,8 +162,8 @@ internal fun UriAgentActionConfirmSheet(
                         destructive = isDestructive,
                         colors = if (isDestructive) {
                             ButtonDefaults.buttonColors(
-                                containerColor = cs.error,
-                                contentColor = cs.onError,
+                                containerColor = contentCs.error,
+                                contentColor = contentCs.onError,
                             )
                         } else {
                             null
@@ -173,6 +174,7 @@ internal fun UriAgentActionConfirmSheet(
             )
         },
     ) {
+        val frostedCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing + 8.dp),
@@ -180,7 +182,7 @@ internal fun UriAgentActionConfirmSheet(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = look.cardShape,
-                containerColor = cs.surfaceContainerLow,
+                containerColor = frostedCs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -192,11 +194,11 @@ internal fun UriAgentActionConfirmSheet(
                         text = avatarMonogram(targetName),
                         baseSize = 48.dp,
                         containerColor = if (isDestructive) {
-                            cs.errorContainer
+                            frostedCs.errorContainer
                         } else {
-                            cs.primaryContainer
+                            frostedCs.primaryContainer
                         },
-                        contentColor = if (isDestructive) cs.onErrorContainer else cs.onPrimaryContainer,
+                        contentColor = if (isDestructive) frostedCs.onErrorContainer else frostedCs.onPrimaryContainer,
                         shape = look.badgeShape,
                         textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
@@ -207,7 +209,7 @@ internal fun UriAgentActionConfirmSheet(
                         Text(
                             text = targetName,
                             style = MaterialTheme.typography.titleMedium,
-                            color = cs.onSurface,
+                            color = frostedCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("uri_agent_confirm_target_name"),
@@ -215,7 +217,7 @@ internal fun UriAgentActionConfirmSheet(
                         Text(
                             text = contextLine,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("uri_agent_confirm_context"),
@@ -227,7 +229,7 @@ internal fun UriAgentActionConfirmSheet(
             Text(
                 text = bodyText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = frostedCs.onSurfaceVariant,
                 modifier = Modifier.testTag("uri_agent_confirm_body"),
             )
         }
@@ -310,6 +312,7 @@ internal fun UriObjectImInfoSheet(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -343,7 +346,7 @@ internal fun UriObjectImInfoSheet(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     shape = look.cardShape,
-                    containerColor = cs.surfaceContainerLow,
+                    containerColor = contentCs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -358,12 +361,12 @@ internal fun UriObjectImInfoSheet(
                             Text(
                                 text = stringResource(R.string.uri_object_im_owner_label),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = resolvedOwnerLabel,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("uri_object_im_owner_name"),
@@ -393,7 +396,7 @@ internal fun UriObjectImInfoSheet(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     shape = look.cardShape,
-                    containerColor = cs.surfaceContainerLow,
+                    containerColor = contentCs.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -408,12 +411,12 @@ internal fun UriObjectImInfoSheet(
                             Text(
                                 text = stringResource(R.string.uri_object_im_location_label),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = locationText,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("uri_object_im_slurl"),
@@ -446,7 +449,6 @@ internal fun UriObjectImInfoSheet(
 internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
     val state by host.experienceInspectorState.collectAsStateWithLifecycle()
     val current = state ?: return
-    val cs = MaterialTheme.colorScheme
 
     when (current) {
         is UriExperienceInspectorState.Loading -> {
@@ -512,11 +514,12 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
                     )
                 },
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 if (summary.description.isNotBlank()) {
                     Text(
                         text = summary.description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
@@ -529,7 +532,6 @@ internal fun UriExperienceInspectorSheetHost(host: ViewerHost) {
 internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
     val state by host.classifiedInspectorState.collectAsStateWithLifecycle()
     val current = state ?: return
-    val cs = MaterialTheme.colorScheme
 
     when (current) {
         is UriClassifiedInspectorState.Loading -> {
@@ -601,11 +603,12 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
                     )
                 },
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 if (detail.description.isNotBlank()) {
                     Text(
                         text = detail.description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }
@@ -618,7 +621,6 @@ internal fun UriClassifiedInspectorSheetHost(host: ViewerHost) {
 internal fun UriEventInspectorSheetHost(host: ViewerHost) {
     val state by host.eventInspectorState.collectAsStateWithLifecycle()
     val current = state ?: return
-    val cs = MaterialTheme.colorScheme
 
     when (current) {
         is UriEventInspectorState.Loading -> {
@@ -692,11 +694,12 @@ internal fun UriEventInspectorSheetHost(host: ViewerHost) {
                     )
                 },
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 if (info.description.isNotBlank()) {
                     Text(
                         text = info.description,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                 }
             }

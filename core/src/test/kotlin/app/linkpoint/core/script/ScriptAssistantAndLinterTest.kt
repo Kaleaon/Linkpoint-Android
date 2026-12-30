@@ -775,4 +775,146 @@ class ScriptAssistantAndLinterTest {
         assertEquals("listen_call", sluaResult.matchedSnippetId)
         assertEquals("ll.Listen(0, \"\", ll.GetOwner(), \"\")", sluaResult.textToInsert)
     }
+
+    @Test
+    fun malformedCommaListsPreservePermissiveCountingAndStrictLagParsingSemantics() {
+        // Permissive countCallArguments behavior via ScriptOfflineLinter WRONG_ARG_COUNT:
+        // llSay expects 2 args.
+        val trailingComma = ScriptOfflineLinter.lint("default { state_entry() { llSay(0, ); } }", ScriptLanguage.LSL)
+        assertTrue(
+            "Expected llSay(0, ) to count as 2 args in permissive mode, got $trailingComma",
+            trailingComma.none { it.code == "WRONG_ARG_COUNT" },
+        )
+
+        val leadingComma = ScriptOfflineLinter.lint("default { state_entry() { llSay(, 1); } }", ScriptLanguage.LSL)
+        assertTrue(
+            "Expected llSay(, 1) to count as 2 args in permissive mode, got $leadingComma",
+            leadingComma.none { it.code == "WRONG_ARG_COUNT" },
+        )
+
+        val consecutiveComma = ScriptOfflineLinter.lint("default { state_entry() { llSay(0, , 1); } }", ScriptLanguage.LSL)
+        val consecutiveReason = consecutiveComma.first { it.code == "WRONG_ARG_COUNT" }.reason as ScriptLintReason.WrongArgCount
+        assertEquals(3, consecutiveReason.actualArgs)
+
+        val onlyComma = ScriptOfflineLinter.lint("default { state_entry() { llSay(,); } }", ScriptLanguage.LSL)
+        val onlyCommaReason = onlyComma.first { it.code == "WRONG_ARG_COUNT" }.reason as ScriptLintReason.WrongArgCount
+        assertEquals(0, onlyCommaReason.actualArgs)
+
+        // Strict parseCallArguments behavior via ScriptLagBudgetAnalyzer:
+        // Trailing empty slot is omitted (so llSetTimerEvent(0.1, ) still has 1 arg and emits FastTimerInterval),
+        // while leading or consecutive empty commas return null (no false lag advisory).
+        val strictTrailing = ScriptOfflineLinter.lint(
+            "default { state_entry() { llSetTimerEvent(0.1, ); } }",
+            ScriptLanguage.LSL,
+        )
+        assertTrue(
+            "Expected strict mode to omit trailing empty comma and emit FastTimerInterval, got $strictTrailing",
+            strictTrailing.any { it.reason is ScriptLintReason.FastTimerInterval },
+        )
+
+        val strictLeading = ScriptOfflineLinter.lint(
+            "default { state_entry() { llSetTimerEvent(, 0.1); } }",
+            ScriptLanguage.LSL,
+        )
+        assertTrue(
+            "Expected strict mode to reject leading empty comma, got $strictLeading",
+            strictLeading.none { it.reason is ScriptLintReason.FastTimerInterval },
+        )
+
+        val strictConsecutive = ScriptOfflineLinter.lint(
+            "default { state_entry() { llSetTimerEvent(0.1, , 1); } }",
+            ScriptLanguage.LSL,
+        )
+        assertTrue(
+            "Expected strict mode to reject consecutive empty comma, got $strictConsecutive",
+            strictConsecutive.none { it.reason is ScriptLintReason.FastTimerInterval },
+        )
+
+        val strictOnlyComma = ScriptOfflineLinter.lint(
+            "default { state_entry() { llSetTimerEvent(,); } }",
+            ScriptLanguage.LSL,
+        )
+        assertTrue(
+            "Expected strict mode to reject lone comma, got $strictOnlyComma",
+            strictOnlyComma.none { it.reason is ScriptLintReason.FastTimerInterval },
+        )
+    }
+
+    @Test
+    fun sharedScannersHandleNestedSluaCallbacksLslVectorsAndUnmatchedSluaBlocks() {
+        // Nested SLua callbacks with internal commas, nested if-expressions, property-access keywords,
+        // and repeat/while/for loops across both linter and lag analyzer.
+        val sluaNested = """
+            local items = {}
+            LLEvents.on("listen", function(ch, name, id, msg)
+                local a, b = if ch == 0 then 1 else 2, obj.end
+                local c = obj:function()
+                table.insert(items, msg)
+            end)
+            LLTimers.every(0.2, function()
+                local x, y = 1, 2
+                table.insert(items, x + y)
+            end)
+            repeat
+                ll.Sleep(0.1)
+                table.insert(items, "rep")
+            until done
+            while active do
+                ll.Sleep(0.2)
+            end
+        """.trimIndent()
+        val sluaDiags = ScriptOfflineLinter.lint(sluaNested, ScriptLanguage.SLUA)
+        assertTrue("Expected zero ERROR diagnostics, got $sluaDiags", sluaDiags.none { it.severity == ScriptLintSeverity.ERROR })
+        assertTrue("Expected FastTimerInterval, got $sluaDiags", sluaDiags.any { it.reason is ScriptLintReason.FastTimerInterval })
+        assertEquals(
+            "Expected two TightSleepInLoop warnings (repeat and while), got $sluaDiags",
+            2,
+            sluaDiags.count { it.reason is ScriptLintReason.TightSleepInLoop },
+        )
+        assertEquals(
+            "Expected three UnguardedListGrowth warnings (listen callback, timer callback, repeat loop), got $sluaDiags",
+            3,
+            sluaDiags.count { it.reason is ScriptLintReason.UnguardedListGrowth },
+        )
+
+        // LSL vector commas inside calls must not confuse either argument counting or lag parsing.
+        val lslVectorCall = """
+            default
+            {
+                state_entry()
+                {
+                    llSetText("Vec", <1.0, 2.0, 3.0>, 1.0);
+                    llSensorRepeat((string)<1.0, 2.0, 3.0>, NULL_KEY, AGENT, 20.0, PI, 0.5);
+                }
+            }
+        """.trimIndent()
+        val lslDiags = ScriptOfflineLinter.lint(lslVectorCall, ScriptLanguage.LSL)
+        assertTrue("Expected zero ERROR diagnostics, got $lslDiags", lslDiags.none { it.severity == ScriptLintSeverity.ERROR })
+        assertTrue(
+            "Expected FastSensorRepeatInterval despite vector literal arg, got $lslDiags",
+            lslDiags.any { it.reason is ScriptLintReason.FastSensorRepeatInterval },
+        )
+
+        // `repeat` closed with `end` keeps the `repeat` frame on the stack so both
+        // SluaUnclosedBlock (line 1) and SluaRepeatClosedWithEnd (line 3) are reported.
+        val repeatClosedWithEnd = ScriptOfflineLinter.lint("repeat\n    x = 1\nend", ScriptLanguage.SLUA)
+        assertEquals(
+            listOf(
+                ScriptLintReason.SluaUnclosedBlock(opener = "repeat", expectedCloser = "until"),
+                ScriptLintReason.SluaRepeatClosedWithEnd(repeatLine = 1),
+            ),
+            repeatClosedWithEnd.map { it.reason },
+        )
+
+        // Nested unclosed blocks are all reported (sorted by line/column by ScriptOfflineLinter.lint).
+        val nestedUnclosed = ScriptOfflineLinter.lint("function foo()\n    if cond then\n        while x do", ScriptLanguage.SLUA)
+        assertEquals(
+            listOf(
+                ScriptLintReason.SluaUnclosedBlock(opener = "function", expectedCloser = "end"),
+                ScriptLintReason.SluaUnclosedBlock(opener = "if", expectedCloser = "end"),
+                ScriptLintReason.SluaUnclosedBlock(opener = "while", expectedCloser = "end"),
+            ),
+            nestedUnclosed.map { it.reason },
+        )
+    }
 }

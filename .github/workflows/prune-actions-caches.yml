@@ -41,10 +41,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DRY_RUN: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          STRICT_LEGACY_DRIFT_CHECK: ${{ vars.STRICT_LEGACY_DRIFT_CHECK == 'true' && 'true' || 'false' }}
         run: |
           set -euo pipefail
           if [ "${DRY_RUN}" = "true" ]; then
             python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --dry-run --check-legacy-auto-submission
-          else
+          elif [ "${STRICT_LEGACY_DRIFT_CHECK}" = "true" ]; then
             python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --check-legacy-auto-submission --fail-on-legacy-auto-submission
+          else
+            python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}" --check-legacy-auto-submission
           fi

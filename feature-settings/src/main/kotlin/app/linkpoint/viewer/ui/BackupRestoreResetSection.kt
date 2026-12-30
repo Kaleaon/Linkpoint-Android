@@ -278,10 +278,11 @@ fun BackupRestoreResetSection(
                     .fillMaxWidth()
                     .testTag("settings_backup_status_banner"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (statusIsError) cs.error else cs.onSurface,
+                    color = if (statusIsError) contentCs.error else contentCs.onSurface,
                 )
             }
         }
@@ -359,6 +360,7 @@ fun BackupRestoreResetSection(
             modifier = Modifier.testTag("settings_backup_export_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -374,7 +376,7 @@ fun BackupRestoreResetSection(
                 Text(
                     text = viewerStringResource("settings_backup_export_sheet_desc", "Choose which setting categories to include in the JSON backup file."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = frostedCs.onSurfaceVariant,
                 )
                 SelectAllNoneRow(
                     onSelectAll = { exportSelectedCategories = SettingsCategory.entries.toSet() },
@@ -452,6 +454,7 @@ fun BackupRestoreResetSection(
             modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
+            val innerCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -465,24 +468,26 @@ fun BackupRestoreResetSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = viewerStringResource("settings_backup_restore_sheet_meta", "App v%1\$s · Exported %2\$s · Schema v%3\$d",
+                    text = viewerStringResource(
+                        "settings_backup_restore_sheet_meta",
+                        "App v%1\$s · Exported %2\$s · Schema v%3\$d",
                         doc.appVersion.ifBlank { "—" },
                         doc.exportedAtUtc.ifBlank { "—" },
                         doc.schemaVersion,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = innerCs.onSurfaceVariant,
                 )
                 Text(
                     text = viewerStringResource("settings_backup_restore_sheet_desc", "Review detected categories and choose which ones to apply immediately."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = innerCs.onSurfaceVariant,
                 )
                 if (doc.totalEntryCount == 0) {
                     Text(
                         text = viewerStringResource("settings_backup_restore_empty", "This backup file does not contain any saved setting entries."),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = innerCs.onSurfaceVariant,
                     )
                 } else {
                     SelectAllNoneRow(
@@ -570,6 +575,7 @@ fun BackupRestoreResetSection(
             modifier = Modifier.testTag("settings_backup_reset_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
+            val surfaceCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -585,7 +591,7 @@ fun BackupRestoreResetSection(
                 Text(
                     text = viewerStringResource("settings_backup_reset_sheet_desc", "Choose specific categories or reset all viewer settings to defaults. Disk caches and Keystore passwords are preserved."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = surfaceCs.onSurfaceVariant,
                 )
                 ThemedCheckboxRow(
                     title = viewerStringResource("settings_backup_reset_all_option", "All Viewer Settings"),

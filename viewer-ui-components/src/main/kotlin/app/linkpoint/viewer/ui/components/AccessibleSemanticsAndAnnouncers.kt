@@ -41,6 +41,8 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointMotion
+import app.linkpoint.viewer.theme.ResolvedMotionTokens
 import kotlin.math.roundToInt
 
 /**
@@ -85,6 +87,27 @@ fun rememberReducedMotionEnabled(): Boolean {
         animatorDurationScale = animatorScale,
         inAppReduceMotion = inAppReduceMotion,
     )
+}
+
+/**
+ * Resolves effective [ResolvedMotionTokens] by combining [LocalLinkpointMotion] with live
+ * [rememberReducedMotionEnabled] (and optional caller-supplied [reducedMotionOverride]).
+ *
+ * Returns [ResolvedMotionTokens.collapsed] whenever either the theme motion tokens are already
+ * collapsed (for example `MotionProfile.REDUCED` or `UiEffectsState.powerOrThermalSuspended`)
+ * or live system/in-app reduced motion is active.
+ */
+@Composable
+fun rememberEffectiveLinkpointMotion(
+    reducedMotionOverride: Boolean = false,
+): ResolvedMotionTokens {
+    val reducedMotion = reducedMotionOverride || rememberReducedMotionEnabled()
+    val themeMotion = LocalLinkpointMotion.current
+    return if (reducedMotion && !themeMotion.isMotionCollapsed) {
+        themeMotion.collapsed()
+    } else {
+        themeMotion
+    }
 }
 
 /**

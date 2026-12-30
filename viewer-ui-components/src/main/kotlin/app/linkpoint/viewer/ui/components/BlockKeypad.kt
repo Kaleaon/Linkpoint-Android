@@ -452,7 +452,6 @@ fun BlockKeypadDialog(
     clampToMax: Boolean = false,
     presetPrefix: String = "",
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val locale = LocalConfiguration.current.locales.get(0)
@@ -570,13 +569,14 @@ fun BlockKeypadDialog(
             }
         },
         confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
             ThemedButton(
                 enabled = canConfirm,
                 onClick = confirmDraft,
                 contentPadding = actionButtonPadding,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.primary,
-                    contentColor = cs.onPrimary,
+                    containerColor = contentCs.primary,
+                    contentColor = contentCs.onPrimary,
                 ),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -666,7 +666,6 @@ fun BlockKeypadDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val keypadActive = LocalKeypadMode.current.isKeypadActive
@@ -810,13 +809,14 @@ fun BlockKeypadDialog(
             }
         },
         confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
             ThemedButton(
                 enabled = canConfirm,
                 onClick = confirmCoordinates,
                 contentPadding = actionButtonPadding,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.primary,
-                    contentColor = cs.onPrimary,
+                    containerColor = contentCs.primary,
+                    contentColor = contentCs.onPrimary,
                 ),
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -826,6 +826,7 @@ fun BlockKeypadDialog(
             }
         },
     ) {
+        val frostedCs = MaterialTheme.colorScheme
         CompositionLocalProvider(LocalDensity provides hostDensity) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -888,7 +889,7 @@ fun BlockKeypadDialog(
                     Text(
                         text = viewerStringResource("teleport_keypad_presets_label", "Quick presets"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = frostedCs.onSurfaceVariant,
                     )
                 }
                 BlockKeypadPresetRow(
@@ -992,6 +993,7 @@ private fun BlockKeypadReadoutWell(
         borderColor = if (outOfBounds) cs.error else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1026,7 +1028,7 @@ private fun BlockKeypadReadoutWell(
                                 fontFamily = monoFont,
                                 fontWeight = FontWeight.Medium,
                             ),
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .semantics { hideFromAccessibility() }
                                 .testTag("block_keypad_unit"),
@@ -1057,7 +1059,7 @@ private fun BlockKeypadReadoutWell(
                                     fontFamily = monoFont,
                                     fontWeight = FontWeight.Medium,
                                 ),
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier
                                     .semantics { hideFromAccessibility() }
                                     .testTag("block_keypad_unit"),
@@ -1070,7 +1072,7 @@ private fun BlockKeypadReadoutWell(
                     Text(
                         text = boundsErrorText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointAssertiveAlert()

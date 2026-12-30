@@ -314,7 +314,7 @@ class InventoryBoundedUiProjectionTest {
                 ),
             ),
             SourceGuardrail(
-                fileName = "GroupsScreen.kt",
+                fileName = "PostGroupNoticeDialog.kt",
                 required = listOf(
                     "PostGroupNoticeDialog must open GroupNoticeAttachmentPickerSheet" to
                         "GroupNoticeAttachmentPickerSheet(",

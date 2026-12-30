@@ -934,6 +934,7 @@ internal fun PbrPackUploadSummaryCard(
             .fillMaxWidth()
             .testTag("upload_pbr_pack_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -944,7 +945,7 @@ internal fun PbrPackUploadSummaryCard(
                 text = stringResource(R.string.upload_pbr_pack_card_title),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             for (slot in PbrPackMapSlot.entries) {
                 val confirmedId = pack.confirmedTextureIds[slot]
@@ -958,7 +959,7 @@ internal fun PbrPackUploadSummaryCard(
                     Text(
                         text = "$mapLabel · ${AssetUploadLogic.formatByteSize(bytesSize)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     Text(
                         text = if (confirmedId != null) {
@@ -967,7 +968,7 @@ internal fun PbrPackUploadSummaryCard(
                             stringResource(R.string.upload_pbr_map_pending)
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (confirmedId != null) lp.ok else cs.onSurfaceVariant,
+                        color = if (confirmedId != null) lp.ok else contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -983,7 +984,7 @@ internal fun PbrPackUploadSummaryCard(
                     Text(
                         text = applyAfterLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     ThemedSwitch(

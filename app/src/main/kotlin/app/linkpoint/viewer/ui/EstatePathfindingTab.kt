@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -199,6 +200,7 @@ internal fun EstatePathfindingTabContent(
                     .linkpointPoliteStatus()
                     .testTag("pathfinding_unavailable_banner"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
@@ -206,13 +208,13 @@ internal fun EstatePathfindingTabContent(
                     Text(
                         text = stringResource(R.string.settings_estate_pathfinding_unavailable_title),
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.linkpointHeading(),
                     )
                     Text(
                         text = stringResource(R.string.settings_estate_pathfinding_unavailable_body),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -310,7 +312,7 @@ internal fun EstatePathfindingTabContent(
                     )
                 }
 
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
                     label = { Text(stringResource(R.string.settings_estate_pathfinding_filter_placeholder)) },
@@ -330,10 +332,11 @@ internal fun EstatePathfindingTabContent(
                             .linkpointPoliteStatus()
                             .testTag("pathfinding_linksets_empty"),
                     ) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Text(
                             text = stringResource(R.string.settings_estate_pathfinding_linksets_empty),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = frostedCs.onSurfaceVariant,
                             modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                         )
                     }
@@ -359,6 +362,7 @@ internal fun EstatePathfindingTabContent(
                         .fillMaxWidth()
                         .testTag("pathfinding_terrain_walkability_bar"),
                 ) {
+                    val innerCs = MaterialTheme.colorScheme
                     AdaptiveCompactEntityHeader(
                         horizontalSpacing = density.itemSpacing,
                         modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
@@ -367,7 +371,7 @@ internal fun EstatePathfindingTabContent(
                                 Text(
                                     text = stringResource(R.string.settings_estate_pathfinding_terrain_walkability),
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = cs.onSurface,
+                                    color = innerCs.onSurface,
                                     modifier = Modifier.linkpointHeading(),
                                 )
                                 Text(
@@ -379,7 +383,7 @@ internal fun EstatePathfindingTabContent(
                                         terrainWalkability.d,
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = innerCs.onSurfaceVariant,
                                     modifier = Modifier.testTag("pathfinding_terrain_walkability_values"),
                                 )
                             }
@@ -413,10 +417,11 @@ internal fun EstatePathfindingTabContent(
                             .linkpointPoliteStatus()
                             .testTag("pathfinding_characters_empty"),
                     ) {
+                        val surfaceCs = MaterialTheme.colorScheme
                         Text(
                             text = stringResource(R.string.settings_estate_pathfinding_characters_empty),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = surfaceCs.onSurfaceVariant,
                             modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                         )
                     }
@@ -729,6 +734,7 @@ private fun PathfindingNavMeshStatusBanner(
             .linkpointPoliteStatus(mergeDescendants = false)
             .testTag("pathfinding_navmesh_banner"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         AdaptiveCompactEntityHeader(
             horizontalSpacing = density.itemSpacing,
             modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
@@ -742,7 +748,7 @@ private fun PathfindingNavMeshStatusBanner(
                             Icon(
                                 imageVector = LinkpointIcons.Status.Warning,
                                 contentDescription = null,
-                                tint = cs.tertiary,
+                                tint = contentCs.tertiary,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -758,7 +764,7 @@ private fun PathfindingNavMeshStatusBanner(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 }
             },
@@ -796,6 +802,7 @@ private fun PathfindingLinksetCard(
             .fillMaxWidth()
             .testTag("pathfinding_linkset_card_${linkset.objectId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             modifier = Modifier
@@ -809,7 +816,7 @@ private fun PathfindingLinksetCard(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -820,7 +827,7 @@ private fun PathfindingLinksetCard(
                                 ownerName,
                             ),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -855,7 +862,7 @@ private fun PathfindingLinksetCard(
                         linkset.walkability.d,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }
@@ -893,6 +900,7 @@ private fun PathfindingCharacterCard(
             .fillMaxWidth()
             .testTag("pathfinding_character_card_${character.objectId}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
             modifier = Modifier
@@ -907,7 +915,7 @@ private fun PathfindingCharacterCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -916,14 +924,14 @@ private fun PathfindingCharacterCard(
                 Text(
                     text = stringResource(R.string.settings_estate_pathfinding_character_cpu, cpuFormatted),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = contentCs.primary,
                     modifier = Modifier.testTag("pathfinding_character_cpu_${character.objectId}"),
                 )
             }
             Text(
                 text = stringResource(R.string.settings_estate_pathfinding_character_owner, ownerName),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -935,7 +943,7 @@ private fun PathfindingCharacterCard(
                     radiusFormatted,
                 ),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("pathfinding_character_capsule_${character.objectId}"),
             )
             ThemedFlowActionRow(horizontalSpacing = 8.dp) {
@@ -954,7 +962,7 @@ private fun PathfindingCharacterCard(
                     enabled = isConnected && hasLocalId,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = cs.error,
+                        contentColor = contentCs.error,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -967,7 +975,7 @@ private fun PathfindingCharacterCard(
                     enabled = isConnected && hasLocalId,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = cs.error,
+                        contentColor = contentCs.error,
                     ),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)

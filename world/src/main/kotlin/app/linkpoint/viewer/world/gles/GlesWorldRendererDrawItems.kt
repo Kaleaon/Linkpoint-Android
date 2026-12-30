@@ -27,7 +27,6 @@ import app.linkpoint.viewer.world.AvatarSilhouetteBindingLogic
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.isClassicAvatarSkinFace
 import app.linkpoint.viewer.world.isNonPbrBomSkinFace
-import app.linkpoint.viewer.world.isPbrDiffuseTransmissionSubsurfaceFace
 import app.linkpoint.viewer.world.resolveEffectiveLegacyBumpiness
 import app.linkpoint.viewer.world.resolveRlvaClassicAvatarTextureId
 import app.linkpoint.viewer.world.resolveRlvaEffectiveMediaId
@@ -69,6 +68,8 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
     val faceTextures = arrayOfNulls<GlesTexture>(faceCount)
     val faceTexIds = arrayOfNulls<UUID>(faceCount)
     val faceHidden = BooleanArray(faceCount)
+    val faceReflectionOnly = BooleanArray(faceCount)
+    val retainMouselookHeadForReflections = reflectionCulling.hasAnyActivePass
     var anyPendingBodyTex = false
 
     val selfBomOverride: ((Int) -> UUID?)? = if (d.isSelfAvatar) session.localTextures::resolveBomOverride else null
@@ -83,7 +84,10 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
             bakedSlot = bakedSlot,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
         )
-        val bomHidden = !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || mouselookHeadHidden)
+        val keepHeadForReflections = mouselookHeadHidden && retainMouselookHeadForReflections
+        val bomHidden =
+            !isJelly && (avatarTracker.isClassicSlotHidden(localId, bakedSlot) || (mouselookHeadHidden && !keepHeadForReflections))
+        faceReflectionOnly[i] = !isJelly && keepHeadForReflections && !bomHidden
         val rawBakedId = AvatarAppearanceResolver.bakedTextureFor(bakedSlot, avatarAppState, o.textures, selfBomOverride)
         val resolved = AvatarAppearanceResolver.resolveTexture(rawBakedId, avatarAppState, o.textures, selfBomOverride)
         val effectiveTexId = resolveRlvaClassicAvatarTextureId(
@@ -201,6 +205,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                     localSortCenterY = localSortCenterY,
                     localSortCenterZ = localSortCenterZ,
                     dynamicLocalSortCenter = dynamicSortCenter,
+                    reflectionOnly = faceReflectionOnly[i],
                 )
         }
         return true
@@ -284,6 +289,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                 localSortCenterY = localSortCenterY,
                 localSortCenterZ = localSortCenterZ,
                 dynamicLocalSortCenter = dynamicSortCenter,
+                reflectionOnly = faceReflectionOnly[i],
             )
         if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
             outItems +=
@@ -312,6 +318,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                     localSortCenterY = localSortCenterY,
                     localSortCenterZ = localSortCenterZ,
                     dynamicLocalSortCenter = dynamicSortCenter,
+                    reflectionOnly = faceReflectionOnly[i],
                 )
         }
     }
@@ -1258,7 +1265,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             !isJelly &&
                 !isTransparent &&
                 resolvedFaceMat.diffuseTransmissionSubsurface &&
-                isPbrDiffuseTransmissionSubsurfaceFace(
+                isGlesPbrDiffuseTransmissionSubsurfaceFace(
                     pbr = pbr,
                     hud = false,
                     fullbright = fullbright,

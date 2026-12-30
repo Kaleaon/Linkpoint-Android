@@ -35,8 +35,8 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 @Composable
@@ -73,7 +73,7 @@ internal fun ColumnScope.PlacesHistoryTabContent(
             }
         }
         item(key = "places_history_search") {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = historySearchQuery,
                 onValueChange = onHistorySearchQueryChange,
                 modifier = Modifier

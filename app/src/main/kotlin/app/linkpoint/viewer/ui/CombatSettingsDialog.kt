@@ -118,7 +118,6 @@ internal fun CombatSettingsDialogContent(
     onApply: (RegionCombatSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val supportsCombat2 = initialSettings.supportsCombat2
     val canEditCombat2 = canEdit && supportsCombat2
@@ -150,6 +149,7 @@ internal fun CombatSettingsDialogContent(
         closeTestTag = "combat_settings_close_btn",
         modifier = modifier.testTag("combat_settings_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             modifier = Modifier.fillMaxWidth(),
@@ -201,7 +201,7 @@ internal fun CombatSettingsDialogContent(
             Text(
                 text = stringResource(R.string.combat_settings_on_death_label),
                 style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier
                     .linkpointHeading()
                     .testTag("combat_settings_on_death_heading"),

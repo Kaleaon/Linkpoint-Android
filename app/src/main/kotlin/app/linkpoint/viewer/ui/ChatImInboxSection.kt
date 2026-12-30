@@ -262,7 +262,6 @@ internal fun ChatImInboxSection(
             val blocked = thread.peerId in mutedIds
             val friend = friendsById[thread.peerId]
             val timestampText = formatInboxRowTimestamp(thread.lastTimestampMs, chatDisplayPrefs.showChatTimestamps)
-            val cs = MaterialTheme.colorScheme
             val lp = LocalLinkpoint.current
             ThemedCard(
                 modifier = Modifier
@@ -271,6 +270,7 @@ internal fun ChatImInboxSection(
                 onClick = { onOpenImThread(thread.peerId, displayName) },
                 contentPadding = PaddingValues(),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 SafeListItem(
                     containerColor = Color.Transparent,
                     leadingContent = {
@@ -283,21 +283,21 @@ internal fun ChatImInboxSection(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(LocalLinkpointLook.current.badgeShape)
-                                    .background(cs.surfaceContainerHigh),
+                                    .background(contentCs.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Avatar.ResidentRound,
                                     contentDescription = null,
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
                             if (blocked || friend != null) {
                                 val markerColor = when {
-                                    blocked -> cs.error
+                                    blocked -> contentCs.error
                                     friend?.online == true -> lp.ok
-                                    else -> cs.outlineVariant
+                                    else -> contentCs.outlineVariant
                                 }
                                 val markerCd = stringResource(
                                     when {
@@ -314,7 +314,7 @@ internal fun ChatImInboxSection(
                                 RadarMarkerIcon(
                                     kind = if (blocked) RadarMarkerKind.BLOCKED else RadarMarkerKind.FRIEND,
                                     color = markerColor,
-                                    outlineColor = if (blocked) cs.error else cs.onSurfaceVariant,
+                                    outlineColor = if (blocked) contentCs.error else contentCs.onSurfaceVariant,
                                     filled = friend?.online == true,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
@@ -351,8 +351,8 @@ internal fun ChatImInboxSection(
                                     val lureCd = stringResource(R.string.social_chat_teleport_offer)
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
-                                        containerColor = cs.secondaryContainer,
-                                        borderColor = cs.secondary,
+                                        containerColor = contentCs.secondaryContainer,
+                                        borderColor = contentCs.secondary,
                                         modifier = Modifier
                                             .semantics(mergeDescendants = true) {
                                                 contentDescription = lureCd
@@ -362,7 +362,7 @@ internal fun ChatImInboxSection(
                                         Text(
                                             text = stringResource(R.string.social_chat_im_pending_tp_badge),
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = cs.onSecondaryContainer,
+                                            color = contentCs.onSecondaryContainer,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(
@@ -377,7 +377,7 @@ internal fun ChatImInboxSection(
                                 Text(
                                     text = timestampText,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.testTag("im_thread_timestamp_${thread.peerId}"),

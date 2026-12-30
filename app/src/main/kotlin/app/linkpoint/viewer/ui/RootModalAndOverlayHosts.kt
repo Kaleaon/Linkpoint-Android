@@ -350,20 +350,21 @@ internal fun UriChatCommandConfirmDialog(host: ViewerHost) {
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = stringResource(R.string.uri_chat_confirm_body, cmd.channel),
             style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
         )
         ThemedSurface(
             shape = LocalLinkpointLook.current.cardShape,
-            containerColor = cs.surfaceContainerLowest,
+            containerColor = contentCs.surfaceContainerLowest,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 text = cmd.message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
             )
         }
@@ -443,6 +444,7 @@ internal fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = stringResource(
                 R.string.event_reminder_cross_grid_body,
@@ -450,7 +452,7 @@ internal fun CrossGridReminderTeleportConfirmDialog(host: ViewerHost) {
                 activeGrid.label,
             ),
             style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurface,
+            color = contentCs.onSurface,
         )
     }
 }

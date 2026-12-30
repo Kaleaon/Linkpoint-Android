@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CheckboxControlStyle
@@ -60,6 +62,7 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
@@ -77,6 +80,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveTerminalCheckboxForegroundColor
@@ -85,12 +89,15 @@ import app.linkpoint.viewer.ui.components.resolveTerminalSwitchForegroundColor
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedDialogFooterChrome
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedTextFieldColors
 import app.linkpoint.viewer.ui.components.resolveThemedTextFieldOutlineBorderThickness
 import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
 import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -771,6 +778,268 @@ class TerminalShellAndControlsComposeRobolectricTest {
         composeRule.onNodeWithTag("skin_checkbox_terminal", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("skin_radio_terminal", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("skin_slider_thumb_terminal", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun terminalWorldMapOverlaysCanvasTilesAndMinimapUsePrimaryWireframeBordersInStandardAndHighContrast() {
+        for (highContrast in listOf(false, true)) {
+            val expectedWidth = if (highContrast) 2.dp else 1.dp
+            val expectedContrastFloor = if (highContrast) {
+                LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+            } else {
+                ColorContrast.WCAG_AA_CHROME
+            }
+
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, scheme = cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = highContrast)
+                val expectedWireframeBorder = look.viewportOverlayBorder
+                assertNotNull("${palette.key} (hc=$highContrast) viewportOverlayBorder", expectedWireframeBorder)
+                assertEquals("${palette.key} (hc=$highContrast) viewportOverlayBorder width", expectedWidth, expectedWireframeBorder!!.width)
+                val expectedWireframeColor = (expectedWireframeBorder.brush as SolidColor).value
+
+                // Seven World Map overlays omit borderColor so they inherit look.viewportOverlayBorder.
+                val (overlayStyle, _) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = cs.hudOverlaySurface(look),
+                    borderColor = null,
+                )
+                assertNotNull("${palette.key} (hc=$highContrast) overlay style border", overlayStyle.border)
+                assertEquals("${palette.key} (hc=$highContrast) overlay border width", expectedWidth, overlayStyle.border!!.width)
+                assertEquals(
+                    "${palette.key} (hc=$highContrast) overlay border color must match Terminal primary wireframe token",
+                    expectedWireframeColor,
+                    (overlayStyle.border!!.brush as SolidColor).value,
+                )
+                assertTrue(
+                    "${palette.key} (hc=$highContrast) overlay border contrast",
+                    ColorContrast.compositedContrastRatio(expectedWireframeColor, look.cardContrastSurface) >= expectedContrastFloor,
+                )
+
+                // Error overlay retains semantic error border rather than Terminal primary wireframe.
+                val (errorOverlayStyle, _) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = cs.hudOverlaySurface(look),
+                    borderColor = cs.error,
+                )
+                assertNotNull("${palette.key} (hc=$highContrast) error overlay border", errorOverlayStyle.border)
+                assertEquals("${palette.key} (hc=$highContrast) error overlay border width", expectedWidth, errorOverlayStyle.border!!.width)
+                if (cs.error != cs.primary) {
+                    assertNotEquals(
+                        "${palette.key} (hc=$highContrast) error overlay must stay distinct from primary wireframe border",
+                        expectedWireframeColor,
+                        (errorOverlayStyle.border!!.brush as SolidColor).value,
+                    )
+                }
+
+                // World Map canvas routes through Terminal's primary wireframe border token.
+                val terminalCanvasColor = resolveWorldMapCanvasBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isPipBoy = false,
+                    pipBoyAccent = Color.Green,
+                )
+                assertEquals(
+                    "${palette.key} (hc=$highContrast) Terminal canvas border must use primary wireframe token",
+                    expectedWireframeColor,
+                    terminalCanvasColor,
+                )
+                assertEquals(
+                    "${palette.key} (hc=$highContrast) Pip-Boy canvas border must preserve pipBoyAccent",
+                    Color.Green,
+                    resolveWorldMapCanvasBorderColor(
+                        look = look,
+                        colorScheme = cs,
+                        isPipBoy = true,
+                        pipBoyAccent = Color.Green,
+                    ),
+                )
+
+                // World Map tiles: current uses full cs.primary, non-current uses dimmed primary wireframe hue.
+                val currentTileColor = resolveWorldMapTileBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isCurrent = true,
+                )
+                val nonCurrentTileColor = resolveWorldMapTileBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isCurrent = false,
+                )
+                assertEquals("${palette.key} (hc=$highContrast) current tile border", cs.primary, currentTileColor)
+                assertEquals(
+                    "${palette.key} (hc=$highContrast) non-current tile border must use Terminal primary hue",
+                    expectedWireframeColor.copy(alpha = 0.55f),
+                    nonCurrentTileColor,
+                )
+                assertNotEquals(
+                    "${palette.key} (hc=$highContrast) current and non-current Terminal tiles must stay visually distinct",
+                    currentTileColor,
+                    nonCurrentTileColor,
+                )
+                val resolvedNonCurrentTileSpec = resolveThemedBorderSpec(
+                    look = look,
+                    color = nonCurrentTileColor,
+                    width = resolveWorldMapTileBorderWidth(look = look, isCurrent = false),
+                    shape = RectangleShape,
+                )
+                assertEquals("${palette.key} (hc=$highContrast) non-current tile border width", expectedWidth, resolvedNonCurrentTileSpec.width)
+                assertTrue(
+                    "${palette.key} (hc=$highContrast) non-current tile border contrast",
+                    ColorContrast.compositedContrastRatio(resolvedNonCurrentTileSpec.color, look.cardContrastSurface) >= expectedContrastFloor,
+                )
+
+                // Minimap status chip inherits viewportOverlayBorder when healthy and preserves
+                // semantic secondary border on CDN_UNREACHABLE; MapMiniReadout uses look.cardBorder.
+                val (miniWarnOverlayStyle, _) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = cs,
+                    glassEnabled = false,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                    containerColor = cs.hudOverlaySurface(look),
+                    borderColor = cs.secondary,
+                )
+                assertNotNull("${palette.key} (hc=$highContrast) minimap warning overlay border", miniWarnOverlayStyle.border)
+                assertEquals("${palette.key} (hc=$highContrast) minimap warning overlay border width", expectedWidth, miniWarnOverlayStyle.border!!.width)
+                assertNotNull("${palette.key} (hc=$highContrast) Terminal minimap readout cardBorder", look.cardBorder)
+                assertEquals("${palette.key} (hc=$highContrast) Terminal minimap readout cardBorder width", expectedWidth, look.cardBorder!!.width)
+                assertEquals(
+                    "${palette.key} (hc=$highContrast) Terminal minimap readout cardBorder color",
+                    expectedWireframeColor,
+                    (look.cardBorder!!.brush as SolidColor).value,
+                )
+            }
+
+            // Non-Terminal packs preserve outlineVariant canvas/tile borders.
+            for (nonTerminalPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.METRO, LayoutPacks.BRUTALIST)) {
+                val cs = buildLinkpointColorScheme(darkPalette, nonTerminalPack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(darkPalette, nonTerminalPack, scheme = cs, highContrast = highContrast)
+                val look = LookResolver.resolve(nonTerminalPack, cs, extra, highContrast = highContrast)
+
+                assertEquals(
+                    "${nonTerminalPack.key} (hc=$highContrast) canvas border must preserve outlineVariant",
+                    cs.outlineVariant,
+                    resolveWorldMapCanvasBorderColor(
+                        look = look,
+                        colorScheme = cs,
+                        isPipBoy = false,
+                        pipBoyAccent = Color.Green,
+                    ),
+                )
+                assertEquals(
+                    "${nonTerminalPack.key} (hc=$highContrast) non-current tile border must preserve outlineVariant",
+                    cs.outlineVariant,
+                    resolveWorldMapTileBorderColor(
+                        look = look,
+                        colorScheme = cs,
+                        isCurrent = false,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun terminalWorldMapOverlaysAndMinimapComposeInStandardAndHighContrast() {
+        var highContrast by mutableStateOf(false)
+        val agentPositionFlow = MutableStateFlow<app.linkpoint.core.scene.Vec3?>(null)
+        val headingDegreesFlow = MutableStateFlow<Int?>(90)
+        val drawDistanceMetersFlow = MutableStateFlow(128f)
+        val nearbyFlow = MutableStateFlow<List<app.linkpoint.core.model.NearbyAvatar>>(emptyList())
+        val sampleBlock = MapBlockInfo(
+            x = 1001,
+            y = 1000,
+            name = "Morris",
+            access = 13,
+            regionFlags = 0L,
+            waterHeight = 20,
+            agents = 4,
+            mapImageId = java.util.UUID(0L, 0L),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDecorativeMotionAllowed provides false,
+                LocalReduceMotionPreference provides true,
+            ) {
+                LinkpointTheme(
+                    palette = darkPalette,
+                    layout = LayoutPacks.TERMINAL,
+                    highContrastOverride = highContrast,
+                ) {
+                    Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                        WorldMapFloatingSearchBar(
+                            destination = "Morris",
+                            parsedDestination = null,
+                            parsedLocalCoordinates = null,
+                            isConnected = true,
+                            isSearching = false,
+                            onDestinationChange = {},
+                            onFind = {},
+                            onImeSearch = {},
+                        )
+                        WorldMapFloatingSearchResultsOverlay(
+                            isSearching = false,
+                            searchError = null,
+                            searchResults = listOf(sampleBlock),
+                            lastSearchQuery = "Morris",
+                            selectedTarget = null,
+                            onSelectResult = {},
+                        )
+                        WorldMapAdaptiveZoomStack(
+                            layout = MapScreenAccessibility.MapZoomStackLayout.HORIZONTAL,
+                            onZoomIn = {},
+                            onZoomOut = {},
+                            onRecenter = {},
+                            onOpenControls = {},
+                        )
+                        WorldMapDirectionalPanBar(
+                            onPanWest = {},
+                            onPanNorth = {},
+                            onPanSouth = {},
+                            onPanEast = {},
+                        )
+                        MapMiniReadout(
+                            regionName = "Ahern",
+                            agentPositionFlow = agentPositionFlow,
+                            headingDegreesFlow = headingDegreesFlow,
+                            drawDistanceMetersFlow = drawDistanceMetersFlow,
+                            hideLocation = false,
+                            showFooter = false,
+                        )
+                        WorldMapMiniStatusChip(
+                            drawDistanceMetersFlow = drawDistanceMetersFlow,
+                            nearbyFlow = nearbyFlow,
+                            tileStatus = WorldMapTileStatus.LIVE,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("map_floating_search_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_search_results_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_zoom_stack").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_pan_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_status_chip").assertIsDisplayed()
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("map_floating_search_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_search_results_list").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_zoom_stack").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_pan_bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_readout").assertIsDisplayed()
+        composeRule.onNodeWithTag("map_mini_status_chip").assertIsDisplayed()
     }
 
     @Test

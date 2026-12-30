@@ -92,9 +92,12 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
@@ -104,7 +107,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveViewportBoundedCanvasMaxHeight
-import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -187,7 +189,6 @@ internal fun AlphaBodyMapSheet(
             host.session.canSaveWearableInPlace(WearableType.ALPHA, itemId)
     },
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val context = LocalContext.current
@@ -342,6 +343,7 @@ internal fun AlphaBodyMapSheet(
         sheetState = sheetState,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -380,7 +382,7 @@ internal fun AlphaBodyMapSheet(
                         text = stringResource(R.string.alpha_body_map_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -451,61 +453,28 @@ internal fun AlphaBodyMapSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
-                        containerColor = cs.surfaceContainerLow,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .selectableGroup()
-                                .testTag("alpha_body_map_view_toggle"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AlphaBodyView.entries.forEach { view ->
-                                val selected = state.activeView == view
-                                val tabBg = when {
-                                    saving && selected -> stateTokens.chipDisabledSelectedContainerColor
-                                    saving -> stateTokens.chipDisabledContainerColor
-                                    selected -> cs.surfaceContainerHigh
-                                    else -> cs.surfaceContainerLow
-                                }
-                                val tabTextColor = when {
-                                    saving && selected -> stateTokens.chipDisabledSelectedContentColor
-                                    saving -> stateTokens.chipDisabledContentColor
-                                    selected -> cs.primary
-                                    else -> cs.onSurfaceVariant
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
-                                        .clip(look.tileShape)
-                                        .background(tabBg)
-                                        .themedAudioSelectable(
-                                            selected = selected,
-                                            enabled = !saving,
-                                            role = Role.Tab,
-                                            shape = look.tileShape,
-                                            stateTokens = stateTokens,
-                                            onClick = {
-                                                state = state.withView(view)
-                                                focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(view, focusedZone)
-                                            },
-                                        )
-                                        .padding(horizontal = density.controlHorizontalPadding)
-                                        .testTag("alpha_body_map_view_${view.name.lowercase()}"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(view.labelRes()),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = tabTextColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ThemedSegmentedSelector(
+                        options = AlphaBodyView.entries.map { view ->
+                            ThemedSegmentedOption(
+                                value = view,
+                                label = stringResource(view.labelRes()),
+                                enabled = !saving,
+                                testTag = "alpha_body_map_view_${view.name.lowercase()}",
+                            )
+                        },
+                        selectedValue = state.activeView,
+                        onSelect = { view ->
+                            state = state.withView(view)
+                            focusedZone = SecondLifeAlphaZoneMap.coerceZoneForView(view, focusedZone)
+                        },
+                        role = Role.Tab,
+                        fillMaxWidth = false,
+                        compact = true,
+                        minTouchTargetHeight = 48.dp,
+                        rowTestTag = "alpha_body_map_view_toggle",
+                        sound = UiInteractionSound.SELECTION_TICK,
+                        drawBottomHairline = false,
+                    )
 
                     val mirrorInteractionSource = remember { MutableInteractionSource() }
                     val mirrorHovered by mirrorInteractionSource.collectIsHoveredAsState()
@@ -531,7 +500,7 @@ internal fun AlphaBodyMapSheet(
                         Text(
                             text = stringResource(R.string.alpha_body_map_mirror_lr),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (saving) stateTokens.listRowDisabledTitleColor else cs.onSurfaceVariant,
+                            color = if (saving) stateTokens.listRowDisabledTitleColor else contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -559,14 +528,14 @@ internal fun AlphaBodyMapSheet(
                     stringResource(state.activeView.labelRes()),
                     hiddenZonesSummary,
                 )
-                val visibleFill = cs.surfaceContainer
-                val visibleStroke = cs.outlineVariant
-                val hiddenFill = cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                val hiddenHatch = cs.primary.copy(alpha = 0.55f)
-                val hiddenStroke = cs.primary
-                val axisColor = cs.outlineVariant
-                val focusCursorHalo = cs.surface
-                val focusCursorRing = cs.tertiary
+                val visibleFill = contentCs.surfaceContainer
+                val visibleStroke = contentCs.outlineVariant
+                val hiddenFill = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+                val hiddenHatch = contentCs.primary.copy(alpha = 0.55f)
+                val hiddenStroke = contentCs.primary
+                val axisColor = contentCs.outlineVariant
+                val focusCursorHalo = contentCs.surface
+                val focusCursorRing = contentCs.tertiary
                 val polygons = remember(state.activeView) {
                     SecondLifeAlphaZoneMap.silhouettePolygonsFor(state.activeView)
                 }
@@ -836,7 +805,7 @@ internal fun AlphaBodyMapSheet(
                             text = stringResource(channel.labelRes()),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .linkpointHeading()
                                 .testTag("alpha_body_map_zone_group_${channel.name.lowercase()}"),
@@ -911,7 +880,7 @@ internal fun AlphaBodyMapSheet(
                         Text(
                             text = channelSummaryText,
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -927,13 +896,13 @@ internal fun AlphaBodyMapSheet(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(look.hudStatusIndicatorShape)
-                                        .background(cs.primary),
+                                        .background(contentCs.primary),
                                 )
                             }
                             Text(
                                 text = previewStatusText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -945,7 +914,7 @@ internal fun AlphaBodyMapSheet(
                     Text(
                         text = stringResource(R.string.alpha_body_map_disconnected_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("alpha_body_map_disconnected_hint"),
                     )
                 }
@@ -953,7 +922,7 @@ internal fun AlphaBodyMapSheet(
                     Text(
                         text = err,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier
                             .linkpointAssertiveAlert(err)
                             .testTag("alpha_body_map_error"),
@@ -1209,6 +1178,7 @@ internal fun AlphaBodyMapSheet(
                 }
             },
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -1226,7 +1196,7 @@ internal fun AlphaBodyMapSheet(
                 Text(
                     text = stringResource(R.string.alpha_body_map_upload_channels_label, channelSummaryText),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = frostedCs.onSurface,
                     modifier = Modifier.testTag("alpha_body_map_confirm_channels"),
                 )
                 if (validCachedUploads.isNotEmpty()) {
@@ -1236,7 +1206,7 @@ internal fun AlphaBodyMapSheet(
                             cachedChannelSummaryText,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = frostedCs.onSurfaceVariant,
                         modifier = Modifier.testTag("alpha_body_map_confirm_cached_channels"),
                     )
                 }
@@ -1266,14 +1236,14 @@ internal fun AlphaBodyMapSheet(
                             Text(
                                 text = activeQuoteStatus,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = frostedCs.onSurfaceVariant,
                             )
                         }
                     } else {
                         Text(
                             text = activeQuoteStatus,
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.primary,
+                            color = frostedCs.primary,
                             modifier = Modifier.testTag("alpha_body_map_confirm_cost"),
                         )
                     }
