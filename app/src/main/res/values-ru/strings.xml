@@ -272,6 +272,16 @@
     <string name="core_appearance_success_synced_to_grid">Внешность синхронизирована с гридом</string>
     <string name="core_appearance_upload_shape">Загрузка формы в грид…</string>
     <string name="core_appearance_upload_wearable">Загрузка: %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Тест персонажа заблокирован активными ограничениями RLVa.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Тест персонажа заблокирован RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Тест персонажа завершён: применён %1$s и обновлён внешний вид.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Тест персонажа завершён: сохранена копия \"%2$s\", применён %1$s и обновлён внешний вид.</string>
+    <string name="core_avatar_health_character_test_failed">Тест персонажа завершился ошибкой; текущий наряд не изменён.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Ошибка теста персонажа: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Сброс на женский аватар по умолчанию…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Сброс на мужской аватар по умолчанию…</string>
+    <string name="core_avatar_health_character_test_missing_female">Не удалось найти стандартный женский стартовый аватар в Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Не удалось найти стандартный мужской стартовый аватар в Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Полный сброс аватара завершён.</string>
     <string name="core_avatar_health_no_animation_selected">Анимация не выбрана.</string>
     <string name="core_avatar_health_offline">Не в сети — сначала подключитесь к региону.</string>

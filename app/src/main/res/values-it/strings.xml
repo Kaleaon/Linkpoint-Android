@@ -266,6 +266,16 @@
     <string name="core_appearance_success_synced_to_grid">Aspetto sincronizzato con la griglia</string>
     <string name="core_appearance_upload_shape">Caricamento forma sulla griglia…</string>
     <string name="core_appearance_upload_wearable">Caricamento %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Test personaggio bloccato dalle restrizioni RLVa attive.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Test personaggio bloccato da RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Test personaggio completato: applicato %1$s e aspetto rigenerato.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Test personaggio completato: salvato backup \"%2$s\", applicato %1$s e aspetto rigenerato.</string>
+    <string name="core_avatar_health_character_test_failed">Test personaggio non riuscito senza sostituire l\'outfit attuale.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Test personaggio non riuscito: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Ripristino dell\'avatar femminile predefinito…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Ripristino dell\'avatar maschile predefinito…</string>
+    <string name="core_avatar_health_character_test_missing_female">Impossibile trovare un avatar iniziale femminile predefinito in Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Impossibile trovare un avatar iniziale maschile predefinito in Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Ripristino completo dell\'avatar completato.</string>
     <string name="core_avatar_health_no_animation_selected">Nessuna animazione selezionata.</string>
     <string name="core_avatar_health_offline">Offline — connettiti prima a una regione.</string>

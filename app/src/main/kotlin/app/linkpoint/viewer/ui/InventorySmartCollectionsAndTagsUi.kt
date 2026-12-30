@@ -200,6 +200,7 @@ internal fun InventorySmartCollectionsStrip(
                             enabled = enabled,
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .linkpointBringIntoViewOnFocus()
                                 .testTag("inventory_smart_collection_manage_${preset.id}"),
                         ) {
                             Icon(

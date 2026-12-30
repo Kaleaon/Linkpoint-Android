@@ -489,6 +489,155 @@ class SharedAvatarQualityPolicyTest {
     }
 
     @Test
+    fun `effectiveAvatarDrawDistanceMeters is largest in PROTECT_AVATARS and smallest in PROTECT_WORLD while honoring floors and RLVa`() {
+        val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+
+        val balancedProtectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val balancedDefault = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val balancedProtectWorld = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+
+        // 1. MATCH_WORLD in BALANCED (128m unscaled world draw distance)
+        val matchBalancedAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val matchBalancedDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedDefault,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val matchBalancedWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectWorld,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(128f, matchBalancedAvatars, 1e-4f)
+        assertEquals(128f * 0.80f, matchBalancedDefault, 1e-4f)
+        assertEquals(128f * 0.65f, matchBalancedWorld, 1e-4f)
+        assertTrue(matchBalancedAvatars > matchBalancedDefault)
+        assertTrue(matchBalancedDefault > matchBalancedWorld)
+
+        // 2. Explicit avatar draw distance (96m) in BALANCED
+        val explicitBalancedAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val explicitBalancedDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedDefault,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val explicitBalancedWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectWorld,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 96f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(96f, explicitBalancedAvatars, 1e-4f)
+        assertEquals(96f * 0.80f, explicitBalancedDefault, 1e-4f)
+        assertEquals(96f * 0.65f, explicitBalancedWorld, 1e-4f)
+        assertTrue(explicitBalancedAvatars > explicitBalancedDefault)
+        assertTrue(explicitBalancedDefault > explicitBalancedWorld)
+
+        // 3. Explicit user avatar draw distance below 64m (32m) is not raised to the 64m MATCH_WORLD floor.
+        val explicitLowAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 32f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val explicitLowWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = balancedProtectWorld,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 32f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(32f, explicitLowAvatars, 1e-4f)
+        assertEquals(32f * 0.65f, explicitLowWorld, 1e-4f)
+
+        // 4. CONSERVE tier: MATCH_WORLD respects 64m floor while ordering PROTECT_AVATARS > BALANCED > PROTECT_WORLD.
+        val conserveProtectAvatars = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_AVATARS,
+        )
+        val conserveDefault = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val conserveProtectWorld = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.STANDARD,
+            degradationPriority = GovernorDegradationPriority.PROTECT_WORLD,
+        )
+        val matchConserveAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conserveProtectAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val matchConserveDefault = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conserveDefault,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val matchConserveWorld = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conserveProtectWorld,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(128f * 0.85f, matchConserveAvatars, 1e-4f)
+        assertEquals(128f * 0.60f, matchConserveDefault, 1e-4f)
+        assertEquals(WorldRenderOptimization.MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS, matchConserveWorld, 1e-4f)
+        assertTrue(matchConserveAvatars > matchConserveDefault)
+        assertTrue(matchConserveDefault > matchConserveWorld)
+
+        // 5. RLVa limit strictly overrides PROTECT_AVATARS in both BALANCED and CONSERVE.
+        val rlvaConserveAvatars = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = conserveProtectAvatars,
+            worldLodFactor = 1.5f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD,
+            rlvaMaxAvatarDistanceMeters = 18f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(18f, rlvaConserveAvatars, 1e-4f)
+    }
+
+    @Test
     fun `maxAttachmentsPerAvatar enforces AUTO, UNLIMITED, explicit caps, and CONSTRAINED or CONSERVE ceilings`() {
         val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
         val fullBudget = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD).currentSnapshot
