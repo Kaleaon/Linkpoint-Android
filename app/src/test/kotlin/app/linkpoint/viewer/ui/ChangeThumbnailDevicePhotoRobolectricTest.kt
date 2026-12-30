@@ -32,6 +32,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.viewer.BoundedBitmapDecoder
@@ -62,6 +63,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(qualifiers = "w360dp-h800dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ChangeThumbnailDevicePhotoRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

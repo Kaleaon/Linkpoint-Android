@@ -11,6 +11,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.TerrainDecoder
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RlvaChatFilter
+import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaIncomingChatDecision
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -34,8 +35,14 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         onSceneObjectsUpdatedForPostRezPermissions()
         val killed = scene.drainKilledObjects()
         if (killed.nonAttachedFullIds.isNotEmpty()) {
-            for (fullId in killed.nonAttachedFullIds) rlva.releaseObject(fullId)
+            val releaseEffects = ArrayList<RlvaEffect>()
+            for (fullId in killed.nonAttachedFullIds) {
+                releaseEffects += rlva.releaseObjectWithEffects(fullId)
+            }
             publishRlvaRestrictionsState()
+            if (releaseEffects.isNotEmpty()) {
+                dispatchRlvaEffects(releaseEffects)
+            }
         }
         clearFollowCamObjects(killed.allFullIds)
         reconcileAttachmentLifecycle()

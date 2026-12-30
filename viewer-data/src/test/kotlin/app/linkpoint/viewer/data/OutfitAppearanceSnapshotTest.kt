@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.scene.AlphaMode
@@ -39,6 +40,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class OutfitAppearanceSnapshotTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()

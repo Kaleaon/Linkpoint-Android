@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.AvatarGroupTitleMode
 import app.linkpoint.core.scene.AvatarNameplateMode
@@ -51,6 +52,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class AvatarNameplateControlsComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
