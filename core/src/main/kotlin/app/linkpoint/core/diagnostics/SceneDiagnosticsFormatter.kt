@@ -108,6 +108,9 @@ object SceneDiagnosticsFormatter {
                     skipFrameSpuriousCount = pt.skipFrameSpuriousCount,
                     skipFrameDisplayStuffedCount = pt.skipFrameDisplayStuffedCount,
                     skipFrameReclaimMemoryCount = pt.skipFrameReclaimMemoryCount,
+                    pboStagingBytes = pt.pboStagingBytes.coerceAtLeast(0L),
+                    pboUploadCount = pt.pboUploadCount.coerceAtLeast(0L),
+                    pboCpuFallbackCount = pt.pboCpuFallbackCount.coerceAtLeast(0L),
                 )
             },
             frameTelemetry = snapshot.frameTelemetry?.let { ft ->
@@ -431,6 +434,10 @@ object SceneDiagnosticsFormatter {
                 appendLine(
                     "- **Skip Frame Hints:** idle=`${pt.skipFrameIdleCount}`, spurious=`${pt.skipFrameSpuriousCount}`, " +
                         "displayStuffed=`${pt.skipFrameDisplayStuffedCount}`, reclaimMemory=`${pt.skipFrameReclaimMemoryCount}`",
+                )
+                appendLine(
+                    "- **GLES PBO Staging:** stagingBytes=`${pt.pboStagingBytes.coerceAtLeast(0L)}`, " +
+                        "uploads=`${pt.pboUploadCount.coerceAtLeast(0L)}`, cpuFallbacks=`${pt.pboCpuFallbackCount.coerceAtLeast(0L)}`",
                 )
             }
             if (snapshot.frameTelemetry != null || snapshot.uiFrameTelemetry != null) {

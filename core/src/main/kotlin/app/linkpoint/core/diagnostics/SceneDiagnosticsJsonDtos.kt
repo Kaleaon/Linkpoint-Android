@@ -61,6 +61,9 @@ internal data class JsonRenderPipelineTelemetry(
     val skipFrameSpuriousCount: Long = 0L,
     val skipFrameDisplayStuffedCount: Long = 0L,
     val skipFrameReclaimMemoryCount: Long = 0L,
+    val pboStagingBytes: Long = 0L,
+    val pboUploadCount: Long = 0L,
+    val pboCpuFallbackCount: Long = 0L,
 )
 
 @Serializable
