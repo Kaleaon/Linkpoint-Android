@@ -435,6 +435,22 @@ class DesktopChromeModelTest {
         )
         assertEquals(editWithSelectionMoved, rehoveredEdit)
 
+        // Hover-switching onto WORLD while disconnected skips disabled world_teleport_home.
+        val switchedToOfflineWorld = DesktopMenuNavigationReducer.onHeaderHover(
+            state = openFile,
+            menuIndex = DesktopMenuId.WORLD.ordinal,
+            floaters = floaters,
+            isConnected = false,
+        )
+        assertEquals(DesktopMenuId.WORLD, switchedToOfflineWorld.openMenu)
+        assertEquals(DesktopMenuId.WORLD.ordinal, switchedToOfflineWorld.focusedMenuIndex)
+        val offlineWorldItems = buildDesktopMenuItems(
+            DesktopMenuId.WORLD,
+            floaters,
+            isConnected = false,
+        )
+        assertEquals("world_map", offlineWorldItems[switchedToOfflineWorld.activeItemIndex].id)
+
         // onItemHover updates activeItemIndex for interactive items only.
         val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
         val snapshotIndex = fileItems.indexOfFirst { it.id == "file_snapshot" }
@@ -3594,6 +3610,45 @@ class DesktopChromeModelTest {
         assertEquals("/gth abc", controller.draft)
         assertEquals("Usage: /gth <altitude>", controller.errorAnnouncement)
         assertEquals("Usage: /gth <altitude>", feedback.last())
+    }
+
+    @Test
+    fun desktopTaskbarChatControllerSurfacesOfflineFeedbackAndPreservesDraftOnDisconnectRace() {
+        var connected = false
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.Ignored
+        val feedback = mutableListOf<String>()
+        var savedDraft = ""
+        val offlineMessage = "Offline — reconnect to send."
+        val controller = DesktopTaskbarChatController(
+            initialDraft = "",
+            onDraftChanged = { savedDraft = it },
+            onDispatch = { nextResult },
+            validateError = { raw ->
+                validateSlashCommandError(
+                    raw = raw,
+                    range = LocalChatRange.SAY,
+                    commandLineEnabled = true,
+                )
+            },
+            onSurfaceFeedback = { feedback += it },
+            isConnected = { connected },
+            offlineMessage = offlineMessage,
+        )
+
+        controller.updateDraft("Hello while disconnecting")
+        controller.submit()
+        assertEquals("Hello while disconnecting", controller.draft)
+        assertEquals("Hello while disconnecting", savedDraft)
+        assertEquals(offlineMessage, controller.errorAnnouncement)
+        assertEquals(listOf(offlineMessage), feedback)
+
+        // After reconnecting, the preserved draft submits and clears both input and error announcement.
+        connected = true
+        nextResult = SlashCommandDispatchResult.ChatSent
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("", controller.errorAnnouncement)
     }
 
     @Test

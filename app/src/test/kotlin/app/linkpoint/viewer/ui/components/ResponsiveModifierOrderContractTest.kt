@@ -1061,9 +1061,9 @@ class ResponsiveModifierOrderContractTest {
             ),
         )
 
-        // All 11 non-world destinations expose the switchable secondary pane for Ctrl+K when visible
+        // All 12 non-world destinations expose the switchable secondary pane for Ctrl+K when visible
         val nonWorldDestinations = NavDestination.entries.filter { it != NavDestination.WORLD }
-        assertEquals(11, nonWorldDestinations.size)
+        assertEquals(12, nonWorldDestinations.size)
         val wide1024Class = app.linkpoint.viewer.ui.classifyLinkpointWindowClass(
             widthDp = 1024f,
             heightDp = 768f,
