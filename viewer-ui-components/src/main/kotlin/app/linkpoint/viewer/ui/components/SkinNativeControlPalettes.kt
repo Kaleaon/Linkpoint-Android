@@ -374,18 +374,18 @@ private fun resolveLcarsDisabledFill(
     val minRatio = ColorContrast.chromeFloor(highContrast)
     fun borderFeasible(candidateFill: Color): Boolean {
         val backgrounds = listOf(candidateFill) + parentSurfaceEnvelope
-        return backgrounds.all { ColorContrast.contrastRatio(Color.White, it) >= minRatio } ||
-            backgrounds.all { ColorContrast.contrastRatio(Color.Black, it) >= minRatio }
+        return backgrounds.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minRatio } ||
+            backgrounds.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minRatio }
     }
     if (borderFeasible(baseMutedFill)) {
         return baseMutedFill
     }
-    val whiteClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(Color.White, it) >= minRatio }
-    val blackClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(Color.Black, it) >= minRatio }
+    val whiteClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= minRatio }
+    val blackClearsParents = parentSurfaceEnvelope.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= minRatio }
     val fallbackAnchor = when {
-        whiteClearsParents -> Color.Black
-        blackClearsParents -> Color.White
-        else -> Color.Black
+        whiteClearsParents -> ColorContrast.BLACK
+        blackClearsParents -> ColorContrast.WHITE
+        else -> ColorContrast.BLACK
     }
     val clampTarget = if (borderFeasible(cardSurfaceOpaque)) cardSurfaceOpaque else fallbackAnchor
     if (!borderFeasible(clampTarget)) {
