@@ -55,6 +55,8 @@ class KeyboardAvoidanceSourceTest {
         )
         val rootShellsSrc = listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavMetroAndRuleShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavEditorialAndDockShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
         ).joinToString("\n", transform = ::readAppSource)
         val rootFrameUsages = Regex("""ShellScaffoldFrame\s*\(""").findAll(rootShellsSrc).count()

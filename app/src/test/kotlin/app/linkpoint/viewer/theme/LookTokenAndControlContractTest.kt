@@ -1558,6 +1558,8 @@ class LookTokenAndControlContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/RootModalAndOverlayHosts.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootDestinationRouting.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootNavChromeShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavMetroAndRuleShells.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/RootNavEditorialAndDockShells.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootLcarsShell.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt",
         )

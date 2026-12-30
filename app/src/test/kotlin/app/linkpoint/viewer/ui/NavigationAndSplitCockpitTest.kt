@@ -389,6 +389,8 @@ class NavigationAndSplitCockpitTest {
         )
         listOf(
             "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
             "DesignPackShells.kt",

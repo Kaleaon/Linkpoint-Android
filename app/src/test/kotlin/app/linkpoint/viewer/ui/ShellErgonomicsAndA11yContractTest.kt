@@ -681,7 +681,11 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun allTwentyOneShells_shareStateContractTokensTopBarBannerHeadingsScrollableRailsBadgesAndLocalizedLabels() {
         val rootSrc = rootShellSources()
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootLcarsSectionsSrc = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
@@ -946,7 +950,11 @@ class ShellErgonomicsAndA11yContractTest {
     fun shellBottomBarInsetOrderingPackRulesWideRailsAndParcelAudioBarContractsHold() {
         val primitivesSrc = shellChromeSources()
         val rootSrc = rootShellSources()
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcarsSrc = uiFile("RootLcarsShell.kt")
         val rootOrbitalSrc = uiFile("RootOrbitalShell.kt")
         val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
@@ -1443,6 +1451,8 @@ class ShellErgonomicsAndA11yContractTest {
             "RootModalAndOverlayHosts.kt",
             "RootDestinationRouting.kt",
             "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
             "RootLcarsShell.kt",
             "RootOrbitalShell.kt",
             "ClassicWinampShell.kt",
@@ -1585,7 +1595,7 @@ class ShellErgonomicsAndA11yContractTest {
 
     @Test
     fun metroPivotShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
-        val rootNavSrc = uiFile("RootNavChromeShells.kt")
+        val rootNavSrc = uiFile("RootNavMetroAndRuleShells.kt")
         val metroBody = sliceFunction(rootNavSrc, "internal fun MetroPivotShell(")
 
         val pivotNavBarMatch = Regex(

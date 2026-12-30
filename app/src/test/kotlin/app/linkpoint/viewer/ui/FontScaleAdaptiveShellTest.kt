@@ -467,7 +467,11 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun allCompactShellBars_adoptAdaptiveCompactNavBarAndM3ExpressiveSwitches() {
-        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootNav = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val canonical = uiFile("CanonicalPackShells.kt")
         val design = uiPackageSource()
@@ -567,7 +571,11 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun allShellRails_useAdaptiveWidthAndAllowTwoLineWrapping() {
-        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootNav = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootLcars = uiFile("RootLcarsShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val rootOrbital = uiFile("RootOrbitalShell.kt")
@@ -966,7 +974,11 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun frostedAndModernShells_useSharedHeaderCollapseResolver() {
-        val rootNav = uiFile("RootNavChromeShells.kt")
+        val rootNav = listOf(
+            "RootNavChromeShells.kt",
+            "RootNavMetroAndRuleShells.kt",
+            "RootNavEditorialAndDockShells.kt",
+        ).joinToString("\n", transform = ::uiFile)
         val rootOrbital = uiFile("RootOrbitalShell.kt")
         val lcarsSections = uiFile("LcarsSplitFrameSections.kt")
         val design = uiPackageSource()
