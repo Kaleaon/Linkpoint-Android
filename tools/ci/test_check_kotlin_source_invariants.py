@@ -5629,6 +5629,71 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         # StaleClean.kt has 0 hits, must fail with stale entry message.
         self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
 
+    def test_skin_control_hardcoded_border_width_scanner(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_skin_control_hardcoded_border_width_violations,
+        )
+
+        clean_src = "\n".join(
+            [
+                "Box(Modifier.border(resolveSkinControlBorderWidth(resolved), cs.primary, shape))",
+                "Box(Modifier.border(resolveSkinControlBorderWidth(resolved, 1.5.dp), cs.primary, shape))",
+                "Box(Modifier.border(width = resolveSkinControlBorderWidth(resolved, 2.dp), color = cs.primary, shape = shape))",
+                "Box(Modifier.border(resolved.controlBorderWidth.coerceAtLeast(1.25.dp), cs.primary, shape))",
+                "Box(Modifier.border(width = resolveEditorialRadioBorderWidth(resolved, selected = selected), color = cs.primary, shape = shape))",
+                "val sharpStrokePx = resolveSkinSliderTrackStrokeWidth(resolved, SliderTrackStyle.SHARP).toPx()",
+                "drawRect(color = cs.primary, style = Stroke(width = sharpStrokePx))",
+                "if (!highContrast) {",
+                "    val innerShadowStrokePx = 1.dp.toPx()",
+                "    drawLine(color = cs.scrim, start = Offset.Zero, end = Offset.Zero, strokeWidth = innerShadowStrokePx)",
+                "}",
+                "// Modifier.border(1.dp, cs.primary, shape)",
+                "// drawRect(style = Stroke(width = 1.dp.toPx()))",
+            ]
+        )
+        for rel_ui in (
+            "components/SkinCheckboxControl.kt",
+            "components/SkinRadioControl.kt",
+            "components/SkinSliderControl.kt",
+            "components/SkinSwitchControl.kt",
+        ):
+            self.assertEqual(
+                find_skin_control_hardcoded_border_width_violations(clean_src, rel_ui, rel_ui=rel_ui),
+                [],
+            )
+
+        bad_border_src = "\n".join(
+            [
+                "Box(Modifier.border(1.dp, cs.primary, shape))",
+                "Box(Modifier.border(width = 1.5.dp, color = cs.primary, shape = shape))",
+                "Box(Modifier.border(if (checked) 1.5.dp else resolved.controlBorderWidth, cs.primary, shape))",
+                "val strokePx = 1.dp.toPx()",
+                "drawRect(color = cs.primary, style = Stroke(width = strokePx))",
+                "drawPath(path = chamferPath, color = cs.primary, style = Stroke(width = 1.dp.toPx()))",
+            ]
+        )
+        hits = find_skin_control_hardcoded_border_width_violations(
+            bad_border_src,
+            "components/SkinSliderControl.kt",
+            rel_ui="components/SkinSliderControl.kt",
+        )
+        self.assertEqual(len(hits), 5, msg=f"Unexpected hits: {hits}")
+        self.assertIn("components/SkinSliderControl.kt:1:", hits[0])
+        self.assertIn("components/SkinSliderControl.kt:2:", hits[1])
+        self.assertIn("components/SkinSliderControl.kt:3:", hits[2])
+        self.assertIn("components/SkinSliderControl.kt:5:", hits[3])
+        self.assertIn("components/SkinSliderControl.kt:6:", hits[4])
+
+        # Non-Skin*Control files are skipped by this targeted scanner.
+        self.assertEqual(
+            find_skin_control_hardcoded_border_width_violations(
+                bad_border_src,
+                "components/ThemedControls.kt",
+                rel_ui="components/ThemedControls.kt",
+            ),
+            [],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
