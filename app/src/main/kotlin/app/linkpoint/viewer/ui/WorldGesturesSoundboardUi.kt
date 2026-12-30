@@ -348,6 +348,7 @@ internal fun WorldGesturesSoundboardView(
                 horizontalSpacing = density.listSpacing,
                 verticalSpacing = density.listSpacing,
                 contentPadding = PaddingValues(bottom = density.compactSpacing),
+                maxColumns = 3,
             ) { entry ->
                 val gesture = entry.gesture
                 val isFav = gesture.itemId in soundboardState.favoriteIdSet

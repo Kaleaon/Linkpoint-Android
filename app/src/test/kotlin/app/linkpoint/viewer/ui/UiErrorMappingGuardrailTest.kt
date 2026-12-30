@@ -53,6 +53,7 @@ class UiErrorMappingGuardrailTest {
             "ProfileExtrasActionsAndPortrait.kt",
             "ProfileExtrasSupport.kt",
             "ProfileScreen.kt",
+            "EepEditorDialog.kt",
             "GesturesScreen.kt",
             "WorldGesturesSheet.kt",
         )

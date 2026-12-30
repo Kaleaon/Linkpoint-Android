@@ -92,7 +92,6 @@ object UiErrorMappingScanner {
         "BuildStudioScriptRecompileSheet.kt" to 1,
         "CockpitDragAndDrop.kt" to 1,
         "EepCameraLightingCaptureDialog.kt" to 1,
-        "EepEditorDialog.kt" to 3,
         "GestureEditorDialog.kt" to 4,
         "GridSplashPanel.kt" to 2,
         "InventoryLinkManagerSheet.kt" to 2,

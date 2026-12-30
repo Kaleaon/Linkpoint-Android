@@ -1350,6 +1350,12 @@
     <string name="world_a11y_role_resident">Residente</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Ativo</string>
+    <string name="world_accordion_active_count_cd">%1$d ativos</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementos</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">Recolhido</string>
     <string name="world_action_accordion_expanded">Expandido</string>
     <plurals name="world_action_arc_label">
@@ -5904,6 +5910,21 @@
     <string name="world_tool_dock_detent_peek">Cabeçalho recolhido</string>
     <string name="world_tool_dock_drag_handle_cd">Redimensionar painel de ferramentas acoplado</string>
     <string name="world_tool_dock_expand">Expandir painel de ferramentas</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="one">%1$d ferramenta ativa</item>
+        <item quantity="many">%1$d ferramentas ativas</item>
+        <item quantity="other">%1$d ferramentas ativas</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="one">%1$d destino</item>
+        <item quantity="many">%1$d destinos</item>
+        <item quantity="other">%1$d destinos</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="one">%1$d ferramenta</item>
+        <item quantity="many">%1$d ferramentas</item>
+        <item quantity="other">%1$d ferramentas</item>
+    </plurals>
     <string name="world_tools_animation_explorer">Explorador de Animações</string>
     <string name="world_tools_avatar_health">Saúde do avatar</string>
     <string name="world_tools_cache_assets">Cache e recursos</string>

@@ -26,6 +26,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.ShadowPolicy
+import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
@@ -1266,6 +1267,7 @@ fun shouldSuppressFlatSurfaceBorder(
 ): Boolean = useDefaultBorder &&
     allowRuleBorderRouting &&
     look.look.card == CardStyle.FLAT &&
+    !look.highContrast &&
     (border == null || border.brush is SolidColor)
 
 fun shouldSuppressTonalSurfaceBorder(
@@ -1317,12 +1319,10 @@ fun shouldSuppressSurfaceRoleBorder(
     return when (role) {
         ThemedSurfaceRole.CARD ->
             shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
-                shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting) ||
                 shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
         ThemedSurfaceRole.TILE ->
             shouldRouteCardBorderColorToRule(look, useDefaultBorder, border, allowRuleBorderRouting) ||
-                shouldSuppressFlatSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting) ||
                 shouldSuppressTonalSurfaceBorder(look, useDefaultBorder, border, allowRuleBorderRouting)
 
         ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL ->
@@ -1459,6 +1459,22 @@ fun resolveThemedCardSurfacePolicy(
     )
 }
 
+/**
+ * Returns `true` when [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] owns the outer border of a
+ * [ThemedSurfaceRole.VIEWPORT_OVERLAY] surface so callers suppress the flat outer `Surface` stroke
+ * and draw chamfered Stargate tactical brackets instead.
+ */
+fun shouldUseStargateViewportOverlayTacticalFrame(
+    look: ResolvedLook,
+    role: ThemedSurfaceRole,
+    allowTacticalFrame: Boolean = true,
+    containerColor: Color = Color.Unspecified,
+): Boolean = allowTacticalFrame &&
+    role == ThemedSurfaceRole.VIEWPORT_OVERLAY &&
+    containerColor != Color.Transparent &&
+    look.toolPanelChrome.frameOwnsOuterBorder &&
+    look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
+
 fun resolveThemedSurfacePolicy(
     look: ResolvedLook,
     colorScheme: ColorScheme,
@@ -1478,6 +1494,7 @@ fun resolveThemedSurfacePolicy(
     inFrostedHost: Boolean = false,
     allowNeutralCardFillNormalization: Boolean = true,
     parentTonalTier: TonalSurfaceTier = TonalSurfaceTier.BASE,
+    allowTacticalFrame: Boolean = true,
 ): Pair<ThemedSurfaceStyle, ThemedSurfaceBackdropPolicy> {
     val resolvedContainerColor = resolveThemedSurfaceContainerColor(
         look = look,
@@ -1562,7 +1579,19 @@ fun resolveThemedSurfacePolicy(
         chromeProfile = look.chromeProfile,
         allowBorderlessInBrutalist = allowBorderlessInBrutalist,
     )
-    return style to policy
+    val effectivePolicy = if (
+        shouldUseStargateViewportOverlayTacticalFrame(
+            look = look,
+            role = role,
+            allowTacticalFrame = allowTacticalFrame,
+            containerColor = style.containerColor,
+        )
+    ) {
+        policy.copy(surfaceBorder = null)
+    } else {
+        policy
+    }
+    return style to effectivePolicy
 }
 
 private fun opaqueOverBackground(color: Color, backgroundOpaque: Color): Color = if (color.alpha < 1f) {

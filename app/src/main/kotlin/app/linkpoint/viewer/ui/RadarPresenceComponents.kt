@@ -71,87 +71,109 @@ internal fun RadarPresenceAlertsBottomSheet(
         modifier = Modifier.testTag("radar_alerts_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val look = LocalLinkpointLook.current
+        val density = look.densityTokens
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                .padding(bottom = density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(look.sectionCardStackSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.radar_alerts_section_zones),
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.primary,
-            )
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("radar_alerts_zones_section"),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_chat_range_title),
-                        summary = stringResource(R.string.radar_alert_chat_range_desc),
-                        checked = chatRangeEnabled,
-                        onCheckedChange = onChatRangeChange,
-                        modifier = Modifier.testTag("radar_alert_chat_range_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_draw_distance_title),
-                        summary = stringResource(R.string.radar_alert_draw_distance_desc),
-                        checked = drawDistanceEnabled,
-                        onCheckedChange = onDrawDistanceChange,
-                        modifier = Modifier.testTag("radar_alert_draw_distance_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_region_title),
-                        summary = stringResource(R.string.radar_alert_region_desc),
-                        checked = regionEnabled,
-                        onCheckedChange = onRegionChange,
-                        modifier = Modifier.testTag("radar_alert_region_switch"),
-                    )
+                Text(
+                    text = stringResource(R.string.radar_alerts_section_zones),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("radar_alerts_zones_heading"),
+                )
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("radar_alerts_zones_card"),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.radar_alert_chat_range_title),
+                            summary = stringResource(R.string.radar_alert_chat_range_desc),
+                            checked = chatRangeEnabled,
+                            onCheckedChange = onChatRangeChange,
+                            modifier = Modifier.testTag("radar_alert_chat_range_switch"),
+                        )
+                        ThemedHorizontalDivider()
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.radar_alert_draw_distance_title),
+                            summary = stringResource(R.string.radar_alert_draw_distance_desc),
+                            checked = drawDistanceEnabled,
+                            onCheckedChange = onDrawDistanceChange,
+                            modifier = Modifier.testTag("radar_alert_draw_distance_switch"),
+                        )
+                        ThemedHorizontalDivider()
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.radar_alert_region_title),
+                            summary = stringResource(R.string.radar_alert_region_desc),
+                            checked = regionEnabled,
+                            onCheckedChange = onRegionChange,
+                            modifier = Modifier.testTag("radar_alert_region_switch"),
+                        )
+                    }
                 }
             }
 
-            Text(
-                text = stringResource(R.string.radar_alerts_section_delivery),
-                style = MaterialTheme.typography.labelLarge,
-                color = cs.primary,
-            )
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("radar_alerts_delivery_section"),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_local_chat_title),
-                        checked = localChatEnabled,
-                        onCheckedChange = onLocalChatChange,
-                        modifier = Modifier.testTag("radar_alert_local_chat_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_toast_title),
-                        checked = toastEnabled,
-                        onCheckedChange = onToastChange,
-                        modifier = Modifier.testTag("radar_alert_toast_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_sound_title),
-                        summary = soundSummary,
-                        checked = soundEnabled,
-                        onCheckedChange = onSoundChange,
-                        modifier = Modifier.testTag("radar_alert_sound_switch"),
-                    )
-                    ThemedHorizontalDivider()
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.radar_alert_background_title),
-                        summary = stringResource(R.string.radar_alert_background_desc),
-                        checked = backgroundEnabled,
-                        onCheckedChange = onBackgroundChange,
-                        modifier = Modifier.testTag("radar_alert_background_switch"),
-                    )
+                Text(
+                    text = stringResource(R.string.radar_alerts_section_delivery),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("radar_alerts_delivery_heading"),
+                )
+                ThemedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("radar_alerts_delivery_card"),
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedSwitchRow applies row padding with edge-to-edge dividers
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.radar_alert_local_chat_title),
+                            checked = localChatEnabled,
+                            onCheckedChange = onLocalChatChange,
+                            modifier = Modifier.testTag("radar_alert_local_chat_switch"),
+                        )
+                        ThemedHorizontalDivider()
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.radar_alert_toast_title),
+                            checked = toastEnabled,
+                            onCheckedChange = onToastChange,
+                            modifier = Modifier.testTag("radar_alert_toast_switch"),
+                        )
+                        ThemedHorizontalDivider()
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.radar_alert_sound_title),
+                            summary = soundSummary,
+                            checked = soundEnabled,
+                            onCheckedChange = onSoundChange,
+                            modifier = Modifier.testTag("radar_alert_sound_switch"),
+                        )
+                        ThemedHorizontalDivider()
+                        ThemedSwitchRow(
+                            title = stringResource(R.string.radar_alert_background_title),
+                            summary = stringResource(R.string.radar_alert_background_desc),
+                            checked = backgroundEnabled,
+                            onCheckedChange = onBackgroundChange,
+                            modifier = Modifier.testTag("radar_alert_background_switch"),
+                        )
+                    }
                 }
             }
         }

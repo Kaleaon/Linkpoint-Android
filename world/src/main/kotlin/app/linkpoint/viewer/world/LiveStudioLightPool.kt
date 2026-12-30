@@ -35,12 +35,6 @@ internal fun allowedFilamentStudioLightCount(
 }
 
 /**
- * Canonical slot priority order when Filament studio lights are trimmed below 3 slots:
- * Key first, then Rim, then Fill (shared with GLES via [SharedStudioLightBudgetPartitioner]).
- */
-internal fun filamentStudioLightPriority(slot: StudioLightSlot): Int = SharedStudioLightBudgetPartitioner.slotPriority(slot)
-
-/**
  * Order resolved studio lights in canonical priority order (`Key`, `Rim`, `Fill`) and
  * truncate to at most `minOf(StudioLightState.MAX_SLOTS, maxAllowedLights)`.
  */

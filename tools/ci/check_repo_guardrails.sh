@@ -129,6 +129,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
+    "tools/ci/check_overlay_snapshot_drift.py"
     "tools/ci/check_polling_guardrail_coverage.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
@@ -932,6 +933,7 @@ run_scanners_parallel(
         ("check_test_shard_timings_manifest.py", ["--repo-root", repo_root_str]),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
+        ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
         ("sort_string_catalogs.py", ["--check"]),
         ("check_xml_localization_guardrails.py", xml_localization_args),
