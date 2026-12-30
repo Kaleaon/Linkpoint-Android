@@ -190,6 +190,9 @@ class SharedAvatarPoseCoordinator(
     internal val jellyDollStateCounter = AtomicLong(0L)
     val jellyDollStateVersion: Long get() = jellyDollStateCounter.get()
 
+    internal val avatarOverridesCounter = AtomicLong(0L)
+    val avatarOverridesVersion: Long get() = avatarOverridesCounter.get()
+
     internal val selfPoserOverridesCounter = AtomicLong(0L)
     val selfPoserOverridesVersion: Long get() = selfPoserOverridesCounter.get()
 
@@ -237,6 +240,7 @@ class SharedAvatarPoseCoordinator(
         set(value) {
             if (field != value) {
                 field = value
+                val _ = avatarOverridesCounter.incrementAndGet()
                 val _ = complexitySettingsCounter.incrementAndGet()
             }
         }

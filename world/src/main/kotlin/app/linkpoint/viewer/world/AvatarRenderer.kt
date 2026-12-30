@@ -392,6 +392,7 @@ internal class AvatarRenderer(
     fun isJellyDolled(avatarLocalId: Long): Boolean = coordinator.isJellyDolled(avatarLocalId)
     fun jellyDollCount(): Int = coordinator.jellyDollCount()
     val jellyDollStateVersion: Long get() = coordinator.jellyDollStateVersion
+    val avatarOverridesVersion: Long get() = coordinator.avatarOverridesVersion
     fun complexityReportFor(avatarFullId: UUID): AvatarComplexityReport? = coordinator.complexityReportFor(avatarFullId)
     fun complexityReportForLocalId(avatarLocalId: Long): AvatarComplexityReport? = coordinator.complexityReportForLocalId(avatarLocalId)
     fun nearbyComplexityReports(): Map<UUID, AvatarComplexityReport> = coordinator.nearbyComplexityReports()
