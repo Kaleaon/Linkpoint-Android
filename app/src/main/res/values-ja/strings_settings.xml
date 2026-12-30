@@ -1680,6 +1680,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">アバター PBR マテリアル</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">ワールドのプリムや地形とは独立してアバター装着品の glTF 2.0 PBR マテリアルを制御します。ベースカラーでは法線・ORM・発光マップを省略します。</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによってアバターの補助 PBR マップが無効になっています。</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Vulkan 1.2 未満のドライバーでは自動的に無効化され、アバターのアタッチメントには従来の Blinn-Phong マテリアルが使用されます。</string>
     <string name="settings_graphics_avatar_physics_label">アバター物理</string>
     <string name="settings_graphics_avatar_physics_summary">アバター物理ウェアラブル（胸・腹部・臀部）のリアルタイムな揺れをシミュレートします。</string>
     <string name="settings_graphics_avatar_physics_summary_off">無効 (0%) — 静的なコリジョンボリューム。</string>

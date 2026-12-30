@@ -134,8 +134,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, effectsBudgetTier) { renderer.effectsBudgetTier = effectsBudgetTier }
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
+    val pbrAutoDisabledForVulkan = renderBackendStatus.pbrAutoDisabledForVulkan
     val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
-    LaunchedEffect(renderer, effectivePbrMaterialsEnabled) {
+    LaunchedEffect(renderer, effectivePbrMaterialsEnabled, pbrAutoDisabledForVulkan) {
+        renderer.pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
         renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
     }
     val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()

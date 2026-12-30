@@ -1680,6 +1680,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">化身 PBR 材质</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">独立于世界图元和地形控制化身附着物上的 glTF 2.0 PBR 材质。仅基础颜色会跳过法线、ORM 和自发光贴图。</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">当前设备分级、温控保护或省电模式正在禁用化身次级 PBR 贴图。</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">在低于 1.2 的 Vulkan 驱动上已自动禁用 — 化身附着物使用传统 Blinn-Phong 材质。</string>
     <string name="settings_graphics_avatar_physics_label">虚拟形象物理</string>
     <string name="settings_graphics_avatar_physics_summary">虚拟形象物理穿戴物（胸部、腹部、臀部）的实时弹跳与晃动模拟。</string>
     <string name="settings_graphics_avatar_physics_summary_off">已禁用 (0%) — 静态碰撞体积。</string>

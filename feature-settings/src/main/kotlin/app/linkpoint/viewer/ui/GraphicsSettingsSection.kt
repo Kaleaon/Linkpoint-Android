@@ -965,6 +965,8 @@ fun GraphicsSettingsPanel(
                         thermalProtectionActive ||
                         effectiveBatterySaver,
                     testTagPrefix = "settings",
+                    pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
+                    pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
                 )
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),

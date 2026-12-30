@@ -1800,6 +1800,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">PBR-материалы аватаров</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Управляет материалами glTF 2.0 PBR на вложениях аватаров независимо от примов и ландшафта мира. Базовый цвет пропускает карты нормалей, ORM и свечения.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас отключают вторичные PBR-карты на аватарах.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Автоматически отключено на драйверах Vulkan ниже 1.2 — вложения аватаров используют классические материалы Blinn-Phong.</string>
     <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
     <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>

@@ -255,6 +255,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
             forceSync = true
         }
+        val currentPbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
+        if (currentPbrAutoDisabledForVulkan != lastPbrAutoDisabledForVulkan) {
+            lastPbrAutoDisabledForVulkan = currentPbrAutoDisabledForVulkan
+            forceSync = true
+        }
         val structuralVer = session.scene.structuralVersion
         val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion

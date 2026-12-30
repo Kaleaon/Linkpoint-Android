@@ -312,6 +312,7 @@ internal fun WorldRenderer.instanceForWithLabel(
     allowSecondaryMaps: Boolean = true,
     resolvedBase: ResolvedAvatarTexture? = null,
     canonicalUntinted: Boolean = false,
+    allowExtendedPbrPasses: Boolean = resolveExtendedPbrPassesAllowed(o, hud),
 ): Pair<MaterialInstance, String> = sceneSyncDelegate.instanceForWithLabel(
     o,
     f,
@@ -340,6 +341,7 @@ internal fun WorldRenderer.instanceForWithLabel(
     allowSecondaryMaps,
     resolvedBase,
     canonicalUntinted,
+    allowExtendedPbrPasses,
 )
 
 internal fun WorldRenderer.resolveLegacyMaterial(o: SimObject, faceIndex: Int, app: FaceAppearance?): LegacyMaterial? = sceneSyncDelegate.resolveLegacyMaterial(o, faceIndex, app)

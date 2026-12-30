@@ -1193,6 +1193,7 @@ internal class WorldRendererMaterialTextureDelegate(
                         distanceSq = distMeters * distMeters,
                         allowSecondaryMaps = allowSecondaryMaps,
                         resolvedBase = resolvedBase,
+                        allowExtendedPbrPasses = if (isAvatarAttachment) avatarQuality.avatarPbrExtendedPassesAllowed else true,
                     )
                 }
                 applyRefreshedFaceMaterial(d, i, mi, shaderLabel, hud, splitDirty)
