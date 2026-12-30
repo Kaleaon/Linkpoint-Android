@@ -263,6 +263,7 @@ fun BuildStudioCreateTabHost(
     onUpdateDefaultCreationPermissions: ((app.linkpoint.core.model.DefaultCreationPermissions) -> app.linkpoint.core.model.DefaultCreationPermissions) -> Unit,
     foliageSelection: FoliageRezzerSelectionState,
     selectionModes: BuildStudioSelectionModes,
+    rezPlatformSizeMeters: Float = 5f,
     onStatus: (String, Boolean) -> Unit,
 ) {
     LocalBuildStudioRecompositionObserver.current?.onActiveTabComposition?.invoke(BuildStudioTab.CREATE)
@@ -287,6 +288,7 @@ fun BuildStudioCreateTabHost(
         onUpdateDefaultCreationPermissions = onUpdateDefaultCreationPermissions,
         foliageSelection = foliageSelection,
         selectionModes = selectionModes,
+        rezPlatformSizeMeters = rezPlatformSizeMeters,
         onStatus = onStatus,
     )
 }

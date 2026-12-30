@@ -694,7 +694,7 @@ class OfflineBuildStudioState(
             afterEditableMeshes = afterEditableMeshes,
         )
         when (
-            classifySceneChange(
+            classifyOfflineSceneChange(
                 beforeObjects,
                 afterObjects,
                 beforeOverrides,
@@ -718,57 +718,6 @@ class OfflineBuildStudioState(
     fun notifySceneVersionChanged() {
         sceneGeometryVersion++
         markSceneMutated()
-    }
-
-    private fun classifySceneChange(
-        beforeObjects: Map<Long, SimObject>,
-        afterObjects: Map<Long, SimObject>,
-        beforeOverrides: Map<Long, Map<Int, MaterialOverride>>,
-        afterOverrides: Map<Long, Map<Int, MaterialOverride>>,
-        beforeLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
-        afterLegacyMaterials: Map<Long, Map<Int, LegacyMaterial>> = emptyMap(),
-    ): SceneChangeKind {
-        if (beforeObjects.keys != afterObjects.keys) {
-            return SceneChangeKind.GEOMETRY
-        }
-        val overrideIds = beforeOverrides.keys + afterOverrides.keys
-        if (overrideIds.any { id -> beforeOverrides[id].orEmpty() != afterOverrides[id].orEmpty() }) {
-            return SceneChangeKind.GEOMETRY
-        }
-        val legacyMaterialIds = beforeLegacyMaterials.keys + afterLegacyMaterials.keys
-        if (legacyMaterialIds.any { id -> beforeLegacyMaterials[id].orEmpty() != afterLegacyMaterials[id].orEmpty() }) {
-            return SceneChangeKind.GEOMETRY
-        }
-        var transformChanged = false
-        for ((id, afterObj) in afterObjects) {
-            val beforeObj = beforeObjects[id] ?: return SceneChangeKind.GEOMETRY
-            if (beforeObj == afterObj) continue
-            val geometryChanged =
-                beforeObj.params != afterObj.params ||
-                    beforeObj.sculpt != afterObj.sculpt ||
-                    beforeObj.textures != afterObj.textures ||
-                    beforeObj.materialIds != afterObj.materialIds ||
-                    beforeObj.mediaEntries != afterObj.mediaEntries ||
-                    beforeObj.parentId != afterObj.parentId ||
-                    beforeObj.light != afterObj.light ||
-                    beforeObj.lightImage != afterObj.lightImage ||
-                    beforeObj.hasFlexible != afterObj.hasFlexible ||
-                    beforeObj.flexible != afterObj.flexible ||
-                    beforeObj.reflectionProbe != afterObj.reflectionProbe ||
-                    beforeObj.isAnimesh != afterObj.isAnimesh ||
-                    beforeObj.updateFlags != afterObj.updateFlags
-            if (geometryChanged) {
-                return SceneChangeKind.GEOMETRY
-            }
-            if (
-                beforeObj.position != afterObj.position ||
-                beforeObj.rotation != afterObj.rotation ||
-                beforeObj.scale != afterObj.scale
-            ) {
-                transformChanged = true
-            }
-        }
-        return if (transformChanged) SceneChangeKind.TRANSFORM else SceneChangeKind.NONE
     }
 
     fun setInspectInfoInternal(localId: Long, info: ObjectInspectInfo) {
