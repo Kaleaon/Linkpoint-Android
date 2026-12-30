@@ -88,7 +88,6 @@ internal fun ActiveOutfitHeroCard(
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
-                            shape = MaterialTheme.shapes.extraSmall,
                             containerColor = cs.primaryContainer,
                             modifier = Modifier.testTag("outfits_hero_active_badge"),
                         ) {

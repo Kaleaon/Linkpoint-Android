@@ -35,6 +35,8 @@ import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -48,11 +50,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun BuildStudioTargetFaceSelector(
@@ -127,7 +127,9 @@ fun BuildStudioEditLinkedBar(
         if (activePartIndex == 0) {
             viewerStringResource("world_build_studio_part_root_badge", "Root (1 of %1\$d)", linksetMembers.size)
         } else {
-            viewerStringResource("world_build_studio_part_child_badge", "Child %1\$d of %2\$d",
+            viewerStringResource(
+                "world_build_studio_part_child_badge",
+                "Child %1\$d of %2\$d",
                 activePartIndex + 1,
                 linksetMembers.size,
             )
@@ -141,7 +143,7 @@ fun BuildStudioEditLinkedBar(
     )
     ThemedSurface(
         containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -184,7 +186,6 @@ fun BuildStudioEditLinkedBar(
                     ThemedSurface(
                         onClick = onToggleOutlinerExpanded,
                         containerColor = cs.surfaceContainerHigh,
-                        shape = MaterialTheme.shapes.large,
                         useDefaultBorder = true,
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,

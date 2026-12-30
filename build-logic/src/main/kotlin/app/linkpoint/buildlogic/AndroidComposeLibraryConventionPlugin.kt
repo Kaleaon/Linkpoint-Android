@@ -9,8 +9,9 @@ import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginE
  * Shared Android library convention plugin for Linkpoint Compose-enabled UI component and feature
  * library modules.
  *
- * Reuses [AndroidLibraryConventionPlugin] (`linkpoint.android-library`) for SDK, Java/Kotlin
- * compiler warnings-as-errors, strict Android Lint, `linkpoint.lint-limiter`,
+ * Reuses [AndroidLibraryConventionPlugin] (`linkpoint.android-library`) and
+ * [AndroidLibraryRobolectricConventionPlugin] (`linkpoint.android-library-robolectric`) for SDK,
+ * Java/Kotlin compiler warnings-as-errors, strict Android Lint, `linkpoint.lint-limiter`,
  * `linkpoint.robolectric-test-limiter`, Spotless, `import-build`, and Robolectric defaults, then
  * enables Compose compilation serialized by `linkpoint.kotlin-compile-limiter` and wires the
  * shared `compose_stability.conf` stability configuration file.
@@ -18,6 +19,7 @@ import org.jetbrains.kotlin.compose.compiler.gradle.ComposeCompilerGradlePluginE
 class AndroidComposeLibraryConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         target.pluginManager.apply("linkpoint.android-library")
+        target.pluginManager.apply("linkpoint.android-library-robolectric")
         target.pluginManager.apply("linkpoint.kotlin-compile-limiter")
         target.pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
 

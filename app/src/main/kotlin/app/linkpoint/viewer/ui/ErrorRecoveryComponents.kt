@@ -142,7 +142,6 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
             containerColor = cs.surfaceContainerLowest,
             contentColor = cs.onSurface,
             shape = look.cardShape,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding)) {
@@ -237,7 +236,6 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) ->
                 containerColor = cs.background,
                 contentColor = extra.ok,
                 shape = look.cardShape,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(

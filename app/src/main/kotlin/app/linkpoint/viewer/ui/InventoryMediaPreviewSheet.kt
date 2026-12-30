@@ -490,7 +490,6 @@ internal fun InventoryMediaPreviewSheetContent(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                borderColor = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -554,7 +553,6 @@ internal fun InventoryMediaPreviewSheetContent(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                borderColor = MaterialTheme.colorScheme.outlineVariant,
                                 modifier = Modifier.testTag("inventory_preview_loading"),
                             ) {
                                 LinkpointLoadingState(

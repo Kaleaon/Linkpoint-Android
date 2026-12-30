@@ -129,7 +129,7 @@ internal fun InventoryQuickRecentsStrip(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .clip(MaterialTheme.shapes.small)
+                .clip(LocalLinkpointLook.current.tileShape)
                 .audioClickable(
                     enabled = !busy,
                     role = Role.Button,
@@ -194,7 +194,7 @@ private fun InventoryQuickRecentTile(
     Column(
         modifier = Modifier
             .width(62.dp)
-            .clip(MaterialTheme.shapes.small)
+            .clip(LocalLinkpointLook.current.tileShape)
             .audioClickable(
                 enabled = !busy,
                 role = Role.Button,
@@ -315,7 +315,7 @@ internal fun FolderGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
-                .clip(MaterialTheme.shapes.small)
+                .clip(LocalLinkpointLook.current.tileShape)
                 .background(cs.surfaceContainerHighest)
                 .then(highlightTagModifier),
         ) {
@@ -540,7 +540,7 @@ internal fun ItemGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
-                .clip(MaterialTheme.shapes.small)
+                .clip(LocalLinkpointLook.current.tileShape)
                 .background(cs.surfaceContainerHighest)
                 .then(highlightTagModifier),
         ) {

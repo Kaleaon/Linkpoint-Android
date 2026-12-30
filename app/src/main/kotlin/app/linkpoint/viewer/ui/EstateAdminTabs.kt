@@ -368,7 +368,6 @@ fun EstateAdminTabs(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_access_list_card"),
@@ -432,7 +431,6 @@ fun EstateAdminTabs(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("estate_quick_region_actions_card"),
@@ -490,7 +488,6 @@ fun EstateAdminTabs(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -680,7 +677,6 @@ fun EstateAdminTabs(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerLow,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -1174,7 +1170,6 @@ private fun EstateRegionDebugConsoleCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("estate_debug_console_card"),
@@ -1226,7 +1221,6 @@ private fun EstateDebugSwitchesCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1288,7 +1282,6 @@ private fun EstateObjectReturnCard(
     val cs = MaterialTheme.colorScheme
     ThemedSurface(
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("estate_debug_object_return_card"),
