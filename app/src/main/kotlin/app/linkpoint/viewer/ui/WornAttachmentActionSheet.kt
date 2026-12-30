@@ -48,7 +48,6 @@ internal fun WornAttachmentActionSheet(
     rlvaAllowsRez: Boolean = true,
     attachToBlockReason: String? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val subtitle = if (slotLabel != fallbackSlotLabel) {
         stringResource(R.string.outfits_worn_attachment_sheet_subtitle, slotLabel)
     } else {
@@ -74,6 +73,7 @@ internal fun WornAttachmentActionSheet(
         modifier = Modifier.testTag("worn_attachment_action_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -95,7 +95,7 @@ internal fun WornAttachmentActionSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.TouchInteract,
                         contentDescription = null,
-                        tint = if (canActInScene) cs.primary else LocalContentColor.current,
+                        tint = if (canActInScene) contentCs.primary else LocalContentColor.current,
                     )
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
@@ -124,7 +124,7 @@ internal fun WornAttachmentActionSheet(
                     Icon(
                         imageVector = LinkpointIcons.System.Sliders,
                         contentDescription = null,
-                        tint = if (canActInScene) cs.primary else LocalContentColor.current,
+                        tint = if (canActInScene) contentCs.primary else LocalContentColor.current,
                     )
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)
@@ -152,7 +152,7 @@ internal fun WornAttachmentActionSheet(
                         Icon(
                             imageVector = Icons.Filled.SwapHoriz,
                             contentDescription = null,
-                            tint = if (!canMutate) LocalContentColor.current else cs.onSurfaceVariant,
+                            tint = if (!canMutate) LocalContentColor.current else contentCs.onSurfaceVariant,
                         )
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
@@ -177,7 +177,7 @@ internal fun WornAttachmentActionSheet(
                         Icon(
                             imageVector = LinkpointIcons.World.TargetCrosshair,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                         )
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
@@ -210,7 +210,7 @@ internal fun WornAttachmentActionSheet(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ArrowDownward,
                             contentDescription = null,
-                            tint = if (canDrop) cs.primary else LocalContentColor.current,
+                            tint = if (canDrop) contentCs.primary else LocalContentColor.current,
                         )
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp)
@@ -227,7 +227,7 @@ internal fun WornAttachmentActionSheet(
                 headlineContent = {
                     Text(
                         text = takeOffLabel,
-                        color = if (canDetach) cs.error else LocalContentColor.current,
+                        color = if (canDetach) contentCs.error else LocalContentColor.current,
                     )
                 },
                 supportingContent = {
@@ -237,7 +237,7 @@ internal fun WornAttachmentActionSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.RemoveCircle,
                         contentDescription = null,
-                        tint = if (canDetach) cs.error else LocalContentColor.current,
+                        tint = if (canDetach) contentCs.error else LocalContentColor.current,
                     )
                 },
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp)

@@ -351,12 +351,12 @@ private fun OfflineLandmarkCard(
     onConnectAndTeleport: () -> Unit,
     testTagPrefix: String,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("${testTagPrefix}_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -369,7 +369,7 @@ private fun OfflineLandmarkCard(
                 Icon(
                     imageVector = if (item.isFavorite) LinkpointIcons.Action.Favorite else LinkpointIcons.Nav.History,
                     contentDescription = null,
-                    tint = if (item.isFavorite) cs.tertiary else cs.onSurfaceVariant,
+                    tint = if (item.isFavorite) contentCs.tertiary else contentCs.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -383,7 +383,7 @@ private fun OfflineLandmarkCard(
                     Text(
                         text = item.coordinatesLabel,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

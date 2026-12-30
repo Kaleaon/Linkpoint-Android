@@ -164,10 +164,11 @@ internal fun UriGroupInspectorDialog(
                     }
                 },
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = profile.charter.ifBlank { stringResource(R.string.uri_group_inspector_no_charter) },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 if (needsFeeConfirmation) {
                     GroupJoinFeeConfirmationNotice(
@@ -179,7 +180,7 @@ internal fun UriGroupInspectorDialog(
                     Text(
                         text = errorText,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier.testTag("uri_group_inspector_join_error"),
                     )
                 }

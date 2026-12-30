@@ -149,6 +149,7 @@ fun BuildStudioEditLinkedBar(
         shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth().testTag("build_edit_linked_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = densityTokens.microSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
@@ -185,7 +186,7 @@ fun BuildStudioEditLinkedBar(
                 ) {
                     ThemedSurface(
                         onClick = onToggleOutlinerExpanded,
-                        containerColor = cs.surfaceContainerHigh,
+                        containerColor = contentCs.surfaceContainerHigh,
                         useDefaultBorder = true,
                         tonalElevation = 0.dp,
                         shadowElevation = 0.dp,
@@ -211,7 +212,7 @@ fun BuildStudioEditLinkedBar(
                             Text(
                                 text = activePartName,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
@@ -219,12 +220,12 @@ fun BuildStudioEditLinkedBar(
                             Text(
                                 text = "·",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                             )
                             Text(
                                 text = partBadgeText,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -235,7 +236,7 @@ fun BuildStudioEditLinkedBar(
                                     LinkpointIcons.Nav.ChevronDown
                                 },
                                 contentDescription = null,
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
                         }

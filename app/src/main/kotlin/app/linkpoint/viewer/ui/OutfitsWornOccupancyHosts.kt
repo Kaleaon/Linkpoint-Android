@@ -48,6 +48,7 @@ internal fun WornGroupPanel(
             .fillMaxWidth()
             .testTag(testTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -63,7 +64,7 @@ internal fun WornGroupPanel(
                     text = "$title ($count)",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f).testTag("${testTag}_header"),
                 )
                 headerTrailing?.invoke()

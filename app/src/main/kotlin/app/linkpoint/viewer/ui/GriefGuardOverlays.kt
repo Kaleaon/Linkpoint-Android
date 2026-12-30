@@ -421,10 +421,11 @@ internal fun GriefGuardQuarantineTraySheet(
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = stringResource(R.string.world_grief_guard_incidents_empty),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         } else {
@@ -452,7 +453,6 @@ private fun GriefGuardIncidentCard(
     onPromotePermanent: () -> Unit,
     onReportAbuse: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     val displayTitle = incident.objectName
         ?: incident.offenderName
@@ -470,6 +470,7 @@ private fun GriefGuardIncidentCard(
             .fillMaxWidth()
             .testTag("grief_guard_incident_card_${incident.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -478,28 +479,28 @@ private fun GriefGuardIncidentCard(
                 text = displayTitle,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "${griefGuardReasonLabel(incident.reason)} • ${griefGuardDetailLabel(incident.detail)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = if (incident.restored) cs.onSurfaceVariant else cs.error,
+                color = if (incident.restored) contentCs.onSurfaceVariant else contentCs.error,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "$offenderText • $locationText",
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -749,6 +750,7 @@ internal fun VisualComfortPresetSelector(
         contentPadding = PaddingValues(density.compactSpacing),
         modifier = modifier.testTag("visual_comfort_preset_selector"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
@@ -762,9 +764,9 @@ internal fun VisualComfortPresetSelector(
                 val isSelected = selectedMode == mode
                 ThemedClickableSurface(
                     onClick = { onSelectMode(mode) },
-                    color = if (isSelected) cs.secondaryContainer else cs.surfaceContainer,
-                    contentColor = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                    borderColor = if (isSelected) cs.secondary else null,
+                    color = if (isSelected) contentCs.secondaryContainer else contentCs.surfaceContainer,
+                    contentColor = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
+                    borderColor = if (isSelected) contentCs.secondary else null,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

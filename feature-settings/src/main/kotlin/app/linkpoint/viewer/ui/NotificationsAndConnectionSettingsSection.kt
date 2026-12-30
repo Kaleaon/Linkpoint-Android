@@ -1,12 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.Manifest
-import android.app.NotificationManager
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,13 +73,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.withContext
 
 const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
 const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
@@ -608,6 +594,7 @@ fun ConnectionSettingsPanel(
                     shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.testTag("settings_cellular_data_saver_status_badge"),
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Text(
                         text = if (dataSaverActive) {
                             viewerStringResource("settings_cellular_data_saver_badge_active", "Active")
@@ -615,7 +602,7 @@ fun ConnectionSettingsPanel(
                             viewerStringResource("settings_cellular_data_saver_badge_standby", "Standby")
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (dataSaverActive) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        color = if (dataSaverActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
                     )
                 }

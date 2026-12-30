@@ -183,6 +183,7 @@ fun VisualLensSheet(
                             .fillMaxWidth()
                             .testTag("visual_lens_empty_state"),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.padding(density.cardContentPadding),
                             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -196,7 +197,7 @@ fun VisualLensSheet(
                                     },
                                 ),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier
                                     .linkpointPoliteStatus()
                                     .testTag("visual_lens_empty_notice"),
@@ -288,6 +289,7 @@ private fun VisualLensErrorCard(
             .fillMaxWidth()
             .testTag("visual_lens_error_state"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(density.cardContentPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -295,7 +297,7 @@ private fun VisualLensErrorCard(
             Text(
                 text = errorText,
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.error,
+                color = contentCs.error,
                 modifier = Modifier
                     .linkpointPoliteStatus()
                     .testTag("visual_lens_error_message"),
@@ -309,7 +311,7 @@ private fun VisualLensErrorCard(
                     label = stringResource(R.string.visual_lens_action_retry),
                     icon = LinkpointIcons.Action.Refresh,
                     active = true,
-                    accent = cs.primary,
+                    accent = contentCs.primary,
                     onClick = onRetryScan,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
@@ -630,11 +632,12 @@ private fun VisualLensExtractedTextSection(
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth(),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             SelectionContainer {
                 Text(
                     text = activeText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier
                         .padding(LocalLinkpointDensity.current.cardPadding)
                         .testTag("visual_lens_extracted_text"),
@@ -734,6 +737,7 @@ private fun VisualLensTranslationFeedback(
                     .linkpointPoliteStatus()
                     .testTag("visual_lens_model_download_prompt"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -746,13 +750,13 @@ private fun VisualLensTranslationFeedback(
                             translationState.estimatedSizeMb,
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                     )
                     if (translationState.isLowStorage) {
                         Text(
                             text = stringResource(R.string.visual_lens_model_download_low_storage),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
+                            color = contentCs.error,
                             modifier = Modifier
                                 .linkpointAssertiveAlert()
                                 .testTag("visual_lens_model_download_low_storage"),
@@ -761,7 +765,7 @@ private fun VisualLensTranslationFeedback(
                         Text(
                             text = stringResource(R.string.visual_lens_model_download_metered),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                     if (!translationState.isLowStorage) {

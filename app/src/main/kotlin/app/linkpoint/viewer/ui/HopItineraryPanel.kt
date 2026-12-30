@@ -96,7 +96,6 @@ fun ColumnScope.HopItineraryPanel(
     onStatusMessage: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
@@ -178,10 +177,11 @@ fun ColumnScope.HopItineraryPanel(
                 .fillMaxWidth()
                 .testTag("hop_itinerary_empty_state"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Text(
                 text = stringResource(R.string.hop_itinerary_empty_hint),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
         }
     } else {
@@ -386,6 +386,7 @@ private fun HopItineraryCard(
             .fillMaxWidth()
             .testTag("hop_itinerary_card_${itinerary.id}"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -412,7 +413,7 @@ private fun HopItineraryCard(
                                 itinerary.deferredCount,
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     }
                 },
@@ -452,7 +453,7 @@ private fun HopItineraryCard(
                         Icon(
                             imageVector = LinkpointIcons.Action.QrCode,
                             contentDescription = stringResource(R.string.hop_itinerary_share_tour_cd, itinerary.name),
-                            tint = cs.primary,
+                            tint = contentCs.primary,
                         )
                     }
 
@@ -466,7 +467,7 @@ private fun HopItineraryCard(
                             Icon(
                                 imageVector = LinkpointIcons.Action.MoreVertical,
                                 contentDescription = stringResource(R.string.hop_itinerary_actions_cd, itinerary.name),
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                             )
                         }
                         ThemedDropdownMenu(
@@ -511,7 +512,7 @@ private fun HopItineraryCard(
                             )
                             ThemedDropdownMenuItem(
                                 text = { Text(stringResource(R.string.hop_itinerary_action_delete)) },
-                                leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = cs.error) },
+                                leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                 modifier = Modifier.testTag("hop_itinerary_delete_action_${itinerary.id}"),
                                 onClick = {
                                     menuExpanded = false
@@ -664,6 +665,7 @@ private fun HopItineraryStopRow(
                 expanded = stopMenuExpanded,
                 onDismissRequest = { stopMenuExpanded = false },
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 if (index > 0) {
                     ThemedDropdownMenuItem(
                         text = { Text(stringResource(R.string.hop_itinerary_action_move_up)) },
@@ -686,7 +688,7 @@ private fun HopItineraryStopRow(
                 }
                 ThemedDropdownMenuItem(
                     text = { Text(stringResource(R.string.hop_itinerary_action_remove_stop)) },
-                    leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = cs.error) },
+                    leadingIcon = { Icon(LinkpointIcons.Action.Trash, contentDescription = null, tint = contentCs.error) },
                     modifier = Modifier.testTag("hop_stop_remove_action_${stop.id}"),
                     onClick = {
                         stopMenuExpanded = false

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +53,7 @@ fun LoginFailedErrorCard(
             .linkpointAssertiveAlert()
             .testTag("login_error_alert"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -78,7 +80,7 @@ fun LoginFailedErrorCard(
                         Text(
                             text = viewerStringResource("shell_login_already_logged_in_handoff_hint", "The previous device may still be closing its session. Wait a moment or log out there, then retry sign in."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
+                            color = contentCs.onErrorContainer,
                             modifier = Modifier.testTag("login_already_logged_in_handoff_hint"),
                         )
                     }
@@ -106,7 +108,7 @@ fun LoginFailedErrorCard(
                         ThemedButton(
                             onClick = { onOpenUri(passwordUrl) },
                             enabled = !working,
-                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                            colors = ButtonDefaults.textButtonColors(contentColor = contentCs.error),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("login_reset_password_button"),
@@ -119,7 +121,7 @@ fun LoginFailedErrorCard(
                         ThemedButton(
                             onClick = { onOpenUri(helpUrl) },
                             enabled = !working,
-                            colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
+                            colors = ButtonDefaults.textButtonColors(contentColor = contentCs.error),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("login_error_help_button"),

@@ -300,6 +300,7 @@ fun BuildStudioContentsTab(
             containerColor = cs.surfaceContainerLow,
             modifier = Modifier.fillMaxWidth().testTag("contents_scripts_strip"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -307,13 +308,13 @@ fun BuildStudioContentsTab(
                 Text(
                     text = viewerStringResource("world_build_studio_scripts_section_title", "Scripts (%1\$d)", scriptItems.size),
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 if (backend.isLiveSession && !rlvaAllowsEdit) {
                     Text(
                         text = rlvaEditRestrictedMsg,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier.testTag("contents_scripts_rlva_locked_notice"),
                     )
                 }
@@ -640,6 +641,7 @@ fun BuildStudioContentsTab(
                     shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth().testTag("contents_item_row_${item.itemId}"),
                 ) {
+                    val frostedCs = MaterialTheme.colorScheme
                     Column(
                         modifier =
                         Modifier.fillMaxWidth().padding(
@@ -661,7 +663,7 @@ fun BuildStudioContentsTab(
                                     LinkpointIcons.Inventory.Notecard
                                 },
                                 contentDescription = localizedTypeLabel,
-                                tint = if (item.isScript) cs.primary else cs.onSurfaceVariant,
+                                tint = if (item.isScript) frostedCs.primary else frostedCs.onSurfaceVariant,
                             )
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -679,7 +681,7 @@ fun BuildStudioContentsTab(
                                 Text(
                                     "$localizedTypeLabel$runSuffix",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -700,23 +702,23 @@ fun BuildStudioContentsTab(
                                 if (itemAudit.hasCopyTransferLeak) {
                                     PreflightInlineTag(
                                         label = leakTagLabel,
-                                        containerColor = cs.error,
-                                        contentColor = cs.onError,
+                                        containerColor = frostedCs.error,
+                                        contentColor = frostedCs.onError,
                                         testTag = "contents_item_leak_${item.itemId}",
                                     )
                                 } else if (!itemAudit.matchesPreset) {
                                     PreflightInlineTag(
                                         label = mismatchTagLabel,
-                                        containerColor = cs.secondaryContainer,
-                                        contentColor = cs.onSecondaryContainer,
+                                        containerColor = frostedCs.secondaryContainer,
+                                        contentColor = frostedCs.onSecondaryContainer,
                                         testTag = "contents_item_mismatch_${item.itemId}",
                                     )
                                 }
                                 if (!itemAudit.canModifyItem) {
                                     PreflightInlineTag(
                                         label = readOnlyTagLabel,
-                                        containerColor = cs.surfaceContainerHigh,
-                                        contentColor = cs.onSurfaceVariant,
+                                        containerColor = frostedCs.surfaceContainerHigh,
+                                        contentColor = frostedCs.onSurfaceVariant,
                                         testTag = "contents_item_readonly_${item.itemId}",
                                     )
                                 }
@@ -825,9 +827,9 @@ fun BuildStudioContentsTab(
                                             else -> runScriptContentDesc
                                         },
                                         tint = when {
-                                            !isStatusKnown -> cs.onSurfaceVariant
-                                            isScriptRunning -> cs.error
-                                            else -> cs.primary
+                                            !isStatusKnown -> frostedCs.onSurfaceVariant
+                                            isScriptRunning -> frostedCs.error
+                                            else -> frostedCs.primary
                                         },
                                     )
                                 }
@@ -864,7 +866,7 @@ fun BuildStudioContentsTab(
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Refresh,
                                         contentDescription = resetScriptContentDesc,
-                                        tint = cs.primary,
+                                        tint = frostedCs.primary,
                                     )
                                 }
                                 ThemedButton(
@@ -952,7 +954,7 @@ fun BuildStudioContentsTab(
                                                 ViewerResourceBridge.stringResByName("world_build_copy_to_inventory_cd", "Copy item to inventory")
                                             },
                                         ),
-                                        tint = cs.primary,
+                                        tint = frostedCs.primary,
                                     )
                                 }
                             }
@@ -969,7 +971,7 @@ fun BuildStudioContentsTab(
                                 Icon(
                                     LinkpointIcons.Action.Trash,
                                     contentDescription = viewerStringResource("world_build_remove_item_cd", "Remove item"),
-                                    tint = cs.error,
+                                    tint = frostedCs.error,
                                 )
                             }
                         }
@@ -1287,6 +1289,7 @@ private fun BuildStudioPreflightSummaryStrip(
         containerColor = cs.surfaceContainerLow,
         modifier = Modifier.fillMaxWidth().testTag("contents_preflight_strip"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1313,7 +1316,7 @@ private fun BuildStudioPreflightSummaryStrip(
                         },
                         contentDescription = null,
                         tint = when {
-                            report.hasCriticalLeak -> cs.error
+                            report.hasCriticalLeak -> contentCs.error
                             report.isClean -> lp.ok
                             else -> lp.warn
                         },
@@ -1323,15 +1326,15 @@ private fun BuildStudioPreflightSummaryStrip(
                         Text(
                             text = viewerStringResource("world_build_studio_preflight_title", "Preflight Permission Audit"),
                             style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                         Text(
                             text = statusText,
                             style = MaterialTheme.typography.labelSmall,
                             color = when {
-                                report.hasCriticalLeak -> cs.error
+                                report.hasCriticalLeak -> contentCs.error
                                 report.isClean -> lp.ok
-                                else -> cs.onSurfaceVariant
+                                else -> contentCs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("contents_preflight_status"),
                         )
@@ -1359,7 +1362,7 @@ private fun BuildStudioPreflightSummaryStrip(
                 Text(
                     text = viewerStringResource("world_build_studio_preflight_preset_label", "Creator policy preset"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -1413,7 +1416,7 @@ private fun BuildStudioPreflightSummaryStrip(
                                 Text(
                                     text = packagingWarningLabel(warning),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }

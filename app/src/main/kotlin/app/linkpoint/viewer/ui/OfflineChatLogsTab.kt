@@ -510,6 +510,7 @@ internal fun OfflineChatLogsTab(
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
@@ -523,7 +524,7 @@ internal fun OfflineChatLogsTab(
                                     text = if (rec.outgoing) youLabel else rec.senderName.ifBlank { "—" },
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (rec.outgoing) cs.primary else cs.onSurface,
+                                    color = if (rec.outgoing) contentCs.primary else contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
@@ -532,20 +533,20 @@ internal fun OfflineChatLogsTab(
                                 Text(
                                     text = tsLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                             Text(
                                 text = rec.channelLabel.ifBlank { rec.channelKey },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = cs.secondary,
+                                color = contentCs.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = rec.message,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                             )
                             val resolvedPeer = remember(rec, cachedPeers, cachedContacts) {
                                 OfflineCompanionHubLogic.resolveImPeerForChatRecord(

@@ -394,6 +394,7 @@ internal fun TryOnFloatingBar(
             .fillMaxWidth()
             .testTag("try_on_floating_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             AdaptiveContentActionRow(
                 modifier = Modifier
@@ -410,14 +411,14 @@ internal fun TryOnFloatingBar(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.buttonShape,
-                        containerColor = cs.surfaceContainerHigh,
+                        containerColor = contentCs.surfaceContainerHigh,
                         modifier = Modifier.size(34.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = LinkpointIcons.Avatar.Outfit,
                                 contentDescription = null,
-                                tint = cs.primary,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -433,7 +434,7 @@ internal fun TryOnFloatingBar(
                         Text(
                             text = stringResource(R.string.try_on_bar_title, state.activeDemoName),
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("try_on_bar_title"),
@@ -441,7 +442,7 @@ internal fun TryOnFloatingBar(
                         Text(
                             text = subtitleText,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.secondary,
+                            color = contentCs.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("try_on_bar_subtitle"),
@@ -506,14 +507,14 @@ internal fun TryOnFloatingBar(
 
             if (!noticeText.isNullOrBlank()) {
                 val errorNoticeColors = if (state.lastNoticeIsError) {
-                    cs.opaqueContainerColors(ContainerTone.ERROR)
+                    contentCs.opaqueContainerColors(ContainerTone.ERROR)
                 } else {
                     null
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(errorNoticeColors?.container ?: cs.surfaceContainerHigh)
+                        .background(errorNoticeColors?.container ?: contentCs.surfaceContainerHigh)
                         .padding(
                             horizontal = LocalLinkpointDensity.current.screenPadding,
                             vertical = LocalLinkpointDensity.current.compactSpacing,
@@ -526,13 +527,13 @@ internal fun TryOnFloatingBar(
                     Icon(
                         imageVector = LinkpointIcons.Status.BadgeAlert,
                         contentDescription = null,
-                        tint = errorNoticeColors?.content ?: cs.onSurfaceVariant,
+                        tint = errorNoticeColors?.content ?: contentCs.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
                         text = noticeText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = errorNoticeColors?.content ?: cs.onSurfaceVariant,
+                        color = errorNoticeColors?.content ?: contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -560,7 +561,6 @@ internal fun TryOnDiffBottomSheet(
     onToggleWearable: (TryOnWearableDiffEntry) -> Unit,
     onDismissNotice: () -> Unit = {},
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     val numberFormat = remember(activeLocale) { NumberFormat.getIntegerInstance(activeLocale) }
@@ -572,6 +572,7 @@ internal fun TryOnDiffBottomSheet(
         compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         Column(
             modifier = Modifier
@@ -589,7 +590,7 @@ internal fun TryOnDiffBottomSheet(
                 Text(
                     text = stringResource(R.string.try_on_diff_sheet_title),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 ThemedIconButton(
                     onClick = {
@@ -604,7 +605,7 @@ internal fun TryOnDiffBottomSheet(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.try_on_diff_close_cd),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }
@@ -635,7 +636,7 @@ internal fun TryOnDiffBottomSheet(
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Close,
                                     contentDescription = stringResource(R.string.try_on_diff_close_cd),
-                                    tint = cs.onSurfaceVariant,
+                                    tint = contentCs.onSurfaceVariant,
                                 )
                             }
                         },
@@ -648,7 +649,7 @@ internal fun TryOnDiffBottomSheet(
                         Text(
                             text = stringResource(R.string.try_on_diff_attachments_section_title),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
@@ -678,7 +679,7 @@ internal fun TryOnDiffBottomSheet(
                         Text(
                             text = stringResource(R.string.try_on_diff_wearables_section_title),
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
@@ -705,7 +706,7 @@ internal fun TryOnDiffBottomSheet(
                     Text(
                         text = stringResource(R.string.try_on_diff_empty),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("try_on_diff_empty_state"),
                     )
                 }
@@ -984,6 +985,7 @@ private fun TryOnComplexityImpactSection(
                 .fillMaxWidth()
                 .testTag("try_on_diff_complexity_section"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1005,14 +1007,14 @@ private fun TryOnComplexityImpactSection(
                             currentText,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(modifier = Modifier.size(LocalLinkpointDensity.current.itemSpacing))
                     Text(
                         text = percentText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.secondary,
+                        color = contentCs.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1060,6 +1062,7 @@ private fun TryOnHandoffPromptBar(
             .linkpointPoliteStatus()
             .testTag("try_on_handoff_bar"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -1079,14 +1082,14 @@ private fun TryOnHandoffPromptBar(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1121,12 +1124,12 @@ private fun TryOnHandoffPromptBar(
                     Icon(
                         imageVector = LinkpointIcons.Action.Close,
                         contentDescription = stringResource(R.string.action_close),
-                        tint = cs.onSurfaceVariant,
+                        tint = contentCs.onSurfaceVariant,
                     )
                 }
             }
             if (!errorMessage.isNullOrBlank()) {
-                val errorColors = cs.opaqueContainerColors(ContainerTone.ERROR)
+                val errorColors = contentCs.opaqueContainerColors(ContainerTone.ERROR)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

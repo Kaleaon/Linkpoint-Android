@@ -27,23 +27,12 @@ class FrostedCalibrationGuardrailTest {
     }
 
     @Test
-    fun noOuterColorSchemeForegroundCapturesInGuardedFrostedSurfaces() {
+    fun noOuterColorSchemeForegroundCapturesAcrossAllUiRoots() {
         val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots()
-        val guardedTargets = listOf(
-            "app/linkpoint/viewer/ui/NotificationBellAndToastHost.kt" to "AlertToastHost",
-            "app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt" to "RegionRestartCountdownBanner",
-            "app/linkpoint/viewer/ui/PrivacyShieldBanner.kt" to "PrivacyShieldScreenshotBanner",
-            "app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt" to "LiveDesignPreviewCard",
-            "app/linkpoint/viewer/ui/MoreUtilityScreens.kt" to "MoreProfileCard",
-            "app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt" to "AdaptiveSplitCockpitPane",
-        )
-        val violations = FrostedCalibrationScanner.scanGuardedOuterColorSchemeCaptures(
-            mainRoots = mainRoots,
-            guardedTargets = guardedTargets,
-        )
+        val violations = FrostedCalibrationScanner.scanOuterColorSchemeCapturesDirectories(mainRoots)
 
         assertTrue(
-            "Outer MaterialTheme.colorScheme foreground captures found inside guarded ThemedSurface content lambdas:\n" +
+            "Outer ColorScheme foreground captures found inside frosted host lambdas across manifest src/main/kotlin/ roots:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -139,5 +128,82 @@ class FrostedCalibrationGuardrailTest {
         assertEquals(3, violations.size)
         assertEquals(listOf(9, 10, 11), violations.map { it.lineNumber })
         assertTrue(violations.all { it.kind == FrostedCalibrationScanner.ViolationKind.OUTER_COLOR_SCHEME_CAPTURE })
+    }
+
+    @Test
+    fun scannerCoversAllTenFrostedHostsNamedSlotsLocalSchemeAndNestedHosts() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun AllHostsAndSlots() {
+                val cs = MaterialTheme.colorScheme
+                val localCs = LocalLinkpointColorScheme.current
+                ThemedCard(containerColor = cs.surfaceContainerHigh) {
+                    Text("Card", color = cs.onSurface)
+                }
+                ThemedCard {
+                    Text("BareCard", color = localCs.primary)
+                }
+                ThemedClickableSurface(onClick = {}) {
+                    Text("Clickable", color = cs.secondary)
+                }
+                ThemedDialog(
+                    title = "Literal String Title",
+                    onDismissRequest = {},
+                    headerActions = { Icon(tint = cs.primary) },
+                    footer = { Text("Footer", color = cs.error) },
+                ) {
+                    Text("DialogBody", color = cs.tertiary)
+                }
+                ThemedAlertDialog(
+                    onDismissRequest = {},
+                    icon = { Icon(tint = cs.primary) },
+                    title = { Text("AlertTitle", color = cs.onSurface) },
+                    text = { Text("AlertText", color = cs.onSurfaceVariant) },
+                    confirmButton = { Text("Confirm", color = localCs.primary) },
+                    dismissButton = { Text("Dismiss", color = localCs.onSurfaceVariant) },
+                )
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    header = { Text("Header", color = cs.onSurface) },
+                    actions = { Text("Action", color = cs.primary) },
+                ) {
+                    val sheetCs = MaterialTheme.colorScheme
+                    ThemedCard {
+                        Text("NestedLegal", color = sheetCs.onSurface)
+                    }
+                    ThemedSurface {
+                        Text("NestedStaleOuter", color = cs.error)
+                    }
+                }
+                ThemedDropdownMenu(expanded = true, onDismissRequest = {}) {
+                    Text("Menu", color = cs.onSurface)
+                }
+                ThemedExposedDropdownMenu(expanded = true, onDismissRequest = {}) {
+                    Text("Exposed", color = localCs.primary)
+                }
+                FrostedBackdropScope(active = true) {
+                    Text("Scope", color = cs.secondary)
+                }
+                ThemedFrostedGlassHost(active = true) {
+                    Text("Host", color = cs.tertiary)
+                }
+            }
+            """.trimIndent()
+
+        val violations = FrostedCalibrationScanner.scanOuterColorSchemeCapturesSource("AllHostsAndSlots.kt", sample)
+        assertEquals(
+            "Expected 18 outer ColorScheme violations (excluding nested sheetCs read and string title), got:\n${violations.joinToString("\n")}",
+            18,
+            violations.size,
+        )
+        assertTrue(violations.none { it.line.contains("NestedLegal") })
+        assertTrue(violations.any { it.line.contains("NestedStaleOuter") })
+        assertTrue(violations.any { it.line.contains("BareCard") })
+        assertTrue(violations.any { it.detail.contains("'footer' slot lambda") })
+        assertTrue(violations.any { it.detail.contains("'headerActions' slot lambda") })
+        assertTrue(violations.any { it.detail.contains("'confirmButton' slot lambda") })
+        assertTrue(violations.any { it.detail.contains("'dismissButton' slot lambda") })
     }
 }

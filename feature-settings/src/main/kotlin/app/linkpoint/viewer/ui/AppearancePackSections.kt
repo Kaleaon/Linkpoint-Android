@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -13,6 +9,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -57,6 +54,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -241,6 +239,7 @@ fun AppearanceLayoutPackSection(
         else -> null
     }
 
+    val motion = rememberEffectiveLinkpointMotion()
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(viewerStringResource("settings_appearance_layout_pack_title", "Layout Pack (%1\$d)", LayoutPacks.ALL.size))
         Text(
@@ -250,8 +249,8 @@ fun AppearanceLayoutPackSection(
         )
         AnimatedVisibility(
             visible = isPipBoy && onToggleCrtEffects != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandEnterTransition(),
+            exit = motion.shrinkExitTransition(),
         ) {
             if (onToggleCrtEffects != null) {
                 ThemedSurface(
@@ -289,8 +288,8 @@ fun AppearanceLayoutPackSection(
         }
         AnimatedVisibility(
             visible = supportsGlass && onToggleGlassEffects != null,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = motion.expandEnterTransition(),
+            exit = motion.shrinkExitTransition(),
         ) {
             if (onToggleGlassEffects != null) {
                 ThemedSurface(
@@ -445,6 +444,7 @@ fun AppearanceColourPackSection(
                 .fillMaxWidth()
                 .testTag("colour_presets_active_summary"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -464,7 +464,7 @@ fun AppearanceColourPackSection(
                                 .size(14.dp)
                                 .clip(LocalLinkpointLook.current.badgeShape)
                                 .background(swatch)
-                                .themedBorder(color = cs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
+                                .themedBorder(color = contentCs.outlineVariant, width = 0.75.dp, shape = LocalLinkpointLook.current.badgeShape),
                         )
                     }
                 }
@@ -480,7 +480,7 @@ fun AppearanceColourPackSection(
                             ),
                         ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -497,7 +497,7 @@ fun AppearanceColourPackSection(
                             viewerStringResource("settings_appearance_picker_tap_any_preset_group_below", "%1\$s · Tap any preset group below to expand", stringResource(activeGroup.labelRes))
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -616,10 +616,11 @@ fun AppearanceColourPackSection(
                             )
                         }
 
+                        val groupMotion = rememberEffectiveLinkpointMotion()
                         AnimatedVisibility(
                             visible = isExpanded,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically(),
+                            enter = groupMotion.expandEnterTransition(),
+                            exit = groupMotion.shrinkExitTransition(),
                         ) {
                             Column(
                                 modifier = Modifier
@@ -810,6 +811,7 @@ private fun LayoutPackTile(
             colorScheme = cs,
         ),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -828,8 +830,8 @@ private fun LayoutPackTile(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = SettingsThemeStyle.badgeShape(activeLayout),
-                        containerColor = cs.primary,
-                        contentColor = cs.onPrimary,
+                        containerColor = contentCs.primary,
+                        contentColor = contentCs.onPrimary,
                     ) {
                         Icon(
                             LinkpointIcons.Status.Confirm,
@@ -856,7 +858,7 @@ private fun LayoutPackTile(
             Text(
                 text = pack.localizedSubtitle(),
                 style = tileTypography.subtitleStyle,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
