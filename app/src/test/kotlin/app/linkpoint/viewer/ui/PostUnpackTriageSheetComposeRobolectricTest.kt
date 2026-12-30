@@ -9,20 +9,26 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -35,6 +41,7 @@ import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,6 +70,14 @@ class PostUnpackTriageSheetComposeRobolectricTest {
         field.isAccessible = true
         @Suppress("UNCHECKED_CAST")
         val flow = field.get(session) as MutableStateFlow<InventoryState>
+        flow.value = state
+    }
+
+    private fun setConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        val flow = field.get(session) as MutableStateFlow<ConnectionState>
         flow.value = state
     }
 
@@ -254,6 +269,7 @@ class PostUnpackTriageSheetComposeRobolectricTest {
     fun postUnpackTriageSheetShowsErrorWithoutDismissingOnTotalFailure() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        setConnectionState(host.session, ConnectionState.CONNECTED)
         setInventory(host.session, baseInventory(userProtectedFolderIds = setOf(unpackedFolderId)))
 
         var completedCalled = false
@@ -269,6 +285,9 @@ class PostUnpackTriageSheetComposeRobolectricTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+        // Re-apply protected folder IDs in case ViewerHost's CONNECTED collector synced empty prefs.
+        host.session.setUserProtectedFolderIds(setOf(unpackedFolderId))
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("post_unpack_triage_suggest_5").performScrollTo().performClick()
@@ -492,6 +511,187 @@ class PostUnpackTriageSheetComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
                 .performScrollTo()
                 .assertIsDisplayed()
+        } finally {
+            host.dismissUnpackProgress()
+        }
+    }
+
+    @Test
+    fun postUnpackTriageSheetLocksDismissalDuringApplyAndUnlocksAfterFailure() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setConnectionState(host.session, ConnectionState.CONNECTED)
+        setInventory(host.session, baseInventory())
+
+        val applyStarted = CompletableDeferred<Unit>()
+        val allowFailure = CompletableDeferred<Unit>()
+        val suspendedFailingExecutor = object : NoOpUndoExecutor({ host.session.inventory.value }) {
+            override suspend fun moveFolder(folderId: UUID, destinationFolderId: UUID) {
+                val _ = applyStarted.complete(Unit)
+                allowFailure.await()
+                throw IllegalStateException("Move RPC timed out")
+            }
+        }
+
+        var dismissCount = 0
+        var completedCount = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                PostUnpackTriageSheet(
+                    host = host,
+                    folderId = unpackedFolderId,
+                    sourceBoxItemId = null,
+                    onDismiss = { dismissCount++ },
+                    onCompleted = { completedCount++ },
+                    undoExecutor = suspendedFailingExecutor,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_suggest_5").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { applyStarted.isCompleted }
+        composeRule.waitForIdle()
+
+        // While applying, close/cancel controls are disabled and swipe-down cannot dismiss the sheet.
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_close").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_cancel").performScrollTo().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("adaptive_bottom_sheet").performTouchInput {
+            swipeDown(startY = top + 24f, endY = bottom + 300f, durationMillis = 120L)
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Dismiss must be blocked while apply is in progress", 0, dismissCount)
+        assertEquals("Completed must not fire while apply is in progress", 0, completedCount)
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_sheet").assertIsDisplayed()
+
+        // Let the batch fail: error renders inside the visible sheet and dismissal unlocks.
+        val _ = allowFailure.complete(Unit)
+        composeRule.waitForIdle()
+
+        assertEquals("Completed must not fire on zero-change failure", 0, completedCount)
+        assertEquals("Dismiss must not fire automatically on failure", 0, dismissCount)
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_error").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_close").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals("Close button must dismiss once apply finishes", 1, dismissCount)
+    }
+
+    @Test
+    fun postUnpackTriageSheetGatesApplyOfflineAndRecoversOnReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val landmark = item(UUID.fromString("10000000-0000-4000-8000-000000000701"), "Promo Landmark", 3, canCopy = true)
+        val wearable = item(UUID.fromString("10000000-0000-4000-8000-000000000702"), "Cyber Jacket", 5, canCopy = true)
+        setConnectionState(host.session, ConnectionState.DISCONNECTED)
+        setInventory(host.session, baseInventory(unpackedItems = listOf(landmark, wearable)))
+
+        val offlineNotice = app.getString(R.string.inventory_mutation_offline_notice)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                PostUnpackTriageSheet(
+                    host = host,
+                    folderId = unpackedFolderId,
+                    sourceBoxItemId = null,
+                    onDismiss = {},
+                    onCompleted = {},
+                    undoExecutor = NoOpUndoExecutor { host.session.inventory.value },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Offline: notice is visible, Apply is disabled, but selection controls stay interactive.
+        val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(offlineNotice, substring = true)
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
+            .performScrollTo()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_suggest_5")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${wearable.id}")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_item_${wearable.id}").assertIsOn()
+
+        // Reconnect: notice disappears and Apply re-enables.
+        setConnectionState(host.session, ConnectionState.CONNECTED)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_mutation_gate_notice").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
+            .performScrollTo()
+            .assertIsEnabled()
+
+        // Disconnect again: notice returns and Apply disables.
+        setConnectionState(host.session, ConnectionState.DISCONNECTED)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_mutation_gate_notice")
+            .assertIsDisplayed()
+            .assertTextContains(offlineNotice, substring = true)
+        val _ = composeRule.onNodeWithTag("post_unpack_triage_confirm")
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun inventoryUnpackStatusBannerReopensFreshTriageSheetAndResetsOnFolderChange() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val jacket = item(UUID.fromString("10000000-0000-4000-8000-000000000801"), "Cyber Jacket", 5, canCopy = true)
+        setConnectionState(host.session, ConnectionState.CONNECTED)
+        setInventory(host.session, baseInventory(unpackedItems = listOf(jacket)))
+        val doneState = UnpackProgressState.Done(
+            itemName = "Cyber Jacket Box",
+            summary = UiText.DynamicString("Unpacked 1 item"),
+            destFolderId = unpackedFolderId,
+            unpackedItemCount = 1,
+        )
+        setUnpackProgress(host, doneState)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("cyber_noir")) {
+                    InventoryUnpackStatusBanner(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            // First open
+            val _ = composeRule.onNodeWithTag("inventory_unpack_banner_triage_file").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("post_unpack_triage_sheet").assertIsDisplayed()
+
+            // Close and reopen: tapping the banner button mounts a fresh visible sheet session.
+            val _ = composeRule.onNodeWithTag("post_unpack_triage_close").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("post_unpack_triage_sheet").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("inventory_unpack_banner_triage_file").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("post_unpack_triage_sheet").assertIsDisplayed()
+
+            // Changing destFolderId to null reconciles and closes the hosted sheet.
+            setUnpackProgress(host, doneState.copy(destFolderId = null))
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("post_unpack_triage_sheet").assertDoesNotExist()
+
+            // Restoring destFolderId keeps the sheet closed until explicitly tapped again.
+            setUnpackProgress(host, doneState)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("post_unpack_triage_sheet").assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("inventory_unpack_banner_triage_file").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("post_unpack_triage_sheet").assertIsDisplayed()
         } finally {
             host.dismissUnpackProgress()
         }
