@@ -3,6 +3,8 @@
     <string name="app_functions_error_cancelled">Выполнение AppFunction было отменено.</string>
     <string name="app_functions_error_disabled">Локальные AppFunctions отключены в Центре управления агентами Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Заблокировано: быстрая процедура «%1$s» содержит инструмент «%2$s», запрещённый через AppFunctions.</string>
+    <string name="app_functions_error_external_routine_timeout">Выполнение процедуры превысило время ожидания широковещательной передачи и продолжается в фоновом режиме.</string>
+    <string name="app_functions_error_external_routine_unexpected">Непредвиденная ошибка при обработке широковещательной передачи внешней процедуры.</string>
     <string name="app_functions_error_kill_switch_engaged">Заблокировано: включён аварийный выключатель Linkpoint.</string>
     <string name="app_functions_error_missing_routine_selector">Укажите \'routineId\' или \'routineName\'. Доступные процедуры: %1$s</string>
     <string name="app_functions_error_routine_already_running">Другая быстрая процедура («%1$s») уже выполняется.</string>
