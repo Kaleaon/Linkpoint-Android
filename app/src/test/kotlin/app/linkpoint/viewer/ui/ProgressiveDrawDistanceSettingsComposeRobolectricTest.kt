@@ -37,9 +37,6 @@ class ProgressiveDrawDistanceSettingsComposeRobolectricTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
-    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
-
-    @get:Rule
     val composeRule = createComposeRule()
 
     private fun appWithSettledRenderProbe(): TestLinkpointApp {
