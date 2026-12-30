@@ -4948,12 +4948,12 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun noUnexemptedRawBevel3DFrameInWin95ChromeFiles() {
-        val uiDir = resolveUiDir()
+        val uiDirs = resolveUiDirs()
         val violations = mutableListOf<String>()
         for (relPath in win95ChromeBevelGuardedFiles) {
-            val file = File(uiDir, relPath)
-            assertTrue("Expected Win95 chrome file to exist: $relPath", file.isFile)
-            violations += findUnexemptedRawBevel3DFrameCalls(relPath, readSourceLines(file))
+            val file = uiDirs.firstNotNullOfOrNull { File(it, relPath).takeIf(File::isFile) }
+            assertTrue("Expected Win95 chrome file to exist in manifest ui_kotlin_source_roots: $relPath", file != null)
+            violations += findUnexemptedRawBevel3DFrameCalls(relPath, readSourceLines(requireNotNull(file)))
         }
         assertTrue(
             "Found unexempted raw bevel3DFrame(...) calls in Win95 chrome files " +
@@ -5109,14 +5109,15 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun desktopChromeControlsDoNotReferenceLocalIndicationCurrent() {
-        val controlsFile = File(resolveUiDir(), "components/DesktopChromeControls.kt")
+        val controlsFile = resolveUiDirs()
+            .firstNotNullOfOrNull { File(it, "components/DesktopChromeControls.kt").takeIf(File::isFile) }
         assertTrue(
-            "Expected DesktopChromeControls.kt at ${controlsFile.absolutePath}",
-            controlsFile.isFile,
+            "Expected components/DesktopChromeControls.kt in manifest ui_kotlin_source_roots",
+            controlsFile != null,
         )
         val violations = findDesktopChromeLocalIndicationViolations(
             relPath = "components/DesktopChromeControls.kt",
-            lines = readSourceLines(controlsFile),
+            lines = readSourceLines(requireNotNull(controlsFile)),
         )
         assertTrue(
             "DesktopChromeControls.kt must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +

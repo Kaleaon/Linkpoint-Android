@@ -265,8 +265,7 @@ private fun ViewerSession.prepareFolderOutfitItems(
                 if (attachmentRlvaGate.canAttachInventoryItem(
                         itemId = rawItem.id,
                         targetId = targetId,
-                        attachmentPt = 0,
-                        add = true,
+                        intent = AttachmentRlvaGate.AttachIntent.AddAtDefaultPoint,
                     ).isAllowed
                 ) {
                     attachmentRawItems += rawItem

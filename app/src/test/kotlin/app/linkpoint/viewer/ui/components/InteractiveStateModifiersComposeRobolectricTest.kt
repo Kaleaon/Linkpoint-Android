@@ -42,6 +42,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.layout.LpRect
@@ -83,6 +84,8 @@ import kotlin.math.roundToInt
 @Config(qualifiers = "w1280dp-h800dp-land")
 @OptIn(ExperimentalTestApi::class)
 class InteractiveStateModifiersComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

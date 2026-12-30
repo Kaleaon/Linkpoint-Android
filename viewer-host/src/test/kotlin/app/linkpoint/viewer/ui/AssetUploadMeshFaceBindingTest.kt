@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.Llsd
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.nio.ByteBuffer
@@ -36,6 +38,8 @@ import java.util.UUID
 import kotlin.io.encoding.Base64
 
 class AssetUploadMeshFaceBindingTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun j2cTexture(seed: Byte): ByteArray = J2kEncoder.encode(
         width = 4,
