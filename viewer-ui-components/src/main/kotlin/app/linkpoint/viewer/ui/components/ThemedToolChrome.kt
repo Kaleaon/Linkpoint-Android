@@ -1098,6 +1098,8 @@ fun ThemedToolPanel(
                     collapseToggleTestTag = collapseToggleTestTag,
                     leadingHeaderContent = leadingHeaderContent,
                     headerActions = effectiveHeaderActions,
+                    topStripHeightOverride = if (embeddedInSheet) 0.dp else null,
+                    topStripTestTag = "tool_panel_top_strip",
                     maxMeasure = maxMeasure,
                 )
             }
@@ -1139,7 +1141,10 @@ fun ThemedToolPanel(
                     PaddingValues(0.dp)
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTag("tool_panel_footer_divider"),
+                        style = resolveToolChromeFooterDividerStyle(pack.navChrome),
+                    )
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.TopCenter,
@@ -1986,3 +1991,5 @@ fun ThemedSectionTitle(
         }
     }
 }
+
+internal fun resolveToolChromeFooterDividerStyle(navChrome: NavChrome): ThemedDividerStyle = if (navChrome == NavChrome.SWISS_GRID) ThemedDividerStyle.SINGLE else ThemedDividerStyle.SUBTLE
