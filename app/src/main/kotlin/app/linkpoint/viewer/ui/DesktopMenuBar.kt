@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.MotionEvent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -129,6 +130,7 @@ internal fun DesktopMenuBar(
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
     val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val isOrbitalHud = state.layout.navChrome == NavChrome.ORBITAL_HUD
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
     val barContainerColor = resolveDesktopBarContainerColor(
@@ -187,12 +189,17 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand) {
-        null
-    } else {
-        resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
-    }
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val orbitalAccentBorderColor = if (isOrbitalHud) {
+        resolveOrbitalCapsuleBorderColor(cs, highContrast = state.look.highContrast)
+    } else {
+        null
+    }
+    val barBorder = when {
+        orbitalAccentBorderColor != null -> state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand -> null
+        else -> resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+    }
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = state.look.shadowPolicy,
         cardElevation = state.look.cardElevation,
@@ -215,7 +222,7 @@ internal fun DesktopMenuBar(
                             refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
                             tintOverride = barContainerColor,
                             rimWidth = chromeRuleWidth,
-                            drawRim = useFrostedCapsuleChrome,
+                            drawRim = useFrostedCapsuleChrome && barBorder == null,
                         )
                         .clip(barShape)
                         .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)
@@ -274,6 +281,17 @@ internal fun DesktopMenuBar(
                                 modifier = Modifier.clearAndSetSemantics {
                                     testTag = "desktop_menu_bar_lcars_pill_cap"
                                 },
+                            )
+                        }
+                        if (orbitalAccentBorderColor != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(look.badgeShape)
+                                    .background(orbitalAccentBorderColor)
+                                    .clearAndSetSemantics {
+                                        testTag = "desktop_menu_bar_orbital_beacon"
+                                    },
                             )
                         }
                         DesktopMenuButtonsRow(
