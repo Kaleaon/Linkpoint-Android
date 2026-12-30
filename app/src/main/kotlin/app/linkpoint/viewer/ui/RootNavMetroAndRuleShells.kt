@@ -365,7 +365,7 @@ internal fun MetroPivotShell(
                     val moreBadgeCount = state.badgeCount(NavDestination.MORE)
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
-                        includeHeaderActions = compactWorldMode,
+                        includeHeaderActions = false,
                         pivotItems = pivotItems,
                     )
                     val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
@@ -406,6 +406,16 @@ internal fun MetroPivotShell(
                             actions = overflowActions,
                             overflowStateDescription = overflowStateDescription,
                             moreBadgeCount = moreBadgeCount,
+                            trailingActions = if (compactWorldMode) {
+                                {
+                                    HeaderActionIcons(
+                                        state = state,
+                                        forceCollapseSecondary = true,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
