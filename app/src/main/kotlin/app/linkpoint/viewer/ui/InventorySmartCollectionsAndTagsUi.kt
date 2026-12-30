@@ -111,10 +111,10 @@ internal fun InventorySmartCollectionsStrip(
     presets: List<InventorySmartCollection>,
     activePresetId: String?,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     horizontalPadding: Dp = LocalLinkpointDensity.current.controlHorizontalPadding,
     onTogglePreset: (InventorySmartCollection) -> Unit,
     onManagePreset: (InventorySmartCollection) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     if (presets.isEmpty()) return
     val density = LocalLinkpointLook.current.densityTokens

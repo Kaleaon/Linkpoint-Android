@@ -180,12 +180,10 @@
         <item quantity="one">%1$d Objekt ersetzen</item>
         <item quantity="other">%1$d Objekte ersetzen</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">An %1$s ersetzen (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">\'%1$s\' jetzt anhängen</string>
     <string name="conflict_resolver_cap_ready_subtitle">Du trägst jetzt %1$d / %2$d Anhänge. Bereit, \'%3$s\' anzuhängen.</string>
     <string name="conflict_resolver_cap_subtitle">Second Life erlaubt bis zu %1$d getragene Anhänge. Löse unten ein Objekt ab, um Platz für \'%2$s\' zu schaffen.</string>
     <string name="conflict_resolver_cap_title">Anhang-Limit erreicht (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">Durch RLVa gesperrt</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="one">Das Tragen von \'%1$s\' ersetzt %2$d Objekt an %3$s</item>
         <item quantity="other">Das Tragen von \'%1$s\' ersetzt %2$d Objekte an %3$s</item>
@@ -200,7 +198,6 @@
     <string name="contact_sheet_action_saving_frames">Bilder werden gespeichert…</string>
     <string name="contact_sheet_action_saving_sheet">Wird gespeichert…</string>
     <string name="contact_sheet_action_upload_sl">In SL hochladen</string>
-    <string name="contact_sheet_close_cd">Kontaktbogen schließen</string>
     <string name="contact_sheet_empty_slot">Leer</string>
     <string name="contact_sheet_grid_2x2">2x2-Raster</string>
     <string name="contact_sheet_grid_3x2">3x2-Vendor</string>
@@ -665,7 +662,6 @@
     <string name="document_audio_previous_paragraph_cd">Vorheriger Absatz</string>
     <string name="document_audio_resume_action">Fortsetzen</string>
     <string name="document_audio_speed_cd">Wiedergabegeschwindigkeit %1$s. Zum Ändern tippen.</string>
-    <string name="document_audio_stop_action">Stoppen</string>
     <string name="document_audio_stop_cd">Audio-Vorleser stoppen</string>
     <string name="document_audio_tts_language_missing_notice">Sprachdaten für \"%1$s\" sind auf diesem Gerät nicht installiert. Falls verfügbar, wird die Standardstimme verwendet.</string>
     <string name="document_audio_tts_unavailable_notice">Auf diesem Gerät ist keine Sprachausgabe-Engine verfügbar. Aktiviere die Sprachdienste in den Android-Einstellungen, um Dokumente anzuhören.</string>
@@ -995,7 +991,6 @@
     <string name="group_mute_option_15m">15 Min. pausieren</string>
     <string name="group_mute_option_1h">1 Stunde pausieren</string>
     <string name="group_mute_option_indefinite">Dauerhaft stummschalten</string>
-    <string name="group_mute_option_rules">Benachrichtigungsregeln…</string>
     <string name="group_mute_option_unmute">Stummschaltung aufheben</string>
     <string name="group_mute_option_until_relog">Bis zum erneuten Anmelden stummschalten</string>
     <string name="group_mute_status_indefinite">Stummgeschaltet</string>
@@ -1592,7 +1587,6 @@
         <item quantity="one">%1$d Element</item>
         <item quantity="other">%1$d Elemente</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">Ordner im Inventar öffnen</string>
     <string name="inventory_hygiene_jump_to_item_cd">Zum Element im Inventar springen</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="one">Behalten · %1$d Link</item>
@@ -2320,7 +2314,10 @@
     <string name="outfits_arc_unavailable">Die Avatar-Komplexität ist erst verfügbar, wenn die Regionsszene geladen ist.</string>
     <string name="outfits_arc_unlimited">Unbegrenzt</string>
     <string name="outfits_arc_within_limit">Innerhalb des Limits von %1$s</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d Anhänge</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="one">%1$d / %2$d Anhang</item>
+        <item quantity="other">%1$d / %2$d Anhänge</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">Limit erreicht</string>
     <string name="outfits_attachment_budget_percent">%1$d%% belegt</string>
     <string name="outfits_attachments_view_list">Liste</string>
@@ -2385,7 +2382,6 @@
     <string name="outfits_favorites_empty_title">Noch keine bevorzugten Kleidungsstücke</string>
     <string name="outfits_favorites_filter_label">Lieblingskleidung filtern</string>
     <string name="outfits_favorites_filter_placeholder">Bevorzugte Kleidungsstücke filtern…</string>
-    <string name="outfits_favorites_loading">Bevorzugte Kleidungsstücke werden geladen…</string>
     <string name="outfits_favorites_remove_failed">„%1$s“ konnte nicht aus den Favoriten entfernt werden.</string>
     <string name="outfits_favorites_removed_notice">„%1$s“ aus Favoriten entfernt</string>
     <string name="outfits_favorites_sort_cd">Bevorzugte Kleidungsstücke sortieren: %1$s</string>
@@ -2506,7 +2502,6 @@
     <string name="outfits_search_clear_cd">Outfit-Suche löschen</string>
     <string name="outfits_search_placeholder">Outfits &amp; getragene Objekte suchen…</string>
     <string name="outfits_slot_empty_region_hint">Alle Plätze in diesem Bereich sind frei.</string>
-    <string name="outfits_slot_free_badge">Frei</string>
     <string name="outfits_slot_move_to_free">Auf freien Platz verschieben</string>
     <string name="outfits_slot_occupied_count">%1$d / %2$d belegt</string>
     <string name="outfits_slot_region_arms_hands">Arme &amp; Hände</string>
@@ -2617,7 +2612,6 @@
     <string name="phototools_turnaround_retake_step">%1$s wird neu aufgenommen…</string>
     <string name="phototools_turnaround_rlva_blocked">Rundum-Kamerafahrt ist durch RLVa-Kamerasperre (@camunlock=n oder erzwungene Mouselook-Ansicht) blockiert.</string>
     <string name="phototools_turnaround_status_cancelled">Rundumaufnahme abgebrochen; Kamera und Hintergrund wiederhergestellt.</string>
-    <string name="phototools_turnaround_status_composing">Kontaktbogen wird zusammengestellt…</string>
     <string name="phototools_turnaround_status_failed">Rundumaufnahme fehlgeschlagen; Kamera und Hintergrund wiederhergestellt.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="one">Kontaktbogen bereit (%1$d Winkel)</item>
@@ -2673,8 +2667,6 @@
     <string name="pip_announcement_exited">Bild-in-Bild deaktiviert</string>
     <string name="pocket_mode_distance_m">%1$d m</string>
     <string name="pocket_mode_hold_to_talk">Zum Sprechen halten</string>
-    <string name="pocket_mode_menu_disable">3D-Welt fortsetzen</string>
-    <string name="pocket_mode_menu_enable">Taschenmodus (3D aus)</string>
     <string name="pocket_mode_mic_muted">Mikrofon stumm</string>
     <string name="pocket_mode_mute_mic">Mikrofon stumm</string>
     <string name="pocket_mode_nearby_empty">Keine Bewohner in der Nähe in %1$s</string>

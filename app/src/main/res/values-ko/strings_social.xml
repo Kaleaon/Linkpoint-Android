@@ -772,7 +772,6 @@
     <string name="radar_action_derender">렌더링 숨김</string>
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>
-    <string name="radar_action_moderation">관리</string>
     <string name="radar_action_mute_owner">소유자 음소거</string>
     <string name="radar_always_render_toggle_enable">항상 렌더링</string>
     <string name="radar_always_render_toggle_enable_cd">%1$s을(를) 항상 전체 디테일로 렌더링</string>
@@ -847,7 +846,6 @@
     <string name="region_restart_from_my_landmarks">내 랜드마크에서</string>
     <string name="region_restart_landmark_fallback_name">랜드마크</string>
     <string name="region_restart_landmark_selector_cd">저장된 랜드마크 목적지 선택</string>
-    <string name="region_restart_remaining">남음</string>
     <string name="region_restart_stay">사이트맵</string>
     <string name="region_restart_teleport_home">오시는 길</string>
     <string name="region_restart_teleport_landmark">랜드마크로 텔레포트</string>

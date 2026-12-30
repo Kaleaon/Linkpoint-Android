@@ -181,12 +181,10 @@
         <item quantity="one">Replace %1$d Item</item>
         <item quantity="other">Replace %1$d Items</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">Replace on %1$s (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">Attach \'%1$s\' Now</string>
-    <string name="conflict_resolver_cap_ready_subtitle">You now have %1$d / %2$d attachments worn. Ready to attach \'%3$s\'.</string>
-    <string name="conflict_resolver_cap_subtitle">Second Life allows up to %1$d worn attachments. Detach an item below to make room for \'%2$s\'.</string>
+    <string name="conflict_resolver_cap_ready_subtitle">Attachments worn (%1$d/%2$d). Ready to attach \'%3$s\'.</string>
+    <string name="conflict_resolver_cap_subtitle">Second Life attachment limit (%1$d). Detach an item below to make room for \'%2$s\'.</string>
     <string name="conflict_resolver_cap_title">Attachment Limit Reached (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">Locked by RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="one">Wearing \'%1$s\' will replace %2$d item on %3$s</item>
         <item quantity="other">Wearing \'%1$s\' will replace %2$d items on %3$s</item>
@@ -201,7 +199,6 @@
     <string name="contact_sheet_action_saving_frames">Saving Frames…</string>
     <string name="contact_sheet_action_saving_sheet">Saving…</string>
     <string name="contact_sheet_action_upload_sl">Upload to SL</string>
-    <string name="contact_sheet_close_cd">Close Contact Sheet</string>
     <string name="contact_sheet_empty_slot">Empty</string>
     <string name="contact_sheet_grid_2x2">2x2 Grid</string>
     <string name="contact_sheet_grid_3x2">3x2 Vendor</string>
@@ -669,7 +666,6 @@
     <string name="document_audio_previous_paragraph_cd">Previous paragraph</string>
     <string name="document_audio_resume_action">Resume</string>
     <string name="document_audio_speed_cd">Playback speed %1$s. Tap to change.</string>
-    <string name="document_audio_stop_action">Stop</string>
     <string name="document_audio_stop_cd">Stop audio reader</string>
     <string name="document_audio_tts_language_missing_notice">Voice data for \"%1$s\" is not installed on this device. Using default voice if available.</string>
     <string name="document_audio_tts_unavailable_notice">No on-device Text-to-Speech engine is available. Enable Speech Services in Android Settings to listen to documents.</string>
@@ -999,7 +995,6 @@
     <string name="group_mute_option_15m">Snooze 15 min</string>
     <string name="group_mute_option_1h">Snooze 1 hour</string>
     <string name="group_mute_option_indefinite">Mute indefinitely</string>
-    <string name="group_mute_option_rules">Notification rules…</string>
     <string name="group_mute_option_unmute">Unmute</string>
     <string name="group_mute_option_until_relog">Mute until relog</string>
     <string name="group_mute_status_indefinite">Muted</string>
@@ -1597,7 +1592,6 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">Open folder in inventory</string>
     <string name="inventory_hygiene_jump_to_item_cd">Jump to item in inventory</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="one">Keep · %1$d link</item>
@@ -2325,7 +2319,10 @@
     <string name="outfits_arc_unavailable">Avatar Complexity is unavailable until the region scene loads.</string>
     <string name="outfits_arc_unlimited">Unlimited</string>
     <string name="outfits_arc_within_limit">Within %1$s limit</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d Attachments</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="one">%1$d / %2$d Attachment</item>
+        <item quantity="other">%1$d / %2$d Attachments</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">Limit Reached</string>
     <string name="outfits_attachment_budget_percent">%1$d%% Full</string>
     <string name="outfits_attachments_view_list">List</string>
@@ -2390,7 +2387,6 @@
     <string name="outfits_favorites_empty_title">No Favorite Wearables Yet</string>
     <string name="outfits_favorites_filter_label">Filter favorite wearables</string>
     <string name="outfits_favorites_filter_placeholder">Filter favorite wearables…</string>
-    <string name="outfits_favorites_loading">Loading favorite wearables…</string>
     <string name="outfits_favorites_remove_failed">Could not remove \"%1$s\" from Favorites.</string>
     <string name="outfits_favorites_removed_notice">Removed \"%1$s\" from Favorites</string>
     <string name="outfits_favorites_sort_cd">Sort favorite wearables: %1$s</string>
@@ -2415,7 +2411,7 @@
     <string name="outfits_hud_anchor_free">Free</string>
     <string name="outfits_hud_anchor_stacked">(%1$dx)</string>
     <string name="outfits_hud_anchors_screen_label">Screen</string>
-    <string name="outfits_hud_anchors_title">HUD Anchors (%1$d of %2$d used)</string>
+    <string name="outfits_hud_anchors_title">HUD anchors in use (%1$d/%2$d)</string>
     <string name="outfits_hud_short_bottom">Bottom</string>
     <string name="outfits_hud_short_bottom_left">Bottom Left</string>
     <string name="outfits_hud_short_bottom_right">Bottom Right</string>
@@ -2511,9 +2507,8 @@
     <string name="outfits_search_clear_cd">Clear outfit search</string>
     <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
     <string name="outfits_slot_empty_region_hint">All slots in this region are free.</string>
-    <string name="outfits_slot_free_badge">Free</string>
     <string name="outfits_slot_move_to_free">Move to Free Slot</string>
-    <string name="outfits_slot_occupied_count">%1$d / %2$d used</string>
+    <string name="outfits_slot_occupied_count">Used (%1$d/%2$d)</string>
     <string name="outfits_slot_region_arms_hands">Arms &amp; Hands</string>
     <string name="outfits_slot_region_extra">Extra</string>
     <string name="outfits_slot_region_head">Head</string>
@@ -2622,7 +2617,6 @@
     <string name="phototools_turnaround_retake_step">Retaking %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">Turnaround orbiting is blocked by RLVa camera lock (@camunlock=n or forced mouselook).</string>
     <string name="phototools_turnaround_status_cancelled">Turnaround capture cancelled; camera and backdrop restored.</string>
-    <string name="phototools_turnaround_status_composing">Composing contact sheet…</string>
     <string name="phototools_turnaround_status_failed">Turnaround capture failed; camera and backdrop restored.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="one">Contact sheet ready (%1$d angle)</item>
@@ -2678,8 +2672,6 @@
     <string name="pip_announcement_exited">Exited picture-in-picture</string>
     <string name="pocket_mode_distance_m">%1$d m</string>
     <string name="pocket_mode_hold_to_talk">Hold to Talk</string>
-    <string name="pocket_mode_menu_disable">Resume 3D World</string>
-    <string name="pocket_mode_menu_enable">Pocket 3D-Off</string>
     <string name="pocket_mode_mic_muted">Mic Muted</string>
     <string name="pocket_mode_mute_mic">Mute Mic</string>
     <string name="pocket_mode_nearby_empty">No residents nearby in %1$s</string>
@@ -2820,7 +2812,7 @@
     <string name="region_tracker_empty_hint">Tap Add or pin a region from the World Map to monitor live status and resident counts.</string>
     <string name="region_tracker_empty_title">No tracked regions yet</string>
     <string name="region_tracker_invalid_region_name">Enter a valid region name.</string>
-    <string name="region_tracker_limit_reached">Region tracker limit reached (%1$d regions).</string>
+    <string name="region_tracker_limit_reached">Region tracker limit reached (%1$d).</string>
     <string name="region_tracker_more_options">More options</string>
     <string name="region_tracker_open_on_map">Show on map</string>
     <string name="region_tracker_refresh_action">Refresh tracked regions</string>

@@ -183,12 +183,10 @@
         <item quantity="many">Substituir %1$d itens</item>
         <item quantity="other">Substituir %1$d itens</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">Substituir em %1$s (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">Anexar \'%1$s\' agora</string>
     <string name="conflict_resolver_cap_ready_subtitle">Agora você tem %1$d / %2$d anexos vestidos. Pronto para anexar \'%3$s\'.</string>
     <string name="conflict_resolver_cap_subtitle">O Second Life permite até %1$d anexos vestidos. Desanexe um item abaixo para abrir espaço para \'%2$s\'.</string>
     <string name="conflict_resolver_cap_title">Limite de anexos atingido (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">Bloqueado por RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="one">Vestir \'%1$s\' substituirá %2$d item em %3$s</item>
         <item quantity="many">Vestir \'%1$s\' substituirá %2$d itens em %3$s</item>
@@ -205,7 +203,6 @@
     <string name="contact_sheet_action_saving_frames">Salvando quadros…</string>
     <string name="contact_sheet_action_saving_sheet">Salvando…</string>
     <string name="contact_sheet_action_upload_sl">Enviar para o SL</string>
-    <string name="contact_sheet_close_cd">Fechar folha de contato</string>
     <string name="contact_sheet_empty_slot">Vazio</string>
     <string name="contact_sheet_grid_2x2">Grade 2x2</string>
     <string name="contact_sheet_grid_3x2">Vitrine 3x2</string>
@@ -685,7 +682,6 @@
     <string name="document_audio_previous_paragraph_cd">Parágrafo anterior</string>
     <string name="document_audio_resume_action">Retomar</string>
     <string name="document_audio_speed_cd">Velocidade de reprodução %1$s. Toque para alterar.</string>
-    <string name="document_audio_stop_action">Parar</string>
     <string name="document_audio_stop_cd">Parar leitor de áudio</string>
     <string name="document_audio_tts_language_missing_notice">Os dados de voz para \"%1$s\" não estão instalados neste dispositivo. Usando a voz padrão, se disponível.</string>
     <string name="document_audio_tts_unavailable_notice">Nenhum mecanismo de conversão de texto em fala está disponível no dispositivo. Ative os Serviços de Fala nas Configurações do Android para ouvir documentos.</string>
@@ -1016,7 +1012,6 @@
     <string name="group_mute_option_15m">Adiar por 15 min</string>
     <string name="group_mute_option_1h">Adiar por 1 hora</string>
     <string name="group_mute_option_indefinite">Silenciar indefinidamente</string>
-    <string name="group_mute_option_rules">Regras de notificação…</string>
     <string name="group_mute_option_unmute">Reativar som</string>
     <string name="group_mute_option_until_relog">Silenciar até reconectar</string>
     <string name="group_mute_status_indefinite">Silenciado</string>
@@ -1655,7 +1650,6 @@
         <item quantity="many">%1$d itens</item>
         <item quantity="other">%1$d itens</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">Abrir pasta no inventário</string>
     <string name="inventory_hygiene_jump_to_item_cd">Ir para o item no inventário</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="one">Manter · %1$d link</item>
@@ -2420,7 +2414,11 @@
     <string name="outfits_arc_unavailable">A complexidade do avatar fica indisponível até que a cena da região seja carregada.</string>
     <string name="outfits_arc_unlimited">Ilimitado</string>
     <string name="outfits_arc_within_limit">Dentro do limite de %1$s</string>
-    <string name="outfits_attachment_budget_count">%1$d / %2$d anexos</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="one">%1$d / %2$d anexo</item>
+        <item quantity="many">%1$d / %2$d anexos</item>
+        <item quantity="other">%1$d / %2$d anexos</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">Limite atingido</string>
     <string name="outfits_attachment_budget_percent">%1$d%% cheio</string>
     <string name="outfits_attachments_view_list">Lista</string>
@@ -2485,7 +2483,6 @@
     <string name="outfits_favorites_empty_title">Nenhum vestível favorito ainda</string>
     <string name="outfits_favorites_filter_label">Filtrar itens favoritos</string>
     <string name="outfits_favorites_filter_placeholder">Filtrar vestíveis favoritos…</string>
-    <string name="outfits_favorites_loading">Carregando vestíveis favoritos…</string>
     <string name="outfits_favorites_remove_failed">Não foi possível remover \"%1$s\" dos favoritos.</string>
     <string name="outfits_favorites_removed_notice">\"%1$s\" removido dos favoritos</string>
     <string name="outfits_favorites_sort_cd">Ordenar vestíveis favoritos: %1$s</string>
@@ -2617,7 +2614,6 @@
     <string name="outfits_search_clear_cd">Limpar busca de visuais</string>
     <string name="outfits_search_placeholder">Buscar visuais e itens vestidos…</string>
     <string name="outfits_slot_empty_region_hint">Todos os espaços nesta região estão livres.</string>
-    <string name="outfits_slot_free_badge">Livre</string>
     <string name="outfits_slot_move_to_free">Mover para espaço livre</string>
     <string name="outfits_slot_occupied_count">%1$d / %2$d usados</string>
     <string name="outfits_slot_region_arms_hands">Braços e mãos</string>
@@ -2730,7 +2726,6 @@
     <string name="phototools_turnaround_retake_step">Refazendo %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">A órbita de giro está bloqueada pela trava de câmera RLVa (@camunlock=n ou mouselook forçado).</string>
     <string name="phototools_turnaround_status_cancelled">Captura de giro cancelada; câmera e fundo restaurados.</string>
-    <string name="phototools_turnaround_status_composing">Compondo folha de contato…</string>
     <string name="phototools_turnaround_status_failed">Falha na captura de giro; câmera e fundo restaurados.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="one">Folha de contato pronta (%1$d ângulo)</item>
@@ -2787,8 +2782,6 @@
     <string name="pip_announcement_exited">Picture-in-picture desativado</string>
     <string name="pocket_mode_distance_m">%1$d m</string>
     <string name="pocket_mode_hold_to_talk">Segure para falar</string>
-    <string name="pocket_mode_menu_disable">Retomar mundo 3D</string>
-    <string name="pocket_mode_menu_enable">Modo bolso (3D desligado)</string>
     <string name="pocket_mode_mic_muted">Microfone mudo</string>
     <string name="pocket_mode_mute_mic">Silenciar mic.</string>
     <string name="pocket_mode_nearby_empty">Nenhum residente por perto em %1$s</string>

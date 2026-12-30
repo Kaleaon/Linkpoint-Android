@@ -565,7 +565,7 @@
     <string name="inventory_smart_collection_apply_action">Apply or clear smart collection</string>
     <string name="inventory_smart_collection_delete_button">Delete preset</string>
     <string name="inventory_smart_collection_deleted_notice">Deleted smart collection \"%1$s\".</string>
-    <string name="inventory_smart_collection_limit_reached">You can save up to %1$d smart collections per account.</string>
+    <string name="inventory_smart_collection_limit_reached">Smart collection limit per account reached (%1$d).</string>
     <string name="inventory_smart_collection_manage_action">Rename or delete preset</string>
     <string name="inventory_smart_collection_manage_cd">Manage smart collection %1$s</string>
     <string name="inventory_smart_collection_manage_title">Manage Smart Collection</string>
@@ -813,7 +813,6 @@
     <string name="radar_action_derender">Derender</string>
     <string name="radar_action_estate_ban">Estate Ban</string>
     <string name="radar_action_freeze">Freeze</string>
-    <string name="radar_action_moderation">Moderation</string>
     <string name="radar_action_mute_owner">Mute Owner</string>
     <string name="radar_always_render_toggle_enable">Always Render</string>
     <string name="radar_always_render_toggle_enable_cd">Always render %1$s in full detail</string>
@@ -893,7 +892,6 @@
     <string name="region_restart_from_my_landmarks">From My Landmarks</string>
     <string name="region_restart_landmark_fallback_name">Landmark</string>
     <string name="region_restart_landmark_selector_cd">Select saved landmark destination</string>
-    <string name="region_restart_remaining">remaining</string>
     <string name="region_restart_stay">Stay</string>
     <string name="region_restart_teleport_home">Teleport Home</string>
     <string name="region_restart_teleport_landmark">Teleport to Landmark</string>

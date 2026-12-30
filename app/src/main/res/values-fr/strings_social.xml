@@ -852,7 +852,6 @@
     <string name="radar_action_derender">Masquer</string>
     <string name="radar_action_estate_ban">Bannir du domaine</string>
     <string name="radar_action_freeze">Figer</string>
-    <string name="radar_action_moderation">Modération</string>
     <string name="radar_action_mute_owner">Ignorer le propriétaire</string>
     <string name="radar_always_render_toggle_enable">Toujours afficher</string>
     <string name="radar_always_render_toggle_enable_cd">Toujours afficher %1$s en détail complet</string>
@@ -935,7 +934,6 @@
     <string name="region_restart_from_my_landmarks">Depuis Mes repères</string>
     <string name="region_restart_landmark_fallback_name">Repère</string>
     <string name="region_restart_landmark_selector_cd">Sélectionner un repère enregistré de destination</string>
-    <string name="region_restart_remaining">restant</string>
     <string name="region_restart_stay">Restez</string>
     <string name="region_restart_teleport_home">ACCUEIL TÉLÉPORT</string>
     <string name="region_restart_teleport_landmark">Téléporter vers le repère</string>

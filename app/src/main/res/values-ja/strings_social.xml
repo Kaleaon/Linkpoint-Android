@@ -772,7 +772,6 @@
     <string name="radar_action_derender">非表示</string>
     <string name="radar_action_estate_ban">エステート追放</string>
     <string name="radar_action_freeze">フリーズ</string>
-    <string name="radar_action_moderation">モデレーション</string>
     <string name="radar_action_mute_owner">所有者をミュート</string>
     <string name="radar_always_render_toggle_enable">常時描画</string>
     <string name="radar_always_render_toggle_enable_cd">%1$s を常に詳細表示する</string>
@@ -847,7 +846,6 @@
     <string name="region_restart_from_my_landmarks">マイランドマークから</string>
     <string name="region_restart_landmark_fallback_name">ランドマーク</string>
     <string name="region_restart_landmark_selector_cd">保存済みランドマークの移動先を選択</string>
-    <string name="region_restart_remaining">残り</string>
     <string name="region_restart_stay">泊まる</string>
     <string name="region_restart_teleport_home">交通アクセス</string>
     <string name="region_restart_teleport_landmark">ランドマークへテレポート</string>

@@ -71,7 +71,7 @@ import java.util.UUID
 
 @Composable
 fun OfflineBuildStudioInspectorPane(
-    paneModifier: Modifier,
+    modifier: Modifier,
     ownVerticalScroll: Boolean,
     inspectorScrollState: ScrollState,
     state: OfflineBuildStudioState,
@@ -140,7 +140,7 @@ fun OfflineBuildStudioInspectorPane(
     }
 
     Column(
-        modifier = paneModifier
+        modifier = modifier
             .then(if (ownVerticalScroll) Modifier.verticalScroll(inspectorScrollState) else Modifier)
             .testTag("offline_build_inspector_pane"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),

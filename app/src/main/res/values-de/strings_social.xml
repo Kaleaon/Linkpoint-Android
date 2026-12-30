@@ -812,7 +812,6 @@
     <string name="radar_action_derender">Ausblenden</string>
     <string name="radar_action_estate_ban">Estate-Sperre</string>
     <string name="radar_action_freeze">Einfrieren</string>
-    <string name="radar_action_moderation">Moderieren</string>
     <string name="radar_action_mute_owner">Besitzer stummschalten</string>
     <string name="radar_always_render_toggle_enable">Immer rendern</string>
     <string name="radar_always_render_toggle_enable_cd">%1$s immer vollständig darstellen</string>
@@ -891,7 +890,6 @@
     <string name="region_restart_from_my_landmarks">Aus Meinen Landmarken</string>
     <string name="region_restart_landmark_fallback_name">Landmarke</string>
     <string name="region_restart_landmark_selector_cd">Gespeichertes Landmarken-Ziel auswählen</string>
-    <string name="region_restart_remaining">verbleibend</string>
     <string name="region_restart_stay">AUFENTHALT</string>
     <string name="region_restart_teleport_home">FERNSCHAFTSZEICHEN</string>
     <string name="region_restart_teleport_landmark">Zur Landmarke teleportieren</string>
