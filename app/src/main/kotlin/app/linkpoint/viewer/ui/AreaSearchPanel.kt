@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,11 +70,13 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1151,41 +1154,40 @@ fun AreaSearchPanel(
                 // Resolving object names status while region name replies arrive
                 if (resolvingCount > 0) {
                     item(key = "area_search_resolving_banner") {
-                        Text(
-                            text = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
+                        ThemedInlineStatusBanner(
+                            message = pluralStringResource(R.plurals.shell_area_search_resolving_names, resolvingCount, resolvingCount),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_resolving_status"),
                         )
                     }
                 }
 
                 if (hydratingCreatorCount > 0) {
                     item(key = "area_search_creator_hydrating_banner") {
-                        Text(
-                            text = pluralStringResource(
+                        ThemedInlineStatusBanner(
+                            message = pluralStringResource(
                                 R.plurals.world_area_search_hydrating_creator,
                                 hydratingCreatorCount,
                                 hydratingCreatorCount,
                             ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("area_search_creator_hydrating_status"),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_creator_hydrating_status"),
                         )
                     }
                 }
 
                 bulkActionStatus?.let { status ->
                     item(key = "area_search_bulk_status_banner") {
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            modifier = Modifier
-                                .linkpointPoliteStatus()
-                                .testTag("area_search_bulk_status"),
+                        ThemedInlineStatusBanner(
+                            message = status,
+                            tone = StatusBadgeTone.PRIMARY,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            liveRegionMode = LiveRegionMode.Polite,
+                            modifier = Modifier.testTag("area_search_bulk_status"),
                         )
                     }
                 }

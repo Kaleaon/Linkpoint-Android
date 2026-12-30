@@ -10,10 +10,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import kotlinx.coroutines.CancellationException
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /**
  * Shared Compose fetch-state holder for inventory pickers performing single-folder or

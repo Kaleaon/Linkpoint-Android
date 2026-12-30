@@ -23,12 +23,36 @@ internal class AttachmentStateReconciler(
     private val clock: () -> Long = System::currentTimeMillis,
     private val optimisticCofDedupWindowMs: Long = DEFAULT_OPTIMISTIC_COF_DEDUP_WINDOW_MS,
     private val worldAttachMatchWindowMs: Long = DEFAULT_WORLD_ATTACH_MATCH_WINDOW_MS,
+    private val unknownPointReplaceWindowMs: Long = DEFAULT_UNKNOWN_POINT_REPLACE_WINDOW_MS,
     private val onBeforePublishTransitionPrune: (Set<UUID>) -> Unit = {},
 ) {
     private data class PendingWorldAttach(
         val localId: Long,
         val fullId: UUID?,
         val requestedAtMs: Long,
+    )
+
+    data class PreBatchAttachmentSnapshot(
+        val preBatchWornItemIds: Set<UUID>,
+        val preBatchSceneLocalIds: Set<Long>,
+        val preBatchItemIdsByPoint: Map<Int, Set<UUID>>,
+    ) {
+        val isEmpty: Boolean
+            get() = preBatchWornItemIds.isEmpty() && preBatchSceneLocalIds.isEmpty() && preBatchItemIdsByPoint.isEmpty()
+    }
+
+    data class PendingReplacePointMatch(
+        val attachmentPoint: Int,
+        val batchItemIds: Set<UUID>,
+        val preBatchSnapshot: PreBatchAttachmentSnapshot,
+    )
+
+    private data class PendingUnknownPointReplaceBatch(
+        val createdAtMs: Long,
+        val remainingUnknownPointItemIds: MutableSet<UUID>,
+        val allBatchItemIds: Set<UUID>,
+        val clearedAttachmentPoints: MutableSet<Int>,
+        val preBatchSnapshot: PreBatchAttachmentSnapshot,
     )
 
     private data class RegionTransitionState(
@@ -76,7 +100,10 @@ internal class AttachmentStateReconciler(
 
     private val pendingWorldAttaches = CopyOnWriteArrayList<PendingWorldAttach>()
     private val pendingOptimisticCofAdds = ConcurrentHashMap.newKeySet<UUID>()
+    private val detachedDuringPendingOptimisticCofAdds = ConcurrentHashMap.newKeySet<UUID>()
     private val pendingDeferredCofRemovalItemIds = ConcurrentHashMap.newKeySet<UUID>()
+    private val pendingReplaceBatchLock = Any()
+    private val pendingUnknownPointReplaceBatches = ArrayList<PendingUnknownPointReplaceBatch>()
     private val knownObjectIdsByItemId = ConcurrentHashMap<UUID, MutableSet<UUID>>()
     private val knownUnmappedObjectIds = ConcurrentHashMap.newKeySet<UUID>()
     private val pausedDetachLock = Any()
@@ -296,6 +323,7 @@ internal class AttachmentStateReconciler(
             recentOptimisticCofRemovals.remove(id)
             recentOptimisticDetaches.remove(id)
             pendingDeferredCofRemovalItemIds.remove(id)
+            val _ = detachedDuringPendingOptimisticCofAdds.remove(id)
             attachedItemIds.add(id)
             if (basePt > 0) {
                 pendingUnknownPointItemIds.remove(id)
@@ -318,6 +346,7 @@ internal class AttachmentStateReconciler(
             }
         }
         if (optimisticCofAddItemId != null && optimisticCofAddItemId != Messages.NULL_UUID) {
+            val _ = detachedDuringPendingOptimisticCofAdds.remove(optimisticCofAddItemId)
             pendingOptimisticCofAdds.add(optimisticCofAddItemId)
         }
         removePausedDetachesMatching(itemIds.toSet())
@@ -417,6 +446,7 @@ internal class AttachmentStateReconciler(
             recentOptimisticCofRemovals.remove(id)
             recentOptimisticDetaches.remove(id)
             pendingDeferredCofRemovalItemIds.remove(id)
+            val _ = detachedDuringPendingOptimisticCofAdds.remove(id)
             attachedItemIds.add(id)
             pausedDetachClearIds += id
             val targetId = resolveTargetId(id).takeUnless { it == Messages.NULL_UUID } ?: id
@@ -444,6 +474,7 @@ internal class AttachmentStateReconciler(
         }
         for (id in optimisticCofAddItemIds) {
             if (id != Messages.NULL_UUID) {
+                val _ = detachedDuringPendingOptimisticCofAdds.remove(id)
                 pendingOptimisticCofAdds.add(id)
                 pausedDetachClearIds += id
             }
@@ -493,6 +524,7 @@ internal class AttachmentStateReconciler(
                 transition.pendingAppearanceFullIds.removeAll(clearSet)
             }
         }
+        prunePendingUnknownPointReplaceBatchesForDetached(clearSet)
         syncWornAttachmentIds()
     }
 
@@ -525,7 +557,151 @@ internal class AttachmentStateReconciler(
         return pendingWorldAttaches.remove(exact)
     }
 
+    /**
+     * Snapshot all currently worn non-temporary attachments before dispatching a multi-item
+     * unknown-point replace batch, so simulator confirmation of each item's discovered point can
+     * detach only pre-existing non-batch attachments on that point.
+     */
+    fun snapshotPreBatchWornAttachments(
+        scene: SceneStore,
+        selfId: UUID?,
+        expandIds: (Set<UUID>) -> Set<UUID>,
+    ): PreBatchAttachmentSnapshot {
+        val temporaryItemIds = HashSet<UUID>()
+        val preBatchSceneLocalIds = LinkedHashSet<Long>()
+        val preBatchWornItemIds = LinkedHashSet<UUID>()
+        val preBatchItemIdsByPoint = LinkedHashMap<Int, MutableSet<UUID>>()
+        val selfLocalId = selfId?.let { scene.findByFullId(it)?.localId }
+
+        if (selfLocalId != null) {
+            for (root in collectSelfAttachmentRoots(scene, selfLocalId)) {
+                val attachItemId = root.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+                if (root.isTemporaryOnRez) {
+                    if (attachItemId != null) {
+                        val _ = temporaryItemIds.addAll(expandIds(setOf(attachItemId)))
+                    }
+                    continue
+                }
+                val _ = preBatchSceneLocalIds.add(root.localId)
+                if (attachItemId != null) {
+                    val expanded = expandIds(setOf(attachItemId))
+                    val _ = preBatchWornItemIds.addAll(expanded)
+                    if (root.attachmentPoint > 0) {
+                        val _ = preBatchItemIdsByPoint.getOrPut(root.attachmentPoint) { LinkedHashSet() }.addAll(expanded)
+                    }
+                }
+            }
+        }
+
+        for (attachedId in attachedItemIds) {
+            if (attachedId == Messages.NULL_UUID || attachedId in temporaryItemIds) continue
+            val expanded = expandIds(setOf(attachedId))
+            if (expanded.any { it in temporaryItemIds }) continue
+            val _ = preBatchWornItemIds.addAll(expanded)
+            val pt = tracker.resolvePointId(attachedId, scene, selfId)
+            if (pt != null && pt > 0) {
+                val _ = preBatchItemIdsByPoint.getOrPut(pt) { LinkedHashSet() }.addAll(expanded)
+            }
+        }
+
+        return PreBatchAttachmentSnapshot(
+            preBatchWornItemIds = preBatchWornItemIds,
+            preBatchSceneLocalIds = preBatchSceneLocalIds,
+            preBatchItemIdsByPoint = preBatchItemIdsByPoint.mapValues { (_, ids) -> ids.toSet() },
+        )
+    }
+
+    /**
+     * Register a bounded pending replace-on-confirm batch for multi-item unknown-point RLVa
+     * replace commands (`@attach`, `@attachall`, `@attachthis`, `@attachallthis`).
+     */
+    fun registerPendingUnknownPointReplaceBatch(
+        unknownPointItemIds: Set<UUID>,
+        allBatchItemIds: Set<UUID>,
+        clearedAttachmentPoints: Set<Int>,
+        preBatchSnapshot: PreBatchAttachmentSnapshot,
+    ) {
+        val cleanedUnknownIds = unknownPointItemIds.filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+        if (cleanedUnknownIds.isEmpty() || preBatchSnapshot.isEmpty) return
+        val cleanedAllBatchIds = allBatchItemIds.filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
+        val now = clock()
+        synchronized(pendingReplaceBatchLock) {
+            pruneExpiredPendingReplaceBatchesLocked(now)
+            while (pendingUnknownPointReplaceBatches.size >= MAX_PENDING_REPLACE_BATCHES) {
+                val _ = pendingUnknownPointReplaceBatches.removeAt(0)
+            }
+            val _ = pendingUnknownPointReplaceBatches.add(
+                PendingUnknownPointReplaceBatch(
+                    createdAtMs = now,
+                    remainingUnknownPointItemIds = cleanedUnknownIds,
+                    allBatchItemIds = cleanedAllBatchIds,
+                    clearedAttachmentPoints = clearedAttachmentPoints.toMutableSet(),
+                    preBatchSnapshot = preBatchSnapshot,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Match a simulator `Attached` confirmation with a concrete [attachmentPoint] against active
+     * pending replace-on-confirm batches. Marks newly discovered points cleared once per batch and
+     * returns the snapshot matches whose pre-existing non-batch items should be detached.
+     */
+    fun consumePendingUnknownPointReplaceMatches(
+        attachItemIds: Set<UUID>,
+        attachmentPoint: Int,
+    ): List<PendingReplacePointMatch> {
+        val basePt = attachmentPoint and ATTACHMENT_POINT_MASK
+        if (basePt <= 0 || attachItemIds.isEmpty()) return emptyList()
+        val now = clock()
+        synchronized(pendingReplaceBatchLock) {
+            pruneExpiredPendingReplaceBatchesLocked(now)
+            if (pendingUnknownPointReplaceBatches.isEmpty()) return emptyList()
+            val matches = ArrayList<PendingReplacePointMatch>()
+            val iterator = pendingUnknownPointReplaceBatches.iterator()
+            while (iterator.hasNext()) {
+                val batch = iterator.next()
+                if (attachItemIds.none { it in batch.remainingUnknownPointItemIds }) continue
+                val _ = batch.remainingUnknownPointItemIds.removeAll(attachItemIds)
+                if (batch.clearedAttachmentPoints.add(basePt)) {
+                    val _ = matches.add(
+                        PendingReplacePointMatch(
+                            attachmentPoint = basePt,
+                            batchItemIds = batch.allBatchItemIds,
+                            preBatchSnapshot = batch.preBatchSnapshot,
+                        ),
+                    )
+                }
+                if (batch.remainingUnknownPointItemIds.isEmpty()) {
+                    iterator.remove()
+                }
+            }
+            return matches
+        }
+    }
+
+    private fun pruneExpiredPendingReplaceBatchesLocked(now: Long) {
+        if (pendingUnknownPointReplaceBatches.isEmpty()) return
+        val _ = pendingUnknownPointReplaceBatches.removeAll { now - it.createdAtMs > unknownPointReplaceWindowMs }
+    }
+
+    private fun prunePendingUnknownPointReplaceBatchesForDetached(detachedIds: Set<UUID>) {
+        if (detachedIds.isEmpty()) return
+        synchronized(pendingReplaceBatchLock) {
+            if (pendingUnknownPointReplaceBatches.isEmpty()) return
+            val iterator = pendingUnknownPointReplaceBatches.iterator()
+            while (iterator.hasNext()) {
+                val batch = iterator.next()
+                val _ = batch.remainingUnknownPointItemIds.removeAll(detachedIds)
+                if (batch.remainingUnknownPointItemIds.isEmpty()) {
+                    iterator.remove()
+                }
+            }
+        }
+    }
+
     fun markPendingOptimisticCofAdd(itemId: UUID) {
+        val _ = detachedDuringPendingOptimisticCofAdds.remove(itemId)
         pendingOptimisticCofAdds.add(itemId)
     }
 
@@ -540,6 +716,23 @@ internal class AttachmentStateReconciler(
     }
 
     fun isPendingOptimisticCofAdd(itemId: UUID): Boolean = itemId in pendingOptimisticCofAdds
+
+    fun hasAnyPendingOptimisticCofAdd(itemIds: Collection<UUID>): Boolean = itemIds.any { it in pendingOptimisticCofAdds }
+
+    /**
+     * Consume and return any IDs from [itemIds] for which a simulator `Detached` event arrived
+     * while an optimistic COF add was in flight.
+     */
+    fun consumeDetachedDuringPendingOptimisticCofAdds(itemIds: Collection<UUID>): Set<UUID> {
+        if (itemIds.isEmpty() || detachedDuringPendingOptimisticCofAdds.isEmpty()) return emptySet()
+        val detached = LinkedHashSet<UUID>()
+        for (id in itemIds) {
+            if (detachedDuringPendingOptimisticCofAdds.remove(id)) {
+                val _ = detached.add(id)
+            }
+        }
+        return detached
+    }
 
     fun recordOptimisticCofRemoval(itemId: UUID) {
         recentOptimisticCofRemovals[itemId] = clock()
@@ -584,6 +777,8 @@ internal class AttachmentStateReconciler(
         val basePt = attachmentPoint and ATTACHMENT_POINT_MASK
         val expanded = expandIds(setOf(attachItemId))
         pendingDeferredCofRemovalItemIds.removeAll(expanded)
+        val _ = detachedDuringPendingOptimisticCofAdds.remove(attachItemId)
+        val _ = detachedDuringPendingOptimisticCofAdds.removeAll(expanded)
         removePausedDetachesMatching(expanded)
         if (fullId != null && fullId != Messages.NULL_UUID) {
             for (id in expanded) {
@@ -624,10 +819,13 @@ internal class AttachmentStateReconciler(
         val pendingChanged = pendingUnknownPointItemIds.removeAll(idsToClear)
         for (id in idsToClear) {
             tracker.removeFallback(id)
-            pendingOptimisticCofAdds.remove(id)
+            if (pendingOptimisticCofAdds.remove(id)) {
+                val _ = detachedDuringPendingOptimisticCofAdds.add(id)
+            }
             val _ = knownObjectIdsByItemId.remove(id)
             val _ = knownUnmappedObjectIds.remove(id)
         }
+        prunePendingUnknownPointReplaceBatchesForDetached(idsToClear)
         synchronized(transitionLock) {
             val transition = activeTransition
             if (transition != null) {
@@ -698,9 +896,13 @@ internal class AttachmentStateReconciler(
         expandIds: (Set<UUID>) -> Set<UUID>,
     ): Long {
         pendingOptimisticCofAdds.clear()
+        detachedDuringPendingOptimisticCofAdds.clear()
         recentOptimisticCofRemovals.clear()
         recentOptimisticDetaches.clear()
         pendingWorldAttaches.clear()
+        synchronized(pendingReplaceBatchLock) {
+            pendingUnknownPointReplaceBatches.clear()
+        }
         synchronized(pausedDetachLock) {
             pausedSimulatorDetachedEvents.clear()
         }
@@ -1002,7 +1204,11 @@ internal class AttachmentStateReconciler(
         tracker.clear()
         pendingWorldAttaches.clear()
         pendingOptimisticCofAdds.clear()
+        detachedDuringPendingOptimisticCofAdds.clear()
         pendingDeferredCofRemovalItemIds.clear()
+        synchronized(pendingReplaceBatchLock) {
+            pendingUnknownPointReplaceBatches.clear()
+        }
         knownObjectIdsByItemId.clear()
         knownUnmappedObjectIds.clear()
         synchronized(pausedDetachLock) {
@@ -1189,7 +1395,9 @@ internal class AttachmentStateReconciler(
         private const val ATTACHMENT_POINT_MASK = 0x7F
         const val DEFAULT_OPTIMISTIC_COF_DEDUP_WINDOW_MS = 10_000L
         const val DEFAULT_WORLD_ATTACH_MATCH_WINDOW_MS = 15_000L
+        const val DEFAULT_UNKNOWN_POINT_REPLACE_WINDOW_MS = 15_000L
         const val DEFAULT_REGION_TRANSITION_GRACE_MS = 5_000L
         private const val MAX_PAUSED_DETACH_EVENTS = 512
+        private const val MAX_PENDING_REPLACE_BATCHES = 16
     }
 }

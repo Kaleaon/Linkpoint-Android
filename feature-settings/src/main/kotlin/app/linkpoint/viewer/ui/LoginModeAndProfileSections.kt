@@ -56,8 +56,8 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
-import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.ui.logo.LinkpointLogo
 
 const val LOGIN_MODE_GRID = "grid"
 const val LOGIN_MODE_OFFLINE = "offline"

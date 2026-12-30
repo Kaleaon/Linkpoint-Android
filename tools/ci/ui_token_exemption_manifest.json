@@ -237,7 +237,7 @@
     "LslScriptEditorToolbars.kt",
     "MapInspectorSearchAndSelectionSection.kt",
     "MapInspectorUi.kt",
-    "MaterialEditorDialog.kt",
+    "MaterialEditorCards.kt",
     "MoreScreens.kt",
     "MyLandScreen.kt",
     "ObjectInspectorCards.kt",

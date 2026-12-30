@@ -153,6 +153,8 @@ fun GraphicsSettingsPanel(
     val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
     val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
+    val progressiveDrawDistanceEnabled by host.progressiveDrawDistanceEnabled.collectAsStateWithLifecycle()
+    val progressiveDrawDistanceIntervalSeconds by host.progressiveDrawDistanceIntervalSeconds.collectAsStateWithLifecycle()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
@@ -699,6 +701,45 @@ fun GraphicsSettingsPanel(
                     },
                     sliderModifier = Modifier.testTag("settings_draw_distance_slider"),
                 )
+                ThemedSwitchRow(
+                    title = viewerStringResource(
+                        "settings_graphics_progressive_draw_distance_title",
+                        "Progressive Draw Distance",
+                    ),
+                    summary = viewerStringResource(
+                        "settings_graphics_progressive_draw_distance_summary",
+                        "Start at 32m on login or teleport and double toward target draw distance",
+                    ),
+                    checked = progressiveDrawDistanceEnabled,
+                    onCheckedChange = { host.setProgressiveDrawDistanceEnabled(it) },
+                    modifier = Modifier.testTag("settings_progressive_draw_distance_toggle"),
+                )
+                if (progressiveDrawDistanceEnabled) {
+                    val stepIntervalFormattedValue = viewerStringResource(
+                        "settings_graphics_progressive_draw_distance_interval_value",
+                        "%1\$ds",
+                        progressiveDrawDistanceIntervalSeconds,
+                    )
+                    ThemedLabeledSlider(
+                        label = viewerStringResource(
+                            "settings_graphics_progressive_draw_distance_interval_label",
+                            "Step Interval",
+                        ),
+                        summary = viewerStringResource(
+                            "settings_graphics_progressive_draw_distance_interval_summary",
+                            "Time between each draw distance doubling step (5s–30s)",
+                        ),
+                        value = progressiveDrawDistanceIntervalSeconds.toFloat(),
+                        onValueChange = { host.setProgressiveDrawDistanceIntervalSeconds(it.roundToInt()) },
+                        valueRange = RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat()..RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS.toFloat(),
+                        steps = RenderSettingBounds.MAX_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS -
+                            RenderSettingBounds.MIN_PROGRESSIVE_DRAW_DISTANCE_INTERVAL_SECONDS - 1,
+                        unit = SliderValueUnit.INTEGER,
+                        valueFormatter = { stepIntervalFormattedValue },
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.cardPadding),
+                        sliderModifier = Modifier.testTag("settings_progressive_draw_distance_interval_slider"),
+                    )
+                }
                 val effectiveMaxObjects = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
                     userMaxDrawnObjects = maxDrawnObjects,
                     drawnObjectsScale = activeGovernorBudget.drawnObjectsScale,

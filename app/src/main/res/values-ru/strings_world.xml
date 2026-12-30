@@ -3785,6 +3785,8 @@
     <string name="world_gestures_soundboard_new_pack">Новый набор</string>
     <string name="world_gestures_soundboard_pack_add">Добавить набор</string>
     <string name="world_gestures_soundboard_pack_delete_cd">Удалить набор %1$s</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_message">Удалить набор саундборда «%1$s»? Ваши жесты останутся в инвентаре.</string>
+    <string name="world_gestures_soundboard_pack_delete_confirm_title">Удалить набор саундборда?</string>
     <string name="world_gestures_soundboard_pack_name_label">Название набора</string>
     <string name="world_gestures_soundboard_pack_name_placeholder">Клуб, приветствие, РП…</string>
     <string name="world_gestures_soundboard_packs_section">Наборы</string>

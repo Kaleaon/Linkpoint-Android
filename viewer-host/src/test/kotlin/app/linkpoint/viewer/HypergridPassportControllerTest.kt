@@ -1,11 +1,10 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.awaitState
+import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.model.HypergridPassportReducer
 import app.linkpoint.viewer.data.HypergridPassportStore
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -28,7 +27,7 @@ class HypergridPassportControllerTest {
     fun controllerPersistsArrivalsPinsRemovesAndIsolatesAccounts() = runBlocking {
         val root = tempFolder.newFolder("passport_ctrl")
         val store = HypergridPassportStore(root)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = liveIoTestScope()
         try {
             val controller = HypergridPassportController(
                 store = store,
@@ -71,9 +70,8 @@ class HypergridPassportControllerTest {
             )
             controller2.bindAccount(aliceScope)
             controller2.ensureHydrated()
-            val deadline = System.currentTimeMillis() + 2_000L
-            while (controller2.state.value.entries.isEmpty() && System.currentTimeMillis() < deadline) {
-                delay(20L)
+            controller2.state.awaitState(timeoutMs = 2_000L, what = "passport hydration for alice") {
+                it.entries.isNotEmpty()
             }
             assertEquals(1, controller2.state.value.entries.size)
             assertTrue(controller2.state.value.entries.first().pinned)
