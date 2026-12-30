@@ -125,6 +125,101 @@ class AttachmentStateReconcilerTest {
     }
 
     @Test
+    fun `pending unknown-point replace batch shares clearedAttachmentPoints expires on timeout and clears on transition or clearAll`() {
+        var nowMs = 1_000L
+        val reconciler = AttachmentStateReconciler(
+            clock = { nowMs },
+            unknownPointReplaceWindowMs = 5_000L,
+        )
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val priorPoint6Item = UUID.randomUUID()
+        val priorPoint5Item = UUID.randomUUID()
+        val batchItem1 = UUID.randomUUID()
+        val batchItem2 = UUID.randomUUID()
+        val batchItem3 = UUID.randomUUID()
+
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(SimObject(localId = 101L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 6, attachItemId = priorPoint6Item))
+        scene.putForTest(SimObject(localId = 102L, fullId = UUID.randomUUID(), parentId = selfLocalId, attachmentPoint = 5, attachItemId = priorPoint5Item))
+
+        val snapshot = reconciler.snapshotPreBatchWornAttachments(scene, selfId) { it }
+        assertTrue(priorPoint6Item in snapshot.preBatchWornItemIds)
+        assertTrue(101L in snapshot.preBatchSceneLocalIds)
+
+        // Point 5 already cleared by known-point pass; point 6 not yet cleared.
+        reconciler.registerPendingUnknownPointReplaceBatch(
+            unknownPointItemIds = setOf(batchItem1, batchItem2, batchItem3),
+            allBatchItemIds = setOf(batchItem1, batchItem2, batchItem3),
+            clearedAttachmentPoints = setOf(5),
+            preBatchSnapshot = snapshot,
+        )
+
+        // Confirming batchItem1 on already-cleared point 5 emits no replace match.
+        assertTrue(reconciler.consumePendingUnknownPointReplaceMatches(setOf(batchItem1), attachmentPoint = 5).isEmpty())
+
+        // Confirming batchItem2 on point 6 emits one match; confirming batchItem3 on point 6 emits none.
+        val firstMatch = reconciler.consumePendingUnknownPointReplaceMatches(setOf(batchItem2), attachmentPoint = 6)
+        assertEquals(1, firstMatch.size)
+        assertEquals(6, firstMatch.single().attachmentPoint)
+        assertTrue(reconciler.consumePendingUnknownPointReplaceMatches(setOf(batchItem3), attachmentPoint = 6).isEmpty())
+
+        // Timeout expiration prevents stale batches from matching later.
+        reconciler.registerPendingUnknownPointReplaceBatch(
+            unknownPointItemIds = setOf(batchItem1, batchItem2),
+            allBatchItemIds = setOf(batchItem1, batchItem2),
+            clearedAttachmentPoints = emptySet(),
+            preBatchSnapshot = snapshot,
+        )
+        nowMs += 6_000L
+        assertTrue(reconciler.consumePendingUnknownPointReplaceMatches(setOf(batchItem1), attachmentPoint = 6).isEmpty())
+
+        // Region transition clears pending replace batches.
+        reconciler.registerPendingUnknownPointReplaceBatch(
+            unknownPointItemIds = setOf(batchItem1, batchItem2),
+            allBatchItemIds = setOf(batchItem1, batchItem2),
+            clearedAttachmentPoints = emptySet(),
+            preBatchSnapshot = snapshot,
+        )
+        val _ = reconciler.beginRegionTransition(scene, selfId) { it }
+        assertTrue(reconciler.consumePendingUnknownPointReplaceMatches(setOf(batchItem1), attachmentPoint = 6).isEmpty())
+
+        // clearAll (logout/disconnect) clears pending replace batches.
+        reconciler.registerPendingUnknownPointReplaceBatch(
+            unknownPointItemIds = setOf(batchItem1, batchItem2),
+            allBatchItemIds = setOf(batchItem1, batchItem2),
+            clearedAttachmentPoints = emptySet(),
+            preBatchSnapshot = snapshot,
+        )
+        reconciler.clearAll()
+        assertTrue(reconciler.consumePendingUnknownPointReplaceMatches(setOf(batchItem1), attachmentPoint = 6).isEmpty())
+    }
+
+    @Test
+    fun `onSimulatorDetached tracks early detach during active pendingOptimisticCofAdds until consumed or reattached`() {
+        val reconciler = AttachmentStateReconciler()
+        val item1 = UUID.randomUUID()
+        val item2 = UUID.randomUUID()
+
+        reconciler.recordBatchPendingAttach(
+            itemIds = setOf(item1, item2),
+            optimisticCofAddItemIds = setOf(item1, item2),
+        )
+        assertTrue(reconciler.hasAnyPendingOptimisticCofAdd(setOf(item1)))
+
+        reconciler.onSimulatorDetached(setOf(item1))
+        assertFalse(reconciler.isPendingOptimisticCofAdd(item1))
+        assertEquals(setOf(item1), reconciler.consumeDetachedDuringPendingOptimisticCofAdds(setOf(item1, item2)))
+        assertTrue(reconciler.consumeDetachedDuringPendingOptimisticCofAdds(setOf(item1, item2)).isEmpty())
+
+        // Re-attaching clears any recorded early detach.
+        reconciler.onSimulatorDetached(setOf(item2))
+        reconciler.onSimulatorAttached(item2, fullId = UUID.randomUUID(), attachmentPoint = 6) { it }
+        assertTrue(reconciler.consumeDetachedDuringPendingOptimisticCofAdds(setOf(item2)).isEmpty())
+    }
+
+    @Test
     fun `SceneStore preserves attachItemId across point changes and emits Detached on transition to point 0`() {
         val store = SceneStore()
         val selfAvatarId = UUID.randomUUID()
