@@ -237,16 +237,22 @@ fun GraphicsSettingsPanel(
             excludeAntiAliasing = backendCap.isGlesActive,
         )
     }
-    val sliderLevel = remember(snapshot, backendCap.isGlesActive) {
-        WorldRenderOptimization.nearestPresetLevel(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
-    }
     val presetApplyScope = if (preserveAvatarSettings) {
         GraphicsPresetApplyScope.WORLD_ONLY
     } else {
         GraphicsPresetApplyScope.ALL
     }
-    val activeSavedPreset = remember(snapshot, savedPresets) {
-        savedPresets.firstOrNull { it.snapshot.approxEquals(snapshot) }
+    val sliderLevel = remember(snapshot, presetApplyScope, backendCap.isGlesActive) {
+        WorldRenderOptimization.nearestPresetLevel(
+            snapshot,
+            scope = presetApplyScope,
+            excludeAntiAliasing = backendCap.isGlesActive,
+        )
+    }
+    val activeSavedPreset = remember(snapshot, savedPresets, backendCap.isGlesActive) {
+        savedPresets.firstOrNull {
+            it.snapshot.approxEquals(snapshot, excludeAntiAliasing = backendCap.isGlesActive)
+        }
     }
     val statusLabel = when {
         activeSavedPreset != null -> viewerStringResource("settings_graphics_status_preset", "Preset: %1\$s", activeSavedPreset.name)
@@ -297,15 +303,23 @@ fun GraphicsSettingsPanel(
         },
     ) {
         // ---- 0. Mobile Power Efficiency & Adaptive V-Sync ----
+        val batterySaverBadgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel()
+        val batterySaverPolicySummary = batterySaverQuickPrefsSummaryText(
+            controlCap.batterySaverSummaryKey(batterySaver),
+        )
         ThemedSwitchRow(
             title = viewerStringResource("settings_graphics_badge_battery_saver", "Battery Saver"),
-            summary = if (batterySaver) {
+            summary = batterySaverPolicySummary ?: if (batterySaver) {
                 viewerStringResource("settings_graphics_battery_saver_summary_active", "Active — 3D resolution reduced (50%–72% scale) and framerate capped at 30 FPS to extend mobile battery life")
             } else {
                 viewerStringResource("settings_graphics_battery_saver_summary_off", "Off — reduces 3D render resolution and caps framerate to 30 FPS for mobile power efficiency")
             },
-            checked = batterySaver,
+            checked = controlCap.effectiveBatterySaverChecked(batterySaver),
+            enabled = controlCap.isBatterySaverControlEnabled,
             onCheckedChange = { host.setBatterySaverEnabled(it) },
+            titleAccessory = batterySaverBadgeLabel?.let { badgeLabel ->
+                { BackendCapabilityBadge(badgeLabel) }
+            },
             modifier = Modifier.testTag("settings_battery_saver_toggle"),
         )
 
@@ -373,7 +387,24 @@ fun GraphicsSettingsPanel(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-            ThemedSectionTitle(viewerStringResource("frame_rate_cap_title", "Frame Rate Cap"))
+            val frameRateCapBadgeLabel = runtimePolicy.frameRateCapBadgeKey?.localizedLabel()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+            ) {
+                ThemedSectionTitle(
+                    title = viewerStringResource("frame_rate_cap_title", "Frame Rate Cap"),
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                frameRateCapBadgeLabel?.let { badgeLabel ->
+                    BackendCapabilityBadge(
+                        label = badgeLabel,
+                        modifier = Modifier.testTag("settings_frame_rate_cap_badge"),
+                        mergeSemantics = true,
+                    )
+                }
+            }
             ThemedSegmentedSelector(
                 options = FrameRateCap.entries.map { cap ->
                     ThemedSegmentedOption(
@@ -392,6 +423,16 @@ fun GraphicsSettingsPanel(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_frame_rate_cap_summary"),
+            )
+            Text(
+                text = formatVSyncLiveTargetCompactText(
+                    decision = previewVSyncDecision,
+                    displayTelemetry = displayTelemetry,
+                    thermalProtectionActive = thermalProtectionActive,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_frame_rate_cap_live_summary"),
             )
         }
 
@@ -435,7 +476,7 @@ fun GraphicsSettingsPanel(
         )
 
         GraphicsQualityMasterSlider(
-            exactPreset = exactPreset,
+            exactPreset = if (preserveAvatarSettings) worldPreset else exactPreset,
             sliderLevel = sliderLevel,
             onApplyPreset = { preset -> host.applyGraphicsPreset(preset, scope = presetApplyScope) },
         )
