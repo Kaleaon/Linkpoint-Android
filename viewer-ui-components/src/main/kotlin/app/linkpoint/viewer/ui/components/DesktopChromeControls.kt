@@ -467,6 +467,7 @@ fun DesktopMenuBarTrigger(
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = effectiveMinWidth, minHeight = effectiveMinHeight)
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .then(frameModifier)
             .then(
                 if (focusRequester != null) {
@@ -501,7 +502,6 @@ fun DesktopMenuBarTrigger(
                     hasCustomFrameModifier = hasCustomFrameModifier,
                 ),
             )
-            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -877,9 +877,9 @@ fun DesktopInlineChatInput(
             .widthIn(min = minWidth, max = maxWidth)
             .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
-            .then(frameModifier ?: Modifier)
             // Only the actual text field observes the input hover/press state; the form keeps focus feedback.
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
+            .then(frameModifier ?: Modifier)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
         shape = shape,
@@ -992,6 +992,7 @@ fun DesktopInlineChatInput(
                             Modifier.background(cs.primary)
                         },
                     )
+                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .then(resolvedSubmitFrameModifier)
                     .semantics {
                         contentDescription = sayButtonDescription
@@ -1007,7 +1008,6 @@ fun DesktopInlineChatInput(
                             !isSharpBevel &&
                             !isRoundedBevel,
                     )
-                    .linkpointFocusRingIndicator(interactionSource = sayInteractionSource, shape = sayPillShape)
                     .audioClickable(
                         interactionSource = sayInteractionSource,
                         indication = ripple(),
@@ -1446,6 +1446,7 @@ fun DesktopTaskbarWindowPill(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveTargetHeight)
             .heightIn(min = effectiveTargetHeight)
             .clip(shape)
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .then(
                 when {
                     frameModifier != null -> frameModifier
@@ -1474,7 +1475,6 @@ fun DesktopTaskbarWindowPill(
                     hasCustomFrameModifier = hasCustomFrameModifier,
                 ),
             )
-            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = ripple(),
@@ -1700,6 +1700,7 @@ fun DesktopTaskbarToggleButton(
             .defaultMinSize(minWidth = DESKTOP_MIN_TARGET_SIZE, minHeight = effectiveTargetHeight)
             .heightIn(min = effectiveTargetHeight)
             .clip(shape)
+            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .then(
                 when {
                     frameModifier != null -> frameModifier
@@ -1727,7 +1728,6 @@ fun DesktopTaskbarToggleButton(
                     hasCustomFrameModifier = hasCustomFrameModifier,
                 ),
             )
-            .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
             .audioToggleable(
                 value = active,
                 interactionSource = interactionSource,

@@ -1011,8 +1011,8 @@ fun WorldChatBar(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET)
-                                    .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well")
-                                    .linkpointFocusRing(interactionSource = chatInputInteractionSource),
+                                    .linkpointFocusRing(interactionSource = chatInputInteractionSource)
+                                    .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 BasicTextField(

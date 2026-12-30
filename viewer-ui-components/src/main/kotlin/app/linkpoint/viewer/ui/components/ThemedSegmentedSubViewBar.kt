@@ -1255,6 +1255,10 @@ fun <T> ThemedSegmentedSelector(
                                     .semantics(mergeDescendants = true) {}
                                     .clip(segShape)
                                     .then(segmentFillModifier)
+                                    .linkpointFocusRingIndicator(
+                                        segmentInteractionSource,
+                                        shape = segShape,
+                                    )
                                     .retroBevelChrome(
                                         look = look,
                                         polarity = segmentBevelPolarity,
@@ -1273,10 +1277,6 @@ fun <T> ThemedSegmentedSelector(
                                         },
                                     )
                                     .then(underlineModifier)
-                                    .linkpointFocusRingIndicator(
-                                        segmentInteractionSource,
-                                        shape = segShape,
-                                    )
                                     .then(
                                         if (optionContentDescription != null) {
                                             Modifier.semantics {
