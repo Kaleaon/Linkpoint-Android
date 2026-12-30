@@ -2908,6 +2908,11 @@
     <string name="world_build_studio_remove_from_object_title">Rimuovere dall\'oggetto?</string>
     <string name="world_build_studio_repeat_u">Ripeti U</string>
     <string name="world_build_studio_repeat_v">Ripeti V</string>
+    <string name="world_build_studio_repeats_per_meter">Ripetizioni per metro</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Tutte le facce (scala per faccia)</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Applica</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Faccia %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Inserisci un numero positivo (0.01–100)</string>
     <string name="world_build_studio_revolutions">Giri</string>
     <string name="world_build_studio_rgb_channels">R %1$d  V %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
@@ -3065,6 +3070,7 @@
     <string name="world_build_studio_specular_uv">UV speculare</string>
     <string name="world_build_studio_status_added_item">Aggiunto %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Materiale di base applicato a %1$s</string>
+    <string name="world_build_studio_status_applied_repeats_per_meter">Ripetizioni per metro applicate</string>
     <string name="world_build_studio_status_applied_transform">Trasformazione e rotazione applicate</string>
     <string name="world_build_studio_status_box_select_off">Selezione riquadro disattivata</string>
     <string name="world_build_studio_status_box_select_on">Selezione riquadro attiva — trascina nella vista per selezionare</string>

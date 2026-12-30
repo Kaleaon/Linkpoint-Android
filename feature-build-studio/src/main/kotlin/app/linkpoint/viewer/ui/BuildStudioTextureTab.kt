@@ -1099,6 +1099,87 @@ fun BuildStudioTextureTab(
                                 ) { Text(viewerStringResource("world_build_studio_blank", "Blank")) }
                             },
                         )
+                        val diffuseInspectFaceIdx = faceIdx.coerceAtLeast(0)
+                        val diffuseInspectAxes = remember(liveObject.params, liveObject.sculpt, diffuseInspectFaceIdx) {
+                            BuildStudioTextureLogic.resolveFaceScaleAxes(liveObject, diffuseInspectFaceIdx)
+                        }
+                        val initialDiffuseRpm = remember(
+                            liveObject.localId,
+                            faceIdx,
+                            liveObject.scale,
+                            curFace.repeatU,
+                            diffuseInspectAxes,
+                            historyRevision,
+                            resetRevision,
+                        ) {
+                            BuildStudioTextureLogic.estimateRepeatsPerMeter(
+                                repeatU = curFace.repeatU,
+                                scale = liveObject.scale,
+                                axes = diffuseInspectAxes,
+                            )
+                        }
+                        BuildStudioRepeatsPerMeterRow(
+                            tagPrefix = "build_diffuse",
+                            stateKey = "${liveObject.localId}:$faceIdx:$historyRevision:$resetRevision",
+                            initialRepeatsPerMeter = initialDiffuseRpm,
+                            liveObject = liveObject,
+                            faceIdx = faceIdx,
+                            enabled = canEditTexture,
+                            worldInput = materialEnv.worldInput,
+                            onApplyRepeatsPerMeter = { rpm ->
+                                if (faceIdx >= 0) {
+                                    val axes = BuildStudioTextureLogic.resolveFaceScaleAxes(liveObject, faceIdx)
+                                    val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                                        scale = liveObject.scale,
+                                        axes = axes,
+                                        repeatsPerMeter = rpm,
+                                    )
+                                    repU = LocaleFormatters.formatDecimal(nextU, decimals = 2)
+                                    repV = LocaleFormatters.formatDecimal(nextV, decimals = 2)
+                                    repUError = null
+                                    repVError = null
+                                    if (canEditTexture && livePreviewEnabled) {
+                                        if (livePreviewBaselineSnapshot == null) {
+                                            livePreviewBaselineSnapshot = extendedFields.textureSnapshot
+                                        }
+                                        livePreviewRevision += 1
+                                    }
+                                } else {
+                                    livePreviewRevision = 0
+                                    livePreviewBaselineSnapshot = null
+                                    livePreviewCommittedDuringGesture = false
+                                    val updatedTe = BuildStudioTextureLogic.applyRepeatsPerMeterToTextureEntry(
+                                        entry = te,
+                                        faceIdx = faceIdx,
+                                        obj = liveObject,
+                                        repeatsPerMeter = rpm,
+                                        faceCount = faceCount,
+                                    )
+                                    applyLegacyTextureEntryUpdate(
+                                        backend = backend,
+                                        localId = liveObject.localId,
+                                        updatedTe = updatedTe,
+                                        extendedFields = extendedFields,
+                                        updatedStatusMsg = resources.getString(
+                                            ViewerResourceBridge.stringResByName(
+                                                "world_build_studio_status_applied_repeats_per_meter",
+                                                "Applied repeats per meter",
+                                            ),
+                                        ),
+                                        onRecordTextureEdit = onRecordTextureEdit,
+                                        onStatus = onStatus,
+                                        onApplied = {
+                                            sceneVersion = backend.sceneVersion
+                                            onSceneVersionRefresh?.invoke()
+                                        },
+                                    )
+                                    repU = LocaleFormatters.formatDecimal(updatedTe.face(0).repeatU, decimals = 2)
+                                    repV = LocaleFormatters.formatDecimal(updatedTe.face(0).repeatV, decimals = 2)
+                                    repUError = null
+                                    repVError = null
+                                }
+                            },
+                        )
                         ShapeSlider(viewerStringResource("world_build_studio_offset_u", "Offset U"), offU, -1f..1f, enabled = canEditTexture) { offU = it }
                         ShapeSlider(viewerStringResource("world_build_studio_offset_v", "Offset V"), offV, -1f..1f, enabled = canEditTexture) { offV = it }
                         ThemedLabeledSlider(
@@ -1281,6 +1362,8 @@ fun BuildStudioTextureTab(
                             BuildStudioTextureLogic.parseRequiredUuid(normMapUuidStr)
                         },
                         materialEnv = materialEnv,
+                        liveObject = liveObject,
+                        faceIdx = faceIdx,
                     )
                     if (normMapUuidStr.isBlank()) {
                         BuildStudioLegacyBumpinessDropdown(
@@ -1367,6 +1450,8 @@ fun BuildStudioTextureTab(
                             BuildStudioTextureLogic.parseRequiredUuid(specMapUuidStr)
                         },
                         materialEnv = materialEnv,
+                        liveObject = liveObject,
+                        faceIdx = faceIdx,
                     )
                     BuildStudioLegacyReflectanceCard(
                         glossiness = glossiness,

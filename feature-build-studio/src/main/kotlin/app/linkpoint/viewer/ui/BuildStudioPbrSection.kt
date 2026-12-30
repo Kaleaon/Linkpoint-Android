@@ -755,6 +755,34 @@ fun BuildStudioPbrSection(
 
     // PBR Textures
     ThemedSectionTitle(viewerStringResource("world_build_studio_pbr_textures", "PBR Textures"))
+    if (editorState.editable) {
+        val pbrFaceAxes = remember(liveObject.params, liveObject.sculpt, inspectionFaceIdx) {
+            BuildStudioTextureLogic.resolveFaceScaleAxes(liveObject, inspectionFaceIdx)
+        }
+        val activeScaleU = editorState.material.transforms[TextureSlot.BASE_COLOR]?.scaleU
+            ?: editorState.material.transforms.values.firstOrNull()?.scaleU
+            ?: BuildStudioTextureLogic.DEFAULT_UV_REPEAT
+        val initialPbrRpm = remember(liveObject.localId, inspectionFaceIdx, liveObject.scale, activeScaleU, pbrFaceAxes) {
+            BuildStudioTextureLogic.estimateRepeatsPerMeter(activeScaleU, liveObject.scale, pbrFaceAxes)
+        }
+        BuildStudioRepeatsPerMeterRow(
+            tagPrefix = "build_pbr",
+            stateKey = "${liveObject.localId}:$inspectionFaceIdx:$activeScaleU",
+            initialRepeatsPerMeter = initialPbrRpm,
+            liveObject = liveObject,
+            faceIdx = inspectionFaceIdx,
+            enabled = controlsEnabled,
+            worldInput = materialEnv.worldInput,
+            onApplyRepeatsPerMeter = { rpm ->
+                val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                    scale = liveObject.scale,
+                    axes = pbrFaceAxes,
+                    repeatsPerMeter = rpm,
+                )
+                commitPbrEdit(MaterialEdit.TextureScale(scaleU = nextU, scaleV = nextV))
+            },
+        )
+    }
     PbrTextureSlotRow(
         slotName = viewerStringResource("world_build_studio_pbr_tex_base_color_short", "Base Color"),
         label = viewerStringResource("world_build_studio_pbr_tex_base_color", "Base Color Texture UUID"),

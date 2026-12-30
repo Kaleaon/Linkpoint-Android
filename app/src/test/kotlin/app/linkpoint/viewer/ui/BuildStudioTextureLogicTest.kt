@@ -15,10 +15,14 @@ import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.TextureTransformOverride
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -1376,5 +1380,121 @@ class BuildStudioTextureLogicTest {
                 inFlight = false,
             ),
         )
+    }
+
+    @Test
+    fun resolveFaceScaleAxesMatchesSecondLifeForBoxesLinearCircularSculptsAndMeshes() {
+        val boxParams = PrimParams(pathCurve = 0x10, profileCurve = 1)
+        // Top & bottom -> X x Y
+        assertEquals(FaceScaleAxes(0, 1), BuildStudioTextureLogic.resolveFaceScaleAxes(boxParams, null, 0))
+        assertEquals(FaceScaleAxes(0, 1), BuildStudioTextureLogic.resolveFaceScaleAxes(boxParams, null, 5))
+        // Front & back -> X x Z
+        assertEquals(FaceScaleAxes(0, 2), BuildStudioTextureLogic.resolveFaceScaleAxes(boxParams, null, 1))
+        assertEquals(FaceScaleAxes(0, 2), BuildStudioTextureLogic.resolveFaceScaleAxes(boxParams, null, 3))
+        // Right & left -> Y x Z
+        assertEquals(FaceScaleAxes(1, 2), BuildStudioTextureLogic.resolveFaceScaleAxes(boxParams, null, 2))
+        assertEquals(FaceScaleAxes(1, 2), BuildStudioTextureLogic.resolveFaceScaleAxes(boxParams, null, 4))
+
+        // Cylinder (linear circle profile)
+        val cylParams = PrimParams(pathCurve = 0x10, profileCurve = 0)
+        assertEquals(FaceScaleAxes(0, 1), BuildStudioTextureLogic.resolveFaceScaleAxes(cylParams, null, 0))
+        assertEquals(FaceScaleAxes(0, 2), BuildStudioTextureLogic.resolveFaceScaleAxes(cylParams, null, 1))
+        assertEquals(FaceScaleAxes(0, 1), BuildStudioTextureLogic.resolveFaceScaleAxes(cylParams, null, 2))
+
+        // Circular path (sphere & torus)
+        val sphereParams = PrimParams(pathCurve = 0x20, profileCurve = 5)
+        assertEquals(FaceScaleAxes(0, 1), BuildStudioTextureLogic.resolveFaceScaleAxes(sphereParams, null, 0))
+        val torusParams = PrimParams(pathCurve = 0x20, profileCurve = 0)
+        assertEquals(FaceScaleAxes(1, 2), BuildStudioTextureLogic.resolveFaceScaleAxes(torusParams, null, 0))
+
+        // Sculpt and mesh always fall back to (X, Y)
+        val sculpt = SculptInfo(assetId = tex1, type = 1)
+        val mesh = SculptInfo(assetId = tex2, type = 5)
+        assertEquals(FaceScaleAxes(0, 1), BuildStudioTextureLogic.resolveFaceScaleAxes(boxParams, sculpt, 2))
+        assertEquals(FaceScaleAxes(0, 1), BuildStudioTextureLogic.resolveFaceScaleAxes(boxParams, mesh, 2))
+    }
+
+    @Test
+    fun computeAndApplyRepeatsPerMeterHandlesNonCubicAllFacesAndDegenerateInputs() {
+        val box = SimObject(
+            localId = 42L,
+            scale = Vec3(4f, 2f, 3f),
+            params = PrimParams(pathCurve = 0x10, profileCurve = 1),
+        )
+        val baseFace = FaceAppearance(
+            textureId = tex1,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val mediaFace = baseFace.copy(hasMedia = true, materialId = materialId)
+        val entry = TextureEntry(baseFace, mapOf(2 to mediaFace))
+
+        // All Faces on 4m x 2m x 3m box at 2.0 repeats/m computes distinct per-face repeats
+        val updatedAll = BuildStudioTextureLogic.applyRepeatsPerMeterToTextureEntry(
+            entry = entry,
+            faceIdx = -1,
+            obj = box,
+            repeatsPerMeter = 2f,
+            faceCount = 6,
+        )
+        // Face 0 & 5 (X x Y): 4*2 = 8, 2*2 = 4
+        assertEquals(8f, updatedAll.face(0).repeatU, 1e-4f)
+        assertEquals(4f, updatedAll.face(0).repeatV, 1e-4f)
+        assertEquals(8f, updatedAll.face(5).repeatU, 1e-4f)
+        assertEquals(4f, updatedAll.face(5).repeatV, 1e-4f)
+        // Face 1 & 3 (X x Z): 4*2 = 8, 3*2 = 6
+        assertEquals(8f, updatedAll.face(1).repeatU, 1e-4f)
+        assertEquals(6f, updatedAll.face(1).repeatV, 1e-4f)
+        assertEquals(8f, updatedAll.face(3).repeatU, 1e-4f)
+        assertEquals(6f, updatedAll.face(3).repeatV, 1e-4f)
+        // Face 2 & 4 (Y x Z): 2*2 = 4, 3*2 = 6, preserving hasMedia and materialId on face 2
+        assertEquals(4f, updatedAll.face(2).repeatU, 1e-4f)
+        assertEquals(6f, updatedAll.face(2).repeatV, 1e-4f)
+        assertTrue(updatedAll.face(2).hasMedia)
+        assertEquals(materialId, updatedAll.face(2).materialId)
+        assertEquals(4f, updatedAll.face(4).repeatU, 1e-4f)
+        assertEquals(6f, updatedAll.face(4).repeatV, 1e-4f)
+
+        // Single face update only mutates targeted face
+        val updatedSingle = BuildStudioTextureLogic.applyRepeatsPerMeterToTextureEntry(
+            entry = entry,
+            faceIdx = 1,
+            obj = box,
+            repeatsPerMeter = 0.5f,
+            faceCount = 6,
+        )
+        assertEquals(2f, updatedSingle.face(1).repeatU, 1e-4f)
+        assertEquals(1.5f, updatedSingle.face(1).repeatV, 1e-4f)
+        assertEquals(1f, updatedSingle.face(0).repeatU, 1e-4f)
+
+        // Degenerate / non-finite scale components fall back to DEFAULT_UV_REPEAT (1f)
+        val degenerate = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+            scale = Vec3(0f, Float.NaN, -2f),
+            axes = FaceScaleAxes(0, 1),
+            repeatsPerMeter = 2f,
+        )
+        assertEquals(1f, degenerate.first, 1e-5f)
+        assertEquals(1f, degenerate.second, 1e-5f)
+
+        // Clamping respects MAX_UV_REPEAT (50f)
+        val clamped = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+            scale = Vec3(100f, 100f, 100f),
+            axes = FaceScaleAxes(0, 1),
+            repeatsPerMeter = 10f,
+        )
+        assertEquals(BuildStudioTextureLogic.MAX_UV_REPEAT, clamped.first, 1e-5f)
+        assertEquals(BuildStudioTextureLogic.MAX_UV_REPEAT, clamped.second, 1e-5f)
+
+        // Estimation & input parsing validation
+        assertEquals(2f, BuildStudioTextureLogic.estimateRepeatsPerMeter(8f, box.scale, FaceScaleAxes(0, 1)), 1e-4f)
+        assertEquals(1f, BuildStudioTextureLogic.estimateRepeatsPerMeter(Float.NaN, Vec3(0f, 0f, 0f), FaceScaleAxes(0, 1)), 1e-4f)
+        assertEquals(2.5f, BuildStudioTextureLogic.parseRepeatsPerMeter("2.5")!!, 1e-4f)
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter(""))
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter("abc"))
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter("0"))
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter("-1"))
+        assertNull(BuildStudioTextureLogic.parseRepeatsPerMeter("101"))
     }
 }

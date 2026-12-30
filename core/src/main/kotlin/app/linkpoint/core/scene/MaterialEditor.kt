@@ -27,8 +27,8 @@ import java.util.UUID
  * - The outbound payload is a FULL merged override document per face (asJSON),
  *   but the merge is dirty-flag driven: only dirty-flagged fields change, the
  *   rest keep their previous override values.
- * - Transforms are never edited by the editor (getGLTFMaterial :3411 excludes
- *   them); they are carried through the merged document untouched.
+ * - Transforms preserve their offsets and rotation across edits; only
+ *   [MaterialEdit.TextureScale] updates `scaleU`/`scaleV` on active slots.
  */
 
 /** The blank-material sentinel asset id (viewer BLANK_MATERIAL_ASSET_ID, indra_constants.cpp:92). */
@@ -67,6 +67,7 @@ enum class EditorField {
     DOUBLE_SIDED,
     ALPHA_MODE,
     ALPHA_CUTOFF,
+    TEXTURE_TRANSFORMS,
 }
 
 /** One user edit to the live material editor — a single field plus its new value. */
@@ -126,6 +127,11 @@ sealed interface MaterialEdit {
 
     data class AlphaCutoff(val value: Float) : MaterialEdit {
         override val field = EditorField.ALPHA_CUTOFF
+    }
+
+    /** Updates `scaleU` and `scaleV` on active texture transform slots while preserving offsets and rotation. */
+    data class TextureScale(val scaleU: Float, val scaleV: Float) : MaterialEdit {
+        override val field = EditorField.TEXTURE_TRANSFORMS
     }
 }
 
@@ -250,6 +256,23 @@ fun applyEdit(state: MaterialEditorState, edit: MaterialEdit): MaterialEditorSta
         is MaterialEdit.AlphaMode -> m.copy(alphaMode = edit.mode)
 
         is MaterialEdit.AlphaCutoff -> m.copy(alphaCutoff = edit.value.coerceIn(0f, 1f))
+
+        is MaterialEdit.TextureScale -> {
+            val safeScaleU = if (edit.scaleU.isFinite() && edit.scaleU > 0f) edit.scaleU else 1f
+            val safeScaleV = if (edit.scaleV.isFinite() && edit.scaleV > 0f) edit.scaleV else 1f
+            val activeSlots = LinkedHashSet<TextureSlot>(m.textures.size + m.transforms.size + 1)
+            activeSlots.addAll(m.textures.keys)
+            activeSlots.addAll(m.transforms.keys)
+            if (activeSlots.isEmpty()) {
+                val _ = activeSlots.add(TextureSlot.BASE_COLOR)
+            }
+            val nextTransforms = m.transforms.toMutableMap()
+            for (slot in activeSlots) {
+                val current = m.transforms[slot] ?: TextureTransform()
+                nextTransforms[slot] = current.copy(scaleU = safeScaleU, scaleV = safeScaleV)
+            }
+            m.copy(transforms = nextTransforms)
+        }
     }
     return state.copy(material = next, dirty = state.dirty + edit.field)
 }

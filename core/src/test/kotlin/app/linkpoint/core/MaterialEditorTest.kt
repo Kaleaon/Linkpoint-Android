@@ -251,4 +251,53 @@ class MaterialEditorTest {
         assertEquals(dtTex, doc.textures[TextureSlot.DIFFUSE_TRANSMISSION])
         assertEquals(0.6f, doc.dispersion, 1e-5f)
     }
+
+    @Test fun textureScaleUpdatesActiveSlotsAndPreservesOffsetsAndRotation() {
+        val baseXform = TextureTransform(offsetU = 0.25f, offsetV = -0.5f, scaleU = 1f, scaleV = 1f, rotation = 0.75f)
+        val normXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 2f, rotation = 0.3f)
+        val base = baseMaterial().copy(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to baseTex,
+                TextureSlot.EMISSIVE to emissiveTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.BASE_COLOR to baseXform,
+                TextureSlot.NORMAL to normXform,
+            ),
+        )
+        val state = resolveEditorState(base, null, materialId)
+        val edited = applyEdit(state, MaterialEdit.TextureScale(scaleU = 8f, scaleV = 4f))
+
+        assertEquals(setOf(EditorField.TEXTURE_TRANSFORMS), edited.dirty)
+        val doc = buildOverrideDocument(edited)
+        assertNotNull(doc)
+
+        val updatedBase = doc!!.transforms[TextureSlot.BASE_COLOR]!!
+        assertEquals(8f, updatedBase.scaleU, 1e-5f)
+        assertEquals(4f, updatedBase.scaleV, 1e-5f)
+        assertEquals(0.25f, updatedBase.offsetU, 1e-5f)
+        assertEquals(-0.5f, updatedBase.offsetV, 1e-5f)
+        assertEquals(0.75f, updatedBase.rotation, 1e-5f)
+
+        val updatedNorm = doc.transforms[TextureSlot.NORMAL]!!
+        assertEquals(8f, updatedNorm.scaleU, 1e-5f)
+        assertEquals(4f, updatedNorm.scaleV, 1e-5f)
+        assertEquals(0.1f, updatedNorm.offsetU, 1e-5f)
+        assertEquals(0.2f, updatedNorm.offsetV, 1e-5f)
+        assertEquals(0.3f, updatedNorm.rotation, 1e-5f)
+
+        val updatedEmissive = doc.transforms[TextureSlot.EMISSIVE]!!
+        assertEquals(8f, updatedEmissive.scaleU, 1e-5f)
+        assertEquals(4f, updatedEmissive.scaleV, 1e-5f)
+        assertEquals(0f, updatedEmissive.offsetU, 1e-5f)
+        assertEquals(0f, updatedEmissive.offsetV, 1e-5f)
+        assertEquals(0f, updatedEmissive.rotation, 1e-5f)
+    }
+
+    @Test fun textureScaleOnNonEditableIsNoop() {
+        val state = resolveEditorState(null, null, BLANK_MATERIAL_ASSET_ID)
+        val edited = applyEdit(state, MaterialEdit.TextureScale(scaleU = 4f, scaleV = 2f))
+        assertEquals(state, edited)
+        assertTrue(edited.dirty.isEmpty())
+    }
 }

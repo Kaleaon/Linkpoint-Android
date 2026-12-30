@@ -792,6 +792,11 @@ internal fun resolveStringResChunk24(name: String): Int = when (name) {
     "world_build_studio_remove_from_object_title" -> R.string.world_build_studio_remove_from_object_title
     "world_build_studio_repeat_u" -> R.string.world_build_studio_repeat_u
     "world_build_studio_repeat_v" -> R.string.world_build_studio_repeat_v
+    "world_build_studio_repeats_per_meter" -> R.string.world_build_studio_repeats_per_meter
+    "world_build_studio_repeats_per_meter_all_faces_hint" -> R.string.world_build_studio_repeats_per_meter_all_faces_hint
+    "world_build_studio_repeats_per_meter_apply" -> R.string.world_build_studio_repeats_per_meter_apply
+    "world_build_studio_repeats_per_meter_face_dimensions" -> R.string.world_build_studio_repeats_per_meter_face_dimensions
+    "world_build_studio_repeats_per_meter_invalid_error" -> R.string.world_build_studio_repeats_per_meter_invalid_error
     "world_build_studio_revolutions" -> R.string.world_build_studio_revolutions
     "world_build_studio_rgb_channels" -> R.string.world_build_studio_rgb_channels
     "world_build_studio_rot_x" -> R.string.world_build_studio_rot_x
@@ -905,6 +910,7 @@ internal fun resolveStringResChunk25(name: String): Int = when (name) {
     "world_build_studio_specular_uv" -> R.string.world_build_studio_specular_uv
     "world_build_studio_status_added_item" -> R.string.world_build_studio_status_added_item
     "world_build_studio_status_applied_base_material" -> R.string.world_build_studio_status_applied_base_material
+    "world_build_studio_status_applied_repeats_per_meter" -> R.string.world_build_studio_status_applied_repeats_per_meter
     "world_build_studio_status_applied_transform" -> R.string.world_build_studio_status_applied_transform
     "world_build_studio_status_box_select_off" -> R.string.world_build_studio_status_box_select_off
     "world_build_studio_status_box_select_on" -> R.string.world_build_studio_status_box_select_on

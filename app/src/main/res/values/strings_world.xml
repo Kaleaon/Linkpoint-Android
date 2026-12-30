@@ -2793,6 +2793,11 @@
     <string name="world_build_studio_remove_from_object_title">Remove from object?</string>
     <string name="world_build_studio_repeat_u">Repeat U</string>
     <string name="world_build_studio_repeat_v">Repeat V</string>
+    <string name="world_build_studio_repeats_per_meter">Repeats per meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">All faces (per-face scale)</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Apply</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm x %2$sm face</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Enter a positive number (0.01–100)</string>
     <string name="world_build_studio_revolutions">Revolutions</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d</string>
     <string name="world_build_studio_rot_x">Rot X</string>
@@ -2941,6 +2946,7 @@
     <string name="world_build_studio_specular_uv">Specular UV</string>
     <string name="world_build_studio_status_added_item">Added %1$s</string>
     <string name="world_build_studio_status_applied_base_material">Applied base material to %1$s</string>
+    <string name="world_build_studio_status_applied_repeats_per_meter">Applied repeats per meter</string>
     <string name="world_build_studio_status_applied_transform">Applied transform &amp; rotation</string>
     <string name="world_build_studio_status_box_select_off">Box Select off</string>
     <string name="world_build_studio_status_box_select_on">Box Select active — drag across viewport to select</string>

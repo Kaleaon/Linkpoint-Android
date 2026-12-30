@@ -2908,6 +2908,11 @@
     <string name="world_build_studio_remove_from_object_title">Remover do objeto?</string>
     <string name="world_build_studio_repeat_u">Repita U.</string>
     <string name="world_build_studio_repeat_v">Repito, V.</string>
+    <string name="world_build_studio_repeats_per_meter">Repetições por metro</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Todas as faces (escala por face)</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Aplicar</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Face %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Digite um número positivo (0.01–100)</string>
     <string name="world_build_studio_revolutions">Voltas</string>
     <string name="world_build_studio_rgb_channels">V %1$d  Vd %2$d  A %3$d</string>
     <string name="world_build_studio_rot_x">Rot. X</string>
@@ -3065,6 +3070,7 @@
     <string name="world_build_studio_specular_uv">UV especular</string>
     <string name="world_build_studio_status_added_item">%1$s adicionado</string>
     <string name="world_build_studio_status_applied_base_material">Material base aplicado a %1$s</string>
+    <string name="world_build_studio_status_applied_repeats_per_meter">Repetições por metro aplicadas</string>
     <string name="world_build_studio_status_applied_transform">Transformação e rotação aplicadas</string>
     <string name="world_build_studio_status_box_select_off">Seleção em caixa desativada</string>
     <string name="world_build_studio_status_box_select_on">Seleção em caixa ativa — arraste na tela para selecionar</string>

@@ -19,7 +19,11 @@ import app.linkpoint.core.scene.MaterialEditorState
 import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -88,6 +92,34 @@ data class MediaUvAlignment(
     val offsetU: Float,
     val offsetV: Float,
 )
+
+/**
+ * Maps a prim face's U (`sAxis`) and V (`tAxis`) texture axes to prim scale components
+ * (`0 = X`, `1 = Y`, `2 = Z`), matching Second Life `LLPrimitive::getTESTAxes`.
+ */
+data class FaceScaleAxes(
+    val sAxis: Int,
+    val tAxis: Int,
+) {
+    fun scaleU(scale: Vec3): Float = component(scale, sAxis)
+
+    fun scaleV(scale: Vec3): Float = component(scale, tAxis)
+
+    companion object {
+        const val AXIS_X: Int = 0
+        const val AXIS_Y: Int = 1
+        const val AXIS_Z: Int = 2
+
+        val DEFAULT: FaceScaleAxes = FaceScaleAxes(AXIS_X, AXIS_Y)
+
+        private fun component(scale: Vec3, axis: Int): Float = when (axis) {
+            AXIS_X -> scale.x
+            AXIS_Y -> scale.y
+            AXIS_Z -> scale.z
+            else -> scale.x
+        }
+    }
+}
 
 /** Legacy TextureEntry mapping options (`TEM_TEX_GEN_MASK` in `lltextureentry.h`). */
 enum class LegacyMappingOption(
@@ -204,6 +236,8 @@ object BuildStudioTextureLogic {
     const val DEFAULT_UV_ROTATION_DEG: Float = 0f
     const val MIN_UV_REPEAT: Float = 0.05f
     const val MAX_UV_REPEAT: Float = 50f
+    const val MIN_REPEATS_PER_METER: Float = 0.01f
+    const val MAX_REPEATS_PER_METER: Float = 100f
     const val MIN_UV_OFFSET: Float = -1f
     const val MAX_UV_OFFSET: Float = 1f
     const val MIN_UV_ROTATION_DEG: Float = -180f
@@ -251,6 +285,156 @@ object BuildStudioTextureLogic {
         val minStep = step.coerceAtLeast(MIN_UV_REPEAT)
         val snapped = (clamped / step).roundToInt() * step
         return snapped.coerceIn(minStep, MAX_UV_REPEAT)
+    }
+
+    /**
+     * Maps [faceIndex] on a prim to its U (`sAxis`) and V (`tAxis`) scale axes (`0 = X`, `1 = Y`, `2 = Z`),
+     * matching Second Life `LLPrimitive::getTESTAxes`:
+     * - Mesh and sculpt faces lack parametric box axes and fall back to `(X, Y)`.
+     * - Linear extrusions (`pathCurve` line): caps use `(X, Y)`, box front/back sides (faces 1, 3) use `(X, Z)`,
+     *   box right/left sides (faces 2, 4) use `(Y, Z)`, and hollow/cut vertical faces use `(X, Z)`.
+     * - Circular paths (`0x20`, `0x30`): sphere outer surface uses `(X, Y)` while torus/tube/ring outer faces
+     *   use `(Y, Z)` and cut/hollow faces use `(X, Z)`.
+     */
+    fun resolveFaceScaleAxes(
+        params: PrimParams,
+        sculpt: SculptInfo?,
+        faceIndex: Int,
+    ): FaceScaleAxes {
+        if (sculpt != null) return FaceScaleAxes.DEFAULT
+        val safeFace = faceIndex.coerceAtLeast(0)
+        val profileBase = params.profileCurve and 0x0F
+        val isCircularPath = params.pathCurve == 0x20 || params.pathCurve == 0x30
+        if (isCircularPath) {
+            return if (profileBase == 5) {
+                // Sphere
+                if (safeFace == 0) {
+                    FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Y)
+                } else {
+                    FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Z)
+                }
+            } else {
+                // Torus, tube, ring
+                val outerSides = when (profileBase) {
+                    1 -> 4
+                    2, 3, 4 -> 3
+                    else -> 1
+                }
+                if (safeFace < outerSides) {
+                    FaceScaleAxes(FaceScaleAxes.AXIS_Y, FaceScaleAxes.AXIS_Z)
+                } else {
+                    FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Z)
+                }
+            }
+        }
+        return when (profileBase) {
+            1 -> when (safeFace) {
+                0, 5 -> FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Y)
+                2, 4 -> FaceScaleAxes(FaceScaleAxes.AXIS_Y, FaceScaleAxes.AXIS_Z)
+                else -> FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Z)
+            }
+
+            2, 3, 4 -> when (safeFace) {
+                0, 4 -> FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Y)
+                2 -> FaceScaleAxes(FaceScaleAxes.AXIS_Y, FaceScaleAxes.AXIS_Z)
+                else -> FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Z)
+            }
+
+            0, 5 -> when (safeFace) {
+                0, 2 -> FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Y)
+                else -> FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Z)
+            }
+
+            else -> if (safeFace == 0) {
+                FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Y)
+            } else {
+                FaceScaleAxes(FaceScaleAxes.AXIS_X, FaceScaleAxes.AXIS_Z)
+            }
+        }
+    }
+
+    /** Convenience overload of [resolveFaceScaleAxes] for a [SimObject]. */
+    fun resolveFaceScaleAxes(obj: SimObject, faceIndex: Int): FaceScaleAxes = resolveFaceScaleAxes(obj.params, obj.sculpt, faceIndex)
+
+    /**
+     * Parses a user-entered Repeats per meter string, returning null for empty, non-numeric,
+     * non-finite, zero/negative, or out-of-range (`> MAX_REPEATS_PER_METER`) values.
+     */
+    fun parseRepeatsPerMeter(input: String): Float? {
+        val parsed = LocaleFormatters.parseDecimalFloat(input) ?: return null
+        if (!parsed.isFinite() || parsed < MIN_REPEATS_PER_METER || parsed > MAX_REPEATS_PER_METER) return null
+        return parsed
+    }
+
+    /**
+     * Computes `(repeatU, repeatV)` by multiplying the prim's [scale] along [axes] by [repeatsPerMeter],
+     * then clamping each repeat via [clampUvRepeat]. Degenerate (`<= 0f` or non-finite) scale components
+     * or invalid [repeatsPerMeter] fall back to [DEFAULT_UV_REPEAT] without producing `NaN` or `Infinity`.
+     */
+    fun computeRepeatsFromRepeatsPerMeter(
+        scale: Vec3,
+        axes: FaceScaleAxes,
+        repeatsPerMeter: Float,
+    ): Pair<Float, Float> {
+        if (!repeatsPerMeter.isFinite() || repeatsPerMeter <= 0f) {
+            return DEFAULT_UV_REPEAT to DEFAULT_UV_REPEAT
+        }
+        val dimU = axes.scaleU(scale)
+        val dimV = axes.scaleV(scale)
+        val repeatU = if (dimU.isFinite() && dimU > 0f) clampUvRepeat(dimU * repeatsPerMeter) else DEFAULT_UV_REPEAT
+        val repeatV = if (dimV.isFinite() && dimV > 0f) clampUvRepeat(dimV * repeatsPerMeter) else DEFAULT_UV_REPEAT
+        return repeatU to repeatV
+    }
+
+    /**
+     * Updates one face (`faceIdx >= 0`) or all faces (`0 until faceCount` when `faceIdx < 0`) on [entry]
+     * with per-face `(repeatU, repeatV)` derived from [obj]'s scale and face axes.
+     */
+    fun applyRepeatsPerMeterToTextureEntry(
+        entry: TextureEntry,
+        faceIdx: Int,
+        obj: SimObject,
+        repeatsPerMeter: Float,
+        faceCount: Int = DEFAULT_PRIM_FACE_COUNT,
+    ): TextureEntry {
+        if (faceIdx >= 0) {
+            val axes = resolveFaceScaleAxes(obj, faceIdx)
+            val (repU, repV) = computeRepeatsFromRepeatsPerMeter(obj.scale, axes, repeatsPerMeter)
+            return entry.withFace(faceIdx, entry.face(faceIdx).copy(repeatU = repU, repeatV = repV))
+        }
+        val count = faceCount.coerceAtLeast(1)
+        val face0Axes = resolveFaceScaleAxes(obj, 0)
+        val (defU, defV) = computeRepeatsFromRepeatsPerMeter(obj.scale, face0Axes, repeatsPerMeter)
+        val newDefault = entry.default.copy(repeatU = defU, repeatV = defV)
+        val preservedExplicit = LinkedHashMap<Int, FaceAppearance>()
+        val targetIndices = (0 until count).toSet() + entry.explicitFaces
+        for (idx in targetIndices) {
+            val axes = resolveFaceScaleAxes(obj, idx)
+            val (repU, repV) = computeRepeatsFromRepeatsPerMeter(obj.scale, axes, repeatsPerMeter)
+            val updated = entry.face(idx).copy(repeatU = repU, repeatV = repV)
+            if (updated != newDefault) {
+                preservedExplicit[idx] = updated
+            }
+        }
+        return TextureEntry(newDefault, preservedExplicit)
+    }
+
+    /**
+     * Estimates an initial Repeats per meter display value from the active face's [repeatU] and
+     * prim [scale] along [axes.sAxis], falling back to [DEFAULT_UV_REPEAT] for degenerate inputs.
+     */
+    fun estimateRepeatsPerMeter(
+        repeatU: Float,
+        scale: Vec3,
+        axes: FaceScaleAxes,
+    ): Float {
+        val dimU = axes.scaleU(scale)
+        if (!repeatU.isFinite() || repeatU <= 0f || !dimU.isFinite() || dimU <= 0f) {
+            return DEFAULT_UV_REPEAT
+        }
+        val estimated = repeatU / dimU
+        if (!estimated.isFinite()) return DEFAULT_UV_REPEAT
+        return estimated.coerceIn(MIN_REPEATS_PER_METER, MAX_REPEATS_PER_METER)
     }
 
     /** Quantizes a UV rotation angle in degrees to the nearest multiple of [stepDeg] in `[-180f, 180f]`. */

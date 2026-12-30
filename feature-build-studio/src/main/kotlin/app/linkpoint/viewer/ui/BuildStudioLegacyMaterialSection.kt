@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -299,8 +300,125 @@ fun BuildStudioLegacyMapCard(
 }
 
 /**
- * Reusable UV transform card for Normal UV and Specular UV (`Repeat U/V`, `Offset U/V`, `Rotation`,
- * and `Sync with Diffuse UV`).
+ * Reusable world-scale Repeats per meter input row with face-dimension helper text and an outlined
+ * Apply button, shared across Legacy Diffuse, Normal, Specular, and PBR UV editors.
+ */
+@Composable
+fun BuildStudioRepeatsPerMeterRow(
+    tagPrefix: String,
+    stateKey: Any,
+    initialRepeatsPerMeter: Float,
+    liveObject: SimObject,
+    faceIdx: Int,
+    enabled: Boolean,
+    worldInput: WorldInputController? = null,
+    onApplyRepeatsPerMeter: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val invalidErrorMsg = viewerStringResource(
+        "world_build_studio_repeats_per_meter_invalid_error",
+        "Enter a positive number (0.01–100)",
+    )
+    var inputValue by remember(stateKey) {
+        mutableStateOf(LocaleFormatters.formatDecimal(initialRepeatsPerMeter, decimals = 2))
+    }
+    var errorMessage by remember(stateKey) { mutableStateOf<String?>(null) }
+
+    val helperText = if (faceIdx < 0) {
+        viewerStringResource(
+            "world_build_studio_repeats_per_meter_all_faces_hint",
+            "All faces (per-face scale)",
+        )
+    } else {
+        val axes = remember(liveObject.params, liveObject.sculpt, faceIdx) {
+            BuildStudioTextureLogic.resolveFaceScaleAxes(liveObject, faceIdx)
+        }
+        val dimU = axes.scaleU(liveObject.scale).takeIf { it.isFinite() && it > 0f } ?: 0f
+        val dimV = axes.scaleV(liveObject.scale).takeIf { it.isFinite() && it > 0f } ?: 0f
+        viewerStringResource(
+            "world_build_studio_repeats_per_meter_face_dimensions",
+            "%1\$sm x %2\$sm face",
+            LocaleFormatters.formatDecimal(dimU, decimals = 2),
+            LocaleFormatters.formatDecimal(dimV, decimals = 2),
+        )
+    }
+
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        containerColor = cs.surfaceContainerLow,
+        shape = LocalLinkpointLook.current.tileShape,
+        borderColor = if (errorMessage != null) cs.error else null,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("${tagPrefix}_repeats_per_meter_row"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.listSpacing),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                ThemedTextField(
+                    value = inputValue,
+                    onValueChange = {
+                        inputValue = it
+                        errorMessage = null
+                    },
+                    enabled = enabled,
+                    label = {
+                        Text(viewerStringResource("world_build_studio_repeats_per_meter", "Repeats per meter"))
+                    },
+                    isError = errorMessage != null,
+                    errorMessage = errorMessage,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
+                        .testTag("${tagPrefix}_repeats_per_meter_input"),
+                )
+                if (errorMessage == null) {
+                    Text(
+                        text = helperText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier.testTag("${tagPrefix}_repeats_per_meter_helper"),
+                    )
+                }
+            }
+            ThemedButton(
+                onClick = {
+                    val parsed = BuildStudioTextureLogic.parseRepeatsPerMeter(inputValue)
+                    if (parsed == null) {
+                        errorMessage = invalidErrorMsg
+                    } else {
+                        errorMessage = null
+                        onApplyRepeatsPerMeter(parsed)
+                    }
+                },
+                enabled = enabled,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("${tagPrefix}_repeats_per_meter_apply"),
+            ) {
+                Text(viewerStringResource("world_build_studio_repeats_per_meter_apply", "Apply"))
+            }
+        }
+    }
+}
+
+/**
+ * Reusable UV transform card for Normal UV and Specular UV (`Repeat U/V`, `Repeats per meter`,
+ * `Offset U/V`, `Rotation`, and `Sync with Diffuse UV`).
  */
 @Composable
 fun BuildStudioLegacyUvCard(
@@ -323,6 +441,8 @@ fun BuildStudioLegacyUvCard(
     onSyncWithDiffuse: () -> Unit,
     textureId: UUID? = null,
     materialEnv: BuildMaterialEnvironment = BuildMaterialEnvironment.Offline(),
+    liveObject: SimObject? = null,
+    faceIdx: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -426,6 +546,34 @@ fun BuildStudioLegacyUvCard(
                             .weight(1f)
                             .then(if (worldInput != null) Modifier.worldTextInputFocus(worldInput) else Modifier)
                             .testTag("${tagPrefix}_repeat_v"),
+                    )
+                }
+
+                if (liveObject != null) {
+                    val activeFaceIdx = faceIdx.coerceAtLeast(0)
+                    val activeAxes = remember(liveObject.params, liveObject.sculpt, activeFaceIdx) {
+                        BuildStudioTextureLogic.resolveFaceScaleAxes(liveObject, activeFaceIdx)
+                    }
+                    val initialRpm = remember(liveObject.localId, activeFaceIdx, liveObject.scale, parsedRepU, activeAxes) {
+                        BuildStudioTextureLogic.estimateRepeatsPerMeter(parsedRepU, liveObject.scale, activeAxes)
+                    }
+                    BuildStudioRepeatsPerMeterRow(
+                        tagPrefix = tagPrefix,
+                        stateKey = "${liveObject.localId}:$faceIdx:$tagPrefix",
+                        initialRepeatsPerMeter = initialRpm,
+                        liveObject = liveObject,
+                        faceIdx = activeFaceIdx,
+                        enabled = enabled,
+                        worldInput = worldInput,
+                        onApplyRepeatsPerMeter = { rpm ->
+                            val (nextU, nextV) = BuildStudioTextureLogic.computeRepeatsFromRepeatsPerMeter(
+                                scale = liveObject.scale,
+                                axes = activeAxes,
+                                repeatsPerMeter = rpm,
+                            )
+                            onRepUChange(LocaleFormatters.formatDecimal(nextU, decimals = 2))
+                            onRepVChange(LocaleFormatters.formatDecimal(nextV, decimals = 2))
+                        },
                     )
                 }
 

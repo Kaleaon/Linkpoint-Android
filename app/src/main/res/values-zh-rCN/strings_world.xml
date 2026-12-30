@@ -2650,6 +2650,11 @@
     <string name="world_build_studio_remove_from_object_title">从对象中移除吗 ?</string>
     <string name="world_build_studio_repeat_u">重复 U 时</string>
     <string name="world_build_studio_repeat_v">重复五号</string>
+    <string name="world_build_studio_repeats_per_meter">每米重复次数</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">所有面（按面缩放）</string>
+    <string name="world_build_studio_repeats_per_meter_apply">应用</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm 面</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">请输入正数（0.01–100）</string>
     <string name="world_build_studio_revolutions">旋转圈数</string>
     <string name="world_build_studio_rgb_channels">红 %1$d  绿 %2$d  蓝 %3$d</string>
     <string name="world_build_studio_rot_x">烂X</string>
@@ -2789,6 +2794,7 @@
     <string name="world_build_studio_specular_uv">高光 UV</string>
     <string name="world_build_studio_status_added_item">已添加 %1$s</string>
     <string name="world_build_studio_status_applied_base_material">已将基础材质应用于 %1$s</string>
+    <string name="world_build_studio_status_applied_repeats_per_meter">已应用每米重复次数</string>
     <string name="world_build_studio_status_applied_transform">已应用变换和旋转</string>
     <string name="world_build_studio_status_box_select_off">框选已关闭</string>
     <string name="world_build_studio_status_box_select_on">框选已开启 — 在视口中拖动以选择对象</string>

@@ -2779,6 +2779,11 @@
     <string name="world_build_studio_remove_from_object_title">Vom Objekt entfernen?</string>
     <string name="world_build_studio_repeat_u">Wiederholen U</string>
     <string name="world_build_studio_repeat_v">Wiederhol V</string>
+    <string name="world_build_studio_repeats_per_meter">Wiederholungen pro Meter</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">Alle Flächen (Skalierung pro Fläche)</string>
+    <string name="world_build_studio_repeats_per_meter_apply">Anwenden</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">Fläche %1$sm × %2$sm</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">Positive Zahl eingeben (0.01–100)</string>
     <string name="world_build_studio_revolutions">Umdrehungen</string>
     <string name="world_build_studio_rgb_channels">R %1$d  G %2$d  B %3$d (RGB)</string>
     <string name="world_build_studio_rot_x">Dreh. X</string>
@@ -2927,6 +2932,7 @@
     <string name="world_build_studio_specular_uv">Specular-UV</string>
     <string name="world_build_studio_status_added_item">%1$s hinzugefügt</string>
     <string name="world_build_studio_status_applied_base_material">Basismaterial auf %1$s angewendet</string>
+    <string name="world_build_studio_status_applied_repeats_per_meter">Wiederholungen pro Meter angewendet</string>
     <string name="world_build_studio_status_applied_transform">Transformation &amp; Drehung angewendet</string>
     <string name="world_build_studio_status_box_select_off">Rahmenauswahl aus</string>
     <string name="world_build_studio_status_box_select_on">Rahmenauswahl aktiv — über Ansicht ziehen zum Auswählen</string>

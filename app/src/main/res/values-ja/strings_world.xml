@@ -2650,6 +2650,11 @@
     <string name="world_build_studio_remove_from_object_title">オブジェクトから削除しますか?</string>
     <string name="world_build_studio_repeat_u">繰り返し U</string>
     <string name="world_build_studio_repeat_v">繰り返し V</string>
+    <string name="world_build_studio_repeats_per_meter">メートルあたりの繰り返し</string>
+    <string name="world_build_studio_repeats_per_meter_all_faces_hint">すべての面（面ごとのスケール）</string>
+    <string name="world_build_studio_repeats_per_meter_apply">適用</string>
+    <string name="world_build_studio_repeats_per_meter_face_dimensions">%1$sm × %2$sm 面</string>
+    <string name="world_build_studio_repeats_per_meter_invalid_error">正の数値を入力してください（0.01–100）</string>
     <string name="world_build_studio_revolutions">回転数</string>
     <string name="world_build_studio_rgb_channels">赤 %1$d  緑 %2$d  青 %3$d</string>
     <string name="world_build_studio_rot_x">回転 X</string>
@@ -2789,6 +2794,7 @@
     <string name="world_build_studio_specular_uv">スペキュラー UV</string>
     <string name="world_build_studio_status_added_item">%1$sを追加しました</string>
     <string name="world_build_studio_status_applied_base_material">%1$sにベースマテリアルを適用しました</string>
+    <string name="world_build_studio_status_applied_repeats_per_meter">メートルあたりの繰り返しを適用しました</string>
     <string name="world_build_studio_status_applied_transform">変形と回転を適用しました</string>
     <string name="world_build_studio_status_box_select_off">矩形選択をオフにしました</string>
     <string name="world_build_studio_status_box_select_on">矩形選択が有効 — ビューをドラッグして選択</string>
