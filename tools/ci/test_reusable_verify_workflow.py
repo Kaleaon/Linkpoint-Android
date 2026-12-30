@@ -5918,6 +5918,10 @@ fi
             self.assertIn(gles_method, run_script)
             self.assertIn(slice_dir, run_script)
             self.assertIn("preserve_slice_outputs", run_script)
+            if workflow_path == PSS_SOAK_BASELINE_REFRESH_YML:
+                self.assertIn("tools/ci/capture_gmd_logcat_diagnostics.py", run_script)
+                self.assertIn("--buffers crash,events", run_script)
+                self.assertIn("/diagnostics", run_script)
 
             stub_gradlew = (
                 "#!/usr/bin/env bash\n"
