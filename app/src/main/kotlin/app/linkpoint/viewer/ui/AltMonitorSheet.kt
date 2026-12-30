@@ -38,9 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -86,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
@@ -220,16 +218,6 @@ fun AltMonitorSheetContent(
                             stateTokens = stateTokens,
                         )
                         val interactionSource = remember { MutableInteractionSource() }
-                        val underlineModifier = hairlineTokens.underlineColor?.let { ruleColor ->
-                            Modifier.drawBehind {
-                                val barPx = 2.dp.toPx()
-                                drawRect(
-                                    color = ruleColor,
-                                    topLeft = Offset(0f, size.height - barPx),
-                                    size = Size(size.width, barPx),
-                                )
-                            }
-                        } ?: Modifier
                         CompositionLocalProvider(LocalFocusRingShape provides hairlineTokens.shape) {
                             Box(
                                 modifier = Modifier
@@ -239,7 +227,7 @@ fun AltMonitorSheetContent(
                                     .linkpointFocusRingIndicator(interactionSource, shape = hairlineTokens.shape)
                                     .clip(hairlineTokens.shape)
                                     .background(hairlineTokens.containerColor)
-                                    .then(underlineModifier)
+                                    .hairlineChipTabUnderline(hairlineTokens)
                                     .themedInteractiveState(
                                         interactionSource = interactionSource,
                                         enabled = true,
@@ -1057,7 +1045,6 @@ private fun InstantMessageInboxCard(
         borderColor = if (isSelectedReplyTarget || item.isOutgoing) cs.primary else null,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(LocalLinkpointLook.current.cardShape)
             .semantics { role = Role.Button }
             .testTag("alt_monitor_im_${item.id}"),
     ) {

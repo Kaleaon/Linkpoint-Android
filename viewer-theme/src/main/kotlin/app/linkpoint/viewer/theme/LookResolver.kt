@@ -130,22 +130,46 @@ object LookResolver {
 
     /**
      * Computes the minimum horizontal inset required for inner content at vertical inset
+     * [verticalPadding] inside a rounded endcap of [cornerRadius] and total [containerHeight]
+     * to clear the curved edge without clipping glyphs, icons, or focus rings.
+     *
+     * Clamps the effective radius to `r = min(cornerRadius, containerHeight / 2)` and vertical
+     * inset `v` to `[0, r]`, then computes `x_clear = r - sqrt(v * (2r - v))`, rounded up with
+     * [ceil] to whole [Dp]. Returns `0.dp` for non-finite or non-positive inputs and whenever
+     * `verticalPadding >= r` (content stays inside the flat vertical middle segment).
+     */
+    fun resolveRoundedCapHorizontalInset(
+        cornerRadius: Dp,
+        containerHeight: Dp,
+        verticalPadding: Dp = 0.dp,
+    ): Dp {
+        if (!cornerRadius.value.isFinite() || !containerHeight.value.isFinite()) return 0.dp
+        if (cornerRadius <= 0.dp || containerHeight <= 0.dp) return 0.dp
+        val radius = minOf(cornerRadius.value, containerHeight.value / 2f)
+        val safeVertical = verticalPadding.value.takeIf { it.isFinite() } ?: 0f
+        val clampedVerticalInset = safeVertical.coerceIn(0f, radius)
+        val horizontalSpan = sqrt((clampedVerticalInset * (2f * radius - clampedVerticalInset)).toDouble())
+        val clearance = (radius - horizontalSpan).coerceAtLeast(0.0)
+        return ceil(clearance).toFloat().dp
+    }
+
+    /**
+     * Computes the minimum horizontal inset required for inner content at vertical inset
      * [verticalPadding] inside a full-pill (`999.dp` corner radius) bar of total height
      * [barHeight] to clear the semicircular endcaps without clipping corners or focus rings.
      *
-     * For a semicircle of radius `r = barHeight / 2` and clamped vertical inset `v`:
-     * `x_clear = r - sqrt(v * (2r - v))`, rounded up with [ceil] to whole [Dp].
+     * Delegates to [resolveRoundedCapHorizontalInset] with radius `barHeight / 2`.
      */
     fun resolveCapsuleEndcapHorizontalInset(
         barHeight: Dp,
         verticalPadding: Dp = 0.dp,
     ): Dp {
-        if (barHeight <= 0.dp) return 0.dp
-        val radius = barHeight.value / 2f
-        val clampedVerticalInset = verticalPadding.value.coerceIn(0f, radius)
-        val horizontalSpan = sqrt((clampedVerticalInset * (2f * radius - clampedVerticalInset)).toDouble())
-        val clearance = (radius - horizontalSpan).coerceAtLeast(0.0)
-        return ceil(clearance).toFloat().dp
+        if (!barHeight.value.isFinite() || barHeight <= 0.dp) return 0.dp
+        return resolveRoundedCapHorizontalInset(
+            cornerRadius = barHeight / 2f,
+            containerHeight = barHeight,
+            verticalPadding = verticalPadding,
+        )
     }
 
     /**
@@ -231,10 +255,10 @@ object LookResolver {
 
         CardStyle.CAP, CardStyle.TONAL, CardStyle.GLOSS, CardStyle.FROSTED -> PILL_CORNER_SHAPE
 
-        CardStyle.CHAMFER -> {
-            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
-            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
-        }
+        CardStyle.CHAMFER -> resolveChamferShape(
+            layout = layout,
+            role = ChamferSurfaceRole.BADGE,
+        )
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
@@ -779,17 +803,28 @@ object LookResolver {
 
     /**
      * Converts a [Dp] corner radius into a [Shape], collapsing non-positive radii (or sharp bevel
-     * overrides) to [RectangleShape], returning [CutCornerShape] when [isChamfer] is true, and
-     * [RoundedCornerShape] otherwise.
+     * overrides) to [RectangleShape], returning [cyberpunkChamferShape] for
+     * [ChamferMode.ASYMMETRIC_TWO_CORNER], [CutCornerShape] for
+     * [ChamferMode.SYMMETRIC_FOUR_CORNER] (or legacy `isChamfer = true` when [chamferMode] is
+     * omitted), and [RoundedCornerShape] otherwise.
      */
     fun resolveDesktopCornerShape(
         radius: Dp,
         forceSharp: Boolean = false,
         isChamfer: Boolean = false,
-    ): Shape = when {
-        forceSharp || radius <= 0.dp -> RectangleShape
-        isChamfer -> CutCornerShape(radius)
-        else -> RoundedCornerShape(radius)
+        chamferMode: ChamferMode? = null,
+    ): Shape {
+        if (forceSharp || radius <= 0.dp) return RectangleShape
+        val effectiveChamferMode = chamferMode ?: if (isChamfer) {
+            ChamferMode.SYMMETRIC_FOUR_CORNER
+        } else {
+            ChamferMode.NONE
+        }
+        return when (effectiveChamferMode) {
+            ChamferMode.ASYMMETRIC_TWO_CORNER -> cyberpunkChamferShape(radius)
+            ChamferMode.SYMMETRIC_FOUR_CORNER -> CutCornerShape(radius)
+            ChamferMode.NONE -> RoundedCornerShape(radius)
+        }
     }
 
     /**
@@ -827,6 +862,7 @@ object LookResolver {
         isSharpBevel: Boolean = false,
         isChamfer: Boolean = false,
         flatOverlayChrome: Boolean = false,
+        chamferMode: ChamferMode? = null,
     ): ResolvedDesktopMenuBarChrome {
         val menuBar = desktopAdaptation.menuBar
         val sweep = desktopAdaptation.sweep
@@ -834,16 +870,19 @@ object LookResolver {
             radius = desktopAdaptation.windowChrome.controlRadius,
             forceSharp = isSharpBevel,
             isChamfer = isChamfer,
+            chamferMode = chamferMode,
         )
         val dropdownShape = resolveDesktopCornerShape(
             radius = menuBar.dropdownRadius,
             forceSharp = isSharpBevel,
             isChamfer = isChamfer,
+            chamferMode = chamferMode,
         )
         val titleCapShape = resolveDesktopCornerShape(
             radius = sweep.titleCapRadius,
             forceSharp = isSharpBevel,
             isChamfer = isChamfer,
+            chamferMode = chamferMode,
         )
         val suppressShadow = isSharpBevel || flatOverlayChrome
         return ResolvedDesktopMenuBarChrome(
@@ -877,6 +916,7 @@ object LookResolver {
         desktopAdaptation: DesktopAdaptation,
         isSharpBevel: Boolean = false,
         isChamfer: Boolean = false,
+        chamferMode: ChamferMode? = null,
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         val sweep = desktopAdaptation.sweep
@@ -887,6 +927,7 @@ object LookResolver {
                 radius = taskbar.buttonRadius,
                 forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
+                chamferMode = chamferMode,
             ),
             dockAlignment = taskbar.dockAlignment,
             quickChatBorderRadius = taskbar.quickChatBorderRadius,
@@ -894,6 +935,7 @@ object LookResolver {
                 radius = taskbar.quickChatBorderRadius,
                 forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
+                chamferMode = chamferMode,
             ),
             elbowWidth = sweep.elbowWidth,
             titleCapRadius = sweep.titleCapRadius,
@@ -901,6 +943,7 @@ object LookResolver {
                 radius = sweep.titleCapRadius,
                 forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
+                chamferMode = chamferMode,
             ),
             accentBand = sweep.accentBand,
             showElbowBar = sweep.showElbowBar,
@@ -916,6 +959,7 @@ object LookResolver {
         isSharpBevel: Boolean = false,
         flatOverlayChrome: Boolean = false,
         isChamfer: Boolean = false,
+        chamferMode: ChamferMode? = null,
     ): ResolvedDesktopCameraHudChrome {
         val cameraHud = desktopAdaptation.cameraHud
         val sweep = desktopAdaptation.sweep
@@ -926,12 +970,14 @@ object LookResolver {
                 radius = cameraHud.panelRadius,
                 forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
+                chamferMode = chamferMode,
             ),
             buttonRadius = cameraHud.buttonRadius,
             buttonShape = resolveDesktopCornerShape(
                 radius = cameraHud.buttonRadius,
                 forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
+                chamferMode = chamferMode,
             ),
             shadow = if (flatOverlayChrome) DesktopShadowSpec.NONE else cameraHud.shadow,
             shadowElevation = if (suppressShadow) 0.dp else resolveDesktopShadowElevation(cameraHud.shadow, maxElevation = 12.dp),
@@ -941,6 +987,7 @@ object LookResolver {
                 radius = sweep.titleCapRadius,
                 forceSharp = isSharpBevel,
                 isChamfer = isChamfer,
+                chamferMode = chamferMode,
             ),
             accentBand = sweep.accentBand,
             showElbowBar = sweep.showElbowBar,
@@ -1324,6 +1371,7 @@ object LookResolver {
         val controlTokens = resolveControlAndSegmentTokens(
             layout = layout,
             look = look,
+            chromeProfile = chromeProfile,
             colorScheme = colorScheme,
             extra = extra,
             cardContrastSurface = cardContrastSurface,

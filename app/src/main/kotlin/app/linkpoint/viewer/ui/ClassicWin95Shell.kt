@@ -118,7 +118,7 @@ internal fun Win95ClassicShell(
                 }
                 val isCompressed = fitMetrics.compressionPass > 0
                 state.navLayout.wideItems.forEach { dest ->
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val tabInteractionSource = remember(dest) { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
@@ -349,7 +349,7 @@ internal fun Win95ClassicShell(
                                 .filterNot { it == NavDestination.MORE }
                         val selectedTaskbarItem =
                             if (state.isWide) {
-                                state.selectedDestination
+                                state.navLayout.wideSelectionFor(state.selectedDestination)
                             } else {
                                 state.navLayout.compactSelectionFor(state.selectedDestination)
                             }
@@ -409,7 +409,7 @@ internal fun Win95ClassicShell(
                                 // Classic Start button opening More hub
                                 val startSelected =
                                     if (state.isWide) {
-                                        state.isDestinationActive(NavDestination.MORE)
+                                        state.isWideDestinationActive(NavDestination.MORE)
                                     } else {
                                         state.navLayout.compactSelectionFor(state.selectedDestination) == NavDestination.MORE
                                     }
@@ -469,7 +469,7 @@ internal fun Win95ClassicShell(
                         ) { dest, itemModifier, isScrollable ->
                             val active =
                                 if (state.isWide) {
-                                    state.isDestinationActive(dest)
+                                    state.isWideDestinationActive(dest)
                                 } else {
                                     state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                                 }

@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -27,6 +33,7 @@ import androidx.compose.ui.test.onChild
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
@@ -54,6 +62,7 @@ import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OfflineOutboxResult
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -62,6 +71,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -74,6 +85,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 class MetroMoreLiveTilesComposeRobolectricTest {
@@ -1079,6 +1091,151 @@ class MetroMoreLiveTilesComposeRobolectricTest {
             "Expected aligned left edges under COMFORTABLE density step-down " +
                 "(${outfitsBounds.left.value} vs ${placesBounds.left.value})",
             abs(outfitsBounds.left.value - placesBounds.left.value) <= 2f,
+        )
+    }
+
+    private fun captureNodeBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        composeRule.waitForIdle()
+        val bounds = composeRule.onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val fullBitmap = createBitmap(
+            width = rootView.width.coerceAtLeast(1),
+            height = rootView.height.coerceAtLeast(1),
+            config = Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnIdle {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    private fun Bitmap.diffPixelCount(other: Bitmap): Int {
+        assertEquals("Bitmap widths must match", width, other.width)
+        assertEquals("Bitmap heights must match", height, other.height)
+        val pixelsA = IntArray(width * height)
+        val pixelsB = IntArray(width * height)
+        getPixels(pixelsA, 0, width, 0, 0, width, height)
+        other.getPixels(pixelsB, 0, width, 0, 0, width, height)
+        var diff = 0
+        for (i in pixelsA.indices) {
+            if (pixelsA[i] != pixelsB[i]) diff++
+        }
+        return diff
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun metroMoreLiveTilesExposeButtonSemanticsSingleAudioTapAndHoverFeedback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = metroPack) {
+                    Box(Modifier.fillMaxSize()) {
+                        MoreScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val outfitsTile = composeRule.onNodeWithTag("more_item_outfits")
+        val _ = outfitsTile
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(96.dp)
+
+        // Button semantics are preserved on the outer ThemedSurface.
+        val semanticsRole = outfitsTile.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role)
+        assertEquals(Role.Button, semanticsRole)
+
+        // Pointer hover renders a visible state layer and resets cleanly on exit.
+        val beforeHover = captureNodeBitmap(rootView, "more_item_outfits")
+        val _ = outfitsTile.performMouseInput { enter(center) }
+        composeRule.waitForIdle()
+        val duringHover = captureNodeBitmap(rootView, "more_item_outfits")
+        assertTrue(
+            "Expected Metro live tile to render visible hover feedback via ThemedSurface",
+            beforeHover.diffPixelCount(duringHover) > 0,
+        )
+        val _ = outfitsTile.performMouseInput { exit() }
+        composeRule.waitForIdle()
+        val afterHover = captureNodeBitmap(rootView, "more_item_outfits")
+        assertEquals(
+            "Expected Metro live tile hover feedback to reset cleanly on pointer exit",
+            0,
+            beforeHover.diffPixelCount(afterHover),
+        )
+
+        // Clicking plays exactly one BUTTON_TAP sound via ThemedClickableSurface (no double audio).
+        val _ = outfitsTile.performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), capturedSounds)
+    }
+
+    @Test
+    fun metroMoreLiveTilesRenderInHighContrastWithElevatedSubtitleTextFloor() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setPrivacyShieldManualEnabled(false)
+        setSessionFlow(host.session, "_region", sampleRegion("Ahern"))
+        var observedTextFloor = 0.0
+        var observedPairs: List<Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color>> = emptyList()
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = metroPack,
+                highContrastOverride = true,
+            ) {
+                observedTextFloor = LocalLinkpointLook.current.textFloor
+                observedPairs = metroMoreTileColorPairs(MaterialTheme.colorScheme)
+                Box(Modifier.fillMaxSize()) {
+                    MoreScreen(host = host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_TEXT, observedTextFloor, 1e-6)
+        assertEquals(4, observedPairs.size)
+
+        val outfitsSubtitle = app.getString(R.string.more_outfits_subtitle)
+        val _ = composeRule.onNodeWithTag("more_item_outfits")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(96.dp)
+            .assertTextContains(outfitsSubtitle, substring = true)
+
+        val _ = composeRule.onNodeWithTag("more_item_places")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(96.dp)
+            .assertTextContains("Ahern", substring = true)
+
+        // Verify subtitle Text style colors resolved in the composition meet the 7.0:1 High Contrast floor.
+        val outfitsLayouts = collectTileTextLayoutResults("more_item_outfits")
+        val subtitleLayout = outfitsLayouts.firstOrNull { (text, _) -> text == outfitsSubtitle }?.second
+        assertTrue("Expected subtitle text layout for more_item_outfits", subtitleLayout != null)
+        val subtitleColor = subtitleLayout!!.layoutInput.style.color
+        val (tileBackground, _) = observedPairs.first()
+        val subtitleContrast = ColorContrast.contrastRatio(subtitleColor, tileBackground.copy(alpha = 1f))
+        assertTrue(
+            "Expected High Contrast Metro tile subtitle contrast >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}, got $subtitleContrast",
+            subtitleContrast >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
         )
     }
 }

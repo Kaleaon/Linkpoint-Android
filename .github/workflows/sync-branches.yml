@@ -237,7 +237,18 @@ jobs:
           CONFIG_CACHE_DIR="${RUNNER_TEMP}/sync-verify-staging/import-build/.gradle/configuration-cache"
           snapshot_config_cache() {
             if [ -d "$CONFIG_CACHE_DIR" ]; then
-              find "$CONFIG_CACHE_DIR" -type f ! -name '*.lock' ! -name 'gc.properties' -printf '%P:%s:%T@\n' | LC_ALL=C sort
+              (
+                cd "$CONFIG_CACHE_DIR"
+                find . -type f ! -name '*.lock' ! -name 'gc.properties' -print0 \
+                  | LC_ALL=C sort -z \
+                  | while IFS= read -r -d '' rel_path; do
+                      rel_path="${rel_path#./}"
+                      printf '%s:%s:%s\n' \
+                        "$rel_path" \
+                        "$(stat -c '%s' -- "$rel_path")" \
+                        "$(sha256sum -- "$rel_path" | awk '{print $1}')"
+                    done
+              )
             fi
           }
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"

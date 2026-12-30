@@ -394,6 +394,69 @@ class PlanarMirrorAndLocalProbeTest {
     }
 
     @Test
+    fun planarMirrorPassRedrawsImmediatelyOnFovRollAndDegenerateUpAndReusesSubEpsilonJitter() {
+        val basePose = CameraPose(
+            eye = Vec3(0f, 0f, 2f),
+            center = Vec3(5f, 0f, 2f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        val immediateRedrawPoses = listOf(
+            basePose.copy(fovYDegrees = 45f),
+            basePose.copy(fovYDegrees = Float.NaN),
+            basePose.copy(up = Vec3(0f, 0.03f, 1f)),
+            basePose.copy(up = Vec3(0f, 0f, 0f)),
+            basePose.copy(up = Vec3(Float.NaN, 0f, 1f)),
+            basePose.copy(up = Vec3(0f, Float.POSITIVE_INFINITY, 1f)),
+        )
+        for (pose in immediateRedrawPoses) {
+            assertTrue(
+                FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = 0,
+                    previousMirrorLocalId = 7L,
+                    currentMirrorLocalId = 7L,
+                    previousPose = basePose,
+                    currentPose = pose,
+                    structuralVersionChanged = false,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousMirrorLocalId = 7L,
+                currentMirrorLocalId = 7L,
+                previousPose = basePose.copy(up = Vec3(Float.NaN, 0f, 1f)),
+                currentPose = basePose,
+                structuralVersionChanged = false,
+                moderateLoad = true,
+            ),
+        )
+
+        // Sub-epsilon up jitter (1 - dot ~= 5e-5 < 2e-4) keeps stationary reuse.
+        val subEpsilonUpPose = basePose.copy(up = Vec3(0f, 0.01f, 1f))
+        assertFalse(
+            FilamentRenderPolicy.shouldRedrawPlanarMirrorPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = FilamentRenderPolicy.PLANAR_MIRROR_MAX_STALE_FRAMES - 1,
+                previousMirrorLocalId = 7L,
+                currentMirrorLocalId = 7L,
+                previousPose = basePose,
+                currentPose = subEpsilonUpPose,
+                structuralVersionChanged = false,
+                moderateLoad = false,
+            ),
+        )
+    }
+
+    @Test
     fun localProbeGgxMipRoughnessAndTexelCountsMatchDynamicCubemap() {
         val baseSize = DynamicCubemap.BASE_SIZE
         val levels = DynamicCubemap.levelsFor(baseSize)
