@@ -1876,6 +1876,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">مواد PBR للأفاتار</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">يتحكم بمواد glTF 2.0 PBR على مرفقات الأفاتار بشكل مستقل عن كائنات العالم والتضاريس. خيار اللون الأساسي يتخطى خرائط Normal وORM والانبعاث.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تعطل حالياً خرائط PBR الثانوية على الأفاتارات.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">معطل تلقائياً على برامج تشغيل Vulkan الأقدم من 1.2 — تستخدم ملحقات الأفاتار مواد Blinn-Phong التقليدية.</string>
     <string name="settings_graphics_avatar_physics_label">فيزياء الأفاتار</string>
     <string name="settings_graphics_avatar_physics_summary">محاكاة الارتداد والتمايل الفوري لملحقات فيزياء الأفاتار (الصدر والبطن والأرداف).</string>
     <string name="settings_graphics_avatar_physics_summary_off">معطل (0%) — أحجام تصادم ثابتة.</string>

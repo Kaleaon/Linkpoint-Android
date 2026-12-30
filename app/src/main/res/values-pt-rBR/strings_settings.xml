@@ -1756,6 +1756,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">Materiais PBR de avatar</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controla materiais glTF 2.0 PBR em anexos de avatar independentemente de prims e terreno do mundo. Cor base ignora mapas normal, ORM e emissivo.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">A classe do dispositivo, a proteção térmica ou a economia de bateria está desativando mapas PBR secundários em avatares.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Desativado automaticamente em drivers Vulkan abaixo de 1.2 — os anexos do avatar usam materiais Blinn-Phong legados.</string>
     <string name="settings_graphics_avatar_physics_label">Física do avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulação em tempo real de elasticidade e balanço para vestíveis físicos do avatar (seios, barriga, glúteos).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Desativado (0%) — volumes de colisão estáticos.</string>

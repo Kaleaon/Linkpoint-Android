@@ -1794,4 +1794,9 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
         lastAvatarPbrMaterialsMode = currentAvatarPbrMaterialsMode
         retainedDrawCache.invalidate()
     }
+    val currentPbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
+    if (currentPbrAutoDisabledForVulkan != lastPbrAutoDisabledForVulkan) {
+        lastPbrAutoDisabledForVulkan = currentPbrAutoDisabledForVulkan
+        retainedDrawCache.invalidate()
+    }
 }

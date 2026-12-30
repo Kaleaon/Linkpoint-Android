@@ -1676,6 +1676,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">아바타 PBR 머티리얼</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">월드 프림 및 지형과 별개로 아바타 부착물의 glTF 2.0 PBR 머티리얼을 제어합니다. 기본 색상은 노멀, ORM, 발광 맵을 건너뜁니다.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">현재 기기 등급, 발열 보호 또는 배터리 절약 모드가 아바타의 보조 PBR 맵을 비활성화하고 있습니다.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Vulkan 1.2 미만 드라이버에서 자동으로 비활성화됨 — 아바타 부착물은 기존 Blinn-Phong 재질을 사용합니다.</string>
     <string name="settings_graphics_avatar_physics_label">아바타 물리</string>
     <string name="settings_graphics_avatar_physics_summary">아바타 물리 웨어러블(가슴, 복부, 엉덩이)의 실시간 탄성 및 흔들림 시뮬레이션.</string>
     <string name="settings_graphics_avatar_physics_summary_off">비활성화됨 (0%) — 정적 충돌 볼륨.</string>

@@ -1,11 +1,19 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.ResolvedFaceAlpha
+import app.linkpoint.core.scene.ResolvedPbr
+import app.linkpoint.viewer.world.gles.isGlesClearcoatSheenAllowed
+import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarQualityPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,7 +79,23 @@ class SharedAvatarQualityPolicyTest {
             userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.OFF,
         )
         assertFalse(offMode.avatarPbrEnabled)
-        assertFalse(offMode.avatarSecondaryMapsAllowed)
+        assertTrue(offMode.avatarSecondaryMapsAllowed)
+        assertFalse(offMode.avatarPbrExtendedPassesAllowed)
+        assertFalse(offMode.secondaryMapsClampedBySafetyCeiling)
+
+        // Safety ceilings still disable legacy secondary maps when avatar PBR mode is OFF.
+        val offWithBatterySaver = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = fullBudget,
+            worldLodFactor = 1.5f,
+            worldPbrMaterialsEnabled = true,
+            userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.OFF,
+            batterySaverEnabled = true,
+        )
+        assertFalse(offWithBatterySaver.avatarPbrEnabled)
+        assertFalse(offWithBatterySaver.avatarSecondaryMapsAllowed)
+        assertFalse(offWithBatterySaver.avatarPbrExtendedPassesAllowed)
+        assertTrue(offWithBatterySaver.secondaryMapsClampedBySafetyCeiling)
 
         val baseColorOnly = SharedAvatarQualityPolicy.resolve(
             tierPolicy = standardPolicy,
@@ -82,6 +106,7 @@ class SharedAvatarQualityPolicyTest {
         )
         assertTrue(baseColorOnly.avatarPbrEnabled)
         assertFalse(baseColorOnly.avatarSecondaryMapsAllowed)
+        assertFalse(baseColorOnly.avatarPbrExtendedPassesAllowed)
         assertFalse(baseColorOnly.secondaryMapsClampedBySafetyCeiling)
 
         // World prims still get secondary maps while avatar attachments do not.
@@ -105,7 +130,7 @@ class SharedAvatarQualityPolicyTest {
         assertFalse(avatarSecondary.allowSecondaryMaps)
         assertEquals(0, avatarSecondary.targetMaxDimension)
 
-        // Battery Saver disables avatar secondary maps even in FULL mode and flags safety ceiling.
+        // Battery Saver disables avatar secondary maps and extended PBR passes even in FULL mode.
         val fullWithBatterySaver = SharedAvatarQualityPolicy.resolve(
             tierPolicy = standardPolicy,
             budget = fullBudget,
@@ -116,7 +141,166 @@ class SharedAvatarQualityPolicyTest {
         )
         assertTrue(fullWithBatterySaver.avatarPbrEnabled)
         assertFalse(fullWithBatterySaver.avatarSecondaryMapsAllowed)
+        assertFalse(fullWithBatterySaver.avatarPbrExtendedPassesAllowed)
         assertTrue(fullWithBatterySaver.secondaryMapsClampedBySafetyCeiling)
+    }
+
+    @Test
+    fun `pbrAutoDisabledForVulkan forces avatar PBR off across all modes while preserving legacy secondary maps`() {
+        val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val fullBudget = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD).currentSnapshot
+
+        for (mode in AvatarPbrMaterialsMode.entries) {
+            val resolved = SharedAvatarQualityPolicy.resolve(
+                tierPolicy = standardPolicy,
+                budget = fullBudget,
+                worldLodFactor = 1.5f,
+                worldPbrMaterialsEnabled = true,
+                userAvatarPbrMaterialsMode = mode,
+                pbrAutoDisabledForVulkan = true,
+            )
+            assertFalse("Expected avatarPbrEnabled=false for $mode on Vulkan < 1.2", resolved.avatarPbrEnabled)
+            assertFalse("Expected avatarPbrExtendedPassesAllowed=false for $mode on Vulkan < 1.2", resolved.avatarPbrExtendedPassesAllowed)
+            val expectedSecondaryMaps = mode != AvatarPbrMaterialsMode.BASE_COLOR_ONLY
+            assertEquals("Unexpected avatarSecondaryMapsAllowed for $mode on Vulkan < 1.2", expectedSecondaryMaps, resolved.avatarSecondaryMapsAllowed)
+        }
+    }
+
+    @Test
+    fun `BASE_COLOR_ONLY disables Filament extended PBR passes and GLES clearcoat sheen without affecting world prims or non-PBR BoM skin`() {
+        val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
+        val fullBudget = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD).currentSnapshot
+
+        val fullMode = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = fullBudget,
+            worldLodFactor = 1.5f,
+            worldPbrMaterialsEnabled = true,
+            userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.FULL,
+        )
+        val baseColorOnly = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = standardPolicy,
+            budget = fullBudget,
+            worldLodFactor = 1.5f,
+            worldPbrMaterialsEnabled = true,
+            userAvatarPbrMaterialsMode = AvatarPbrMaterialsMode.BASE_COLOR_ONLY,
+        )
+        assertTrue(fullMode.avatarPbrExtendedPassesAllowed)
+        assertFalse(baseColorOnly.avatarPbrExtendedPassesAllowed)
+
+        val richPbr = ResolvedPbr(
+            baseColor = floatArrayOf(0.8f, 0.6f, 0.5f, 1.0f),
+            metallic = 0.25f,
+            roughness = 0.35f,
+            emissive = floatArrayOf(0.1f, 0.2f, 0.3f),
+            alphaMode = AlphaMode.OPAQUE,
+            alphaCutoff = 0.5f,
+            doubleSided = true,
+            textures = emptyMap(),
+            transforms = emptyMap(),
+            clearcoatFactor = 0.8f,
+            clearcoatRoughnessFactor = 0.2f,
+            sheenColorFactor = floatArrayOf(0.9f, 0.4f, 0.2f),
+            sheenRoughnessFactor = 0.5f,
+            anisotropyStrength = 0.6f,
+            anisotropyRotation = 0.4f,
+            transmissionFactor = 0.7f,
+            thicknessFactor = 0.5f,
+            iridescenceFactor = 0.65f,
+            diffuseTransmissionFactor = 0.45f,
+            diffuseTransmissionColorFactor = floatArrayOf(0.9f, 0.5f, 0.4f),
+            dispersion = 0.3f,
+        )
+
+        // 1. Filament refraction shader selection downgrades to standard lit when extended passes are disallowed.
+        val opaqueAlpha: ResolvedFaceAlpha = AlphaResolver.resolve(
+            faceAlpha = 1f,
+            isInvisibleTexture = false,
+            isBom = false,
+            textureHasAlpha = false,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+        )
+        val fullRefractShader = WorldRenderOptimization.selectFilamentFaceShader(
+            resolvedAlpha = opaqueAlpha,
+            fullbright = false,
+            allowLitRefraction = fullMode.avatarPbrExtendedPassesAllowed,
+            transmissionFactor = richPbr.transmissionFactor,
+            thicknessFactor = richPbr.thicknessFactor,
+        )
+        val downgradedRefractShader = WorldRenderOptimization.selectFilamentFaceShader(
+            resolvedAlpha = opaqueAlpha,
+            fullbright = false,
+            allowLitRefraction = baseColorOnly.avatarPbrExtendedPassesAllowed,
+            transmissionFactor = if (baseColorOnly.avatarPbrExtendedPassesAllowed) richPbr.transmissionFactor else 0f,
+            thicknessFactor = if (baseColorOnly.avatarPbrExtendedPassesAllowed) richPbr.thicknessFactor else 0f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.REFRACTIVE_LIT, fullRefractShader)
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, downgradedRefractShader)
+
+        // 2. Filament PBR diffuse-transmission subsurface is disabled, while non-PBR BoM skin remains enabled.
+        assertTrue(isPbrDiffuseTransmissionSubsurfaceFace(richPbr, allowExtendedPbrPasses = fullMode.avatarPbrExtendedPassesAllowed))
+        assertFalse(isPbrDiffuseTransmissionSubsurfaceFace(richPbr, allowExtendedPbrPasses = baseColorOnly.avatarPbrExtendedPassesAllowed))
+        assertTrue(
+            isNonPbrBomSkinFace(
+                isBom = true,
+                bomSlot = AvatarTextureSlots.UPPER_BAKED,
+                pbr = null,
+            ),
+        )
+
+        // 3. Filament extended PBR uniforms are stripped while base-color/metallic/roughness/emissive/doubleSided stay intact.
+        val fullEffective = resolveEffectiveFacePbr(
+            pbr = richPbr,
+            legacyMaterial = null,
+            allowExtendedPbrPasses = fullMode.avatarPbrExtendedPassesAllowed,
+        )
+        val strippedEffective = resolveEffectiveFacePbr(
+            pbr = richPbr,
+            legacyMaterial = null,
+            allowExtendedPbrPasses = baseColorOnly.avatarPbrExtendedPassesAllowed,
+        )
+        assertEquals(0.25f, strippedEffective.metallic, 1e-4f)
+        assertEquals(0.35f, strippedEffective.roughness, 1e-4f)
+        assertTrue(strippedEffective.doubleSided)
+        assertEquals(0.8f, strippedEffective.baseColor[0], 1e-4f)
+        assertEquals(0.1f, strippedEffective.emissive[0], 1e-4f)
+        assertEquals(0f, strippedEffective.clearcoatFactor, 1e-4f)
+        assertEquals(0f, strippedEffective.clearcoatRoughnessFactor, 1e-4f)
+        assertEquals(0f, strippedEffective.sheenColorFactor[0], 1e-4f)
+        assertEquals(0f, strippedEffective.sheenRoughnessFactor, 1e-4f)
+        assertEquals(0f, strippedEffective.anisotropyStrength, 1e-4f)
+        assertEquals(0f, strippedEffective.transmissionFactor, 1e-4f)
+        assertEquals(0f, strippedEffective.thicknessFactor, 1e-4f)
+        assertEquals(0f, strippedEffective.iridescenceFactor, 1e-4f)
+        assertEquals(0f, strippedEffective.diffuseTransmissionFactor, 1e-4f)
+        assertEquals(0f, strippedEffective.dispersion, 1e-4f)
+        assertNotEquals(fullEffective.clearcoatFactor, strippedEffective.clearcoatFactor)
+
+        // 4. OpenGL ES clearcoat and sheen fields are zeroed for BASE_COLOR_ONLY avatar attachments,
+        //    while world prims retain them.
+        val worldGles = resolveGlesFaceMaterial(
+            pbr = richPbr,
+            legacyMaterial = null,
+            isJelly = false,
+            allowClearcoatSheen = isGlesClearcoatSheenAllowed(deviceTier = DeviceTier.STANDARD),
+        )
+        val avatarGles = resolveGlesFaceMaterial(
+            pbr = richPbr,
+            legacyMaterial = null,
+            isJelly = false,
+            allowClearcoatSheen = isGlesClearcoatSheenAllowed(deviceTier = DeviceTier.STANDARD) && baseColorOnly.avatarPbrExtendedPassesAllowed,
+        )
+        assertEquals(0.8f, worldGles.clearcoatFactor, 1e-4f)
+        assertEquals(0.9f, worldGles.sheenColorR, 1e-4f)
+        assertEquals(0f, avatarGles.clearcoatFactor, 1e-4f)
+        assertEquals(0f, avatarGles.clearcoatRoughnessFactor, 1e-4f)
+        assertEquals(0f, avatarGles.sheenColorR, 1e-4f)
+        assertEquals(0f, avatarGles.sheenColorG, 1e-4f)
+        assertEquals(0f, avatarGles.sheenColorB, 1e-4f)
+        assertEquals(0f, avatarGles.sheenRoughnessFactor, 1e-4f)
+        assertEquals(0.25f, avatarGles.metallic, 1e-4f)
+        assertEquals(0.35f, avatarGles.roughness, 1e-4f)
     }
 
     @Test

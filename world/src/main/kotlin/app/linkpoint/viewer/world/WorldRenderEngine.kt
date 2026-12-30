@@ -146,6 +146,14 @@ interface WorldRenderEngine :
         get() = true
         set(_) {}
 
+    /**
+     * Whether glTF 2.0 PBR materials are auto-disabled because Filament is running on a Vulkan
+     * driver below 1.2. Forces runtime avatar attachment PBR off without mutating saved preferences.
+     */
+    var pbrAutoDisabledForVulkan: Boolean
+        get() = false
+        set(_) {}
+
     /** Interior bounce-light level 0..2 (core/scene/InteriorLight.kt). */
     var bounceLightLevel: Int
 

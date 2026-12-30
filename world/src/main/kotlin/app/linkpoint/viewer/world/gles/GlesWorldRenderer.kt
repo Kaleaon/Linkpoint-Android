@@ -380,6 +380,14 @@ class GlesWorldRenderer(
 
     @Volatile override var pbrMaterialsEnabled: Boolean = true
 
+    @Volatile override var pbrAutoDisabledForVulkan: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
     @Volatile override var avatarLodFactor: Float = app.linkpoint.viewer.world.RenderSettingBounds.DEFAULT_AVATAR_LOD_FACTOR
         set(value) {
             val clamped = app.linkpoint.viewer.world.RenderSettingBounds.clampAvatarLodFactor(value)
@@ -430,6 +438,7 @@ class GlesWorldRenderer(
         userMaxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
         batterySaverEnabled = effectiveBatterySaver,
         thermalProtectionActive = appliedThermalTier == app.linkpoint.viewer.world.ThermalHeadroomTier.THROTTLED,
+        pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan,
     )
 
     internal fun isPbrEnabledForObject(o: SimObject): Boolean {
@@ -815,6 +824,7 @@ class GlesWorldRenderer(
     internal var lastSecondaryMapsAllowed = true
     internal var lastPbrMaterialsEnabled = true
     internal var lastAvatarPbrMaterialsMode: AvatarPbrMaterialsMode = AvatarPbrMaterialsMode.DEFAULT
+    internal var lastPbrAutoDisabledForVulkan: Boolean = false
     internal var sunShadowSceneMotionDirty = false
     internal var projectorShadowSceneMotionDirty = false
     internal val markSunShadowSceneMotionDirty: () -> Unit = {
