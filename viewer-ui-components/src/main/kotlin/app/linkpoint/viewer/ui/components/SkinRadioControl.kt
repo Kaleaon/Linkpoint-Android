@@ -155,7 +155,7 @@ private fun SkinRadioIndicatorContent(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(shape)
-                    .border(1.5.dp, stargateRadioColors.ringBorder, shape)
+                    .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), stargateRadioColors.ringBorder, shape)
                     .testTag("skin_radio_stargate"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -229,7 +229,7 @@ private fun SkinRadioIndicatorContent(
                             Modifier
                                 .clip(CircleShape)
                                 .background(aquaColors.unselectedFill)
-                                .border(1.dp, aquaColors.unselectedBorder, CircleShape)
+                                .border(resolveSkinControlBorderWidth(resolved), aquaColors.unselectedBorder, CircleShape)
                         },
                     )
                     .testTag("skin_radio_glass"),
@@ -272,7 +272,7 @@ private fun SkinRadioIndicatorContent(
                 Modifier
                     .clip(CircleShape)
                     .background(colors.ringTint)
-                    .border(2.dp, colors.ringBorder, CircleShape)
+                    .border(resolveSkinControlBorderWidth(resolved, 2.dp), colors.ringBorder, CircleShape)
             }
             Box(
                 modifier = modifier
@@ -320,7 +320,7 @@ private fun SkinRadioIndicatorContent(
                     modifier = Modifier
                         .size(14.dp)
                         .rotate(45f)
-                        .border(1.5.dp, colors.border),
+                        .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.border),
                 )
                 if (selected) {
                     Box(
@@ -340,7 +340,7 @@ private fun SkinRadioIndicatorContent(
                     .alpha(disabledAlpha)
                     .size(20.dp)
                     .clip(CircleShape)
-                    .border(resolveXmbControlBorderWidth(resolved), colors.ringBorder, CircleShape)
+                    .border(resolveSkinControlBorderWidth(resolved, 1.5.dp), colors.ringBorder, CircleShape)
                     .testTag("skin_radio_xmb"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -569,7 +569,7 @@ private fun SkinRadioIndicatorContent(
                     .size(22.dp)
                     .clip(ringShape)
                     .border(
-                        width = 2.dp,
+                        width = resolveSkinControlBorderWidth(resolved, 2.dp),
                         color = if (selected) resolved.controlTrackOn else resolved.controlBorder,
                         shape = ringShape,
                     )

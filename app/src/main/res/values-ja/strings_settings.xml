@@ -1675,6 +1675,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">アバター描画距離</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">ワールドに合わせる</string>
     <string name="settings_graphics_avatar_draw_distance_summary">ワールド描画距離を縮めずに遠方のアバターと装着品の描画距離を制限します。自分のアバターは常に表示されます。</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">ワールド描画距離、フレームガバナー、またはRLVaにより、現在リモートアバターの有効描画距離が制限されています。</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 メートル</string>
     <string name="settings_graphics_avatar_lod_label">アバターメッシュ詳細 (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">ワールドに合わせる</string>
@@ -1714,6 +1715,7 @@
     <string name="settings_graphics_badge_governor_balanced">ガバナー: バランス</string>
     <string name="settings_graphics_badge_governor_conserve">ガバナー: 省電力</string>
     <string name="settings_graphics_badge_hardware_limit">ハードウェア制限</string>
+    <string name="settings_graphics_badge_high_end_tier">ハイエンド層</string>
     <string name="settings_graphics_badge_thermal_limit">熱制限</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · 省電力 (30 FPS)"</string>
@@ -1852,6 +1854,11 @@
     <string name="settings_graphics_preset_ultra">最高</string>
     <string name="settings_graphics_progressive_avatar_summary">自分のアバター、近くの住民、装着品を周囲の風景より優先して読み込みます</string>
     <string name="settings_graphics_progressive_avatar_title">アバターの段階的読み込み</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">ステップ間隔</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">描画距離を2倍にする各ステップの間隔（5秒〜30秒）</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d秒</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">ログインやテレポート時に32mから開始し、目標の描画距離まで段階的に2倍にします</string>
+    <string name="settings_graphics_progressive_draw_distance_title">段階的な描画距離の拡大</string>
     <string name="settings_graphics_section_aurora_shaders">オーロラ大気とシェーダー</string>
     <string name="settings_graphics_section_custom">カスタムグラフィック設定</string>
     <string name="settings_graphics_section_quality_speed">品質と速度 (低〜ウルトラ)</string>

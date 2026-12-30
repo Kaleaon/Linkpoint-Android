@@ -1795,6 +1795,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Дальность прорисовки аватаров</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Как в мире</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Ограничивает дальность отображения других аватаров и их вложений без уменьшения дальности прорисовки мира. Ваш собственный аватар всегда остаётся видимым.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Дальность прорисовки мира, регулятор кадров или RLVa сейчас ограничивают активную дистанцию отображения удалённых аватаров.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 м</string>
     <string name="settings_graphics_avatar_lod_label">Детализация мешей аватаров (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Как в мире</string>
@@ -1834,6 +1835,7 @@
     <string name="settings_graphics_badge_governor_balanced">Регулятор: Сбалансированный</string>
     <string name="settings_graphics_badge_governor_conserve">Регулятор: Экономия</string>
     <string name="settings_graphics_badge_hardware_limit">Аппаратный предел</string>
+    <string name="settings_graphics_badge_high_end_tier">Высокий уровень</string>
     <string name="settings_graphics_badge_thermal_limit">Тепловой предел</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Энергосбережение (30 FPS)"</string>
@@ -1984,6 +1986,11 @@
     <string name="settings_graphics_preset_ultra">Ультра</string>
     <string name="settings_graphics_progressive_avatar_summary">Загружает ваш аватар, ближайших жителей и аттачменты раньше окружения</string>
     <string name="settings_graphics_progressive_avatar_title">Постепенная загрузка аватаров</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">Интервал шага</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">Время между удвоениями дальности прорисовки (5–30 с)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d с</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">Начинает с 32 м при входе или телепортации и удваивается до целевой дальности</string>
+    <string name="settings_graphics_progressive_draw_distance_title">Постепенная дальность прорисовки</string>
     <string name="settings_graphics_section_aurora_shaders">Атмосфера Aurora и шейдеры</string>
     <string name="settings_graphics_section_custom">Пользовательские настройки графики</string>
     <string name="settings_graphics_section_quality_speed">Качество и скорость (от низкого до ультра)</string>

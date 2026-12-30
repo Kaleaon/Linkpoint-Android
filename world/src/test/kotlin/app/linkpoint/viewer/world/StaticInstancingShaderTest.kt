@@ -141,6 +141,8 @@ class StaticInstancingShaderTest {
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
         )
         for (path in supportedExtPaths) {
             assertTrue("$path must support per-instance tint", StaticInstancingPolicy.supportsPerInstanceTint(path))
@@ -154,6 +156,8 @@ class StaticInstancingShaderTest {
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
         )
         for (path in blendedExtPaths) {
             assertFalse("$path must not support per-instance tint", StaticInstancingPolicy.supportsPerInstanceTint(path))

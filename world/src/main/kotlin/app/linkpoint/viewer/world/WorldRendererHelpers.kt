@@ -279,6 +279,7 @@ internal fun shouldRebindForRefractTierChange(
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         -> false
 
@@ -304,11 +305,13 @@ internal fun shouldRebindForBomSkinSssTierChange(
     val opaqueLitFallback = appliedShaderPath == "prim_lit" ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE ||
-        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2
     val maskedLitFallback = appliedShaderPath == "prim_lit_mask" ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
-        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK
     return (!bomSkinSssEligible && appliedBomSss) || (
         bomSkinSssEligible && (
             (opaqueLitFallback && allowOpaqueSubsurface) ||
@@ -317,6 +320,235 @@ internal fun shouldRebindForBomSkinSssTierChange(
                 (appliedShaderPath == RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK && !allowMaskedSubsurface)
             )
         )
+}
+
+/**
+ * Returns whether at least one eligible extended-PBR material variant (FL2, projector, probe, or
+ * base extended-PBR) is currently loaded for a face with [alphaMode], [hasAnisotropyTexture],
+ * [hasActiveProjector], [hasLocalProbe], and [supportsFeatureLevel2].
+ */
+internal fun isExtPbrReadyForFace(
+    hasExtendedTexture: Boolean,
+    alphaMode: AlphaMode?,
+    hasAnisotropyTexture: Boolean,
+    hasActiveProjector: Boolean,
+    hasLocalProbe: Boolean,
+    supportsFeatureLevel2: Boolean,
+    extMaterialReady: Boolean,
+    extProbeMaterialReady: Boolean,
+    extProjMaterialReady: Boolean,
+    extFl2MaterialReady: Boolean,
+    extTwoPassMaterialReady: Boolean = false,
+    extProbeTwoPassMaterialReady: Boolean = false,
+    extProjTwoPassMaterialReady: Boolean = false,
+    extFl2TwoPassMaterialReady: Boolean = false,
+): Boolean {
+    if (!hasExtendedTexture) return false
+    val needsFl2 = supportsFeatureLevel2 && (
+        (hasAnisotropyTexture && (hasActiveProjector || hasLocalProbe)) ||
+            (hasActiveProjector && hasLocalProbe)
+        )
+    val fl2Ready = needsFl2 && (extFl2MaterialReady || (alphaMode == AlphaMode.BLEND && extFl2TwoPassMaterialReady))
+    val projReady = !hasAnisotropyTexture && hasActiveProjector &&
+        (extProjMaterialReady || (alphaMode == AlphaMode.BLEND && extProjTwoPassMaterialReady))
+    val probeReady = !hasAnisotropyTexture &&
+        (extProbeMaterialReady || (alphaMode == AlphaMode.BLEND && extProbeTwoPassMaterialReady))
+    val baseExtReady = extMaterialReady || (alphaMode == AlphaMode.BLEND && extTwoPassMaterialReady)
+    return fl2Ready || projReady || probeReady || baseExtReady
+}
+
+internal fun Materials.isExtPbrReadyForFace(
+    hasExtendedTexture: Boolean,
+    alphaMode: AlphaMode?,
+    hasAnisotropyTexture: Boolean,
+    hasLocalProbe: Boolean,
+): Boolean = when (alphaMode) {
+    AlphaMode.MASK -> isExtPbrReadyForFace(
+        hasExtendedTexture = hasExtendedTexture,
+        alphaMode = alphaMode,
+        hasAnisotropyTexture = hasAnisotropyTexture,
+        hasActiveProjector = hasActiveProjector,
+        hasLocalProbe = hasLocalProbe,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        extMaterialReady = isPrimLitExtMaskReady,
+        extProbeMaterialReady = isPrimLitExtProbeMaskReady,
+        extProjMaterialReady = isPrimLitExtProjMaskReady,
+        extFl2MaterialReady = isPrimLitExtFl2MaskReady,
+    )
+
+    AlphaMode.BLEND -> isExtPbrReadyForFace(
+        hasExtendedTexture = hasExtendedTexture,
+        alphaMode = alphaMode,
+        hasAnisotropyTexture = hasAnisotropyTexture,
+        hasActiveProjector = hasActiveProjector,
+        hasLocalProbe = hasLocalProbe,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        extMaterialReady = isPrimLitExtBlendReady,
+        extProbeMaterialReady = isPrimLitExtProbeBlendReady,
+        extProjMaterialReady = isPrimLitExtProjBlendReady,
+        extFl2MaterialReady = isPrimLitExtFl2BlendReady,
+        extTwoPassMaterialReady = isPrimLitExtBlend2PassReady,
+        extProbeTwoPassMaterialReady = isPrimLitExtProbeBlend2PassReady,
+        extProjTwoPassMaterialReady = isPrimLitExtProjBlend2PassReady,
+        extFl2TwoPassMaterialReady = isPrimLitExtFl2Blend2PassReady,
+    )
+
+    else -> isExtPbrReadyForFace(
+        hasExtendedTexture = hasExtendedTexture,
+        alphaMode = alphaMode,
+        hasAnisotropyTexture = hasAnisotropyTexture,
+        hasActiveProjector = hasActiveProjector,
+        hasLocalProbe = hasLocalProbe,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        extMaterialReady = isPrimLitExtReady,
+        extProbeMaterialReady = isPrimLitExtProbeReady,
+        extProjMaterialReady = isPrimLitExtProjReady,
+        extFl2MaterialReady = isPrimLitExtFl2Ready,
+    )
+}
+
+/**
+ * Returns `true` when a face currently bound to an extended-PBR shader path must rebind because
+ * projector activation/deactivation, probe warmup, FL2 routing state, or tier downgrade changed
+ * the expected extended-PBR shader variant.
+ *
+ * Non-extended shader paths return `false` so faces without resident extended textures or gated
+ * by avatar quality never thrash; initial promotion into extended-PBR is tracked by
+ * `appliedExtPbrReady`.
+ */
+internal fun shouldRebindForExtPbrRoutingChange(
+    hasExtendedTexture: Boolean,
+    appliedShaderPath: String,
+    extMaterialReady: Boolean,
+    hasAnisotropyTexture: Boolean = false,
+    extProbeMaterialReady: Boolean = false,
+    hasActiveProjector: Boolean = false,
+    extProjMaterialReady: Boolean = false,
+    wantTwoPassBlend: Boolean = false,
+    extTwoPassMaterialReady: Boolean = extMaterialReady,
+    extProbeTwoPassMaterialReady: Boolean = extProbeMaterialReady,
+    extProjTwoPassMaterialReady: Boolean = extProjMaterialReady,
+    supportsFeatureLevel2: Boolean = false,
+    hasLocalProbe: Boolean = false,
+    extFl2MaterialReady: Boolean = false,
+    extFl2TwoPassMaterialReady: Boolean = extFl2MaterialReady,
+): Boolean {
+    val baseShaderPath = when (appliedShaderPath) {
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+        -> "prim_lit"
+
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+        -> "prim_lit_mask"
+
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        -> if (wantTwoPassBlend) {
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS
+        } else {
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND
+        }
+
+        else -> return false
+    }
+    val expectedShaderPath = WorldRenderOptimization.selectLitExtShaderPath(
+        baseShaderPath = baseShaderPath,
+        hasExtendedTexture = hasExtendedTexture,
+        extMaterialReady = extMaterialReady,
+        hasAnisotropyTexture = hasAnisotropyTexture,
+        extProbeMaterialReady = extProbeMaterialReady,
+        hasActiveProjector = hasActiveProjector,
+        extProjMaterialReady = extProjMaterialReady,
+        extTwoPassMaterialReady = extTwoPassMaterialReady,
+        extProbeTwoPassMaterialReady = extProbeTwoPassMaterialReady,
+        extProjTwoPassMaterialReady = extProjTwoPassMaterialReady,
+        supportsFeatureLevel2 = supportsFeatureLevel2,
+        hasLocalProbe = hasLocalProbe,
+        extFl2MaterialReady = extFl2MaterialReady,
+        extFl2TwoPassMaterialReady = extFl2TwoPassMaterialReady,
+    )
+    return expectedShaderPath != appliedShaderPath
+}
+
+internal fun Materials.shouldRebindForExtPbrRoutingChange(
+    hasExtendedTexture: Boolean,
+    appliedShaderPath: String,
+    hasAnisotropyTexture: Boolean,
+    wantTwoPassBlend: Boolean,
+    hasLocalProbe: Boolean,
+): Boolean = when (appliedShaderPath) {
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+    -> shouldRebindForExtPbrRoutingChange(
+        hasExtendedTexture = hasExtendedTexture,
+        appliedShaderPath = appliedShaderPath,
+        extMaterialReady = isPrimLitExtReady,
+        hasAnisotropyTexture = hasAnisotropyTexture,
+        extProbeMaterialReady = isPrimLitExtProbeReady,
+        hasActiveProjector = hasActiveProjector,
+        extProjMaterialReady = isPrimLitExtProjReady,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        hasLocalProbe = hasLocalProbe,
+        extFl2MaterialReady = isPrimLitExtFl2Ready,
+    )
+
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+    -> shouldRebindForExtPbrRoutingChange(
+        hasExtendedTexture = hasExtendedTexture,
+        appliedShaderPath = appliedShaderPath,
+        extMaterialReady = isPrimLitExtMaskReady,
+        hasAnisotropyTexture = hasAnisotropyTexture,
+        extProbeMaterialReady = isPrimLitExtProbeMaskReady,
+        hasActiveProjector = hasActiveProjector,
+        extProjMaterialReady = isPrimLitExtProjMaskReady,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        hasLocalProbe = hasLocalProbe,
+        extFl2MaterialReady = isPrimLitExtFl2MaskReady,
+    )
+
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+    -> shouldRebindForExtPbrRoutingChange(
+        hasExtendedTexture = hasExtendedTexture,
+        appliedShaderPath = appliedShaderPath,
+        extMaterialReady = isPrimLitExtBlendReady,
+        hasAnisotropyTexture = hasAnisotropyTexture,
+        extProbeMaterialReady = isPrimLitExtProbeBlendReady,
+        hasActiveProjector = hasActiveProjector,
+        extProjMaterialReady = isPrimLitExtProjBlendReady,
+        wantTwoPassBlend = wantTwoPassBlend,
+        extTwoPassMaterialReady = isPrimLitExtBlend2PassReady,
+        extProbeTwoPassMaterialReady = isPrimLitExtProbeBlend2PassReady,
+        extProjTwoPassMaterialReady = isPrimLitExtProjBlend2PassReady,
+        supportsFeatureLevel2 = supportsFeatureLevel2(),
+        hasLocalProbe = hasLocalProbe,
+        extFl2MaterialReady = isPrimLitExtFl2BlendReady,
+        extFl2TwoPassMaterialReady = isPrimLitExtFl2Blend2PassReady,
+    )
+
+    else -> false
 }
 
 /**
@@ -333,6 +565,7 @@ internal fun hasRefreshFaceShaderTierChange(
     localProbeBucketChanged: Boolean,
     extProbeUpgradePending: Boolean,
     blendTierChanged: Boolean,
+    extPbrRoutingChanged: Boolean = false,
 ): Boolean = gateStateChanged ||
     mirrorTierChanged ||
     refractTierChanged ||
@@ -340,7 +573,8 @@ internal fun hasRefreshFaceShaderTierChange(
     coreLitMaterialChanged ||
     localProbeBucketChanged ||
     extProbeUpgradePending ||
-    blendTierChanged
+    blendTierChanged ||
+    extPbrRoutingChanged
 
 /**
  * Whether PBR emissive textures are allowed for a face.

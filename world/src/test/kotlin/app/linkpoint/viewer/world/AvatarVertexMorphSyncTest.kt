@@ -372,6 +372,267 @@ class AvatarVertexMorphSyncTest {
     }
 
     @Test
+    fun glesSharedNeutralRemoteAvatarReconcilesMorphRevisionWithoutSpuriousShadowMotion() {
+        val scene = SceneStore()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val selfAvatar = makeAvatar(localId = 80L)
+        val remoteAvatar = makeAvatar(localId = 81L)
+        val selfId = requireNotNull(selfAvatar.fullId)
+        val remoteId = requireNotNull(remoteAvatar.fullId)
+        val all = listOf(selfAvatar, remoteAvatar)
+        scene.putForTest(selfAvatar)
+        scene.putForTest(remoteAvatar)
+
+        val defaultVp = VisualParams.defaultParams()
+        val eyePopSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_EYE_POP }
+        val morphedVp = VisualParams.writeSlider(defaultVp, eyePopSpec, 1f)
+        setVisualParams(scene, selfId, defaultVp, version = 1)
+        setVisualParams(scene, remoteId, morphedVp, version = 1)
+
+        val camPos = Vec3(128f, 124f, 25f)
+        tracker.updatePoses(
+            all = all,
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+        )
+        val remoteState = tracker.stateFor(remoteAvatar.localId)!!
+        assertTrue("Remote avatar should start morph-eligible", remoteState.vertexMorphEligible)
+        assertTrue("Remote avatar should have non-neutral morphs", !remoteState.effectiveVertexMorphs.isNeutral)
+
+        // Shared-VBO GPU-skinned remote avatar (ownsFaces = false, ownedFaces = null).
+        val sharedBufs = AvatarBodyMesh.FACES.map { makeRiggedBuffer(it) }
+        val sharedRemoteDrawn = GlesDrawnObject(
+            localId = remoteAvatar.localId,
+            signature = 1,
+            faces = sharedBufs,
+            apps = List(sharedBufs.size) { null },
+            ownsFaces = false,
+            ownedFaces = null,
+            ownerAvatarLocalId = remoteAvatar.localId,
+            isGpuSkinned = true,
+            boneCount = AvatarBodyMesh.SKIN.jointNames.size,
+            isSelfAvatar = false,
+            geometryKind = "AvatarBody",
+        ).apply {
+            appliedPoseRevision = remoteState.poseRevision
+            appliedVertexMorphRevision = 0L
+            appliedVertexMorphs = ClassicVertexMorphWeights.NEUTRAL
+        }
+
+        val drawnMap = mapOf(remoteAvatar.localId to sharedRemoteDrawn)
+        val animatedIds = setOf(remoteAvatar.localId)
+        var shadowMotionCalls = 0
+        var riggedPoseUploads = 0
+        var riggedVertexUploads = 0
+
+        fun stepGles(nowNanos: Long) {
+            val _ = GlesAvatarSyncCoordinator.stepDynamicGeometry(
+                drawn = drawnMap,
+                animatedDrawnIds = animatedIds,
+                flexDrawnIds = emptySet(),
+                scene = scene,
+                avatarTracker = tracker,
+                dt = 0.016f,
+                nowNanos = nowNanos,
+                elapsedSeconds = nowNanos / 1e9f,
+                updateObjectTransform = { _, _, _, _, _, _ -> },
+                updateRiggedPose = { _, _, _, _ ->
+                    riggedPoseUploads++
+                    false
+                },
+                updateStaticVertices = { _, _ ->
+                    throw AssertionError("GPU-skinned GLES avatar must not use CPU static vertex upload")
+                },
+                onDynamicShadowMotion = { shadowMotionCalls++ },
+                updateRiggedVertices = { _, _, _ -> riggedVertexUploads++ },
+            )
+        }
+
+        // 1. Before scene sync upgrades a morph-eligible shared-VBO avatar, leave revision unsynced and skip shadow motion.
+        val preResetRev = remoteState.vertexMorphRevision
+        assertTrue(preResetRev > 0L)
+        stepGles(1_016_000_000L)
+        assertEquals(0L, sharedRemoteDrawn.appliedVertexMorphRevision)
+        assertEquals(0, riggedVertexUploads)
+        assertEquals(0, riggedPoseUploads)
+        assertEquals(0, shadowMotionCalls)
+
+        // 2. After resetRemoteVertexMorphToNeutral, stationary frames reconcile appliedVertexMorphRevision with zero shadow motion.
+        assertTrue(tracker.resetRemoteVertexMorphToNeutral(remoteAvatar.localId))
+        assertTrue(remoteState.effectiveVertexMorphs.isNeutral)
+        assertTrue(remoteState.vertexMorphRevision > preResetRev)
+
+        stepGles(1_032_000_000L)
+        assertEquals(remoteState.vertexMorphRevision, sharedRemoteDrawn.appliedVertexMorphRevision)
+        assertEquals(ClassicVertexMorphWeights.NEUTRAL, sharedRemoteDrawn.appliedVertexMorphs)
+        assertEquals(0, riggedVertexUploads)
+        assertEquals(0, riggedPoseUploads)
+        assertEquals("Neutral revision sync must not dirty dynamic shadows", 0, shadowMotionCalls)
+
+        // Repeat stationary frame: still zero shadow motion.
+        stepGles(1_048_000_000L)
+        assertEquals(0, shadowMotionCalls)
+
+        // 3. Morph-cap demotion advances vertexMorphRevision back to neutral; stationary sync reconciles without shadow motion.
+        tracker.updatePoses(
+            all = all,
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_064_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxMorphedRemoteAvatars = 4,
+        )
+        assertTrue(!remoteState.effectiveVertexMorphs.isNeutral)
+        val revBeforeDemotion = remoteState.vertexMorphRevision
+
+        tracker.updatePoses(
+            all = all,
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_080_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxMorphedRemoteAvatars = 0,
+        )
+        assertTrue("Morph-cap demotion must return remote avatar to neutral", remoteState.effectiveVertexMorphs.isNeutral)
+        assertTrue(remoteState.vertexMorphRevision > revBeforeDemotion)
+        // Align pose revision to test stationary morph-cap demotion reconciliation in isolation.
+        sharedRemoteDrawn.appliedPoseRevision = remoteState.poseRevision
+
+        stepGles(1_080_000_000L)
+        assertEquals(remoteState.vertexMorphRevision, sharedRemoteDrawn.appliedVertexMorphRevision)
+        assertEquals(ClassicVertexMorphWeights.NEUTRAL, sharedRemoteDrawn.appliedVertexMorphs)
+        assertEquals(0, riggedVertexUploads)
+        assertEquals(0, shadowMotionCalls)
+
+        // 4. Actual pose update on the shared-VBO remote avatar still fires onDynamicShadowMotion.
+        tracker.updatePoses(
+            all = all,
+            scene = scene,
+            dt = 0.2f,
+            nowNanos = 2_500_000_000L,
+            ownAvatarId = selfId,
+            cameraPos = camPos,
+            maxMorphedRemoteAvatars = 0,
+        )
+        assertTrue(remoteState.poseRevision != sharedRemoteDrawn.appliedPoseRevision)
+        stepGles(2_500_000_000L)
+        assertEquals(1, riggedPoseUploads)
+        assertEquals(1, shadowMotionCalls)
+    }
+
+    @Test
+    fun glesOwnedFaceMorphUploadAndPoseUpdateTriggerDynamicShadowMotion() {
+        val scene = SceneStore()
+        val tracker = SharedAvatarPoseCoordinator(animFetcher = null)
+        val avatar = makeAvatar(localId = 82L)
+        val avatarId = requireNotNull(avatar.fullId)
+        val all = listOf(avatar)
+        scene.putForTest(avatar)
+
+        val defaultVp = VisualParams.defaultParams()
+        setVisualParams(scene, avatarId, defaultVp, version = 1)
+        tracker.updatePoses(
+            all = all,
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = avatarId,
+        )
+        val st = tracker.stateFor(avatar.localId)!!
+
+        val bufs = AvatarBodyMesh.FACES.map { makeRiggedBuffer(it) }
+        val drawnObj = GlesDrawnObject(
+            localId = avatar.localId,
+            signature = 1,
+            faces = bufs,
+            apps = List(bufs.size) { null },
+            ownsFaces = true,
+            ownerAvatarLocalId = avatar.localId,
+            isGpuSkinned = true,
+            boneCount = AvatarBodyMesh.SKIN.jointNames.size,
+            isSelfAvatar = true,
+            geometryKind = "AvatarBody",
+        ).apply {
+            appliedPoseRevision = st.poseRevision
+            appliedVertexMorphRevision = st.vertexMorphRevision
+            appliedVertexMorphs = st.shapeMorph.vertexMorphs
+        }
+
+        val drawnMap = mapOf(avatar.localId to drawnObj)
+        val animatedIds = setOf(avatar.localId)
+        var shadowMotionCalls = 0
+        var riggedVertexUploads = 0
+        var riggedPoseUploads = 0
+
+        fun stepGles(nowNanos: Long) {
+            val _ = GlesAvatarSyncCoordinator.stepDynamicGeometry(
+                drawn = drawnMap,
+                animatedDrawnIds = animatedIds,
+                flexDrawnIds = emptySet(),
+                scene = scene,
+                avatarTracker = tracker,
+                dt = 0.016f,
+                nowNanos = nowNanos,
+                elapsedSeconds = nowNanos / 1e9f,
+                updateObjectTransform = { _, _, _, _, _, _ -> },
+                updateRiggedPose = { _, _, _, _ ->
+                    riggedPoseUploads++
+                    false
+                },
+                updateStaticVertices = { _, _ ->
+                    throw AssertionError("GPU-skinned GLES avatar must not use CPU static vertex upload")
+                },
+                onDynamicShadowMotion = { shadowMotionCalls++ },
+                updateRiggedVertices = { _, _, _ -> riggedVertexUploads++ },
+            )
+        }
+
+        // 1. Stationary frame: no uploads, no shadow motion.
+        stepGles(1_016_000_000L)
+        assertEquals(0, shadowMotionCalls)
+
+        // 2. Morph change without pose change on owned-face avatar: uploads vertices and triggers shadow motion.
+        val chinCleftSpec = VisualParams.EDITABLE_SLIDERS.first { it.id == VisualParams.PARAM_ID_CHIN_CLEFT }
+        setVisualParams(scene, avatarId, VisualParams.writeSlider(defaultVp, chinCleftSpec, 1f), version = 2)
+        tracker.updatePoses(
+            all = all,
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            ownAvatarId = avatarId,
+        )
+        // Hold pose revision constant so only morphChanged is true.
+        drawnObj.appliedPoseRevision = st.poseRevision
+        stepGles(1_032_000_000L)
+        assertEquals(AvatarBodyMesh.FACES.size, riggedVertexUploads)
+        assertEquals(0, riggedPoseUploads)
+        assertEquals(1, shadowMotionCalls)
+        assertEquals(st.vertexMorphRevision, drawnObj.appliedVertexMorphRevision)
+
+        // 3. Stationary frame after upload: no shadow motion.
+        stepGles(1_048_000_000L)
+        assertEquals(1, shadowMotionCalls)
+
+        // 4. Pose update: triggers shadow motion.
+        tracker.updatePoses(
+            all = all,
+            scene = scene,
+            dt = 0.2f,
+            nowNanos = 2_500_000_000L,
+            ownAvatarId = avatarId,
+        )
+        assertTrue(st.poseRevision != drawnObj.appliedPoseRevision)
+        stepGles(2_500_000_000L)
+        assertEquals(1, riggedPoseUploads)
+        assertEquals(2, shadowMotionCalls)
+    }
+
+    @Test
     fun gpuSkinnedAvatarBodyPackingWithoutVertexFetchRemapPreservesMorphTargetAlignment() {
         val compacted = AvatarBodyMesh.COMPACTED_MESH
         val morphTable = AvatarBodyMesh.MORPH_TARGETS

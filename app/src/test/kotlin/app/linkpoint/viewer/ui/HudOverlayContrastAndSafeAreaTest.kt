@@ -2819,7 +2819,7 @@ class HudOverlayContrastAndSafeAreaTest {
     @Test
     fun sharpCornerProjectedWorldLabelFrameStyleScalesBorderWidthInHighContrast() {
         assertEquals(64, Palettes.ALL.size)
-        val sharpPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        val sharpPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY, LayoutPacks.PRESS)
         for (palette in Palettes.ALL) {
             for (pack in sharpPacks) {
                 val standardCs = buildLinkpointColorScheme(palette, pack, highContrast = false)
@@ -2831,9 +2831,14 @@ class HudOverlayContrastAndSafeAreaTest {
                     colorScheme = standardCs,
                     extraColors = standardExtra,
                 )
+                val expectedStandardWidth = if (standardLook.isCommandPromptChrome) {
+                    standardLook.viewportOverlayBorder?.width ?: standardLook.controlBorderWidth
+                } else {
+                    1.dp
+                }
                 assertEquals(
-                    "${palette.key}/${pack.key} standard mode should keep 1.dp borderWidthDp",
-                    1.dp,
+                    "${palette.key}/${pack.key} standard mode should keep expected borderWidthDp",
+                    expectedStandardWidth,
                     standardFrameStyle.borderWidthDp,
                 )
 

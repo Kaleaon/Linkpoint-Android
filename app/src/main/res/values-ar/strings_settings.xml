@@ -1875,6 +1875,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">مسافة رسم الأفاتار</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">مطابقة العالم</string>
     <string name="settings_graphics_avatar_draw_distance_summary">يحدّ المسافة للأفاتارات البعيدة ومرفقاتها دون تقليل مسافة رسم العالم. يظل أفاتارك مرئياً دائماً.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">تقوم مسافة رسم العالم أو منظّم الإطارات أو RLVa حاليًا بتقييد مسافة عرض الأفاتار البعيد النشطة.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 م</string>
     <string name="settings_graphics_avatar_lod_label">تفاصيل شبكة الأفاتار (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">مطابقة العالم</string>
@@ -1914,6 +1915,7 @@
     <string name="settings_graphics_badge_governor_balanced">المنظّم: متوازن</string>
     <string name="settings_graphics_badge_governor_conserve">المنظّم: توفير</string>
     <string name="settings_graphics_badge_hardware_limit">حد العتاد</string>
+    <string name="settings_graphics_badge_high_end_tier">فئة عالية الأداء</string>
     <string name="settings_graphics_badge_thermal_limit">حدّ الحرارة</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · توفير البطارية (30 إطاراً/ث)"</string>
@@ -2072,6 +2074,11 @@
     <string name="settings_graphics_preset_ultra">فائق</string>
     <string name="settings_graphics_progressive_avatar_summary">يبث أفاتارك والمقيمين القريبين والمرفقات المرتداة قبل مشاهد العالم</string>
     <string name="settings_graphics_progressive_avatar_title">تحميل تدريجي للأفاتار</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">الفاصل الزمني للخطوة</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">الوقت بين كل مضاعفة لمسافة الرسم (5–30 ثانية)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$dث</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">يبدأ عند 32 م عند تسجيل الدخول أو الانتقال الفوري ويتضاعف حتى مسافة الرسم المستهدفة</string>
+    <string name="settings_graphics_progressive_draw_distance_title">مسافة الرسم التدريجية</string>
     <string name="settings_graphics_section_aurora_shaders">الغلاف الجوي الشفقي والمظلّلات</string>
     <string name="settings_graphics_section_custom">إعدادات الرسوميات المخصصة</string>
     <string name="settings_graphics_section_quality_speed">الجودة والسرعة (من منخفض إلى فائق)</string>

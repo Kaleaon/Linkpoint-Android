@@ -76,38 +76,54 @@ fun stargateTacticalColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean = false,
 ): StargateTacticalColors {
-    val bg = surfaceBackground.copy(alpha = 1f)
-    val border = ColorContrast.ensureMinContrast(
+    val contrastBackgrounds = when {
+        surfaceBackground == Color.Transparent -> listOf(colorScheme.surface.copy(alpha = 1f))
+
+        surfaceBackground.alpha < 1f -> listOf(
+            surfaceBackground.copy(alpha = 1f),
+            ColorContrast.compositeOver(
+                foreground = surfaceBackground,
+                background = colorScheme.surface,
+            ),
+        )
+
+        else -> listOf(surfaceBackground.copy(alpha = 1f))
+    }
+    val bg = contrastBackgrounds.last()
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
+    val border = ColorContrast.ensureMinContrastAgainstAll(
         fg = accentColor,
-        bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        backgrounds = contrastBackgrounds,
+        minRatio = chromeFloor,
     )
-    val chevronActive = ColorContrast.ensureMinContrast(
+    val chevronActive = ColorContrast.ensureMinContrastAgainstAll(
         fg = accentColor,
-        bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        backgrounds = contrastBackgrounds,
+        minRatio = chromeFloor,
     )
-    val chevronIdle = ColorContrast.ensureMinContrast(
+    val chevronIdle = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.secondary,
-        bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        backgrounds = contrastBackgrounds,
+        minRatio = chromeFloor,
     )
-    val chevronUnengaged = ColorContrast.ensureMinContrast(
+    val chevronUnengaged = ColorContrast.ensureMinContrastAgainstAll(
         fg = colorScheme.outlineVariant,
-        bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        backgrounds = contrastBackgrounds,
+        minRatio = chromeFloor,
     )
-    val divider = ColorContrast.ensureMinContrast(
+    val divider = ColorContrast.ensureMinContrastAgainstAll(
         fg = accentColor,
-        bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        backgrounds = contrastBackgrounds,
+        minRatio = chromeFloor,
     )
     val labelColor = ColorContrast.bestOnColor(
         container = bg,
         preferred = accentColor,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return StargateTacticalColors(
         border = border,
@@ -140,11 +156,13 @@ fun resolveStargateTacticalFrameColors(
     containerColor: Color,
     colorScheme: ColorScheme,
     topSurfaceColor: Color? = null,
+    highContrast: Boolean = false,
 ): StargateTacticalFrameColors {
     val bottomColors = stargateTacticalColors(
         colorScheme = colorScheme,
         accentColor = accentColor,
         surfaceBackground = containerColor,
+        highContrast = highContrast,
     )
     if (topSurfaceColor == null) {
         return StargateTacticalFrameColors(
@@ -165,6 +183,7 @@ fun resolveStargateTacticalFrameColors(
         colorScheme = colorScheme,
         accentColor = accentColor,
         surfaceBackground = opaqueTopBg,
+        highContrast = highContrast,
     )
     return StargateTacticalFrameColors(
         topBorderColor = topColors.border,
@@ -574,12 +593,14 @@ fun Modifier.stargateTacticalFrameForSurface(
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
     cornerRadii: SurfaceCornerRadii? = null,
+    highContrast: Boolean = false,
 ): Modifier {
     val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
         containerColor = containerColor,
         colorScheme = colorScheme,
         topSurfaceColor = topSurfaceColor,
+        highContrast = highContrast,
     )
     return stargateTacticalFrame(
         borderColor = frameColors.bottomBorderColor,

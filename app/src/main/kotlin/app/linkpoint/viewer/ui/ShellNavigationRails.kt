@@ -324,7 +324,11 @@ private fun AdaptiveRailOverflowButton(
                     isFrosted = isFrosted,
                     glassEnabled = glassEnabled,
                     useFlatWireframeChrome = useFlatWireframeChrome,
-                    dividerColor = cs.outline,
+                    dividerColor = resolveFlatWireframeOverflowDividerColor(
+                        look = look,
+                        colorScheme = cs,
+                        containerColor = resolvedFadeBase,
+                    ),
                     dividerWidth = look.controlBorderWidth,
                 ),
             contentAlignment = alignment,

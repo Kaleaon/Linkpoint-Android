@@ -324,6 +324,9 @@ private fun InventoryActionLogic.retainFilteredInboxFolders(
     systemFoldersToTop: Boolean,
     alwaysSortFoldersByName: Boolean,
     locale: Locale,
+    filter: InventoryFilterState,
+    trimmedQuery: String = "",
+    itemTags: Map<UUID, InventoryItemTagEntry> = emptyMap(),
     itemMatches: (InventoryItem) -> Boolean,
 ): List<InventoryFolder> {
     val direct = directChildren(
@@ -336,35 +339,46 @@ private fun InventoryActionLogic.retainFilteredInboxFolders(
         emptyFolderVisibility = EmptyFolderVisibility.ALWAYS_SHOW,
     )
     if (direct.isEmpty()) return emptyList()
+    val checkFolderTags = filter.hasActiveTagOrColorFilter && itemTags.isNotEmpty()
     val memo = HashMap<UUID, Boolean>()
     val visiting = HashSet<UUID>()
 
-    fun hasMatchingItemInSubtree(folderId: UUID): Boolean {
-        memo[folderId]?.let { return it }
-        if (!visiting.add(folderId)) return false
+    fun matchesDirectFolderTagAndQuery(folder: InventoryFolder): Boolean {
+        if (!checkFolderTags) return false
+        if (!matchesFolderTagAndColorFilters(folder.id, filter, itemTags)) return false
+        if (trimmedQuery.isNotEmpty() && !folder.name.contains(trimmedQuery, ignoreCase = true)) return false
+        return true
+    }
+
+    fun hasMatchingEntryInSubtree(folder: InventoryFolder): Boolean {
+        memo[folder.id]?.let { return it }
+        if (!visiting.add(folder.id)) return false
         var hitCycle = false
-        val directItems = state.items[folderId]
-        var found = directItems != null && directItems.any(itemMatches)
+        var found = matchesDirectFolderTagAndQuery(folder)
         if (!found) {
-            for (child in state.children(folderId)) {
+            val directItems = state.items[folder.id]
+            found = directItems != null && directItems.any(itemMatches)
+        }
+        if (!found) {
+            for (child in state.children(folder.id)) {
                 if (child.id in visiting) {
                     hitCycle = true
                     continue
                 }
-                if (hasMatchingItemInSubtree(child.id)) {
+                if (hasMatchingEntryInSubtree(child)) {
                     found = true
                     break
                 }
             }
         }
-        val _ = visiting.remove(folderId)
+        val _ = visiting.remove(folder.id)
         if (found || !hitCycle) {
-            memo[folderId] = found
+            memo[folder.id] = found
         }
         return found
     }
 
-    return direct.filter { folder -> hasMatchingItemInSubtree(folder.id) }
+    return direct.filter { folder -> hasMatchingEntryInSubtree(folder) }
 }
 
 /**
@@ -1193,6 +1207,9 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                             systemFoldersToTop = systemFoldersToTop,
                             alwaysSortFoldersByName = alwaysSortFoldersByName,
                             locale = locale,
+                            filter = filter,
+                            trimmedQuery = trimmed,
+                            itemTags = itemTags,
                         ) { item ->
                             matchesFilters(
                                 state = state,

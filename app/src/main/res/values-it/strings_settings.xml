@@ -1755,6 +1755,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Distanza di disegno avatar</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Come il mondo</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Limita la distanza per gli avatar remoti e i loro allegati senza ridurre la distanza di disegno del mondo. Il tuo avatar resta sempre visibile.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">La distanza di disegno del mondo, il regolatore dei fotogrammi o RLVa stanno attualmente limitando la distanza attiva degli avatar remoti.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 metri</string>
     <string name="settings_graphics_avatar_lod_label">Dettaglio mesh avatar (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Come il mondo</string>
@@ -1794,6 +1795,7 @@
     <string name="settings_graphics_badge_governor_balanced">Regolatore: Bilanciato</string>
     <string name="settings_graphics_badge_governor_conserve">Regolatore: Risparmio</string>
     <string name="settings_graphics_badge_hardware_limit">Limite hardware</string>
+    <string name="settings_graphics_badge_high_end_tier">Fascia alta</string>
     <string name="settings_graphics_badge_thermal_limit">Limite termico</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Risparmio batteria (30 FPS)"</string>
@@ -1940,6 +1942,11 @@
     <string name="settings_graphics_preset_ultra">Massima</string>
     <string name="settings_graphics_progressive_avatar_summary">Carica il tuo avatar, i residenti vicini e gli allegati prima dello scenario</string>
     <string name="settings_graphics_progressive_avatar_title">Caricamento progressivo degli avatar</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_label">Intervallo di incremento</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_summary">Tempo tra ogni raddoppio della distanza di disegno (5s–30s)</string>
+    <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
+    <string name="settings_graphics_progressive_draw_distance_summary">Inizia a 32 m all\'accesso o al teletrasporto e raddoppia fino alla distanza impostata</string>
+    <string name="settings_graphics_progressive_draw_distance_title">Distanza di disegno progressiva</string>
     <string name="settings_graphics_section_aurora_shaders">Atmosfera aurora e shader</string>
     <string name="settings_graphics_section_custom">Impostazioni grafiche personalizzate</string>
     <string name="settings_graphics_section_quality_speed">Qualità e velocità (da Bassa a Ultra)</string>

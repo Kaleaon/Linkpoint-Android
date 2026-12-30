@@ -449,7 +449,11 @@ private fun AdaptiveNavBarOverflowGutter(
                 useFrostedMask = useFrostedMask,
                 useFlatWireframeChrome = useFlatWireframeChrome,
                 isRtl = isRtl,
-                dividerColor = cs.outline,
+                dividerColor = resolveFlatWireframeOverflowDividerColor(
+                    look = look,
+                    colorScheme = cs,
+                    containerColor = fadeColor,
+                ),
                 dividerWidth = look.controlBorderWidth,
             )
             .testTag(if (isStart) "adaptive_nav_overflow_start" else "adaptive_nav_overflow_end"),
@@ -873,7 +877,6 @@ internal data class ShellChromeState(
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
     fun isWideDestinationActive(destination: NavDestination): Boolean = navLayout.wideSelectionFor(selectedDestination) == destination ||
         dockedDestination?.let(navLayout::wideSelectionFor) == destination
-    fun compactSelectedDestination(): NavDestination = navLayout.compactSelectionFor(selectedDestination)
 }
 
 /**
