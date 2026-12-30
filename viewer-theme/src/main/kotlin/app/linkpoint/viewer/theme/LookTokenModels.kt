@@ -13,6 +13,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.lang.ref.WeakReference
+
+private val contrastExemptBordersLock = Any()
+private val contrastExemptBorders = ArrayList<WeakReference<BorderStroke>>()
+
+internal fun markContrastExemptBorder(stroke: BorderStroke): BorderStroke {
+    synchronized(contrastExemptBordersLock) {
+        contrastExemptBorders.removeAll { it.get() == null }
+        contrastExemptBorders.add(WeakReference(stroke))
+    }
+    return stroke
+}
+
+fun isContrastExemptBorder(stroke: BorderStroke): Boolean = synchronized(contrastExemptBordersLock) {
+    contrastExemptBorders.any { it.get() === stroke }
+}
 
 /**
  * Typed chamfer geometry policy for [LayoutPack] and [ResolvedLook].
@@ -1332,16 +1348,19 @@ data class ResolvedLook(
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
         enforceMinWidth: Boolean = true,
-    ): BorderStroke = BorderStroke(
-        if (enforceMinWidth && color != Color.Transparent) width.coerceAtLeast(controlBorderWidth) else width,
-        resolveInteractiveBorderColor(
-            color = color,
-            enforceContrast = enforceContrast,
-            containerColor = containerColor,
-            extraBackgrounds = extraBackgrounds,
-            clampOpaque = clampOpaque,
-        ),
-    )
+    ): BorderStroke {
+        val stroke = BorderStroke(
+            if (enforceMinWidth && color != Color.Transparent) width.coerceAtLeast(controlBorderWidth) else width,
+            resolveInteractiveBorderColor(
+                color = color,
+                enforceContrast = enforceContrast,
+                containerColor = containerColor,
+                extraBackgrounds = extraBackgrounds,
+                clampOpaque = clampOpaque,
+            ),
+        )
+        return if (!enforceContrast) markContrastExemptBorder(stroke) else stroke
+    }
 
     /**
      * Resolves desktop floater window chrome for the requested [isActive] and [isShaded] state,
