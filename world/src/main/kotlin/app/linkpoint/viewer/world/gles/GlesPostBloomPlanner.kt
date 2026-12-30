@@ -35,6 +35,9 @@ internal object GlesPostBloomPlanner {
         ssrBytesPerPixel: Int = 0,
         hasMaterialMask: Boolean = false,
         materialMaskBytesPerPixel: Int = 0,
+        godRaysWidth: Int = 0,
+        godRaysHeight: Int = 0,
+        hasGodRaysColor: Boolean = false,
     ): Long {
         var total = 0L
         if (fboWidth > 0 && fboHeight > 0) {
@@ -72,6 +75,9 @@ internal object GlesPostBloomPlanner {
             if (hasRefractDepth && refractDepthBytesPerPixel > 0) {
                 total += refractPixels * refractDepthBytesPerPixel.toLong()
             }
+        }
+        if (hasGodRaysColor && godRaysWidth > 0 && godRaysHeight > 0 && colorBytesPerPixel > 0) {
+            total += godRaysWidth.toLong() * godRaysHeight.toLong() * colorBytesPerPixel.toLong()
         }
         return total
     }

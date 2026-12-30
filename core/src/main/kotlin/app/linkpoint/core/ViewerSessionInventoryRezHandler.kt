@@ -93,6 +93,7 @@ private fun ViewerSession.resolveAndValidateRezItem(item: InventoryItem): RezIte
         item = item,
         canRez = rlva.canRez(),
         inventory = _inventory.value,
+        rlvaGuard = inventoryRlvaGuard,
         isPendingNoCopyRez = { id -> pendingNoCopyRezzes.containsKey(id) },
     )
 }
