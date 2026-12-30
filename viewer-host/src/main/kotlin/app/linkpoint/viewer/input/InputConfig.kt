@@ -22,6 +22,8 @@ data class InputConfig(
     val keyboardEnabled: Boolean = true,
     val gamepadEnabled: Boolean = true,
     val leftStickMode: LeftStickMode = LeftStickMode.SL_STRAFE,
+    val automaticFly: Boolean = true,
+    val tapTapHoldRun: Boolean = true,
 ) {
     /** Find any OTHER action already bound to [chord]. */
     fun findKeyConflict(action: WorldAction, chord: KeyChord): WorldAction? = keyBindings.entries.firstOrNull { (act, chords) -> act != action && chords.any { it == chord } }?.key
@@ -109,6 +111,8 @@ data class InputConfig(
         appendLine("kb=$keyboardEnabled")
         appendLine("pad=$gamepadEnabled")
         appendLine("leftStickMode=${leftStickMode.name}")
+        appendLine("automaticFly=$automaticFly")
+        appendLine("tapTapHoldRun=$tapTapHoldRun")
         for (a in WorldAction.entries) {
             val chords = keyBindings[a].orEmpty().joinToString(",") { it.serialize() }
             appendLine("k.${a.name}=$chords")
@@ -190,6 +194,8 @@ data class InputConfig(
             var kb = DEFAULT.keyboardEnabled
             var pad = DEFAULT.gamepadEnabled
             var leftStick = DEFAULT.leftStickMode
+            var automaticFly = DEFAULT.automaticFly
+            var tapTapHoldRun = DEFAULT.tapTapHoldRun
             val keys = DEFAULT_SL_KEYS.toMutableMap()
             val pads = DEFAULT_GAMEPAD_BUTTONS.toMutableMap()
 
@@ -216,6 +222,10 @@ data class InputConfig(
                     k == "pad" -> pad = v.toBooleanStrictOrNull() ?: pad
 
                     k == "leftStickMode" -> leftStick = runCatching { LeftStickMode.valueOf(v) }.getOrDefault(leftStick)
+
+                    k == "automaticFly" -> automaticFly = v.toBooleanStrictOrNull() ?: automaticFly
+
+                    k == "tapTapHoldRun" -> tapTapHoldRun = v.toBooleanStrictOrNull() ?: tapTapHoldRun
 
                     k.startsWith("k.") -> {
                         val act = runCatching { WorldAction.valueOf(k.removePrefix("k.")) }.getOrNull() ?: continue
@@ -244,7 +254,20 @@ data class InputConfig(
                     keys[WorldAction.INTERACT_RETICLE] = DEFAULT_SL_KEYS[WorldAction.INTERACT_RETICLE].orEmpty()
                 }
             }
-            return InputConfig(keys, pads, deadzone, sensitivity, turnSpeed, invertY, invertX, kb, pad, leftStick)
+            return InputConfig(
+                keyBindings = keys,
+                gamepadBindings = pads,
+                stickDeadzone = deadzone,
+                lookSensitivity = sensitivity,
+                turnSpeedRadPerSec = turnSpeed,
+                invertLookY = invertY,
+                invertLookX = invertX,
+                keyboardEnabled = kb,
+                gamepadEnabled = pad,
+                leftStickMode = leftStick,
+                automaticFly = automaticFly,
+                tapTapHoldRun = tapTapHoldRun,
+            )
         }
 
         /** Apply 1D deadzone + quadratic smoothing to a raw single-axis input (e.g. analog triggers). */

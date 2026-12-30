@@ -1249,6 +1249,8 @@
     <string name="settings_controller_stick_deflection_right">rechts %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">nach oben %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, alternative Taste für %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Springen am Boden gedrückt halten, um zu fliegen, oder Ducken im Flug gedrückt halten, um zu landen</string>
+    <string name="settings_controls_automatic_fly_title">Springen oder Ducken zum Fliegen halten</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Belegt</string>
     <string name="settings_controls_binding_pad_none">Controller —</string>
@@ -1299,6 +1301,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · %2$s-Gamepad</string>
     <string name="settings_controls_subtitle_haptics_active">Taktile Haptik aktiv · %1$s SL-Steuerung</string>
     <string name="settings_controls_subtitle_haptics_off">Taktile Haptik aus · %1$s SL-Steuerung</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Vorwärts auf Tastatur oder Controller zweimal tippen und halten, um vorübergehend zu sprinten</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Doppeltippen und halten zum Rennen</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Zweigeteiltes Cockpit auf Bildschirmen ab 1440dp Breite verwenden</string>
