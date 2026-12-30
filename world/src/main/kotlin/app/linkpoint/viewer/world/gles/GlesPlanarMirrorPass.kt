@@ -465,7 +465,7 @@ internal class GlesPlanarMirrorPass(
             for (i in items.indices) {
                 val item = items[i]
                 if (item.isMirror) continue
-                if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+                if (item.regionHandle == 0L && allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
                     if (planarMirrorOnlyLocalIds.isNotEmpty() && item.localId in planarMirrorOnlyLocalIds) {
                         out += item
                     }
@@ -507,7 +507,7 @@ internal class GlesPlanarMirrorPass(
             for (i in opaqueItems.indices) {
                 val item = opaqueItems[i]
                 if (item.isMirror) continue
-                if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
+                if (item.regionHandle == 0L && allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
                     if (localProbeOnlyLocalIds.isNotEmpty() && item.localId in localProbeOnlyLocalIds) {
                         out += item
                     }

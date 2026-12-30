@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.viewer.world.LitMaterial
+import app.linkpoint.viewer.world.shared.RegionObjectKey
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import java.util.UUID
 
@@ -192,6 +193,7 @@ fun <T> applyUploadedTexturesToDrawItems(
     resolveBinding: (UUID, GlesTextureSlot) -> GlesResolvedTextureBinding?,
     onGlIdBound: ((Int) -> Unit)? = null,
     onItemBecameTransparent: ((Long) -> Unit)? = null,
+    onRegionItemBecameTransparent: ((Long, Long) -> Unit)? = null,
 ): GlesTextureRebindResult {
     if (items.isEmpty()) return GlesTextureRebindResult()
     if (uploadedIds != null && uploadedIds.isEmpty()) return GlesTextureRebindResult()
@@ -339,7 +341,10 @@ fun <T> applyUploadedTexturesToDrawItems(
                                     newPbrDiffuseTransmissionSubsurface = false
                                     bucketChanged = true
                                     itemChanged = true
-                                    onItemBecameTransparent?.invoke(item.localId)
+                                    if (item.regionHandle == 0L) {
+                                        onItemBecameTransparent?.invoke(item.localId)
+                                    }
+                                    onRegionItemBecameTransparent?.invoke(item.regionHandle, item.localId)
                                 }
                             }
 
@@ -528,16 +533,16 @@ fun <T> applyUploadedTexturesToDrawItems(
 }
 
 /**
- * Reverse index mapping pending or preview world texture UUIDs to the region-local IDs of
- * drawn objects that depend on them.
+ * Reverse index mapping pending or preview world texture UUIDs to the region-scoped
+ * [RegionObjectKey]s (`regionHandle`, `localId`) of drawn objects that depend on them.
  *
  * Intersecting newly uploaded texture UUIDs against this index ensures HUD, particle, and
  * unreferenced texture uploads perform zero draw-cache work while world uploads patch only
- * the K affected objects.
+ * the K affected objects without cross-region `localId` collisions.
  */
 class GlesPendingTextureIndex {
-    private val textureToObjects = HashMap<UUID, HashSet<Long>>()
-    private val objectToTextures = HashMap<Long, HashSet<UUID>>()
+    private val textureToObjects = HashMap<UUID, HashSet<RegionObjectKey>>()
+    private val objectToTextures = HashMap<RegionObjectKey, HashSet<UUID>>()
     private val recordedUploadedTextures = HashSet<UUID>()
 
     val isNotEmpty: Boolean
@@ -548,19 +553,19 @@ class GlesPendingTextureIndex {
 
     fun record(
         textureId: UUID,
-        localId: Long,
+        key: RegionObjectKey,
     ) {
         val objSet = textureToObjects.getOrPut(textureId) { HashSet(4) }
-        val _ = objSet.add(localId)
-        val texSet = objectToTextures.getOrPut(localId) { HashSet(4) }
+        val _ = objSet.add(key)
+        val texSet = objectToTextures.getOrPut(key) { HashSet(4) }
         val _ = texSet.add(textureId)
     }
 
-    fun clearObject(localId: Long) {
-        val texSet = objectToTextures.remove(localId) ?: return
+    fun clearObject(key: RegionObjectKey) {
+        val texSet = objectToTextures.remove(key) ?: return
         for (texId in texSet) {
             val objSet = textureToObjects[texId] ?: continue
-            val _ = objSet.remove(localId)
+            val _ = objSet.remove(key)
             if (objSet.isEmpty()) {
                 val _ = textureToObjects.remove(texId)
             }
@@ -585,26 +590,26 @@ class GlesPendingTextureIndex {
     }
 
     /** Consume pending upload notifications once, after their GPU uploads have completed. */
-    fun collectRecordedUploads(outLocalIds: MutableSet<Long>): Boolean {
-        val matched = collectAffectedObjects(recordedUploadedTextures, outLocalIds)
+    fun collectRecordedUploads(outKeys: MutableSet<RegionObjectKey>): Boolean {
+        val matched = collectAffectedObjects(recordedUploadedTextures, outKeys)
         recordedUploadedTextures.clear()
         return matched
     }
 
     /**
-     * Collects all object `localId`s affected by any texture UUID in [uploadedIds] into
-     * [outLocalIds]. Returns `true` if at least one object was matched.
+     * Collects all [RegionObjectKey]s affected by any texture UUID in [uploadedIds] into
+     * [outKeys]. Returns `true` if at least one object was matched.
      */
     fun collectAffectedObjects(
         uploadedIds: Set<UUID>,
-        outLocalIds: MutableSet<Long>,
+        outKeys: MutableSet<RegionObjectKey>,
     ): Boolean {
         if (uploadedIds.isEmpty() || textureToObjects.isEmpty()) return false
         var matched = false
         for (texId in uploadedIds) {
             val objSet = textureToObjects[texId] ?: continue
-            for (localId in objSet) {
-                val _ = outLocalIds.add(localId)
+            for (key in objSet) {
+                val _ = outKeys.add(key)
                 matched = true
             }
         }
@@ -613,19 +618,21 @@ class GlesPendingTextureIndex {
 }
 
 /**
- * Replaces all entries for [localId] inside a flat [scratchItems] build list with [newItems].
- * Used during a single-pass rebuild when foreground post-uploads finish mid-rebuild so only the
- * affected objects are rebuilt instead of running `buildDrawItems` a second time.
+ * Replaces all entries for `([regionHandle], [localId])` inside a flat [scratchItems] build list
+ * with [newItems]. Used during a single-pass rebuild when foreground post-uploads finish
+ * mid-rebuild so only the affected objects are rebuilt instead of running `buildDrawItems` a
+ * second time.
  */
 fun <T> spliceObjectItemsInScratch(
     scratchItems: MutableList<GlesDrawItem<T>>,
     localId: Long,
     newItems: List<GlesDrawItem<T>>,
+    regionHandle: Long = 0L,
 ) {
     var writeIdx = 0
     for (readIdx in scratchItems.indices) {
         val item = scratchItems[readIdx]
-        if (item.localId != localId) {
+        if (item.regionHandle != regionHandle || item.localId != localId) {
             if (writeIdx != readIdx) {
                 scratchItems[writeIdx] = item
             }
@@ -638,4 +645,18 @@ fun <T> spliceObjectItemsInScratch(
     for (i in newItems.indices) {
         val _ = scratchItems.add(newItems[i])
     }
+}
+
+/** Convenience overload of [spliceObjectItemsInScratch] accepting a [RegionObjectKey]. */
+fun <T> spliceObjectItemsInScratch(
+    scratchItems: MutableList<GlesDrawItem<T>>,
+    key: RegionObjectKey,
+    newItems: List<GlesDrawItem<T>>,
+) {
+    spliceObjectItemsInScratch(
+        scratchItems = scratchItems,
+        localId = key.localId,
+        newItems = newItems,
+        regionHandle = key.regionHandle,
+    )
 }
