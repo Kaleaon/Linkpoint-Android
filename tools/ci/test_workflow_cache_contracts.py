@@ -784,7 +784,7 @@ _CCACHE_ABI_SETS = {
 }
 
 
-_CCACHE_ABIS_BY_LENGTH = tuple(
+_CCACHE_ABI_NAMES_BY_LENGTH = tuple(
     sorted(_CCACHE_ABI_SETS, key=len, reverse=True)
 )
 
@@ -798,20 +798,21 @@ def _parse_ccache_profile(profile: str) -> list[tuple[str, set[str]]] | None:
     while remaining:
         if "-" not in remaining:
             return None
-        build_type, after_build_type = remaining.split("-", 1)
+        build_type, rest = remaining.split("-", 1)
         flag_group = _CCACHE_BUILD_TYPE_GROUPS.get(build_type)
         if flag_group is None:
             return None
         matched_abi: str | None = None
         next_remaining = ""
-        for abi in _CCACHE_ABIS_BY_LENGTH:
-            if after_build_type == abi:
-                matched_abi = abi
+        for abi_name in _CCACHE_ABI_NAMES_BY_LENGTH:
+            if rest == abi_name:
+                matched_abi = abi_name
                 next_remaining = ""
                 break
-            if after_build_type.startswith(f"{abi}-"):
-                matched_abi = abi
-                next_remaining = after_build_type[len(abi) + 1 :]
+            prefix = f"{abi_name}-"
+            if rest.startswith(prefix):
+                matched_abi = abi_name
+                next_remaining = rest[len(prefix) :]
                 if not next_remaining:
                     return None
                 break
@@ -951,8 +952,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                             )
                             self.assertEqual(
                                 str(with_cfg.get("key-suffix") or "").strip(),
-                                "${{ github.run_id }}-${{ github.run_attempt }}",
-                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v5 miss-aware config-cache refresh",
+                                "",
+                                f"{wf_name}:{job_id} must omit key-suffix for content-addressed v5 config-cache keys",
                             )
                             task_signature = str(with_cfg.get("task-signature") or "").strip()
                             self.assertTrue(
@@ -2335,6 +2336,42 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         }
                     ]
                 },
+                "composite-bad-host": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "host-x86_64",
+                            },
+                        }
+                    ]
+                },
+                "composite-bad-cross-pair": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "debug-arm64",
+                            },
+                        }
+                    ]
+                },
+                "valid-composite-fallback": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "release-arm",
+                            },
+                        }
+                    ]
+                },
                 "valid-release-fallback": {
                     "steps": [
                         {
@@ -2358,18 +2395,6 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         }
                     ]
                 },
-                "valid-composite-release-fallback": {
-                    "steps": [
-                        {
-                            "name": "Restore ccache",
-                            "uses": "./.github/actions/setup-ccache",
-                            "with": {
-                                "profile": "release-arm-debug-x86_64",
-                                "fallback_profiles": "release-arm",
-                            },
-                        }
-                    ]
-                },
                 "valid-composite-debug-fallback": {
                     "steps": [
                         {
@@ -2378,30 +2403,6 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                             "with": {
                                 "profile": "release-arm-debug-x86_64",
                                 "fallback_profiles": "debug-x86_64",
-                            },
-                        }
-                    ]
-                },
-                "composite-incompatible-host": {
-                    "steps": [
-                        {
-                            "name": "Restore ccache",
-                            "uses": "./.github/actions/setup-ccache",
-                            "with": {
-                                "profile": "release-arm-debug-x86_64",
-                                "fallback_profiles": "host-x86_64",
-                            },
-                        }
-                    ]
-                },
-                "composite-incompatible-abi": {
-                    "steps": [
-                        {
-                            "name": "Restore ccache",
-                            "uses": "./.github/actions/setup-ccache",
-                            "with": {
-                                "profile": "release-arm-debug-x86_64",
-                                "fallback_profiles": "debug-arm64",
                             },
                         }
                     ]
@@ -2425,13 +2426,13 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         self.assertTrue(any("cross-build-type" in e for e in errors), errors)
         self.assertTrue(any("cross-abi" in e for e in errors), errors)
         self.assertTrue(any("host-to-ndk" in e for e in errors), errors)
-        self.assertTrue(any("composite-incompatible-host" in e for e in errors), errors)
-        self.assertTrue(any("composite-incompatible-abi" in e for e in errors), errors)
+        self.assertTrue(any("composite-bad-host" in e for e in errors), errors)
+        self.assertTrue(any("composite-bad-cross-pair" in e for e in errors), errors)
         self.assertTrue(any("narrow-primary-composite-fallback" in e for e in errors), errors)
+        self.assertFalse(any("valid-composite-fallback" in e for e in errors), errors)
+        self.assertFalse(any("valid-composite-debug-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-release-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-no-fallback" in e for e in errors), errors)
-        self.assertFalse(any("valid-composite-release-fallback" in e for e in errors), errors)
-        self.assertFalse(any("valid-composite-debug-fallback" in e for e in errors), errors)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ name: PR Branch Cleanup & Post-Merge Guard
 # 1. On `pull_request` (`closed`) for same-repo PRs: reports the closed/merged
 #    branch status and full head SHA without deleting refs.
 # 2. On manual `workflow_dispatch` on `refs/heads/main` (scheduled automated
-#    recovery runs every 12 hours in `branch-hygiene.yml`): checks (with bounded
+#    recovery runs every 3 hours in `branch-hygiene.yml`): checks (with bounded
 #    API calls) whether the branch has no open pull request and matches an
 #    already-merged pull request. Evaluates tree equivalence against
 #    `origin/main`: skips noisy warnings on no-ops, opens/links an idempotent

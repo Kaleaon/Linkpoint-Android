@@ -15,12 +15,13 @@
       "dense-pbr": "61646f096f4ea544a37a5277a40306313303261cb6c2e8bfe4005922410abf1f"
     },
     "pendingCalibration": {
-      "targetManifestSha256": "fc033788b8b275ec337c10d2dec7b086a9d49937104486addb98064de72a8590",
+      "targetManifestSha256": "9623c5c0da042f7a704f2adad4dc590f49dd1085857fc68623f38cda6d047307",
       "targetTierFingerprints": {
         "teleport-churn": "db31f8a32662df86d3e3fa4bf8c23dbd4bf5027ac94f23e94e314b237d51696c",
-        "dense-pbr": "e7adb288ab33fd8094fc9a23bc3adfee577d6f0779d628d9d33a3c9596ca66fa"
+        "dense-pbr": "e7adb288ab33fd8094fc9a23bc3adfee577d6f0779d628d9d33a3c9596ca66fa",
+        "region-crossing": "5c9f8c0f3a99259738a9886c250bc6499a18cc08f3de2935affa34210c46d5af"
       },
-      "reason": "Pending measured thermal stability baseline recalibration after unifying AndroidLoopbackMultiRegionGrid on CanonicalLoopbackEngine with canonical teleport-churn and dense-pbr geometry, mixed textureDimensions, and periodic terse updates."
+      "reason": "Pending measured thermal stability baseline recalibration after unifying AndroidLoopbackMultiRegionGrid on CanonicalLoopbackEngine with canonical teleport-churn, dense-pbr, and region-crossing geometry, mixed textureDimensions, and periodic terse updates."
     }
   },
   "defaults": {
