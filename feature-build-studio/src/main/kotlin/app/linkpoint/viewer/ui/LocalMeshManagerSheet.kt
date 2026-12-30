@@ -58,6 +58,7 @@ import app.linkpoint.core.scene.LocalMeshObjectRestore
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafReadGrantOwnership
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
@@ -76,6 +77,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UNDO_SNACKBAR_TIMEOUT_MS
 import app.linkpoint.viewer.ui.components.resolveUndoSnackbarTimeoutMs
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -84,8 +86,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /** Target category for applying a client-only Local Mesh override. */
 enum class LocalMeshTargetMode {
@@ -793,12 +793,16 @@ fun LocalMeshManagerSheet(
         ) {
             // Live target caption
             val targetCaption = when {
-                activeTarget != null && !activeTarget.subtitle.isNullOrBlank() -> viewerStringResource("world_local_mesh_target_caption_with_point", "Target: %1\$s (%2\$s)",
+                activeTarget != null && !activeTarget.subtitle.isNullOrBlank() -> viewerStringResource(
+                    "world_local_mesh_target_caption_with_point",
+                    "Target: %1\$s (%2\$s)",
                     activeTarget.displayName,
                     activeTarget.subtitle,
                 )
 
-                activeTarget != null -> viewerStringResource("world_local_mesh_target_caption", "Target: %1\$s (Local #%2\$s)",
+                activeTarget != null -> viewerStringResource(
+                    "world_local_mesh_target_caption",
+                    "Target: %1\$s (Local #%2\$s)",
                     activeTarget.displayName,
                     activeTarget.localId.toString(),
                 )
@@ -961,7 +965,9 @@ fun LocalMeshManagerSheet(
 
                     pendingRemoval?.let { pending ->
                         ThemedInlineStatusBanner(
-                            message = viewerStringResource("world_local_mesh_removed_status", "Removed %1\$s",
+                            message = viewerStringResource(
+                                "world_local_mesh_removed_status",
+                                "Removed %1\$s",
                                 pending.entry.displayName,
                             ),
                             tone = StatusBadgeTone.NEUTRAL,
@@ -1107,7 +1113,9 @@ private fun LocalMeshEntryCard(
     val highTris = entry.lodTriangleCounts[MeshLodTier.HIGH] ?: 0
     val formattedTris = LocaleFormatters.formatInteger(highTris)
     val statsLine = if (entry.isRigged) {
-        viewerStringResource("world_local_mesh_stats_rigged", "%1\$s tris · Rigged (%2\$s joints) · L\$0 local",
+        viewerStringResource(
+            "world_local_mesh_stats_rigged",
+            "%1\$s tris · Rigged (%2\$s joints) · L\$0 local",
             formattedTris,
             LocaleFormatters.formatInteger(entry.jointCount),
         )

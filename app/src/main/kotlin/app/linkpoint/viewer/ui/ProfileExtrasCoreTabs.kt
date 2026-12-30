@@ -1,10 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.material3.MaterialTheme
-
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier

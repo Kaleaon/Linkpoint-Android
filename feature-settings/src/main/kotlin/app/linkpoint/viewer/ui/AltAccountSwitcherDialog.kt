@@ -35,6 +35,7 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.biometricSavedAccountUnlockEnabled
 import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
@@ -52,7 +53,6 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
@@ -307,7 +307,9 @@ fun AltAccountSwitcherDialog(
         ConfirmDestructiveDialog(
             title = viewerStringResource("social_confirm_remove_account_title", "Remove Saved Account?"),
             message =
-            viewerStringResource("social_confirm_remove_account_message", "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
+            viewerStringResource(
+                "social_confirm_remove_account_message",
+                "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
                 profile.residentName,
                 gridLabel,
             ),

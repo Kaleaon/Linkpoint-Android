@@ -38,6 +38,7 @@ import app.linkpoint.viewer.addHudToolbarButton
 import app.linkpoint.viewer.data.HudToolbarDisplayMode
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.moveHudToolbarButtonDown
 import app.linkpoint.viewer.moveHudToolbarButtonUp
 import app.linkpoint.viewer.removeHudToolbarButton
@@ -62,7 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
@@ -283,7 +283,9 @@ fun HudToolbarToyboxSheetBody(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle(
-                    title = viewerStringResource("hud_toolbar_active_section_header", "ACTIVE ON %1\$s DOCK (%2\$d)",
+                    title = viewerStringResource(
+                        "hud_toolbar_active_section_header",
+                        "ACTIVE ON %1\$s DOCK (%2\$d)",
                         dockLabel.uppercase(),
                         activeSpecs.size,
                     ),
@@ -293,7 +295,9 @@ fun HudToolbarToyboxSheetBody(
                 )
                 if (isFull) {
                     Text(
-                        text = viewerStringResource("hud_toolbar_dock_capacity_full", "Full (%1\$d/%2\$d)",
+                        text = viewerStringResource(
+                            "hud_toolbar_dock_capacity_full",
+                            "Full (%1\$d/%2\$d)",
                             activeSpecs.size,
                             maxCapacity,
                         ),

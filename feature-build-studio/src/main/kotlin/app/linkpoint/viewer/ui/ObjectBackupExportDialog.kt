@@ -41,6 +41,7 @@ import app.linkpoint.core.scene.OxpExportSession
 import app.linkpoint.core.scene.ViewerSessionOxpExportAdapter
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -56,6 +57,8 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -67,9 +70,6 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Mobile modal dialog for auditing linkset export permissions and saving a Firestorm-compatible
@@ -382,7 +382,9 @@ fun ObjectBackupExportDialog(
                     if (report.inventoryLoadFailures.isNotEmpty()) {
                         val failedPrimNames = report.inventoryLoadFailures.joinToString(", ") { it.primName }
                         ThemedInlineStatusBanner(
-                            message = viewerStringResource("world_oxp_backup_inventory_load_warning", "Could not load task inventory for: %1\$s. Some contents may be missing.",
+                            message = viewerStringResource(
+                                "world_oxp_backup_inventory_load_warning",
+                                "Could not load task inventory for: %1\$s. Some contents may be missing.",
                                 failedPrimNames,
                             ),
                             tone = StatusBadgeTone.WARNING,
@@ -459,7 +461,9 @@ private fun OxpBackupSummaryCard(
                 )
             }
             Text(
-                text = viewerStringResource("world_oxp_backup_summary_counts", "%1\$d/%2\$d prims · %3\$d/%4\$d assets · %5\$d/%6\$d contents permitted",
+                text = viewerStringResource(
+                    "world_oxp_backup_summary_counts",
+                    "%1\$d/%2\$d prims · %3\$d/%4\$d assets · %5\$d/%6\$d contents permitted",
                     report.permittedPrims.size,
                     report.primEntries.size,
                     report.permittedAssets.size,
@@ -602,7 +606,9 @@ private fun OxpBackupProgressCard(progress: OxpExportProgress) {
             viewerStringResource("world_oxp_backup_phase_inventory", "Fetching contents: %1\$s", progress.activeLabel)
 
         OxpExportPhase.DOWNLOADING_ASSETS ->
-            viewerStringResource("world_oxp_backup_phase_downloading", "Downloading %1\$d/%2\$d: %3\$s",
+            viewerStringResource(
+                "world_oxp_backup_phase_downloading",
+                "Downloading %1\$d/%2\$d: %3\$s",
                 progress.downloadedAssetsCount.coerceAtLeast(1),
                 progress.totalAssetsCount.coerceAtLeast(1),
                 progress.activeLabel,
@@ -650,7 +656,9 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
         when (outcome) {
             is OxpExportOutcome.Completed -> {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("world_oxp_backup_completed_summary", "Saved %1\$d prims, %2\$d assets, and %3\$d contents to .oxp archive.",
+                    message = viewerStringResource(
+                        "world_oxp_backup_completed_summary",
+                        "Saved %1\$d prims, %2\$d assets, and %3\$d contents to .oxp archive.",
                         outcome.writeResult.primCount,
                         outcome.writeResult.assetCount,
                         outcome.writeResult.contentItemCount,
@@ -660,7 +668,9 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                 )
                 if (outcome.skippedAssetsCount > 0 || outcome.skippedContentsCount > 0) {
                     ThemedInlineStatusBanner(
-                        message = viewerStringResource("world_oxp_backup_completed_with_skips", "Excluded %1\$d restricted assets and %2\$d restricted content items.",
+                        message = viewerStringResource(
+                            "world_oxp_backup_completed_with_skips",
+                            "Excluded %1\$d restricted assets and %2\$d restricted content items.",
                             outcome.skippedAssetsCount,
                             outcome.skippedContentsCount,
                         ),
@@ -679,7 +689,9 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
 
             is OxpExportOutcome.Cancelled -> {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("world_oxp_backup_cancelled_summary", "Export cancelled (%1\$d of %2\$d assets downloaded).",
+                    message = viewerStringResource(
+                        "world_oxp_backup_cancelled_summary",
+                        "Export cancelled (%1\$d of %2\$d assets downloaded).",
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
                     ),
@@ -690,7 +702,9 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
 
             is OxpExportOutcome.Interrupted -> {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("world_oxp_backup_interrupted_summary", "Disconnected during export (%1\$d of %2\$d assets downloaded).",
+                    message = viewerStringResource(
+                        "world_oxp_backup_interrupted_summary",
+                        "Disconnected during export (%1\$d of %2\$d assets downloaded).",
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
                     ),
@@ -702,12 +716,16 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
             is OxpExportOutcome.LimitExceeded -> {
                 val maxMb = (outcome.maxBytes / (1024L * 1024L)).coerceAtLeast(1L)
                 val message = if (outcome.isEntryLimit) {
-                    viewerStringResource("world_oxp_backup_entry_limit_exceeded_summary", "Export stopped: %1\$s exceeds this device's %2\$d MB per-asset limit.",
+                    viewerStringResource(
+                        "world_oxp_backup_entry_limit_exceeded_summary",
+                        "Export stopped: %1\$s exceeds this device's %2\$d MB per-asset limit.",
                         outcome.assetLabel.orEmpty().ifBlank { "—" },
                         maxMb,
                     )
                 } else {
-                    viewerStringResource("world_oxp_backup_limit_exceeded_summary", "Export stopped: archive exceeded this device's %1\$d MB limit (%2\$d of %3\$d assets downloaded).",
+                    viewerStringResource(
+                        "world_oxp_backup_limit_exceeded_summary",
+                        "Export stopped: archive exceeded this device's %1\$d MB limit (%2\$d of %3\$d assets downloaded).",
                         maxMb,
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
@@ -726,12 +744,20 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                     cause is OxpCodecException -> cause.formatLocalized(context)
 
                     outcome.failedAssetsCount > 0 || outcome.failedContentsCount > 0 ->
-                        viewerStringResource("world_oxp_backup_failed_downloads_detail", "%1\$s; %2\$s.",
-                            viewerPluralStringResource("world_oxp_backup_failed_downloads_assets", "%1\$d asset failed to download", "%1\$d assets failed to download",
+                        viewerStringResource(
+                            "world_oxp_backup_failed_downloads_detail",
+                            "%1\$s; %2\$s.",
+                            viewerPluralStringResource(
+                                "world_oxp_backup_failed_downloads_assets",
+                                "%1\$d asset failed to download",
+                                "%1\$d assets failed to download",
                                 outcome.failedAssetsCount,
                                 outcome.failedAssetsCount,
                             ),
-                            viewerPluralStringResource("world_oxp_backup_failed_downloads_contents", "%1\$d content item failed to download", "%1\$d content items failed to download",
+                            viewerPluralStringResource(
+                                "world_oxp_backup_failed_downloads_contents",
+                                "%1\$d content item failed to download",
+                                "%1\$d content items failed to download",
                                 outcome.failedContentsCount,
                                 outcome.failedContentsCount,
                             ),
@@ -740,7 +766,9 @@ private fun OxpBackupOutcomeSection(outcome: OxpExportOutcome) {
                     else -> cause.toUserFacingError(context = context, logTag = "ObjectBackupExportDialog")
                 }
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("world_oxp_backup_failed_summary", "Export failed (%1\$d of %2\$d assets downloaded): %3\$s",
+                    message = viewerStringResource(
+                        "world_oxp_backup_failed_summary",
+                        "Export failed (%1\$d of %2\$d assets downloaded): %3\$s",
                         outcome.downloadedAssetsCount,
                         outcome.totalAssetsCount,
                         detail,

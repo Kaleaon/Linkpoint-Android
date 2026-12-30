@@ -54,6 +54,7 @@ import app.linkpoint.core.tools.ViewerGroupVerb
 import app.linkpoint.core.tools.ViewerUriAction
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -61,7 +62,6 @@ import app.linkpoint.viewer.theme.ResolvedKeywordAlertStyle
 import app.linkpoint.viewer.theme.searchHighlightColors
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /** Session-scoped reactive resident name map flow provided by `Root` for inline SLURL name tokens. */
 val LocalAvatarNamesFlow = staticCompositionLocalOf<StateFlow<Map<UUID, AvatarName>>?> { null }

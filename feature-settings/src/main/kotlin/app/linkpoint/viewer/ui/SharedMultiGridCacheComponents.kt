@@ -183,7 +183,9 @@ fun SharedCachedGridRow(
             }
             if (entry.preservedBytes > 0L) {
                 Text(
-                    text = viewerStringResource("settings_cache_cached_grids_preserved_label", "%1\$s preserved (not cleared)",
+                    text = viewerStringResource(
+                        "settings_cache_cached_grids_preserved_label",
+                        "%1\$s preserved (not cleared)",
                         AssetCacheManager.formatBytes(entry.preservedBytes),
                     ),
                     style = MaterialTheme.typography.labelSmall,
@@ -355,7 +357,9 @@ fun SharedClearCurrentGridDialog(
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
     val title = viewerStringResource("settings_cache_settings_clear_current_grid_title", "Clear cache for %1\$s?", activeGridLabel)
-    val message = viewerStringResource("settings_cache_settings_clear_current_grid_body", "This deletes cached sounds, streaming segments, textures, meshes, glTF PBR assets, animations, downloads, and snapshot thumbnails for %1\$s (%2\$s). Travel Journal entries, World Map photo pins, and other grids remain preserved.",
+    val message = viewerStringResource(
+        "settings_cache_settings_clear_current_grid_body",
+        "This deletes cached sounds, streaming segments, textures, meshes, glTF PBR assets, animations, downloads, and snapshot thumbnails for %1\$s (%2\$s). Travel Journal entries, World Map photo pins, and other grids remain preserved.",
         activeGridLabel,
         AssetCacheManager.formatBytes(reclaimableBytes),
     )
@@ -399,7 +403,9 @@ fun SharedClearAllGridsDialog(
     dismissTestTag: String = "confirm_destructive_dismiss",
 ) {
     val title = viewerStringResource("settings_cache_settings_clear_all_grids_title", "Clear caches for all grids?")
-    val message = viewerStringResource("settings_cache_settings_clear_all_grids_body", "This deletes cached assets, snapshot thumbnails, per-grid WebView profiles, and reclaimable shared caches across all grids (%1\$s total) and removes any legacy cache files. Travel Journal entries and World Map photo pins remain preserved.",
+    val message = viewerStringResource(
+        "settings_cache_settings_clear_all_grids_body",
+        "This deletes cached assets, snapshot thumbnails, per-grid WebView profiles, and reclaimable shared caches across all grids (%1\$s total) and removes any legacy cache files. Travel Journal entries and World Map photo pins remain preserved.",
         AssetCacheManager.formatBytes(totalReclaimableBytes),
     )
     if (isSessionConnected && onConfirmAndRelog != null) {
@@ -445,12 +451,16 @@ fun SharedClearGridDialog(
     val formattedSize = AssetCacheManager.formatBytes(target.reclaimableBytes)
     val title = viewerStringResource("settings_cache_settings_clear_current_grid_title", "Clear cache for %1\$s?", targetLabel)
     val message = if (target.isActive) {
-        viewerStringResource("settings_cache_settings_clear_current_grid_body", "This deletes cached sounds, streaming segments, textures, meshes, glTF PBR assets, animations, downloads, and snapshot thumbnails for %1\$s (%2\$s). Travel Journal entries, World Map photo pins, and other grids remain preserved.",
+        viewerStringResource(
+            "settings_cache_settings_clear_current_grid_body",
+            "This deletes cached sounds, streaming segments, textures, meshes, glTF PBR assets, animations, downloads, and snapshot thumbnails for %1\$s (%2\$s). Travel Journal entries, World Map photo pins, and other grids remain preserved.",
             targetLabel,
             formattedSize,
         )
     } else {
-        viewerStringResource("settings_cache_cached_grids_clear_inactive_body", "This deletes cached files and snapshot thumbnails stored on disk for %1\$s (%2\$s). Travel Journal entries, World Map photo pins, your active grid, and other cached grids remain intact.",
+        viewerStringResource(
+            "settings_cache_cached_grids_clear_inactive_body",
+            "This deletes cached files and snapshot thumbnails stored on disk for %1\$s (%2\$s). Travel Journal entries, World Map photo pins, your active grid, and other cached grids remain intact.",
             targetLabel,
             formattedSize,
         )

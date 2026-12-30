@@ -79,7 +79,7 @@ internal object AppFeatureSettingsHostBridge {
                 override fun rememberQrScannerLauncher(
                     onPayloadScanned: (PairingPayload) -> Unit,
                     onScanError: (String) -> Unit,
-                ): () -> Unit = rememberQrScannerLauncher(
+                ): () -> Unit = app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher(
                     onPayloadScanned = onPayloadScanned,
                     onScanError = onScanError,
                 )

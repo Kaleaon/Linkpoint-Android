@@ -157,7 +157,9 @@ fun VoiceShortcutsSettingsContent(
     val subtitle = when {
         !syncEnabled -> viewerStringResource("settings_voice_shortcuts_subtitle_paused", "Google Assistant · Dynamic sync paused")
 
-        summary.lastSyncedAtMs != null -> viewerStringResource("settings_voice_shortcuts_subtitle_synced", "Google Assistant · %1\$d dynamic synced",
+        summary.lastSyncedAtMs != null -> viewerStringResource(
+            "settings_voice_shortcuts_subtitle_synced",
+            "Google Assistant · %1\$d dynamic synced",
             summary.dynamicCount,
         )
 
@@ -166,7 +168,9 @@ fun VoiceShortcutsSettingsContent(
 
     val lastSyncedAtMs = summary.lastSyncedAtMs
     val statusCaption = when {
-        !syncEnabled -> viewerStringResource("settings_voice_shortcuts_status_paused", "Dynamic shortcut sync is paused · %1\$d static commands active",
+        !syncEnabled -> viewerStringResource(
+            "settings_voice_shortcuts_status_paused",
+            "Dynamic shortcut sync is paused · %1\$d static commands active",
             summary.staticCount,
         )
 
@@ -182,14 +186,18 @@ fun VoiceShortcutsSettingsContent(
                     DateUtils.FORMAT_ABBREV_RELATIVE,
                 ).toString()
             }
-            viewerStringResource("settings_voice_shortcuts_status_synced", "Last synced %1\$s · %2\$d static, %3\$d dynamic",
+            viewerStringResource(
+                "settings_voice_shortcuts_status_synced",
+                "Last synced %1\$s · %2\$d static, %3\$d dynamic",
                 relativeTime,
                 summary.staticCount,
                 summary.dynamicCount,
             )
         }
 
-        else -> viewerStringResource("settings_voice_shortcuts_status_never", "Not synced yet · %1\$d static commands ready",
+        else -> viewerStringResource(
+            "settings_voice_shortcuts_status_never",
+            "Not synced yet · %1\$d static commands ready",
             summary.staticCount,
         )
     }
@@ -372,7 +380,9 @@ fun VoiceShortcutsSettingsContent(
                                     iconContainerColor = innerCs.secondaryContainer,
                                     iconTint = innerCs.onSecondaryContainer,
                                     title = item.title,
-                                    phrase = viewerStringResource("settings_voice_shortcuts_phrase_routine", "Hey Google, run %1\$s in Linkpoint",
+                                    phrase = viewerStringResource(
+                                        "settings_voice_shortcuts_phrase_routine",
+                                        "Hey Google, run %1\$s in Linkpoint",
                                         item.title,
                                     ),
                                     badgeLabel = if (confirmRoutines) {
@@ -390,7 +400,9 @@ fun VoiceShortcutsSettingsContent(
                                     iconContainerColor = innerCs.tertiaryContainer,
                                     iconTint = innerCs.onTertiaryContainer,
                                     title = item.title,
-                                    phrase = viewerStringResource("settings_voice_shortcuts_phrase_landmark", "Hey Google, go to %1\$s in Linkpoint",
+                                    phrase = viewerStringResource(
+                                        "settings_voice_shortcuts_phrase_landmark",
+                                        "Hey Google, go to %1\$s in Linkpoint",
                                         item.title,
                                     ),
                                     badgeLabel = viewerStringResource("settings_voice_shortcuts_badge_landmark", "Landmark"),

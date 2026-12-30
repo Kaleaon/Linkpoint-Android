@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioBuildConflictResolution
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -31,9 +32,8 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 
 data class OfflineStudioOutboxQueueRequest(
     val projectName: String,
@@ -132,7 +132,10 @@ fun OfflineStudioOutboxQueueDialog(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
-                text = viewerPluralStringResource("world_build_rez_studio_plan_prim_count", "%1\$d prim", "%1\$d prims",
+                text = viewerPluralStringResource(
+                    "world_build_rez_studio_plan_prim_count",
+                    "%1\$d prim",
+                    "%1\$d prims",
                     primCount,
                     primCount,
                 ),

@@ -428,6 +428,7 @@ object FrostedCalibrationScanner {
         for (i in rangeStart..rangeEnd) {
             when (sanitized[i]) {
                 '{' -> stack.addLast(i)
+
                 '}' -> if (stack.isNotEmpty()) {
                     spans += BraceSpan(stack.removeLast(), i)
                 }
@@ -450,9 +451,13 @@ object FrostedCalibrationScanner {
         while (i < closeParen) {
             when (sanitized[i]) {
                 '(' -> parenDepth++
+
                 ')' -> parenDepth--
+
                 '{' -> braceDepth++
+
                 '}' -> braceDepth--
+
                 ',' -> if (parenDepth == 0 && braceDepth == 0) {
                     args += argStart to i
                     argStart = i + 1

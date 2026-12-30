@@ -349,7 +349,6 @@ private fun GroupRoleCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()

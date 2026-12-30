@@ -31,6 +31,7 @@ import app.linkpoint.viewer.ClearHistoryResult
 import app.linkpoint.viewer.ClearHistoryScope
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.clearSelectedHistory
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.loadClearHistorySnapshot
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -45,11 +46,10 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Default checked categories when opening Clear History.
@@ -232,7 +232,10 @@ fun ClearHistorySheet(
 
                             selectedCount == 0 -> viewerStringResource("settings_clear_history_confirm_none", "Clear Selected")
 
-                            else -> viewerPluralStringResource("settings_clear_history_confirm_categories", "Clear %1\$d Category", "Clear %1\$d Categories",
+                            else -> viewerPluralStringResource(
+                                "settings_clear_history_confirm_categories",
+                                "Clear %1\$d Category",
+                                "Clear %1\$d Categories",
                                 selectedCount,
                                 selectedCount,
                             )
@@ -277,7 +280,10 @@ fun ClearHistorySheet(
                 category = ClearHistoryCategory.TELEPORT_HISTORY,
                 title = viewerStringResource("settings_clear_history_cat_teleports", "Teleport History"),
                 summary = null,
-                trailingText = viewerPluralStringResource("settings_clear_history_count_locations", "%1\$,d location", "%1\$,d locations",
+                trailingText = viewerPluralStringResource(
+                    "settings_clear_history_count_locations",
+                    "%1\$,d location",
+                    "%1\$,d locations",
                     snapshot.teleportHistoryCount,
                     snapshot.teleportHistoryCount,
                 ),
@@ -294,7 +300,10 @@ fun ClearHistorySheet(
                 category = ClearHistoryCategory.SYSTEM_SEARCH_INDEX,
                 title = viewerStringResource("settings_clear_history_cat_search_index", "System Search Index"),
                 summary = null,
-                trailingText = viewerPluralStringResource("settings_clear_history_count_items", "%1\$,d item", "%1\$,d items",
+                trailingText = viewerPluralStringResource(
+                    "settings_clear_history_count_items",
+                    "%1\$,d item",
+                    "%1\$,d items",
                     snapshot.systemSearchIndexCount,
                     snapshot.systemSearchIndexCount,
                 ),
@@ -311,7 +320,10 @@ fun ClearHistorySheet(
                 category = ClearHistoryCategory.CHAT_IM_LOGS,
                 title = viewerStringResource("settings_clear_history_cat_chat_logs", "Chat & IM Logs"),
                 summary = viewerStringResource("settings_clear_history_sub_active_account", "Active account"),
-                trailingText = viewerPluralStringResource("settings_clear_history_count_messages", "%1\$,d message", "%1\$,d messages",
+                trailingText = viewerPluralStringResource(
+                    "settings_clear_history_count_messages",
+                    "%1\$,d message",
+                    "%1\$,d messages",
                     snapshot.chatLogMessageCount,
                     snapshot.chatLogMessageCount,
                 ),
@@ -328,7 +340,10 @@ fun ClearHistorySheet(
                 category = ClearHistoryCategory.LINDEN_TRANSACTIONS,
                 title = viewerStringResource("settings_clear_history_cat_linden_tx", "Linden Transaction History"),
                 summary = viewerStringResource("settings_clear_history_sub_active_account", "Active account"),
-                trailingText = viewerPluralStringResource("settings_clear_history_count_entries", "%1\$,d entry", "%1\$,d entries",
+                trailingText = viewerPluralStringResource(
+                    "settings_clear_history_count_entries",
+                    "%1\$,d entry",
+                    "%1\$,d entries",
                     snapshot.lindenTransactionCount,
                     snapshot.lindenTransactionCount,
                 ),
@@ -359,7 +374,10 @@ fun ClearHistorySheet(
                 category = ClearHistoryCategory.SAVED_PASSWORDS,
                 title = viewerStringResource("settings_clear_history_cat_saved_passwords", "Saved Passwords"),
                 summary = viewerStringResource("settings_clear_history_sub_saved_passwords", "All grids · unchecked by default"),
-                trailingText = viewerPluralStringResource("settings_clear_history_count_accounts", "%1\$,d account", "%1\$,d accounts",
+                trailingText = viewerPluralStringResource(
+                    "settings_clear_history_count_accounts",
+                    "%1\$,d account",
+                    "%1\$,d accounts",
                     snapshot.savedPasswordCount,
                     snapshot.savedPasswordCount,
                 ),

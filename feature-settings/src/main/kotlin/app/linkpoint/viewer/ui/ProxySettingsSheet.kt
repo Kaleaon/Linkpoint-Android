@@ -51,8 +51,8 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlinx.coroutines.launch
 
 private sealed class ProxyStatusBanner {
     data class Running(val text: String) : ProxyStatusBanner()
@@ -67,7 +67,9 @@ private sealed class ProxyStatusBanner {
 fun proxyRoutingStatusSummary(config: ProxyConfig): String = when {
     config.socks5Enabled && config.httpEnabled &&
         config.socks5Host.isNotBlank() && config.httpHost.isNotBlank() ->
-        viewerStringResource("settings_proxy_status_socks5_and_http", "SOCKS5 UDP (%1\$s:%2\$d) + HTTP (%3\$s:%4\$d)",
+        viewerStringResource(
+            "settings_proxy_status_socks5_and_http",
+            "SOCKS5 UDP (%1\$s:%2\$d) + HTTP (%3\$s:%4\$d)",
             config.socks5Host,
             config.socks5Port,
             config.httpHost,

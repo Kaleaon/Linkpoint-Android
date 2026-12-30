@@ -47,6 +47,7 @@ import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
@@ -66,9 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlin.math.roundToInt
 
 private const val SCALE_STEP = 0.05f
 private const val PADDING_STEP = 0.02f
@@ -1430,7 +1430,8 @@ private fun HudOverlayLayoutPreview(
     val visibleClusterCount = Hud2dClusterId.entries.count {
         isPreviewClusterVisible(it, visibility, isDesktopViewport = isDesktopViewport)
     }
-    val previewCd = viewerStringResource("hud_layout_preview_cd", "%1\$s HUD overlay layout preview (visible: %2\$d/%7\$d), scale %3\$d%%, padding horizontal %4\$d%%, top %5\$d%%, bottom %6\$d%%",
+    val previewCd = viewerStringResource(
+        "hud_layout_preview_cd", "%1\$s HUD overlay layout preview (visible: %2\$d/%7\$d), scale %3\$d%%, padding horizontal %4\$d%%, top %5\$d%%, bottom %6\$d%%",
         orientationLabel,
         visibleClusterCount,
         settings.globalScalePercent,

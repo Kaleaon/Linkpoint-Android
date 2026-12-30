@@ -62,6 +62,7 @@ import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.ChatConversationKey
 import app.linkpoint.viewer.ChatNavigationStateStore
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -71,7 +72,6 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 enum class TranscriptSearchField {
     SENDER,
@@ -500,7 +500,10 @@ fun InlineTranscriptSearchBar(
 
         !hasMatches -> viewerStringResource("chat_inline_search_no_matches_announcement", "No matches found")
 
-        else -> viewerPluralStringResource("chat_inline_search_match_announcement", "Match %1\$d of %2\$d", "Match %1\$d of %2\$d",
+        else -> viewerPluralStringResource(
+            "chat_inline_search_match_announcement",
+            "Match %1\$d of %2\$d",
+            "Match %1\$d of %2\$d",
             totalMatches,
             activeMatchIndex + 1,
             totalMatches,

@@ -50,6 +50,7 @@ import app.linkpoint.viewer.data.captureSettingsSnapshot
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.data.restoreSettingsRollback
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -68,13 +69,12 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Categorized settings backup, previewed selective restore, and scoped/global reset panel
@@ -468,7 +468,9 @@ fun BackupRestoreResetSection(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = viewerStringResource("settings_backup_restore_sheet_meta", "App v%1\$s · Exported %2\$s · Schema v%3\$d",
+                    text = viewerStringResource(
+                        "settings_backup_restore_sheet_meta",
+                        "App v%1\$s · Exported %2\$s · Schema v%3\$d",
                         doc.appVersion.ifBlank { "—" },
                         doc.exportedAtUtc.ifBlank { "—" },
                         doc.schemaVersion,

@@ -571,7 +571,6 @@ internal fun DesktopMenuBar(
             glassAlpha = ColorContrast.LIQUID_GLASS_TOPBAR_ALPHA,
             refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
         ) {
-            val contentCs = MaterialTheme.colorScheme
             Column(modifier = Modifier.fillMaxWidth()) {
                 BoxWithConstraints(
                     modifier = Modifier
@@ -650,7 +649,7 @@ internal fun DesktopMenuBar(
                     ArtDecoRuleHeaderDivider(
                         modifier = Modifier.testTag("desktop_menu_bar_art_deco_divider"),
                         metallic = lp.metallic,
-                        fallbackAccent = contentCs.primary,
+                        fallbackAccent = MaterialTheme.colorScheme.primary,
                         showSteppedTicks = true,
                         surfaceBackground = barContainerColor,
                     )
@@ -1620,9 +1619,7 @@ internal fun DesktopTaskbar(
                         surfaceBackground = barContainerColor,
                     )
                 }
-                BoxWithConstraints(
-                    modifier = innerContentModifier,
-                ) {
+                BoxWithConstraints(modifier = innerContentModifier) {
                     DesktopTaskbarChatAnnouncements(chatController)
                     val fontScale = currentEffectiveFontScale()
                     val taskbarVerticalPadding = 2.dp

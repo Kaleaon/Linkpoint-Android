@@ -55,6 +55,7 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.SleepTimerState
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.CardStyle
@@ -77,7 +78,6 @@ import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.ui.resolveShellRuleWidth
 import java.net.URI
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 private const val PARCEL_AUDIO_BAR_FROSTED_ALPHA = 0.86f
 private const val PARCEL_AUDIO_BAR_FROSTED_REFRACTION = 0.65f

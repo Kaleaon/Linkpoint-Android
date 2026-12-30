@@ -51,6 +51,7 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
@@ -84,6 +85,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -93,9 +96,6 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 const val SETTINGS_BRAND_HEADER_KEY = "settings_brand_header"
 const val SETTINGS_APPEARANCE_PANEL_KEY = "settings_appearance_panel"
@@ -500,7 +500,9 @@ fun SettingsScreen(
     val graphicsBaseLabel = if (matchingGraphicsPreset != null) {
         stringResource(graphicsPresetLabelResId(matchingGraphicsPreset))
     } else {
-        viewerStringResource("settings_graphics_subtitle_custom", "Custom (~%1\$s)",
+        viewerStringResource(
+            "settings_graphics_subtitle_custom",
+            "Custom (~%1\$s)",
             stringResource(graphicsPresetLabelResId(nearestGraphicsPreset)),
         )
     }
@@ -567,13 +569,18 @@ fun SettingsScreen(
 
         lovenseStatus.panicStopped -> viewerStringResource("settings_lovense_subtitle_paused", "Paused · Panic stop active")
 
-        lovenseStatus.toys.isNotEmpty() -> viewerPluralStringResource("settings_lovense_subtitle_toys", "%1\$d toy · Cap %2\$d/20", "%1\$d toys · Cap %2\$d/20",
+        lovenseStatus.toys.isNotEmpty() -> viewerPluralStringResource(
+            "settings_lovense_subtitle_toys",
+            "%1\$d toy · Cap %2\$d/20",
+            "%1\$d toys · Cap %2\$d/20",
             lovenseStatus.toys.size,
             lovenseStatus.toys.size,
             lovenseConfig.intensityCap,
         )
 
-        else -> viewerStringResource("settings_lovense_subtitle_enabled", "Enabled · %1\$s · Cap %2\$d/20",
+        else -> viewerStringResource(
+            "settings_lovense_subtitle_enabled",
+            "Enabled · %1\$s · Cap %2\$d/20",
             lovenseConfig.host,
             lovenseConfig.intensityCap,
         )
@@ -852,7 +859,9 @@ fun SettingsScreen(
                                         AppLocaleController.resolveSystemLocale(context)
                                     }
                                     val activeLanguageSummary = if (appLanguageTag.isBlank()) {
-                                        viewerStringResource("settings_language_system_default_summary", "System default (%1\$s)",
+                                        viewerStringResource(
+                                            "settings_language_system_default_summary",
+                                            "System default (%1\$s)",
                                             AppLanguages.systemDefaultNativeName(systemLocale),
                                         )
                                     } else {
@@ -1410,7 +1419,9 @@ fun SettingsScreen(
                                             }
                                             if (lovenseStatus.toys.isNotEmpty()) {
                                                 ThemedSectionTitle(
-                                                    viewerStringResource("settings_lovense_discovered_toys_header", "Discovered Toys (%1\$d)",
+                                                    viewerStringResource(
+                                                        "settings_lovense_discovered_toys_header",
+                                                        "Discovered Toys (%1\$d)",
                                                         lovenseStatus.toys.size,
                                                     ),
                                                 )
@@ -1424,7 +1435,9 @@ fun SettingsScreen(
                                                         }
                                                     Text(
                                                         text =
-                                                        viewerStringResource("settings_lovense_toy_item", "• %1\$s (%2\$s, Battery: %3\$s)",
+                                                        viewerStringResource(
+                                                            "settings_lovense_toy_item",
+                                                            "• %1\$s (%2\$s, Battery: %3\$s)",
                                                             toy.displayName,
                                                             stateLabel,
                                                             bat,
@@ -1436,7 +1449,9 @@ fun SettingsScreen(
                                             }
                                             if (lovenseConfig.trustedOwners.isNotEmpty()) {
                                                 ThemedSectionTitle(
-                                                    viewerStringResource("settings_lovense_trusted_owners_header", "Trusted Owners (%1\$d)",
+                                                    viewerStringResource(
+                                                        "settings_lovense_trusted_owners_header",
+                                                        "Trusted Owners (%1\$d)",
                                                         lovenseConfig.trustedOwners.size,
                                                     ),
                                                 )
@@ -1571,7 +1586,9 @@ fun SettingsScreen(
                                             if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS) {
                                                 Text(
                                                     text =
-                                                    viewerStringResource("settings_rlva_trusted_owners_header", "Trusted Owner UUIDs (%1\$d)",
+                                                    viewerStringResource(
+                                                        "settings_rlva_trusted_owners_header",
+                                                        "Trusted Owner UUIDs (%1\$d)",
                                                         rlvaTrustedOwners.size,
                                                     ),
                                                     style = MaterialTheme.typography.labelMedium,
@@ -1666,7 +1683,9 @@ fun SettingsScreen(
                                                                     Icon(
                                                                         imageVector = LinkpointIcons.Action.Trash,
                                                                         contentDescription =
-                                                                        viewerStringResource("settings_rlva_remove_trusted_owner_cd", "Remove trusted owner %1\$s",
+                                                                        viewerStringResource(
+                                                                            "settings_rlva_remove_trusted_owner_cd",
+                                                                            "Remove trusted owner %1\$s",
                                                                             ownerId.toString(),
                                                                         ),
                                                                     )
@@ -1677,7 +1696,9 @@ fun SettingsScreen(
                                                 }
                                             }
                                             Text(
-                                                text = viewerStringResource("settings_rlva_trust_policy_summary", "Trust policy: %1\$s",
+                                                text = viewerStringResource(
+                                                    "settings_rlva_trust_policy_summary",
+                                                    "Trust policy: %1\$s",
                                                     rlvaPresetDisplayName(rlvaTrustPolicy.preset),
                                                 ),
                                                 style = MaterialTheme.typography.bodySmall,
@@ -1698,7 +1719,10 @@ fun SettingsScreen(
                                                     if (showRlvaAudit) {
                                                         viewerStringResource("settings_rlva_hide_safety_hub", "Hide RLVa Safety Hub")
                                                     } else {
-                                                        viewerPluralStringResource("settings_rlva_open_safety_hub", "Open RLVa Safety Hub (%1\$d active)", "Open RLVa Safety Hub (%1\$d active)",
+                                                        viewerPluralStringResource(
+                                                            "settings_rlva_open_safety_hub",
+                                                            "Open RLVa Safety Hub (%1\$d active)",
+                                                            "Open RLVa Safety Hub (%1\$d active)",
                                                             rlvaRestrictions.size,
                                                             rlvaRestrictions.size,
                                                         )

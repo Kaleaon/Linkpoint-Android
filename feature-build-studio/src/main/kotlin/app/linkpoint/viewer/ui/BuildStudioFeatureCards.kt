@@ -35,8 +35,8 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 @Composable
 fun BuildStudioPathfindingLinksetCard(
