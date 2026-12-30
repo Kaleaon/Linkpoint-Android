@@ -351,6 +351,10 @@ class GlesWorldRenderer(
 
     @Volatile override var shadowDetail: Int = 1
 
+    /** User shadow detail, hard-gated to 0 where shadow mapping cannot run. */
+    internal val effectiveShadowDetail: Int
+        get() = if (softwareRendererCaps.allowShadowMaps) shadowDetail else 0
+
     @Volatile override var shadowResolutionScale: Float = 1f
 
     @Volatile override var glowOn: Boolean = true
