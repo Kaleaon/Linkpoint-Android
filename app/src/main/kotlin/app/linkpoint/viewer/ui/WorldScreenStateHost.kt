@@ -205,6 +205,8 @@ internal data class WorldHudLayoutMetrics(
     ),
     val defaultSlotOccupancy: WorldHudDefaultSlotOccupancy = WorldHudDefaultSlotOccupancy.ALL_DEFAULT,
     val showArPassthroughHud: Boolean = false,
+    val topLeadingChromeClearanceDp: Dp = 0.dp,
+    val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
