@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.world
 
-import androidx.annotation.StringRes
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
@@ -30,6 +29,7 @@ import app.linkpoint.core.tools.RlvaVisionSphereState
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
+import app.linkpoint.viewer.world.shared.ProjectedPointAtBeam
 import app.linkpoint.viewer.world.shared.ProjectedScriptErrorBadge
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
@@ -52,6 +52,9 @@ private val DefaultEmptyScriptErrorBadgesState: StateFlow<List<ProjectedScriptEr
 private val DefaultEmptyLookAtCrosshairsState: StateFlow<List<ProjectedLookAtCrosshair>> =
     MutableStateFlow<List<ProjectedLookAtCrosshair>>(emptyList()).asStateFlow()
 
+private val DefaultEmptyPointAtBeamsState: StateFlow<List<ProjectedPointAtBeam>> =
+    MutableStateFlow<List<ProjectedPointAtBeam>>(emptyList()).asStateFlow()
+
 private val DefaultInactiveGizmoState: StateFlow<ProjectedGizmoState> =
     MutableStateFlow(ProjectedGizmoState.INACTIVE).asStateFlow()
 
@@ -64,38 +67,16 @@ private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
 private val DefaultVisionSphere3dDepthActiveState: StateFlow<Boolean> =
     MutableStateFlow(false).asStateFlow()
 
-/**
- * Resolved native Filament graphics backend API active in [WorldRenderer].
- */
-enum class FilamentBackendApi(
-    val label: String,
-    val engineLabel: String,
-    @param:StringRes val labelRes: Int,
-    @param:StringRes val engineLabelRes: Int,
-) {
-    VULKAN(
-        label = "Vulkan",
-        engineLabel = "Filament (Vulkan)",
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_FILAMENT_BACKEND_API_VULKAN),
-        engineLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_FILAMENT_BACKEND_API_VULKAN_ENGINE_LABEL),
-    ),
-    OPENGL_ES(
-        label = "OpenGL ES",
-        engineLabel = "Filament (OpenGL ES)",
-        labelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_FILAMENT_BACKEND_API_OPENGL_ES),
-        engineLabelRes = WorldHostBridge.stringRes(WorldStringKey.ENUM_FILAMENT_BACKEND_API_OPENGL_ES_ENGINE_LABEL),
-    ),
-    ;
+/** Maps [FilamentBackendApi] to Filament's native [Engine.Backend]. */
+fun FilamentBackendApi.toEngineBackend(): Engine.Backend = when (this) {
+    FilamentBackendApi.VULKAN -> Engine.Backend.VULKAN
+    FilamentBackendApi.OPENGL_ES -> Engine.Backend.OPENGL
+}
 
-    fun toEngineBackend(): Engine.Backend = when (this) {
-        VULKAN -> Engine.Backend.VULKAN
-        OPENGL_ES -> Engine.Backend.OPENGL
-    }
-
-    fun toMaterialTargetApi(): MaterialTargetApi = when (this) {
-        VULKAN -> MaterialTargetApi.VULKAN
-        OPENGL_ES -> MaterialTargetApi.OPENGL
-    }
+/** Maps [FilamentBackendApi] to [MaterialTargetApi] for mobile material compilation. */
+fun FilamentBackendApi.toMaterialTargetApi(): MaterialTargetApi = when (this) {
+    FilamentBackendApi.VULKAN -> MaterialTargetApi.VULKAN
+    FilamentBackendApi.OPENGL_ES -> MaterialTargetApi.OPENGL
 }
 
 /**
@@ -329,6 +310,9 @@ interface WorldRenderEngine :
     var showLookAtLines: Boolean
         get() = false
         set(_) {}
+    var showSelectionBeam: Boolean
+        get() = true
+        set(_) {}
     var showChatBubbleLabels: Boolean
     var allowChatBubbleLabels: Boolean
     var showObjectChatBubbleLabels: Boolean
@@ -363,6 +347,8 @@ interface WorldRenderEngine :
         get() = DefaultEmptyScriptErrorBadgesState
     val projectedLookAtCrosshairs: StateFlow<List<ProjectedLookAtCrosshair>>
         get() = DefaultEmptyLookAtCrosshairsState
+    val projectedPointAtBeams: StateFlow<List<ProjectedPointAtBeam>>
+        get() = DefaultEmptyPointAtBeamsState
     val projectedGizmoState: StateFlow<ProjectedGizmoState>
         get() = DefaultInactiveGizmoState
     val hoveredWorldTarget: StateFlow<ViewportHoverTarget?>

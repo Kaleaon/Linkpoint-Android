@@ -17,6 +17,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -29,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1207,5 +1213,324 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertTextContains("Bottom Right", substring = true)
+    }
+
+    @Test
+    fun budgetMeterExposesDeterminateProgressPoliteWarningAndNoClipAt200PercentFontScale() {
+        var wornCount by mutableStateOf(12)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.width(320.dp)) {
+                        AttachmentBudgetMeter(wornCount = wornCount)
+                    }
+                }
+            }
+        }
+
+        // Normal state (12/38): determinate ProgressBarRangeInfo, no liveRegion announcement yet.
+        val normalBarConfig = composeRule.onNodeWithTag("outfits_attachment_budget_bar")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config
+        val normalRange = requireNotNull(normalBarConfig.getOrNull(SemanticsProperties.ProgressBarRangeInfo))
+        assertEquals(ProgressBarRangeInfo(current = 12f / 38f, range = 0f..1f), normalRange)
+        val normalStatusConfig = composeRule.onNodeWithTag("outfits_attachment_budget_status")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config
+        assertNull(normalStatusConfig.getOrNull(SemanticsProperties.LiveRegion))
+
+        // Warning state (36/38): polite liveRegion activates and neither label visually overflows at 2.0x font scale.
+        composeRule.runOnIdle { wornCount = 36 }
+        val warningRange = requireNotNull(
+            composeRule.onNodeWithTag("outfits_attachment_budget_bar")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(ProgressBarRangeInfo(current = 36f / 38f, range = 0f..1f), warningRange)
+        val warningStatusNode = composeRule.onNodeWithTag("outfits_attachment_budget_status")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            warningStatusNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        // Full state (38/38): polite liveRegion stays active and full labels do not clip at 2.0x font scale.
+        composeRule.runOnIdle { wornCount = 38 }
+        val fullRange = requireNotNull(
+            composeRule.onNodeWithTag("outfits_attachment_budget_bar")
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+        )
+        assertEquals(ProgressBarRangeInfo(current = 1f, range = 0f..1f), fullRange)
+
+        val meterNode = composeRule.onNodeWithTag("outfits_attachment_budget_meter").fetchSemanticsNode()
+        val countNode = composeRule.onNodeWithTag("outfits_attachment_budget_count")
+            .assertIsDisplayed()
+            .assertTextContains("38 / 38 Attachments", substring = false)
+            .fetchSemanticsNode()
+        val fullStatusNode = composeRule.onNodeWithTag("outfits_attachment_budget_status")
+            .assertIsDisplayed()
+            .assertTextContains("Limit Reached", substring = false)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            fullStatusNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        val countLayouts = mutableListOf<TextLayoutResult>()
+        val countLayoutAction = requireNotNull(countNode.config.getOrNull(SemanticsActions.GetTextLayoutResult))
+        assertTrue(countLayoutAction.action?.invoke(countLayouts) == true)
+        assertTrue(countLayouts.isNotEmpty())
+        val countLayout = countLayouts.first()
+        assertFalse(
+            "Budget count label must not ellipsize at 200% font scale",
+            countLayout.isLineEllipsized(countLayout.lineCount - 1),
+        )
+        assertFalse(
+            "Budget count label must not overflow vertically at 200% font scale",
+            countLayout.didOverflowHeight,
+        )
+
+        val statusLayouts = mutableListOf<TextLayoutResult>()
+        val statusLayoutAction = requireNotNull(fullStatusNode.config.getOrNull(SemanticsActions.GetTextLayoutResult))
+        assertTrue(statusLayoutAction.action?.invoke(statusLayouts) == true)
+        assertTrue(statusLayouts.isNotEmpty())
+        val statusLayout = statusLayouts.first()
+        assertFalse(
+            "Budget status label must not ellipsize at 200% font scale",
+            statusLayout.isLineEllipsized(statusLayout.lineCount - 1),
+        )
+        assertFalse(
+            "Budget status label must not overflow vertically at 200% font scale",
+            statusLayout.didOverflowHeight,
+        )
+
+        val barNode = composeRule.onNodeWithTag("outfits_attachment_budget_bar").fetchSemanticsNode()
+        assertTrue(
+            "Budget count label right edge must stay within meter bounds",
+            countNode.boundsInRoot.right <= meterNode.boundsInRoot.right + 1f,
+        )
+        assertTrue(
+            "Budget status label right edge must stay within meter bounds",
+            fullStatusNode.boundsInRoot.right <= meterNode.boundsInRoot.right + 1f,
+        )
+        assertTrue(
+            "Budget header labels must be placed above ThemedLinearTrack",
+            barNode.boundsInRoot.top >= countNode.boundsInRoot.bottom - 1f &&
+                barNode.boundsInRoot.top >= fullStatusNode.boundsInRoot.bottom - 1f,
+        )
+    }
+
+    @Test
+    fun occupancyCardsExposeHeadingsHudExpandableStateAndPoliteExpandedPanel() {
+        val hudId = UUID.fromString("40000000-0000-4000-8000-000000000001")
+        val handId = UUID.fromString("40000000-0000-4000-8000-000000000002")
+        val unknownId = UUID.fromString("40000000-0000-4000-8000-000000000003")
+
+        val snapshot = buildSnapshot(
+            entriesByPoint = mapOf(
+                AttachmentPoint.HUD_TOP_RIGHT to listOf(
+                    OccupiedAttachmentEntry(itemId = hudId, name = "A11y Radar HUD"),
+                ),
+                RIGHT_HAND_ID to listOf(
+                    OccupiedAttachmentEntry(itemId = handId, name = "A11y Watch"),
+                ),
+            ),
+            unknownPointItems = listOf(
+                OccupiedAttachmentEntry(itemId = unknownId, name = "Legacy Unknown Item"),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    AttachmentSlotsOccupancySection(
+                        snapshot = snapshot,
+                        canMutate = true,
+                        onMoveItemToFreeSlot = {},
+                        onDetachItem = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        // Card titles expose SemanticsProperties.Heading.
+        val hudTitleNode = composeRule.onNodeWithText("HUD Anchors (1 of 8 used)", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(hudTitleNode.config.getOrNull(SemanticsProperties.Heading))
+
+        val regionTitleNode = composeRule.onNodeWithText("Arms & Hands", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(regionTitleNode.config.getOrNull(SemanticsProperties.Heading))
+
+        val otherTitleNode = composeRule.onNodeWithText("Unassigned", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(otherTitleNode.config.getOrNull(SemanticsProperties.Heading))
+
+        // Unoccupied HUD cell does NOT expose expandable stateDescription.
+        val unoccupiedCellNode = composeRule.onNodeWithTag("hud_anchor_cell_${AttachmentPoint.HUD_TOP_LEFT}")
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .fetchSemanticsNode()
+        assertNull(unoccupiedCellNode.config.getOrNull(SemanticsProperties.StateDescription))
+
+        // Occupied HUD cell exposes Collapsed -> Expanded -> Collapsed stateDescription, and expanded panel is polite liveRegion.
+        val occupiedCellTag = "hud_anchor_cell_${AttachmentPoint.HUD_TOP_RIGHT}"
+        val expandedPanelTag = "hud_anchor_expanded_${AttachmentPoint.HUD_TOP_RIGHT}"
+        assertEquals(
+            "Collapsed",
+            composeRule.onNodeWithTag(occupiedCellTag)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+
+        composeRule.onNodeWithTag(occupiedCellTag).performClick()
+        assertEquals(
+            "Expanded",
+            composeRule.onNodeWithTag(occupiedCellTag)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+        assertEquals(
+            LiveRegionMode.Polite,
+            composeRule.onNodeWithTag(expandedPanelTag)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        composeRule.onNodeWithTag(occupiedCellTag).performClick()
+        assertEquals(
+            "Collapsed",
+            composeRule.onNodeWithTag(occupiedCellTag)
+                .fetchSemanticsNode()
+                .config
+                .getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    @Test
+    fun conflictResolverRlvaBlockBannersExposeAssertiveLiveRegion() {
+        val watchId = UUID.fromString("40000000-0000-4000-8000-000000000011")
+        val displaced = listOf(OccupiedAttachmentEntry(itemId = watchId, name = "Gold Watch"))
+        val snapshot = buildSnapshot(mapOf(RIGHT_HAND_ID to displaced))
+        val preview = AttachConflictPreview(
+            item = sampleItem(),
+            resolvedTargetId = sampleItem().id,
+            targetPointId = RIGHT_HAND_ID,
+            targetPointName = "Right Hand",
+            add = false,
+            currentWornCount = 1,
+            projectedWornCount = 1,
+            alreadyWorn = false,
+            displacedItems = displaced,
+            exceedsAttachmentCap = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentConflictResolverSheet(
+                    preview = preview,
+                    currentSnapshot = snapshot,
+                    canMutate = true,
+                    addStackBlockReason = "Blocked by RLVa (@addattach)",
+                    replaceBlockReason = "Blocked by RLVa (@detach)",
+                    onDismiss = {},
+                    onAddStack = {},
+                    onPickFreeSlot = {},
+                    onConfirmReplace = {},
+                    onDetachWornItem = { _, _ -> },
+                    onRetryAttach = {},
+                )
+            }
+        }
+
+        val addStackBanner = composeRule.onNodeWithTag("conflict_action_add_stack_block_reason")
+            .assertIsDisplayed()
+            .assertTextContains("Blocked by RLVa (@addattach)", substring = true)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            addStackBanner.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        val replaceBanner = composeRule.onNodeWithTag("conflict_action_replace_block_reason")
+            .assertIsDisplayed()
+            .assertTextContains("Blocked by RLVa (@detach)", substring = true)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            replaceBanner.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+    }
+
+    @Test
+    fun attachmentPointPickerExposesSelectableGroupAndPoliteLiveRegions() {
+        val watchId = UUID.fromString("40000000-0000-4000-8000-000000000021")
+        var snapshot by mutableStateOf(
+            buildSnapshot(
+                mapOf(
+                    RIGHT_HAND_ID to listOf(
+                        OccupiedAttachmentEntry(itemId = watchId, name = "Gold Watch"),
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentPointPickerDialog(
+                    itemName = "Tactical Torch",
+                    onDismiss = {},
+                    occupancySnapshot = snapshot,
+                    onSelect = { _, _, _ -> },
+                )
+            }
+        }
+
+        // Filter row exposes SelectableGroup semantics.
+        val filtersNode = composeRule.onNodeWithTag("attach_picker_filters")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(filtersNode.config.getOrNull(SemanticsProperties.SelectableGroup))
+
+        // Tapping an occupied slot in Replace mode displays a polite liveRegion displacement preview.
+        composeRule.onNodeWithTag("attach_picker_filter_occupied").performClick()
+        composeRule.onNodeWithTag("attach_picker_mode_replace").performClick()
+        composeRule.onNodeWithTag("attach_picker_point_$RIGHT_HAND_ID").performClick()
+        val previewNode = composeRule.onNodeWithTag("attach_picker_displacement_preview")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            previewNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        // Filtering Occupied with no occupied slots displays a polite liveRegion empty notice.
+        composeRule.runOnIdle { snapshot = buildSnapshot(emptyMap()) }
+        val emptyNode = composeRule.onNodeWithTag("attach_picker_empty_filter")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            emptyNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
     }
 }

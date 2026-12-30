@@ -46,6 +46,8 @@ import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun LocalChat(
@@ -113,15 +115,85 @@ internal fun LocalChat(
     }
     val persistedList = rememberPersistedChatListState(host.chatNavigationState, ChatConversationKey.Local)
     val listState = persistedList.listState
-    val transcriptMessages = remember(lines, hideNearbyNames, hiddenSenderFallback, chatAnnounceLabels) {
-        lines.map {
-            it.toTranscriptMessage(
-                hideNames = hideNearbyNames,
-                localizedFallback = hiddenSenderFallback,
-                selfId = host.session.selfId,
-                labels = chatAnnounceLabels,
-            )
+    val localResidentFallback = stringResource(R.string.notif_fallback_resident)
+    val localChatDisplay = rememberChatDisplayPrefs(host)
+    val localFriendIds = rememberFriendIds(host)
+    val imChannelLabel = stringResource(R.string.social_recent_source_im)
+    val groupFallbackLabel = stringResource(R.string.notif_fallback_group)
+    val conferenceFallbackLabel = stringResource(R.string.notif_fallback_conference)
+    val hideMirroredNames = hideNearbyNames || privacyShield.isActive
+    val mirroredImEntries = if (localChatDisplay.showImsInLocalChat) {
+        val initialIms = remember(host.session.chat) { filterLiveMirroredImEntries(host.session.chat.value) }
+        val imFlow = remember(host.session.chat) {
+            host.session.chat.map(::filterLiveMirroredImEntries).distinctUntilChanged()
         }
+        imFlow.collectAsStateWithLifecycle(initialValue = initialIms).value
+    } else {
+        emptyList()
+    }
+    val mirroredConferenceChat = if (localChatDisplay.showImsInLocalChat) {
+        host.session.conferenceChat.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+    val mirroredConferenceSessions = if (localChatDisplay.showImsInLocalChat) {
+        host.session.conferenceSessions.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+    val mirroredGroupChat = if (localChatDisplay.showGroupChatInLocalChat) {
+        host.session.groupChat.collectAsStateWithLifecycle().value
+    } else {
+        emptyMap()
+    }
+    val mirroredGroups = if (localChatDisplay.showGroupChatInLocalChat) {
+        host.session.groups.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
+    val conferenceTitles = remember(mirroredConferenceSessions) {
+        mirroredConferenceSessions.mapValues { (_, session) -> session.title }
+    }
+    val groupNames = remember(mirroredGroups) {
+        mirroredGroups.associate { it.id to it.name }
+    }
+    val transcriptMessages = remember(
+        lines,
+        localChatDisplay.showImsInLocalChat,
+        localChatDisplay.showGroupChatInLocalChat,
+        mirroredImEntries,
+        mirroredConferenceChat,
+        conferenceTitles,
+        mirroredGroupChat,
+        groupNames,
+        mutedIds,
+        hideNearbyNames,
+        hideMirroredNames,
+        hiddenSenderFallback,
+        chatAnnounceLabels,
+        imChannelLabel,
+        groupFallbackLabel,
+        conferenceFallbackLabel,
+    ) {
+        mergeLocalAndMirroredMessages(
+            localLines = lines,
+            showImsInLocalChat = localChatDisplay.showImsInLocalChat,
+            showGroupChatInLocalChat = localChatDisplay.showGroupChatInLocalChat,
+            imLines = mirroredImEntries,
+            conferenceChat = mirroredConferenceChat,
+            conferenceTitles = conferenceTitles,
+            groupChat = mirroredGroupChat,
+            groupNames = groupNames,
+            mutedIds = mutedIds,
+            hideLocalNames = hideNearbyNames,
+            hideMirroredNames = hideMirroredNames,
+            selfId = host.session.selfId,
+            residentFallback = hiddenSenderFallback,
+            labels = chatAnnounceLabels,
+            imChannelLabel = imChannelLabel,
+            groupFallbackLabel = groupFallbackLabel,
+            conferenceFallbackLabel = conferenceFallbackLabel,
+        )
     }
     val searchMatches = rememberTranscriptSearchMatchesForMessages(
         messages = transcriptMessages,
@@ -172,9 +244,6 @@ internal fun LocalChat(
             showSearchOlderLogs = chatLogsEnabled,
             onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
         )
-        val localResidentFallback = stringResource(R.string.notif_fallback_resident)
-        val localChatDisplay = rememberChatDisplayPrefs(host)
-        val localFriendIds = rememberFriendIds(host)
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
@@ -186,6 +255,13 @@ internal fun LocalChat(
             showChatTimestampSeconds = localChatDisplay.showChatTimestampSeconds,
             chatTextColors = localChatDisplay.chatTextColors,
             friendIds = localFriendIds,
+            onQuickReplyMirrored = { replyTarget ->
+                openMirroredReplyTarget(
+                    host = host,
+                    target = replyTarget,
+                    residentFallback = localResidentFallback,
+                )
+            },
             listState = listState,
             initialAtBottom = persistedList.initialAtBottom,
             searchQuery = if (searchState.isOpen) searchState.query else "",

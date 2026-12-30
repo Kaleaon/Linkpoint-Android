@@ -93,6 +93,11 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             showLines = showLookAtLines,
         )
 
+        ProjectedPointAtBeamOverlay(
+            beamsFlow = renderer.projectedPointAtBeams,
+            visible = !zenMode && !capturing360 && !privacyShield.isActive && showSelectionBeam,
+        )
+
         ProjectedScriptErrorOverlay(
             badgesFlow = renderer.projectedScriptErrorBadges,
             visible = !zenMode && !capturing360,

@@ -1,7 +1,61 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLightSlot
+import app.linkpoint.core.scene.StudioLightState
+
+internal const val CONSTRAINED_POWER_STUDIO_LIGHT_CAP = 1
+internal const val CONSTRAINED_DEVICE_STUDIO_LIGHT_CAP = 2
+
+/**
+ * Compute the maximum number of live Filament studio point lights allowed for the current frame.
+ *
+ * Returns `0` when the local-light budget is exhausted (`maxFilamentLocalLights <= 0`), caps to
+ * `1` slot under any power/thermal/GPU/governor constraint ([FilamentPowerLoadPolicy.isConstrained]),
+ * caps to `2` slots on [DeviceTier.CONSTRAINED], and never exceeds [StudioLightState.MAX_SLOTS].
+ */
+internal fun allowedFilamentStudioLightCount(
+    maxFilamentLocalLights: Int,
+    powerPolicy: FilamentPowerLoadPolicy,
+    deviceTier: DeviceTier,
+): Int {
+    if (maxFilamentLocalLights <= 0) return 0
+    var limit = minOf(StudioLightState.MAX_SLOTS, maxFilamentLocalLights)
+    if (deviceTier == DeviceTier.CONSTRAINED) {
+        limit = minOf(limit, CONSTRAINED_DEVICE_STUDIO_LIGHT_CAP)
+    }
+    if (powerPolicy.isConstrained) {
+        limit = minOf(limit, CONSTRAINED_POWER_STUDIO_LIGHT_CAP)
+    }
+    return limit
+}
+
+/**
+ * Canonical slot priority order when Filament studio lights are trimmed below 3 slots:
+ * Key first, then Rim, then Fill (matching GLES studio light prioritization).
+ */
+internal fun filamentStudioLightPriority(slot: StudioLightSlot): Int = when (slot) {
+    StudioLightSlot.KEY -> 0
+    StudioLightSlot.RIM -> 1
+    StudioLightSlot.FILL -> 2
+}
+
+/**
+ * Order resolved studio lights in canonical priority order (`Key`, `Rim`, `Fill`) and
+ * truncate to at most `minOf(StudioLightState.MAX_SLOTS, maxAllowedLights)`.
+ */
+internal fun prioritizeFilamentStudioLights(
+    studioLights: List<ResolvedStudioLight>,
+    maxAllowedLights: Int,
+): List<ResolvedStudioLight> {
+    if (maxAllowedLights <= 0 || studioLights.isEmpty()) return emptyList()
+    val limit = minOf(StudioLightState.MAX_SLOTS, maxAllowedLights)
+    return studioLights
+        .sortedBy { filamentStudioLightPriority(it.slot) }
+        .take(limit)
+}
 
 /**
  * Pure-Kotlin 3-slot entity pool synchronizer for live Filament studio point lights.

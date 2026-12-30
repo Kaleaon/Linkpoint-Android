@@ -1124,6 +1124,8 @@ internal fun GlesWorldRenderer.stepDynamicGeometry(
     dt: Float,
     nowNanos: Long,
     skinDistances: WorldRenderOptimization.AvatarSkinDistances = resolveAvatarSkinDistances(),
+    maxAvatarDistanceMeters: Float? = null,
+    isolatedLocalId: Long? = null,
 ) {
     val effectsBudget = resolveEffectsBudget()
     val drawCacheInvalidated =
@@ -1171,6 +1173,8 @@ internal fun GlesWorldRenderer.stepDynamicGeometry(
                     scratchPool = sharedPool.geometryScratchPool,
                 )
             },
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
     if (drawCacheInvalidated) retainedDrawCache.invalidate()
 }

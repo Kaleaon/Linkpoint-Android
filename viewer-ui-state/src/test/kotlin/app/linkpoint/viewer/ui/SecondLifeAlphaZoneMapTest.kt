@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.image.J2kDecoder
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
@@ -442,6 +445,159 @@ class SecondLifeAlphaZoneMapTest {
             AlphaBodyZone.SHOULDER_L,
             SecondLifeAlphaZoneMap.nextZoneInDirection(AlphaBodyView.BACK, AlphaBodyZone.NECK, dx = 1, dy = 0),
         )
+    }
+
+    @Test
+    fun multiplyAlphaMasksTopDownPreservesOldAndNewHiddenZonesAndMatchesCompositorRounding() {
+        val size = 64
+        val existingFeet = AlphaMaskRasterizer.rasterizeChannelToRgbaTopDown(
+            channel = AlphaMaskChannel.LOWER,
+            hiddenZones = setOf(AlphaBodyZone.FOOT_L, AlphaBodyZone.FOOT_R),
+            size = size,
+            featherPx = 0,
+        )
+        val newCalves = AlphaMaskRasterizer.rasterizeChannelToRgbaTopDown(
+            channel = AlphaMaskChannel.LOWER,
+            hiddenZones = setOf(AlphaBodyZone.CALF_L, AlphaBodyZone.CALF_R),
+            size = size,
+            featherPx = 0,
+        )
+
+        val combined = AlphaMaskRasterizer.multiplyAlphaMasksTopDown(
+            existingRgbaTopDown = existingFeet,
+            newRgbaTopDown = newCalves,
+        )
+
+        assertEquals(size * size * 4, combined.size)
+        // Existing hidden feet remain transparent
+        assertEquals(0, sampleAlpha(combined, size, u = 0.26f, v = 0.88f))
+        assertEquals(0, sampleAlpha(combined, size, u = 0.74f, v = 0.88f))
+        // Newly hidden calves become transparent
+        assertEquals(0, sampleAlpha(combined, size, u = 0.36f, v = 0.66f))
+        // Unaffected pelvis stays opaque
+        assertEquals(255, sampleAlpha(combined, size, u = 0.26f, v = 0.16f))
+
+        // Exact AvatarLayerCompositor rounding: ((existingAlpha * newAlpha + 127) / 255)
+        val partialExisting = byteArrayOf(
+            0, 0, 0, 128.toByte(),
+            0, 0, 0, 200.toByte(),
+            0, 0, 0, 255.toByte(),
+            0, 0, 0, 0,
+        )
+        val partialNew = byteArrayOf(
+            0, 0, 0, 128.toByte(),
+            0, 0, 0, 100.toByte(),
+            0, 0, 0, 127.toByte(),
+            0, 0, 0, 255.toByte(),
+        )
+        val multiplied = AlphaMaskRasterizer.multiplyAlphaMasksTopDown(partialExisting, partialNew)
+        assertEquals(64, multiplied[3].toInt() and 0xFF) // (128 * 128 + 127) / 255 = 64
+        assertEquals(78, multiplied[7].toInt() and 0xFF) // (200 * 100 + 127) / 255 = 78
+        assertEquals(127, multiplied[11].toInt() and 0xFF) // (255 * 127 + 127) / 255 = 127
+        assertEquals(0, multiplied[15].toInt() and 0xFF) // (0 * 255 + 127) / 255 = 0
+        // RGB channels mirror alpha for grayscale mask polarity
+        assertEquals(64, multiplied[0].toInt() and 0xFF)
+        assertEquals(64, multiplied[1].toInt() and 0xFF)
+        assertEquals(64, multiplied[2].toInt() and 0xFF)
+    }
+
+    @Test
+    fun normalizeTextureDataToRgbaTopDownHandlesBottomUpLowerResolutionAndInvalidInputs() {
+        val smallDim = 32
+        val targetDim = 64
+        val topDownSmall = ByteArray(smallDim * smallDim * 4) { 255.toByte() }
+        // Hide bottom band (v >= 0.80, feet region) in top-down space, then flip to bottom-up
+        val footStartY = (0.80f * smallDim).toInt()
+        for (y in footStartY until smallDim) {
+            for (x in 0 until smallDim) {
+                val off = (y * smallDim + x) * 4
+                topDownSmall[off] = 0
+                topDownSmall[off + 1] = 0
+                topDownSmall[off + 2] = 0
+                topDownSmall[off + 3] = 0
+            }
+        }
+        val bottomUpSmall = ByteArray(topDownSmall.size)
+        val rowBytes = smallDim * 4
+        for (y in 0 until smallDim) {
+            val _ = topDownSmall.copyInto(
+                destination = bottomUpSmall,
+                destinationOffset = y * rowBytes,
+                startIndex = (smallDim - 1 - y) * rowBytes,
+                endIndex = (smallDim - y) * rowBytes,
+            )
+        }
+        val bottomUpData = TextureData(
+            width = smallDim,
+            height = smallDim,
+            hasAlpha = true,
+            levels = listOf(bottomUpSmall),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = false,
+        )
+
+        val normalized = AlphaMaskRasterizer.normalizeTextureDataToRgbaTopDown(
+            data = bottomUpData,
+            targetSize = targetDim,
+        )
+        assertNotNull(normalized)
+        assertEquals(targetDim * targetDim * 4, normalized!!.size)
+        // Top-down feet (v = 0.88) must be transparent after bottom-up flip and 32->64 upscale
+        assertEquals(0, sampleAlpha(normalized, targetDim, u = 0.26f, v = 0.88f))
+        // Top-down pelvis (v = 0.16) must remain opaque
+        assertEquals(255, sampleAlpha(normalized, targetDim, u = 0.26f, v = 0.16f))
+
+        // Invalid formats and malformed levels return null
+        val compressedData = TextureData(
+            width = smallDim,
+            height = smallDim,
+            hasAlpha = true,
+            levels = listOf(bottomUpSmall),
+            pixelFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+            isTopDown = true,
+        )
+        assertNull(AlphaMaskRasterizer.normalizeTextureDataToRgbaTopDown(compressedData, targetDim))
+
+        val truncatedData = TextureData(
+            width = smallDim,
+            height = smallDim,
+            hasAlpha = true,
+            levels = listOf(ByteArray(16)),
+            pixelFormat = TexturePixelFormat.RGBA8,
+            isTopDown = true,
+        )
+        assertNull(AlphaMaskRasterizer.normalizeTextureDataToRgbaTopDown(truncatedData, targetDim))
+    }
+
+    @Test
+    fun encodeModifiedMasksToJ2kCompositesExistingChannelRgbaBeforeEncoding() {
+        val size = 64
+        val existingFeet = AlphaMaskRasterizer.rasterizeChannelToRgbaTopDown(
+            channel = AlphaMaskChannel.LOWER,
+            hiddenZones = setOf(AlphaBodyZone.FOOT_L, AlphaBodyZone.FOOT_R),
+            size = size,
+            featherPx = 0,
+        )
+        val calvesState = AlphaBodyMapState(
+            hiddenZones = setOf(AlphaBodyZone.CALF_L, AlphaBodyZone.CALF_R),
+            featherPx = 0,
+        )
+
+        val encoded = AlphaMaskRasterizer.encodeModifiedMasksToJ2k(
+            state = calvesState,
+            size = size,
+            existingChannelRgbaByChannel = mapOf(AlphaMaskChannel.LOWER to existingFeet),
+        )
+        val lowerJ2k = encoded[AlphaMaskChannel.LOWER]
+        assertNotNull(lowerJ2k)
+
+        val decoded = J2kDecoder.decode(lowerJ2k!!)
+        assertEquals(size, decoded.width)
+        assertEquals(size, decoded.height)
+        assertEquals(4, decoded.components)
+        assertEquals(0, sampleAlpha(decoded.data, size, u = 0.26f, v = 0.88f))
+        assertEquals(0, sampleAlpha(decoded.data, size, u = 0.36f, v = 0.66f))
+        assertEquals(255, sampleAlpha(decoded.data, size, u = 0.26f, v = 0.16f))
     }
 
     private fun sampleAlpha(rgba: ByteArray, size: Int, u: Float, v: Float): Int {

@@ -971,6 +971,7 @@
     <string name="settings_cache_shared_exports_label">عمليات التصدير المشتركة</string>
     <string name="settings_cache_shared_filamat_cache_label">مواد التظليل المُجمَّعة</string>
     <string name="settings_cache_shared_gesture_soundboard_label">لوحة الإيماءات</string>
+    <string name="settings_cache_shared_group_notice_composer_label">مسودات وإشعارات المجموعات المجدولة</string>
     <string name="settings_cache_shared_hop_itineraries_label">مسارات التنقل</string>
     <string name="settings_cache_shared_hypergrid_passport_label">جواز Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">الصور المشتركة الواردة</string>
@@ -1094,6 +1095,9 @@
     <string name="settings_chat_behavior_subtitle_default">الكتابة والفقاعات متوقفة</string>
     <string name="settings_chat_behavior_subtitle_dictation">إرسال الإملاء تلقائياً</string>
     <string name="settings_chat_behavior_subtitle_font_size">نص %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">عرض دردشة المجموعات</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">عرض الرسائل الفورية</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">عرض الرسائل الفورية والمجموعات</string>
     <string name="settings_chat_behavior_subtitle_timestamps">الطوابع الزمنية</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">الطوابع الزمنية (بالثواني)</string>
     <string name="settings_chat_behavior_subtitle_typing">مؤشرات الكتابة</string>
@@ -1888,9 +1892,9 @@
     <string name="settings_graphics_avatar_silhouette_simple_title">ظل بسيط</string>
     <string name="settings_graphics_avatar_silhouette_title">ظل تحميل الأفاتار</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية والمؤثرات اللاحقة ES 3.0+؛ ويتطلب Sky IBL وتنعيم الحواف محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب Sky IBL وتنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية وSky IBL والمؤثرات اللاحقة ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب تنعيم الحواف محرك Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM اتجاهي + ظلال التلامس + كشافات البقع</string>
     <string name="settings_graphics_backend_projectors_summary_gles">ظلال اتجاهية PCF بخريطة واحدة وظلال أجهزة الإسقاط الموضعية على OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU المكتشفة: %1$s · النشط: %2$s · %3$s</string>
@@ -3328,8 +3332,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">إظهار الثواني في الطوابع الزمنية</string>
     <string name="settings_show_chat_timestamps_summary">عرض أوقات الرسائل في الدردشة القريبة والخاصة والمجموعات والمؤتمرات</string>
     <string name="settings_show_chat_timestamps_title">إظهار الطوابع الزمنية للدردشة</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">عرض دردشة المجموعات النشطة في الدردشة المحلية</string>
+    <string name="settings_show_group_chat_in_local_chat_title">إظهار دردشة المجموعات في الدردشة المحلية</string>
     <string name="settings_show_huds_in_mouselook_summary">إبقاء شاشات HUD المرتداة مرئية وتفاعلية أثناء منظور الشخص الأول ما لم يمنعها RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">إظهار شاشات HUD في منظور الشخص الأول</string>
+    <string name="settings_show_ims_in_local_chat_summary">عرض الرسائل الفورية الفردية ورسائل المؤتمرات الواردة في الدردشة المحلية</string>
+    <string name="settings_show_ims_in_local_chat_title">إظهار الرسائل الفورية في الدردشة المحلية</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_music_stream_summary">محرّك Media3 · SHOUTcast وIcecast وMP3 وAAC+ وOgg وHLS و.pls/.m3u</string>
     <string name="settings_sound_music_stream_title">بث الموسيقى</string>
