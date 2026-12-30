@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
@@ -36,6 +37,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.util.UUID
@@ -46,6 +48,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * pipeline and zero-weight / unloaded-slot fetch pruning across ES 3.0 and ES 2.0.
  */
 class GlesTerrainPbrArraysAndPruningTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val stubHttp = object : Http {
         override suspend fun get(
             url: String,

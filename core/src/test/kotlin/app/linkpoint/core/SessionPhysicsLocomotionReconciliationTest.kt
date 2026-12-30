@@ -24,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -36,6 +37,9 @@ import java.util.concurrent.atomic.AtomicLong
  * [ViewerSessionAutopilotMovementHandler] when a scripted HUD AO replaces built-in animation UUIDs.
  */
 class SessionPhysicsLocomotionReconciliationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
     private inline fun <T> withTestScope(block: (CoroutineScope) -> T): T {

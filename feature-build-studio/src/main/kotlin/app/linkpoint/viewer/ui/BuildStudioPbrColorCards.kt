@@ -143,8 +143,6 @@ fun PbrColorCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(
@@ -170,7 +168,6 @@ fun PbrColorCard(
                         role = ThemedSurfaceRole.TILE,
                         containerColor = swatchColor,
                         shape = swatchShape,
-                        borderColor = cs.outlineVariant,
                         allowRuleBorderRouting = false,
                         modifier = Modifier.size(26.dp),
                     ) {}
@@ -276,7 +273,7 @@ private fun PbrColorEyedropperActionRow(
         )
         if (colorSampler.recentSwatches.isNotEmpty()) {
             val stateTokens = rememberThemedControlStateTokens()
-            val swatchShape = MaterialTheme.shapes.small
+            val swatchShape = LocalLinkpointLook.current.tileShape
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

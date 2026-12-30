@@ -57,7 +57,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -405,8 +404,6 @@ fun BuildStudioUvCanvasCard(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerHigh,
-            shape = MaterialTheme.shapes.medium,
-            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("${tagPrefix}_uv_canvas_card"),
@@ -462,8 +459,7 @@ fun BuildStudioUvCanvasCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
                     containerColor = cs.surfaceContainerLowest,
-                    shape = MaterialTheme.shapes.medium,
-                    borderColor = cs.outlineVariant,
+                    shape = LocalLinkpointLook.current.cardShape,
                     allowRuleBorderRouting = false,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -472,7 +468,7 @@ fun BuildStudioUvCanvasCard(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(MaterialTheme.shapes.medium)
+                            .clip(LocalLinkpointLook.current.cardShape)
                             .onSizeChanged { size ->
                                 canvasWidthPx = size.width.toFloat().coerceAtLeast(1f)
                             }
@@ -733,8 +729,6 @@ fun BuildStudioUvCanvasCard(
                             ThemedSurface(
                                 role = ThemedSurfaceRole.TILE,
                                 containerColor = cs.hudOverlaySurface(look),
-                                shape = MaterialTheme.shapes.small,
-                                borderColor = cs.outlineVariant,
                                 allowRuleBorderRouting = false,
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
@@ -986,8 +980,6 @@ private fun UvReadoutCell(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Column(
@@ -1040,13 +1032,11 @@ fun BuildStudioPreciseNumericControlsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        val headerShape = MaterialTheme.shapes.small
+        val headerShape = LocalLinkpointLook.current.tileShape
         val headerInteractionSource = remember { MutableInteractionSource() }
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             containerColor = cs.surfaceContainerHigh,
-            shape = headerShape,
-            borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(

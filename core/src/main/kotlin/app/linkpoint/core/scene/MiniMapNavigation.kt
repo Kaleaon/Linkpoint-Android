@@ -439,6 +439,10 @@ object MiniMapNavigation {
     fun extractSceneObjectDots(
         objects: List<SimObject>,
         maxObjects: Int = DEFAULT_MAX_OBJECT_DOTS,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        regionSizeX: Float = REGION_SIZE_METERS,
+        regionSizeY: Float = REGION_SIZE_METERS,
     ): List<MiniMapObjectDot> {
         if (objects.isEmpty() || maxObjects <= 0) return emptyList()
         val out = ArrayList<MiniMapObjectDot>(minOf(objects.size, maxObjects))
@@ -448,8 +452,8 @@ object MiniMapNavigation {
             if (AttachmentPoint.isHud(obj.attachmentPoint)) continue
             val pos = obj.position
             if (!pos.x.isFinite() || !pos.y.isFinite()) continue
-            if (pos.x !in 0f..REGION_SIZE_METERS || pos.y !in 0f..REGION_SIZE_METERS) continue
-            out.add(MiniMapObjectDot(localId = obj.localId, x = pos.x, y = pos.y))
+            if (pos.x !in 0f..regionSizeX || pos.y !in 0f..regionSizeY) continue
+            val _ = out.add(MiniMapObjectDot(localId = obj.localId, x = pos.x + offsetX, y = pos.y + offsetY))
             if (out.size >= maxObjects) break
         }
         return out

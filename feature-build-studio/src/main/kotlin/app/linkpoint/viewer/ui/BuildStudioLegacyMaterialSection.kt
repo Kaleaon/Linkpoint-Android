@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -50,11 +51,10 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
  * 3-segment channel selector (`Diffuse`, `Bumpiness`, `Shininess`) for the Legacy Blinn-Phong
@@ -71,8 +71,6 @@ fun LegacyMaterialChannelSelector(
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_channel_selector"),
     ) {
         ThemedFlowActionRow(
@@ -192,8 +190,8 @@ fun BuildStudioLegacyMapCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = if (uuidError != null) cs.error else cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
+        borderColor = if (uuidError != null) cs.error else null,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_map_card"),
     ) {
         Column(
@@ -342,8 +340,7 @@ fun BuildStudioLegacyUvCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_card"),
     ) {
         Column(
@@ -486,8 +483,7 @@ fun BuildStudioLegacyReflectanceCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_reflectance_card"),
     ) {
         Column(
@@ -583,7 +579,9 @@ fun BuildStudioLegacyBumpinessDropdown(
         val bumpLabel = if (selectedBumpOption != null) {
             stringResource(selectedBumpOption.labelRes)
         } else {
-            viewerStringResource("world_build_studio_bumpiness_custom", "Custom (%1\$d)",
+            viewerStringResource(
+                "world_build_studio_bumpiness_custom",
+                "Custom (%1\$d)",
                 bumpiness and FaceAppearance.TEM_BUMP_MASK,
             )
         }

@@ -144,7 +144,6 @@ internal fun ColumnScope.LinkManagerReplaceTab(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerHigh,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics(mergeDescendants = true) {}
@@ -231,12 +230,23 @@ internal fun ColumnScope.LinkManagerReplaceTab(
                     Row(modifier = Modifier.fillMaxWidth()) {
                         rowMatches.forEach { match ->
                             val checked = match.linkItem.id in selectedReplaceLinkIds
+                            val preservesLayerOrder = if (deleteLinksOnly) {
+                                false
+                            } else if (validReplacement != null) {
+                                InventoryLinkScanner.hasStackableWearableLayerOrder(
+                                    link = match.linkItem,
+                                    resolvedTarget = validReplacement,
+                                )
+                            } else {
+                                match.preservesWearableLayerOrder
+                            }
                             ReplaceAffectedRow(
                                 match = match,
                                 checked = checked,
                                 enabled = !isRunning,
                                 onToggle = { onToggleLinkSelection(match.linkItem.id, checked) },
                                 modifier = Modifier.weight(1f),
+                                preservesLayerOrder = preservesLayerOrder,
                             )
                         }
                         if (rowMatches.size < columnCount) {

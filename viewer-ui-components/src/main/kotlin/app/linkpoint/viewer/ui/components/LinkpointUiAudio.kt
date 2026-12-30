@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui.components
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.Indication
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,15 +21,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.audio.InventorySoundPreviewController
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -195,8 +200,8 @@ fun Modifier.audioCombinedClickable(
         }
         onClick()
     }
-    // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
     val base = if (interactionSource != null || indication != null) {
+        // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
         this.combinedClickable(
             interactionSource = interactionSource,
             indication = indication,
@@ -210,6 +215,7 @@ fun Modifier.audioCombinedClickable(
             onClick = wrappedOnClick,
         )
     } else {
+        // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
         this.combinedClickable(
             enabled = enabled,
             onClickLabel = onClickLabel,
@@ -464,6 +470,150 @@ fun Modifier.audioSelectable(
             onClick()
         },
     )
+}
+
+/**
+ * Opt-in clickable modifier pairing [Modifier.themedInteractiveState] (hover/press overlay,
+ * layout-pack border feedback, and pointer hover icon) with [Modifier.audioClickable] over a
+ * single shared [MutableInteractionSource].
+ */
+@Composable
+fun Modifier.themedAudioClickable(
+    enabled: Boolean = true,
+    onClickLabel: String? = null,
+    role: Role? = null,
+    shape: Shape = LocalLinkpointLook.current.buttonShape,
+    pointerIcon: PointerIcon? = PointerIcon.Hand,
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),
+    borderWidth: Dp = LocalLinkpointLook.current.controlBorderWidth,
+    drawBorder: Boolean = LocalLinkpointLook.current.shouldDrawInteractiveBorder(),
+    enableHover: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    indication: Indication? = LocalIndication.current,
+    sound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
+    hapticEffect: HapticEffect? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    return this
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = shape,
+            pointerIcon = pointerIcon,
+            stateTokens = stateTokens,
+            borderWidth = borderWidth,
+            drawBorder = drawBorder,
+            enableHover = enableHover,
+        )
+        .audioClickable(
+            interactionSource = resolvedInteractionSource,
+            indication = indication,
+            enabled = enabled,
+            onClickLabel = onClickLabel,
+            role = role,
+            sound = sound,
+            hapticEffect = hapticEffect,
+            onClick = onClick,
+        )
+}
+
+/**
+ * Opt-in selectable modifier pairing [Modifier.themedInteractiveState] (hover/press overlay,
+ * layout-pack border feedback, and pointer hover icon) with [Modifier.audioSelectable] over a
+ * single shared [MutableInteractionSource].
+ */
+@Composable
+fun Modifier.themedAudioSelectable(
+    selected: Boolean,
+    enabled: Boolean = true,
+    role: Role? = null,
+    onClickLabel: String? = null,
+    shape: Shape = LocalLinkpointLook.current.buttonShape,
+    pointerIcon: PointerIcon? = PointerIcon.Hand,
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),
+    borderWidth: Dp = LocalLinkpointLook.current.controlBorderWidth,
+    drawBorder: Boolean = LocalLinkpointLook.current.shouldDrawInteractiveBorder(),
+    enableHover: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    indication: Indication? = LocalIndication.current,
+    sound: UiInteractionSound? = UiInteractionSound.SELECTION_TICK,
+    suppressWhenSelected: Boolean = true,
+    hapticEffect: HapticEffect? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    return this
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = shape,
+            pointerIcon = pointerIcon,
+            stateTokens = stateTokens,
+            borderWidth = borderWidth,
+            drawBorder = drawBorder,
+            enableHover = enableHover,
+        )
+        .audioSelectable(
+            selected = selected,
+            interactionSource = resolvedInteractionSource,
+            indication = indication,
+            enabled = enabled,
+            role = role,
+            onClickLabel = onClickLabel,
+            sound = sound,
+            suppressWhenSelected = suppressWhenSelected,
+            hapticEffect = hapticEffect,
+            onClick = onClick,
+        )
+}
+
+/**
+ * Opt-in toggleable modifier pairing [Modifier.themedInteractiveState] (hover/press overlay,
+ * layout-pack border feedback, and pointer hover icon) with [Modifier.audioToggleable] over a
+ * single shared [MutableInteractionSource].
+ */
+@Composable
+fun Modifier.themedAudioToggleable(
+    value: Boolean,
+    enabled: Boolean = true,
+    role: Role? = null,
+    onClickLabel: String? = null,
+    shape: Shape = LocalLinkpointLook.current.buttonShape,
+    pointerIcon: PointerIcon? = PointerIcon.Hand,
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),
+    borderWidth: Dp = LocalLinkpointLook.current.controlBorderWidth,
+    drawBorder: Boolean = LocalLinkpointLook.current.shouldDrawInteractiveBorder(),
+    enableHover: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
+    indication: Indication? = LocalIndication.current,
+    sound: ((Boolean) -> UiInteractionSound?)? = null,
+    hapticEffect: ((Boolean) -> HapticEffect?)? = null,
+    onValueChange: (Boolean) -> Unit,
+): Modifier {
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
+    return this
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = shape,
+            pointerIcon = pointerIcon,
+            stateTokens = stateTokens,
+            borderWidth = borderWidth,
+            drawBorder = drawBorder,
+            enableHover = enableHover,
+        )
+        .audioToggleable(
+            value = value,
+            interactionSource = resolvedInteractionSource,
+            indication = indication,
+            enabled = enabled,
+            role = role,
+            onClickLabel = onClickLabel,
+            sound = sound,
+            hapticEffect = hapticEffect,
+            onValueChange = onValueChange,
+        )
 }
 
 /**

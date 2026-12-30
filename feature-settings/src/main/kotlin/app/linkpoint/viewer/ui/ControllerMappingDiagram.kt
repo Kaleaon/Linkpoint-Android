@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.ActionCategory
 import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.GamepadButtonSpec
@@ -66,15 +68,14 @@ import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -82,6 +83,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -89,10 +91,9 @@ import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /** Concise 1-2 word badge names shown inside physical controller button hotspots. */
 object ControllerMappingLabels {
@@ -350,7 +351,9 @@ fun VisualGameControllerPanel(
     val activePreset = remember(config) { config.matchingGamepadPreset() }
 
     val subtitleText = when {
-        connectedGamepads.isNotEmpty() -> viewerStringResource("settings_controller_mapping_subtitle_connected", "Connected: %1\$s · Tap any button to bind",
+        connectedGamepads.isNotEmpty() -> viewerStringResource(
+            "settings_controller_mapping_subtitle_connected",
+            "Connected: %1\$s · Tap any button to bind",
             connectedGamepads.joinToString(", "),
         )
 
@@ -473,7 +476,7 @@ fun VisualGameControllerPanel(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
+                        .clip(LocalLinkpointLook.current.cardShape)
                         .background(cs.surfaceContainerLow)
                         .themedBorder(color = cs.outlineVariant, shape = MaterialTheme.shapes.large),
                 ) {
@@ -582,7 +585,9 @@ fun VisualGameControllerPanel(
                             AnalogStickCard(
                                 stickTitle = viewerStringResource("settings_controller_right_stick", "Right Stick"),
                                 roleLabel = ControllerMappingLabels.rightStickInvertedAxes(config)?.let { axes ->
-                                    viewerStringResource("settings_controller_right_stick_camera_rotate_inverted", "Camera Rotate (Inv %1\$s)",
+                                    viewerStringResource(
+                                        "settings_controller_right_stick_camera_rotate_inverted",
+                                        "Camera Rotate (Inv %1\$s)",
                                         axes,
                                     )
                                 } ?: viewerStringResource("settings_controller_right_stick_camera_rotate", "Camera Rotate"),
@@ -631,40 +636,34 @@ fun VisualGameControllerPanel(
             val statusLine = if (activeNames.isNotEmpty()) {
                 val action = config.actionForGamepadButton(liveState.pressedButtons.first())
                 if (action != null) {
-                    viewerStringResource("settings_controller_mapping_pressed_action", "Pressed: %1\$s %2\$s %3\$s",
+                    viewerStringResource(
+                        "settings_controller_mapping_pressed_action",
+                        "Pressed: %1\$s %2\$s %3\$s",
                         activeNames.joinToString(" + "),
                         LocaleFormatters.directionalArrow(),
                         stringResource(action.labelRes),
                     )
                 } else {
-                    viewerStringResource("settings_controller_mapping_pressed_unbound", "Pressed: %1\$s (Unbound)",
+                    viewerStringResource(
+                        "settings_controller_mapping_pressed_unbound",
+                        "Pressed: %1\$s (Unbound)",
                         activeNames.joinToString(" + "),
                     )
                 }
             } else {
-                viewerStringResource("settings_controller_mapping_last_pressed", "Last button pressed: %1\$s",
+                viewerStringResource(
+                    "settings_controller_mapping_last_pressed",
+                    "Last button pressed: %1\$s",
                     KeyChord.gamepadButtonLabel(lastCode ?: 0),
                 )
             }
-            val statusColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
-            ThemedSurface(
-                shape = MaterialTheme.shapes.small,
-                containerColor = statusColors.container,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(LinkpointIcons.System.Gamepad, contentDescription = null, tint = statusColors.content, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = statusLine,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = statusColors.content,
-                    )
-                }
-            }
+            ThemedInlineStatusBanner(
+                message = statusLine,
+                tone = StatusBadgeTone.NEUTRAL,
+                icon = LinkpointIcons.System.Gamepad,
+                textStyle = MaterialTheme.typography.labelMedium,
+                liveRegionMode = LiveRegionMode.Polite,
+            )
         }
     }
 }
@@ -756,7 +755,7 @@ private fun ShoulderButtonHotspot(
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .themedInteractiveState(
                 interactionSource = hotspotInteractionSource,
                 shape = MaterialTheme.shapes.medium,
@@ -791,7 +790,6 @@ private fun ShoulderButtonHotspot(
                 )
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
-        shape = MaterialTheme.shapes.medium,
         containerColor = container,
         border = LocalLinkpointLook.current.let { look ->
             look.borderStroke(
@@ -1040,7 +1038,7 @@ private fun PadNodeButton(
     ThemedSurface(
         modifier = modifier
             .defaultMinSize(minWidth = 56.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .themedInteractiveState(
                 interactionSource = chipInteractionSource,
                 shape = MaterialTheme.shapes.medium,
@@ -1073,7 +1071,6 @@ private fun PadNodeButton(
                 )
             }
             .testTag("pad_hotspot_${spec.keyCode}"),
-        shape = MaterialTheme.shapes.medium,
         containerColor = bgColor,
         border = LocalLinkpointLook.current.let { look ->
             look.borderStroke(
@@ -1129,9 +1126,8 @@ private fun AnalogStickCard(
 
     ThemedSurface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = if (stickActive) cs.primary else cs.outlineVariant),
+        borderColor = if (stickActive) cs.primary else null,
     ) {
         Row(
             modifier = Modifier
@@ -1238,7 +1234,9 @@ fun AssignGamepadButtonDialog(
 
     ThemedDialog(
         title = viewerStringResource("settings_controller_mapping_dia_bind", "Bind %1\$s", stringResource(buttonSpec.fullNameRes)),
-        subtitle = viewerStringResource("settings_controller_mapping_dia_sl_default_current", "SL Default: %1\$s · Current: %2\$s",
+        subtitle = viewerStringResource(
+            "settings_controller_mapping_dia_sl_default_current",
+            "SL Default: %1\$s · Current: %2\$s",
             stringResource(buttonSpec.secondLifeHintRes),
             currentAction?.let { stringResource(it.labelRes) }
                 ?: viewerStringResource("settings_controller_mapping_unbound", "Unbound"),
@@ -1326,16 +1324,22 @@ fun AssignGamepadButtonDialog(
                 val existingButton = config.gamepadBindings[action] ?: 0
                 val catLabel = stringResource(action.category.labelRes)
                 val existingNote = when {
-                    action == currentAction -> viewerStringResource("settings_controller_mapping_currently_bound", "Currently bound to %1\$s",
+                    action == currentAction -> viewerStringResource(
+                        "settings_controller_mapping_currently_bound",
+                        "Currently bound to %1\$s",
                         buttonSpec.shortGlyph,
                     )
 
-                    existingButton != 0 -> viewerStringResource("settings_controller_mapping_currently_on_reassign", "%1\$s · Currently on %2\$s (will reassign)",
+                    existingButton != 0 -> viewerStringResource(
+                        "settings_controller_mapping_currently_on_reassign",
+                        "%1\$s · Currently on %2\$s (will reassign)",
                         catLabel,
                         KeyChord.gamepadButtonLabel(existingButton),
                     )
 
-                    else -> viewerStringResource("settings_controller_mapping_category_unbound", "%1\$s · Unbound",
+                    else -> viewerStringResource(
+                        "settings_controller_mapping_category_unbound",
+                        "%1\$s · Unbound",
                         catLabel,
                     )
                 }

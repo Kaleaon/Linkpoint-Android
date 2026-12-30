@@ -419,7 +419,7 @@ internal fun InviteResidentToGroupDialog(
                         val isSelected = selectedGroupId == group.id
                         val groupInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             modifier = Modifier
                                 .fillMaxWidth()

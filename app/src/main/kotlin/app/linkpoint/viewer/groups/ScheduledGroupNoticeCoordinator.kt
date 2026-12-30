@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.NotificationPrivacyPolicy
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.ui.InventoryActionLogic
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
@@ -32,6 +34,7 @@ interface ScheduledNoticeSessionAdapter {
     val accountScope: String
     val isConnected: Boolean
     val rlvaBlocksShare: Boolean
+    val inventoryState: InventoryState
     fun findInventoryItem(itemId: UUID): InventoryItem?
     fun sendGroupNotice(
         groupId: UUID,
@@ -53,6 +56,9 @@ class ViewerHostScheduledNoticeAdapter(
 
     override val rlvaBlocksShare: Boolean
         get() = host.rlvaEnabled.value && !host.session.rlva.canShare()
+
+    override val inventoryState: InventoryState
+        get() = host.session.inventory.value
 
     override fun findInventoryItem(itemId: UUID): InventoryItem? = host.session.inventory.value.findItem(itemId)
 
@@ -93,9 +99,16 @@ object ScheduledGroupNoticeCoordinator {
     internal const val EXTRA_SCHEDULED_NOTICE_ID = "scheduled_notice_id"
 
     private val storeLock = Any()
+    private val hostLock = Any()
 
     @Volatile
-    private var cachedStore: GroupNoticeComposerStore? = null
+    private var testStoreOverride: GroupNoticeComposerStore? = null
+
+    @Volatile
+    private var cachedFallbackStore: GroupNoticeComposerStore? = null
+
+    @Volatile
+    private var registeredHost: ViewerHost? = null
 
     @Volatile
     internal var activeSessionProvider: (() -> ScheduledNoticeSessionAdapter?)? = null
@@ -113,19 +126,29 @@ object ScheduledGroupNoticeCoordinator {
     internal var workCanceller: (Context, String) -> Unit = ::cancelWorkManagerJob
 
     fun store(context: Context): GroupNoticeComposerStore {
-        cachedStore?.let { return it }
+        testStoreOverride?.let { return it }
+        registeredHost?.groupNoticeComposerStore?.let { return it }
+        ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return it }
+        cachedFallbackStore?.let { return it }
         return synchronized(storeLock) {
-            cachedStore ?: GroupNoticeComposerStore(
+            testStoreOverride?.let { return@synchronized it }
+            registeredHost?.groupNoticeComposerStore?.let { return@synchronized it }
+            ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return@synchronized it }
+            cachedFallbackStore ?: GroupNoticeComposerStore(
                 rootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
-            ).also { cachedStore = it }
+            ).also { cachedFallbackStore = it }
         }
     }
 
     internal fun resetForTesting(storeOverride: GroupNoticeComposerStore? = null) {
         synchronized(storeLock) {
-            cachedStore = storeOverride
+            testStoreOverride = storeOverride
+            cachedFallbackStore = null
         }
-        activeSessionProvider = null
+        synchronized(hostLock) {
+            registeredHost = null
+            activeSessionProvider = null
+        }
         hostAdapterFactory = ::ViewerHostScheduledNoticeAdapter
         notificationPoster = ::postOfflineReminderNotification
         workEnqueuer = ::enqueueWorkManagerJob
@@ -133,15 +156,31 @@ object ScheduledGroupNoticeCoordinator {
     }
 
     fun registerActiveHost(host: ViewerHost) {
-        activeSessionProvider = { ViewerHostScheduledNoticeAdapter(host) }
+        synchronized(hostLock) {
+            registeredHost = host
+            activeSessionProvider = { hostAdapterFactory(host) }
+        }
+    }
+
+    fun unregisterActiveHost(host: ViewerHost) {
+        synchronized(hostLock) {
+            if (registeredHost === host) {
+                registeredHost = null
+                activeSessionProvider = null
+            }
+        }
     }
 
     fun clearActiveHost() {
-        activeSessionProvider = null
+        synchronized(hostLock) {
+            registeredHost = null
+            activeSessionProvider = null
+        }
     }
 
     fun resolveAccountScope(host: ViewerHost): String = host.activeAccountKey()
-        .takeIf { it.isNotBlank() }
+        .trim()
+        .takeIf { it.isNotEmpty() }
         ?: GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
 
     /**
@@ -220,12 +259,13 @@ object ScheduledGroupNoticeCoordinator {
         var failedCount = 0
 
         for (notice in dueNotices) {
+            val activeScope = activeSession?.accountScope?.trim().orEmpty()
+            val activeScopeValid = activeScope.isNotEmpty() &&
+                activeScope != GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
             val sessionMatches = activeSession != null &&
                 activeSession.isConnected &&
-                (
-                    activeSession.accountScope == notice.accountScope ||
-                        notice.accountScope == GroupNoticeComposerStore.DEFAULT_ACCOUNT_SCOPE
-                    )
+                activeScopeValid &&
+                activeScope == notice.accountScope.trim()
             if (sessionMatches) {
                 val result = dispatchWithSession(noticeStore, notice, activeSession, nowMs)
                 if (result.isSuccess) {
@@ -284,11 +324,12 @@ object ScheduledGroupNoticeCoordinator {
                 ?: return failNotice(noticeStore, notice, "Invalid attachment ID")
             val found = session.findInventoryItem(itemUuid)
                 ?: return failNotice(noticeStore, notice, "Attached inventory item is no longer available")
-            if (found.isLink) {
-                return failNotice(noticeStore, notice, "Inventory links cannot be attached to a group notice")
-            }
-            if (!found.canOwnerCopy || !found.canOwnerTransfer) {
-                return failNotice(noticeStore, notice, "Group notice attachments must have Copy and Transfer permissions")
+            InventoryActionLogic.groupNoticeAttachmentValidationError(
+                state = session.inventoryState,
+                item = found,
+                rlvaAllowsShare = !session.rlvaBlocksShare,
+            )?.let { validationError ->
+                return failNotice(noticeStore, notice, validationError)
             }
             found
         }

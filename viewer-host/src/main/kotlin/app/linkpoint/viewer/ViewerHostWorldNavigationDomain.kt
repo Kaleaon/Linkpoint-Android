@@ -641,6 +641,15 @@ internal class ViewerHostWorldNavigationDomainImpl(
             if (next == buildGridSettings.value) return
             prefs.saveBuildGridSettings(next)
             buildGridSettings.value = next
+            val currentFilter = renderDebugFilter.value
+            if (currentFilter.showLightRadius != next.showLightRadius ||
+                currentFilter.showHiddenSelection != next.showHiddenSelection
+            ) {
+                renderDebugFilter.value = currentFilter.copy(
+                    showLightRadius = next.showLightRadius,
+                    showHiddenSelection = next.showHiddenSelection,
+                )
+            }
         }
     }
 
@@ -676,6 +685,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
             val _ = runCatching { uiSounds.release() }
             val _ = runCatching { spokenReadout.release() }
             val _ = runCatching { documentAudioReader.release() }
+            val _ = runCatching { runtime.sharedTtsEngine.shutdown() }
             val _ = runCatching { notificationTonePreview.release() }
             val _ = runCatching { inventorySoundPreview.release() }
             val _ = runCatching { incomingCallRingtone.release() }

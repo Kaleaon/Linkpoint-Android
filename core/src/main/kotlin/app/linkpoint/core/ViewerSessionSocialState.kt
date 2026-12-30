@@ -172,6 +172,8 @@ internal class ViewerSessionSocialState(
     val classifiedDetailWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<AvatarClassifiedDetail>>()
     val joinGroupWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Boolean>>()
     val groupProfileWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<GroupProfile>>()
+    val groupTitlesWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<List<GroupTitle>>>()
+    var rlvaGroupTitlesTimeoutMs: Long = 8_000L
     val ejectGroupWaits = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Boolean>>()
     val activeMemberRequests = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
     val memberBuffers = java.util.concurrent.ConcurrentHashMap<UUID, MemberRosterBuffer>()
@@ -402,6 +404,12 @@ internal val ViewerSession.classifiedsWaits get() = socialState.classifiedsWaits
 internal val ViewerSession.classifiedDetailWaits get() = socialState.classifiedDetailWaits
 internal val ViewerSession.joinGroupWaits get() = socialState.joinGroupWaits
 internal val ViewerSession.groupProfileWaits get() = socialState.groupProfileWaits
+internal val ViewerSession.groupTitlesWaits get() = socialState.groupTitlesWaits
+internal var ViewerSession.rlvaGroupTitlesTimeoutMs: Long
+    get() = socialState.rlvaGroupTitlesTimeoutMs
+    set(value) {
+        socialState.rlvaGroupTitlesTimeoutMs = value
+    }
 internal val ViewerSession.ejectGroupWaits get() = socialState.ejectGroupWaits
 internal val ViewerSession.activeMemberRequests get() = socialState.activeMemberRequests
 internal val ViewerSession.memberBuffers get() = socialState.memberBuffers

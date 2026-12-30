@@ -879,6 +879,7 @@
     <string name="settings_cache_shared_exports_label">Freigegebene Exporte</string>
     <string name="settings_cache_shared_filamat_cache_label">Kompilierte Shader-Materialien</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Gestenfeld</string>
+    <string name="settings_cache_shared_group_notice_composer_label">Gruppenmitteilungs-Entwürfe &amp; Geplante</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop-Routen</string>
     <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid-Reisepass</string>
     <string name="settings_cache_shared_inbound_shares_label">Eingehende geteilte Bilder</string>
@@ -990,6 +991,9 @@
     <string name="settings_chat_behavior_subtitle_default">Tippen &amp; Sprechblasen aus</string>
     <string name="settings_chat_behavior_subtitle_dictation">Diktat automatisch senden</string>
     <string name="settings_chat_behavior_subtitle_font_size">Text: %1$s</string>
+    <string name="settings_chat_behavior_subtitle_mirror_group">Gruppenspiegelung</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im">IM-Spiegelung</string>
+    <string name="settings_chat_behavior_subtitle_mirror_im_and_group">IM- &amp; Gruppenspiegelung</string>
     <string name="settings_chat_behavior_subtitle_timestamps">Zeitstempel</string>
     <string name="settings_chat_behavior_subtitle_timestamps_seconds">Zeitstempel (Sekunden)</string>
     <string name="settings_chat_behavior_subtitle_typing">Tippanzeigen</string>
@@ -1716,6 +1720,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">Avatar-PBR-Materialien</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Steuert glTF-2.0-PBR-Materialien an Avatar-Anhängen unabhängig von Welt-Prims und Gelände. Grundfarbe überspringt Normal-, ORM- und Emissions-Maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus deaktivieren derzeit sekundäre PBR-Maps auf Avataren.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Bei Vulkan-Treibern unter 1.2 automatisch deaktiviert — Avatar-Anhänge verwenden klassische Blinn-Phong-Materialien.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar-Physik</string>
     <string name="settings_graphics_avatar_physics_summary">Echtzeit-Federungs- und Schwingsimulation für Avatar-Physik-Wearables (Brust, Bauch, Gesäß).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Deaktiviert (0 %) — statische Kollisionsvolumen.</string>
@@ -1744,11 +1749,14 @@
     <string name="settings_graphics_badge_filament_only">Nur Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regler: Ausgewogen</string>
     <string name="settings_graphics_badge_governor_conserve">Regler: Sparen</string>
+    <string name="settings_graphics_badge_hardware_limit">Hardwarelimit</string>
     <string name="settings_graphics_badge_thermal_limit">Thermisches Limit</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Energiesparmodus (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Aktiv — 3D-Auflösung reduziert (Skalierung 50%–72%) und Bildrate auf 30 FPS begrenzt für längere Akkulaufzeit</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Vom Android-Spielmodus (Akku) verwaltet</string>
     <string name="settings_graphics_battery_saver_summary_off">Aus — senkt 3D-Renderauflösung und begrenzt Bildrate auf 30 FPS für mobile Energieeffizienz</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">Vom System-Energiesparmodus verwaltet</string>
     <string name="settings_graphics_bloom_strength_label">Bloom-Leuchtstärke</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Pausiert, solange der Energiesparmodus aktiv ist</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Auf eingeschränkten Geräten deaktiviert, da Bloom begrenzt ist</string>
@@ -1771,6 +1779,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Vom Überhitzungsschutz verwaltet — 3D-Renderskalierung reduziert, um die Gerätetemperatur sicher zu halten</string>
     <string name="settings_graphics_fog_density_label">Atmosphärische Nebeldichte</string>
     <string name="settings_graphics_fog_density_summary">Skaliert höhenabhängigen Dunst und gerichtete Sonnenstreuung</string>
+    <string name="settings_graphics_fps_value">%1$d B/s</string>
     <string name="settings_graphics_game_mode_badge">Spielmodus: %1$s</string>
     <string name="settings_graphics_game_mode_battery">Akku</string>
     <string name="settings_graphics_game_mode_custom">Benutzerdefiniert</string>
@@ -1833,6 +1842,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Unbegrenzt</string>
     <string name="settings_graphics_max_objects_label">Max. gerenderte Objekte</string>
     <string name="settings_graphics_max_objects_summary">Begrenzt gleichzeitig sichtbare Objekte nahe der Kamera gegen CPU/GPU-Aussetzer</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">Auf eingeschränkten Geräten zum Schutz des Texturspeichers auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">Durch GPU-Hardwarelimits auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
     <string name="settings_graphics_openxr_stereo">OpenXR / Stereo-Doppelaugenmodus</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Laufzeit: %1$s · Aktiv (%2$s mm IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um doppelte GPU-Last zu vermeiden</string>
@@ -1966,6 +1977,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">Thermik</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Hz (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Thermisch</string>
+    <string name="settings_graphics_vsync_live_target_compact">Aktuelles Ziel: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Android XR OpenXR Runtime</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / Stereo-IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Meta OpenXR Runtime</string>
@@ -3020,8 +3032,12 @@
     <string name="settings_show_chat_timestamp_seconds_title">Sekunden in Zeitstempeln anzeigen</string>
     <string name="settings_show_chat_timestamps_summary">Nachrichtenzeiten im Nahbereichs-, IM-, Gruppen- und Konferenzchat anzeigen</string>
     <string name="settings_show_chat_timestamps_title">Chat-Zeitstempel anzeigen</string>
+    <string name="settings_show_group_chat_in_local_chat_summary">Aktiven Gruppenchat im lokalen Chat spiegeln</string>
+    <string name="settings_show_group_chat_in_local_chat_title">Gruppenchat im lokalen Chat anzeigen</string>
     <string name="settings_show_huds_in_mouselook_summary">Getragene HUD-Anhänge im Mouselook sichtbar und interaktiv halten, sofern RLVa sie nicht blockiert.</string>
     <string name="settings_show_huds_in_mouselook_title">HUDs im Mouselook anzeigen</string>
+    <string name="settings_show_ims_in_local_chat_summary">Eingehende Einzel- und Konferenz-IMs im lokalen Chat spiegeln</string>
+    <string name="settings_show_ims_in_local_chat_title">IMs im lokalen Chat anzeigen</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_music_stream_summary">Media3-Engine · SHOUTcast, Icecast, MP3, AAC+, Ogg, HLS &amp; .pls/.m3u</string>
     <string name="settings_sound_music_stream_title">Musik-Stream</string>
@@ -3342,6 +3358,7 @@
     <string name="sound_ui_event_money_increase">Geld erhalten</string>
     <string name="sound_ui_event_offer_received">Inventarangebot</string>
     <string name="sound_ui_event_preview_cd">%1$s vorhören</string>
+    <string name="sound_ui_event_radar_alert">Radar-Hinweis</string>
     <string name="sound_ui_event_snapshot_shutter">Fotoauslöser</string>
     <string name="sound_ui_event_teleport">Teleportation</string>
     <string name="sound_ui_event_vip_friend_im">VIP-Freundes-IM</string>

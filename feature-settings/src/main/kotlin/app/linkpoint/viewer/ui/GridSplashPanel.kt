@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -60,12 +59,10 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -287,34 +284,23 @@ fun GridSplashPanel(
         )
 
         if (selectedDestination != null) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.TILE,
-                containerColor = cs.primaryContainer,
-                contentColor = cs.onPrimaryContainer,
-                useDefaultBorder = false,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            viewerStringResource("shell_grid_splash_start_destination_selected", "Start destination selected"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            selectedDestination.toDisplayLabel(),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+            ThemedInlineStatusBanner(
+                title = viewerStringResource("shell_grid_splash_start_destination_selected", "Start destination selected"),
+                titleStyle = MaterialTheme.typography.labelSmall,
+                message = selectedDestination.toDisplayLabel(),
+                messageMaxLines = 1,
+                tone = StatusBadgeTone.PRIMARY,
+                icon = null,
+                liveRegionMode = LiveRegionMode.Polite,
+                trailingAction = {
+                    ThemedButton(
+                        onClick = onClearDestination,
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(viewerStringResource("shell_bug_report_clear", "Clear"))
                     }
-                    ThemedButton(onClick = onClearDestination, variant = ThemedButtonVariant.TEXT) { Text(viewerStringResource("shell_bug_report_clear", "Clear")) }
-                }
-            }
+                },
+            )
         }
 
         when (activeTab) {
@@ -329,7 +315,6 @@ fun GridSplashPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -375,7 +360,6 @@ fun GridSplashPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -560,7 +544,6 @@ fun GridInfoDetails(
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -621,19 +604,12 @@ fun GridInfoDetails(
         if (!info?.activeIncidents.isNullOrEmpty()) {
             ThemedSectionTitle(viewerStringResource("shell_help_active_incidents_title", "Active Grid Notices & Incidents"))
             for (incident in info.activeIncidents) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
-                    useDefaultBorder = false,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = incident,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurface,
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = incident,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = LinkpointIcons.Status.Warning,
+                    liveRegionMode = LiveRegionMode.Polite,
+                )
             }
         }
 
@@ -740,7 +716,7 @@ fun InfoLinkRow(
     if (safeUrl.isEmpty()) return
     val uriHandler = LocalUriHandler.current
     val rowInteractionSource = remember { MutableInteractionSource() }
-    val rowShape = MaterialTheme.shapes.small
+    val rowShape = LocalLinkpointLook.current.tileShape
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -786,14 +762,13 @@ fun InfoLinkRow(
 @Stable
 class SlurlWebViewController {
     var canGoBack by mutableStateOf(false)
-        internal set
     var isLoading by mutableStateOf(false)
         internal set
     var loadProgress by mutableIntStateOf(0)
         internal set
 
-    internal var onGoBack: (() -> Unit)? = null
-    internal var onReload: (() -> Unit)? = null
+    var onGoBack: (() -> Unit)? = null
+    var onReload: (() -> Unit)? = null
 
     fun goBack() {
         if (canGoBack) {
@@ -805,13 +780,13 @@ class SlurlWebViewController {
         onReload?.invoke()
     }
 
-    internal fun onPageStarted(canGoBack: Boolean) {
+    fun onPageStarted(canGoBack: Boolean) {
         this.isLoading = true
         this.loadProgress = 0
         this.canGoBack = canGoBack
     }
 
-    internal fun onProgressChanged(newProgress: Int, canGoBack: Boolean) {
+    fun onProgressChanged(newProgress: Int, canGoBack: Boolean) {
         val clamped = newProgress.coerceIn(0, 100)
         this.loadProgress = clamped
         this.canGoBack = canGoBack
@@ -820,19 +795,19 @@ class SlurlWebViewController {
         }
     }
 
-    internal fun onPageFinished(canGoBack: Boolean) {
+    fun onPageFinished(canGoBack: Boolean) {
         this.isLoading = false
         this.loadProgress = 100
         this.canGoBack = canGoBack
     }
 
-    internal fun onError() {
+    fun onError() {
         this.isLoading = false
         this.loadProgress = 0
         this.canGoBack = false
     }
 
-    internal fun reset() {
+    fun reset() {
         this.canGoBack = false
         this.isLoading = false
         this.loadProgress = 0
@@ -857,7 +832,6 @@ fun SlurlWebViewErrorFallback(
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.PANEL,
-        borderColor = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(
             modifier = Modifier

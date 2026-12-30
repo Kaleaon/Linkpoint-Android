@@ -46,6 +46,7 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -57,6 +58,9 @@ import java.util.concurrent.atomic.AtomicLong
  * event queue capability, so a scripted HTTP fake serves the seed capabilities and the event queues.
  */
 class RegionSwitchTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val loopback = byteArrayOf(127, 0, 0, 1)
 
     /** Seed capabilities and Channel-backed event queues for any number of fake simulators, keyed by a name. */

@@ -129,7 +129,7 @@ class TranscriptAutoScrollState(
     internal var lastSeenNewestId: Any? = null
         private set
 
-    internal var lastHandledItemCount: Int = 0
+    var lastHandledItemCount: Int = 0
         private set
 
     internal var isProgrammaticScrollInProgress: Boolean = false

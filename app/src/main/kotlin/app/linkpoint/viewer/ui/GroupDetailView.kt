@@ -208,16 +208,21 @@ internal fun GroupDetailView(
     var banSelectionMode by remember(current.id) { mutableStateOf(false) }
     var selectedBanIds by remember(current.id) { mutableStateOf<Set<UUID>>(emptySet()) }
     var visibleMemberLimit by remember(current.id) { mutableIntStateOf(20) }
-    val accountScope = remember(host, current.id) {
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val accountScope = remember(host, current.id, activeGridCacheKey, isConnected) {
         ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
     }
-    val composerStore = remember(ctx) { ScheduledGroupNoticeCoordinator.store(ctx) }
+    val composerStore = remember(host) { host.groupNoticeComposerStore }
     val composerRevision by composerStore.revision.collectAsStateWithLifecycle()
     val scheduledNotices = remember(accountScope, current.id, composerRevision) {
         composerStore.loadScheduledNotices(accountScope, current.id)
     }
-    LaunchedEffect(isConnected, current.id, accountScope) {
+    LaunchedEffect(host) {
+        ScheduledGroupNoticeCoordinator.registerActiveHost(host)
+    }
+    LaunchedEffect(isConnected, current.id, activeGridCacheKey, accountScope) {
         if (isConnected) {
+            ScheduledGroupNoticeCoordinator.registerActiveHost(host)
             val _ = ScheduledGroupNoticeCoordinator.processDueNotices(ctx)
         }
     }

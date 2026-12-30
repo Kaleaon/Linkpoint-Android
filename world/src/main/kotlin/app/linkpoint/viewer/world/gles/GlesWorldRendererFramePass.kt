@@ -15,6 +15,7 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.ThermalHeadroomTier
+import app.linkpoint.viewer.world.WeatherRenderer
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 
 internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
@@ -1624,6 +1625,10 @@ internal fun GlesWorldRenderer.renderWorldViewport(
                 obj.sculpt?.takeIf { it.kind == app.linkpoint.core.scene.SculptKind.MESH }
                     ?.let { meshes.peek(it.assetId)?.faces }
             },
+            deviceTier = deviceTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            thermalThrottling = appliedThermalTier != ThermalHeadroomTier.NORMAL,
+            budgetTier = currentBudget.tier,
         )
     }
 
@@ -1716,6 +1721,8 @@ internal fun GlesWorldRenderer.renderWorldViewport(
         !studioOverride &&
         effectsBudget.allowWeather &&
         weatherFrame.isPrecipitationVisible &&
+        !weatherFrame.underwater &&
+        !WeatherRenderer.isCameraUnderwater(viewCamPos[2], lighting.waterHeight) &&
         softwareRendererCaps.allowOffscreenPostProcessing &&
         isGlesOptionalPostAllowed(
             batterySaverEnabled = effectiveBatterySaver,
@@ -1734,6 +1741,7 @@ internal fun GlesWorldRenderer.renderWorldViewport(
             maxDropCount = effectsBudget.maxWeatherDrops,
             linearOutput = linearSceneOutput,
             counters = frameCounters,
+            waterHeight = lighting.waterHeight,
         )
     }
 

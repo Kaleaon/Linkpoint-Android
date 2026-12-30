@@ -64,6 +64,8 @@ data class ViewportGizmoConfig(
     val subObjectMode: Boolean = false,
     val subObjectLocalId: Long? = null,
     val subObjectPivotWorld: Vec3? = null,
+    val showLightRadius: Boolean = false,
+    val showHiddenSelection: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_GRID_SNAP_METERS: Float = 0.25f
@@ -72,14 +74,6 @@ data class ViewportGizmoConfig(
         val INACTIVE = ViewportGizmoConfig()
     }
 }
-
-/** Single object transform update emitted during or at the end of a Build Studio gizmo drag. */
-data class GizmoBuildTransformUpdate(
-    val localId: Long,
-    val position: Vec3? = null,
-    val rotation: Quat? = null,
-    val scale: Vec3? = null,
-)
 
 /** Callbacks wired from `WorldScreen` to bridge gizmo edits to `ViewerSession`, `PoserDrawer`, and `WorldHapticEngine`. */
 data class ViewportGizmoCallbacks(
@@ -1190,7 +1184,22 @@ class ViewportGizmoController(
 
             ViewportGizmoKind.BUILD_STUDIO -> {
                 val targets = resolveBuildTargetObjectsLocked()
-                if (cfg.subObjectMode) {
+                val overlayPrims = if (cfg.showLightRadius || cfg.showHiddenSelection) {
+                    resolveBuildOverlayPrimsLocked(targets, cfg)
+                } else {
+                    emptyList()
+                }
+                val lightSpheres = if (cfg.showLightRadius && overlayPrims.isNotEmpty()) {
+                    projectSelectedLightSpheresLocked(overlayPrims, cam)
+                } else {
+                    emptyList()
+                }
+                val hiddenOutlines = if (cfg.showHiddenSelection && overlayPrims.isNotEmpty()) {
+                    projectSelectedHiddenOutlinesLocked(overlayPrims, cam)
+                } else {
+                    emptyList()
+                }
+                val baseState = if (cfg.subObjectMode) {
                     val pivotWorld = activeSubObjectDrag?.currentPivotWorld ?: cfg.subObjectPivotWorld
                     val subLocalId = cfg.subObjectLocalId
                     if (pivotWorld == null || subLocalId == null) {
@@ -1304,6 +1313,15 @@ class ViewportGizmoController(
                         deltaLabel = activeDeltaLabel,
                     )
                 }
+                if (lightSpheres.isEmpty() && hiddenOutlines.isEmpty()) {
+                    baseState
+                } else {
+                    baseState.copy(
+                        active = true,
+                        lightRadiusSpheres = lightSpheres,
+                        hiddenSelectionOutlines = hiddenOutlines,
+                    )
+                }
             }
 
             ViewportGizmoKind.AVATAR_POSER -> {
@@ -1347,6 +1365,89 @@ class ViewportGizmoController(
             }
         }
         _gizmoState.value = nextState
+    }
+
+    private fun resolveBuildOverlayPrimsLocked(
+        targets: List<SimObject>,
+        cfg: ViewportGizmoConfig,
+    ): List<SimObject> {
+        if (targets.isEmpty()) return emptyList()
+        if (cfg.buildEditLinkedMode && !cfg.buildMultiSelectMode) {
+            return targets
+        }
+        val expanded = LinkedHashMap<Long, SimObject>(targets.size)
+        for (target in targets) {
+            val members = scene.linksetMembers(target)
+            if (members.isEmpty()) {
+                expanded[target.localId] = target
+            } else {
+                for (member in members) {
+                    if (!member.isAvatar) {
+                        expanded[member.localId] = member
+                    }
+                }
+            }
+        }
+        return expanded.values.toList()
+    }
+
+    private fun projectSelectedLightSpheresLocked(
+        prims: List<SimObject>,
+        cam: CameraSnapshot,
+    ): List<ProjectedLightRadiusSphere> {
+        val result = ArrayList<ProjectedLightRadiusSphere>()
+        for (prim in prims) {
+            if (result.size >= ViewportGizmoProjector.MAX_PROJECTED_LIGHT_SPHERES) break
+            val light = prim.light ?: continue
+            val wt = scene.interpolatedWorldTransform(prim, cam.nowNanos) ?: scene.worldTransform(prim)
+            val worldPos = wt?.first ?: prim.position
+            val sphere = ViewportGizmoProjector.projectLightRadiusSphere(
+                localId = prim.localId,
+                centerWorld = worldPos,
+                light = light,
+                pose = cam.pose,
+                fovDegrees = cam.fovDegrees,
+                nearPlane = cam.nearPlane,
+                farPlane = cam.farPlane,
+                width = cam.viewportWidth,
+                height = cam.viewportHeight,
+                viewportOffsetX = cam.viewportOffsetX,
+                viewportWidth = cam.activeViewportWidth,
+            ) ?: continue
+            result += sphere
+        }
+        return result
+    }
+
+    private fun projectSelectedHiddenOutlinesLocked(
+        prims: List<SimObject>,
+        cam: CameraSnapshot,
+    ): List<ProjectedHiddenSelectionOutline> {
+        val result = ArrayList<ProjectedHiddenSelectionOutline>(
+            prims.size.coerceAtMost(ViewportGizmoProjector.MAX_PROJECTED_HIDDEN_OUTLINES),
+        )
+        for (prim in prims) {
+            if (result.size >= ViewportGizmoProjector.MAX_PROJECTED_HIDDEN_OUTLINES) break
+            val wt = scene.interpolatedWorldTransform(prim, cam.nowNanos) ?: scene.worldTransform(prim)
+            val worldPos = wt?.first ?: prim.position
+            val worldRot = wt?.second ?: prim.rotation
+            val outline = ViewportGizmoProjector.projectHiddenSelectionOutline(
+                localId = prim.localId,
+                centerWorld = worldPos,
+                rotation = worldRot,
+                scale = prim.scale,
+                pose = cam.pose,
+                fovDegrees = cam.fovDegrees,
+                nearPlane = cam.nearPlane,
+                farPlane = cam.farPlane,
+                width = cam.viewportWidth,
+                height = cam.viewportHeight,
+                viewportOffsetX = cam.viewportOffsetX,
+                viewportWidth = cam.activeViewportWidth,
+            ) ?: continue
+            result += outline
+        }
+        return result
     }
 
     private fun applyPoserAxisDelta(
