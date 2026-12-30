@@ -1650,11 +1650,18 @@ class OrbitalHudFrostedContrastTest {
                 val switchOn = resolveOrbitalSwitchColors(calibratedLook, extra.specularHighlight, checked = true)
                 val switchOff = resolveOrbitalSwitchColors(calibratedLook, extra.specularHighlight, checked = false)
                 assertEquals("${palette.key} $modeLabel switch active fill == border", switchOn.trackFill, switchOn.border)
+                assertEquals("${palette.key} $modeLabel switch unchecked thumbBorder == Transparent", Color.Transparent, switchOff.thumbBorder)
                 assertMinContrast(
                     "${palette.key} $modeLabel switch thumbOn vs trackOn",
                     switchOn.thumbFill,
                     switchOn.trackFill,
                     ColorContrast.WCAG_AA_TEXT,
+                )
+                assertMinContrast(
+                    "${palette.key} $modeLabel switch thumbBorder vs trackOn",
+                    ColorContrast.compositeOver(switchOn.thumbBorder, switchOn.thumbFill),
+                    switchOn.trackFill,
+                    ColorContrast.WCAG_AA_CHROME,
                 )
 
                 val checkboxOn = resolveOrbitalCheckboxColors(calibratedLook, scheme, checked = true)
@@ -1770,9 +1777,16 @@ class OrbitalHudFrostedContrastTest {
             val opaqueSwitchOn = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = true)
             val opaqueSwitchOff = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = false)
             assertEquals("${palette.key} opaque switch active fill == border", opaqueSwitchOn.trackFill, opaqueSwitchOn.border)
+            assertEquals("${palette.key} opaque switch unchecked thumbBorder == Transparent", Color.Transparent, opaqueSwitchOff.thumbBorder)
             assertMinContrast("${palette.key} opaque switch active track", opaqueSwitchOn.trackFill, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("${palette.key} opaque switch inactive border", opaqueSwitchOff.border, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
             assertMinContrast("${palette.key} opaque switch thumbOn", opaqueSwitchOn.thumbFill, opaqueSwitchOn.trackFill, ColorContrast.WCAG_AA_TEXT)
+            assertMinContrast(
+                "${palette.key} opaque switch thumbBorder",
+                ColorContrast.compositeOver(opaqueSwitchOn.thumbBorder, opaqueSwitchOn.thumbFill),
+                opaqueSwitchOn.trackFill,
+                ColorContrast.WCAG_AA_CHROME,
+            )
 
             val opaqueCheckboxOn = resolveOrbitalCheckboxColors(look, scheme, checked = true)
             val opaqueCheckboxOff = resolveOrbitalCheckboxColors(look, scheme, checked = false)
@@ -2048,6 +2062,23 @@ class OrbitalHudFrostedContrastTest {
                 "${palette.key} HC slider thumb border vs primary track",
                 hcSliderThumb.border,
                 scheme.primary,
+                hcChromeFloor,
+            )
+
+            // 6. resolveOrbitalSwitchColors >= 7.0:1 thumbFill, >= 4.5:1 composited thumbBorder vs trackFill, Transparent when unchecked
+            val hcSwitchOn = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = true)
+            val hcSwitchOff = resolveOrbitalSwitchColors(look, extra.specularHighlight, checked = false)
+            assertEquals("${palette.key} HC switch unchecked thumbBorder == Transparent", Color.Transparent, hcSwitchOff.thumbBorder)
+            assertMinContrast(
+                "${palette.key} HC switch thumbOn vs trackOn",
+                hcSwitchOn.thumbFill,
+                hcSwitchOn.trackFill,
+                hcTextFloor,
+            )
+            assertMinContrast(
+                "${palette.key} HC switch thumbBorder vs trackOn",
+                ColorContrast.compositeOver(hcSwitchOn.thumbBorder, hcSwitchOn.thumbFill),
+                hcSwitchOn.trackFill,
                 hcChromeFloor,
             )
         }
