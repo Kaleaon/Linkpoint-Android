@@ -37,11 +37,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /**
  * In-app `"Reduce motion"` preference propagated from [app.linkpoint.viewer.ViewerHost.reduceMotionEnabled].
@@ -661,7 +661,7 @@ class WorldTextInputFocusHandle(
     }
 
     companion object {
-        internal fun activeFocusCount(worldInput: WorldInputController): Int = worldInput.activeTextInputFocusCount
+        fun activeFocusCount(worldInput: WorldInputController): Int = worldInput.activeTextInputFocusCount
     }
 }
 

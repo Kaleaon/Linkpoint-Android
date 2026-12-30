@@ -43,6 +43,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
+import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 
@@ -184,13 +185,17 @@ internal fun Win95ClassicShell(
                         .retroBevelChrome(look = state.look, polarity = RetroBevelPolarity.RAISED)
                         .testTag("shell_win95_top_bar"),
                 ) {
+                    val titlebarColors = resolveWin95TitlebarGradientColors(
+                        colorScheme = cs,
+                        highContrast = state.look.highContrast,
+                    )
                     if (compactPolicy.collapseHeaderToSingleLine) {
                         ShellHeaderRow(
                             state = state,
                             titleText = stringResource(R.string.shell_classic_app_linkpoint, state.title),
                             titleStyle = MaterialTheme.typography.titleSmall,
                             titleFontWeight = FontWeight.Bold,
-                            titleColor = cs.onPrimary,
+                            titleColor = titlebarColors.content,
                             leadingContent = {
                                 Box(
                                     modifier = Modifier
@@ -223,7 +228,7 @@ internal fun Win95ClassicShell(
                             },
                             modifier = Modifier
                                 .padding(3.dp)
-                                .background(Brush.horizontalGradient(listOf(cs.primary, cs.primary.copy(alpha = 0.85f))))
+                                .background(Brush.horizontalGradient(listOf(titlebarColors.start, titlebarColors.end)))
                                 .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing),
                         )
                     } else {
@@ -262,7 +267,7 @@ internal fun Win95ClassicShell(
                                         horizontal = 3.dp,
                                         vertical = if (compactLargeFontHeader) 1.dp else 3.dp,
                                     )
-                                    .background(Brush.horizontalGradient(listOf(cs.primary, cs.primary.copy(alpha = 0.85f))))
+                                    .background(Brush.horizontalGradient(listOf(titlebarColors.start, titlebarColors.end)))
                                     .padding(
                                         start = LocalLinkpointDensity.current.textButtonHorizontalPadding,
                                         end = LocalLinkpointDensity.current.microSpacing,
@@ -287,13 +292,13 @@ internal fun Win95ClassicShell(
                                         text = stringResource(R.string.shell_classic_app_linkpoint, state.title),
                                         style = if (compactLargeFontHeader) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = cs.onPrimary,
+                                        color = titlebarColors.content,
                                     )
                                     if (!compactLargeFontHeader && state.subtitle.isNotBlank()) {
                                         Text(
                                             text = state.subtitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onPrimary,
+                                            color = titlebarColors.content,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )

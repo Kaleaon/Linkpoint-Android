@@ -87,6 +87,7 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
             canShowNames = !rlvaOn || session.rlva.canShowNames(),
             canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
             canShowNearby = showNearby,
+            canOpenInventory = !rlvaOn || session.rlva.canOpenInventory(),
         )
     }.distinctUntilChanged()
     scope.launch {

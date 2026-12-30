@@ -26,8 +26,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveInventoryUnpackInlineAlertColors
 import kotlinx.coroutines.launch
 
 /**
@@ -62,9 +64,17 @@ fun InventoryUnpackStatusBanner(
     val undoExecutor = remember(host.session) { ViewerSessionInventoryUndoExecutor(host.session) }
     val undoState by host.inventoryUndoCoordinator.state.collectAsStateWithLifecycle()
 
+    val look = LocalLinkpointLook.current
+    val inlineAlertColors = resolveInventoryUnpackInlineAlertColors(
+        colorScheme = cs,
+        parentContainer = container,
+        highContrast = look.highContrast,
+    )
+
     ThemedSurface(
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(border, alpha = 0.65f)),
+        contentColor = content,
+        border = look.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(border, alpha = 0.65f)),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
@@ -164,15 +174,29 @@ fun InventoryUnpackStatusBanner(
                     null
                 }
                 if (!wearWarningText.isNullOrBlank()) {
-                    Text(
-                        text = wearWarningText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = inlineAlertColors.containerColor,
+                        contentColor = inlineAlertColors.contentColor,
+                        borderColor = inlineAlertColors.borderColor,
+                        allowSurfaceTreatment = false,
                         modifier = Modifier
+                            .fillMaxWidth()
                             .padding(top = LocalLinkpointDensity.current.compactSpacing)
                             .linkpointAssertiveAlert()
                             .testTag("inventory_unpack_banner_wear_warning"),
-                    )
+                    ) {
+                        Text(
+                            text = wearWarningText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = inlineAlertColors.contentColor,
+                            modifier = Modifier.padding(
+                                horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                vertical = LocalLinkpointDensity.current.microSpacing,
+                            ),
+                        )
+                    }
                 }
                 val triageErrorText = if (doneState != null && undoFeedback == null) {
                     lastTriageResult
@@ -186,15 +210,29 @@ fun InventoryUnpackStatusBanner(
                     null
                 }
                 if (!triageErrorText.isNullOrBlank()) {
-                    Text(
-                        text = triageErrorText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.TILE,
+                        shape = MaterialTheme.shapes.small,
+                        containerColor = inlineAlertColors.containerColor,
+                        contentColor = inlineAlertColors.contentColor,
+                        borderColor = inlineAlertColors.borderColor,
+                        allowSurfaceTreatment = false,
                         modifier = Modifier
-                            .padding(top = 4.dp)
+                            .fillMaxWidth()
+                            .padding(top = LocalLinkpointDensity.current.compactSpacing)
                             .linkpointAssertiveAlert()
                             .testTag("inventory_unpack_banner_triage_error"),
-                    )
+                    ) {
+                        Text(
+                            text = triageErrorText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = inlineAlertColors.contentColor,
+                            modifier = Modifier.padding(
+                                horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                vertical = LocalLinkpointDensity.current.microSpacing,
+                            ),
+                        )
+                    }
                 }
                 if (doneState != null && doneState.destFolderId != null) {
                     lastTriageResult?.takeIf { it.failedCount > 0 }?.let { result ->

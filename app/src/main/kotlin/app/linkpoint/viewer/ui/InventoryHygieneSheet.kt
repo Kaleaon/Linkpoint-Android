@@ -83,10 +83,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTintedBadge
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -952,7 +952,7 @@ internal fun InventoryHygieneSheetContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .audioToggleable(
+                            .themedAudioToggleable(
                                 value = retargetLinksOnTrash,
                                 role = Role.Checkbox,
                                 onValueChange = { retargetLinksOnTrash = it },
@@ -1297,7 +1297,7 @@ private fun DuplicateCopyRow(
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .audioToggleable(
+            .themedAudioToggleable(
                 value = selected,
                 enabled = canSelect,
                 role = Role.Checkbox,
@@ -1462,7 +1462,7 @@ private fun EmptyFolderHygieneRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .audioToggleable(
+                .themedAudioToggleable(
                     value = selected,
                     role = Role.Checkbox,
                     onValueChange = { onToggle() },
@@ -1524,7 +1524,7 @@ private fun FolderBloatRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .audioClickable(role = Role.Button, onClick = onClick),
+                .themedAudioClickable(role = Role.Button, onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
@@ -1680,7 +1680,7 @@ private fun DemoHygieneRow(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 56.dp)
-                .audioToggleable(
+                .themedAudioToggleable(
                     value = selected,
                     role = Role.Checkbox,
                     onValueChange = { onToggle() },

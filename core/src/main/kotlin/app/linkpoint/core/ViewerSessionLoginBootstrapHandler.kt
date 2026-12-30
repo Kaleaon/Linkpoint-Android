@@ -47,6 +47,7 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
     _balance.value = null
     scene.clear()
     heightmap.clear()
+    worldRegions.clearAll()
     _terrainVersion.value = heightmap.version
     clearParcelOverlayState()
     _waterPrims.value = emptyMap()

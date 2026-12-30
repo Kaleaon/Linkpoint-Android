@@ -309,27 +309,80 @@ internal fun ViewerSession.createLandmarkHereImpl(
 }
 
 internal fun ViewerSession.applyCoarse(c: Incoming.CoarseLocations, detectTransitions: Boolean = false) {
-    val me = c.locations.getOrNull(c.youIndex)
+    coarse = c
+    rebuildAggregatedNearby(detectTransitions = detectTransitions)
+}
+
+internal fun ViewerSession.rebuildAggregatedNearby(detectTransitions: Boolean = false) {
+    val rootCoarse = coarse
+    val rootHandle = currentRootRegionHandle()
+    val self = agentIdBacking
+    val meFromCoarse = rootCoarse?.let { it.locations.getOrNull(it.youIndex) }
+    val mePos = _agentPosition.value
+    val meX: Double? = meFromCoarse?.get(0)?.toDouble() ?: mePos?.x?.toDouble()
+    val meY: Double? = meFromCoarse?.get(1)?.toDouble() ?: mePos?.y?.toDouble()
+    val meZ: Double? = meFromCoarse?.let { (it[2] * 4).toDouble() } ?: mePos?.z?.toDouble()
+
     val missing = ArrayList<UUID>()
     val out = ArrayList<NearbyAvatar>()
-    // AgentData is parallel to Location and includes our own slot (verified against a live OpenSim 0.9.3; the
-    // official viewer also reads the two lists by the same index). A location without an id is skipped.
-    for ((i, loc) in c.locations.withIndex()) {
-        if (i == c.youIndex) continue
-        val id = c.ids.getOrNull(i) ?: continue
-        if (id == agentId) continue
-        val z = loc[2] * 4
-        val dist = me?.let { sqrt((loc[0] - it[0]).toDouble().pow(2.0) + (loc[1] - it[1]).toDouble().pow(2.0) + (z - it[2] * 4).toDouble().pow(2.0)) }
-        out += NearbyAvatar(id, names[id], loc[0], loc[1], z, dist)
-        if (!names.containsKey(id)) missing += id
+    val seenIds = HashSet<UUID>()
+
+    // 1. Active root region coarse locations.
+    if (rootCoarse != null) {
+        // AgentData is parallel to Location and includes our own slot (verified against a live OpenSim 0.9.3; the
+        // official viewer also reads the two lists by the same index). A location without an id is skipped.
+        for ((i, loc) in rootCoarse.locations.withIndex()) {
+            if (i == rootCoarse.youIndex) continue
+            val id = rootCoarse.ids.getOrNull(i) ?: continue
+            if (self != null && id == self) continue
+            if (!seenIds.add(id)) continue
+            val z = loc[2] * 4
+            val dist = if (meX != null && meY != null && meZ != null) {
+                sqrt((loc[0] - meX).pow(2.0) + (loc[1] - meY).pow(2.0) + (z - meZ).pow(2.0))
+            } else {
+                null
+            }
+            val _ = out.add(NearbyAvatar(id, names[id], loc[0], loc[1], z, dist, regionHandle = rootHandle))
+            if (!names.containsKey(id)) {
+                val _ = missing.add(id)
+            }
+        }
     }
+
+    // 2. Neighbor region coarse locations translated by each neighbor's XY meter offset relative to root.
+    if (rootHandle != 0L) {
+        for (entry in worldRegions.neighborEntries(excludeHandle = rootHandle)) {
+            val nc = entry.coarseLocations ?: continue
+            val offset = RegionWorldStore.computeOffsetMeters(rootHandle, entry.handle)
+            val offX = offset.dx.toInt()
+            val offY = offset.dy.toInt()
+            for ((i, loc) in nc.locations.withIndex()) {
+                val id = nc.ids.getOrNull(i) ?: continue
+                if (self != null && id == self) continue
+                if (!seenIds.add(id)) continue
+                val rx = loc[0] + offX
+                val ry = loc[1] + offY
+                val rz = loc[2] * 4
+                val dist = if (meX != null && meY != null && meZ != null) {
+                    sqrt((rx - meX).pow(2.0) + (ry - meY).pow(2.0) + (rz - meZ).pow(2.0))
+                } else {
+                    null
+                }
+                val _ = out.add(NearbyAvatar(id, names[id], rx, ry, rz, dist, regionHandle = entry.handle))
+                if (!names.containsKey(id)) {
+                    val _ = missing.add(id)
+                }
+            }
+        }
+    }
+
     val sorted = out.sortedBy { it.distance ?: Double.MAX_VALUE }
     _nearby.value = sorted
     val nowMs = clock()
     var recentSnapshot = recentPeopleTracker.recordNearby(
         nearby = sorted,
         timestampMs = nowMs,
-        selfId = agentIdBacking,
+        selfId = self,
         knownNameLookup = { id -> names[id] },
     )
     if (detectTransitions) {
@@ -343,7 +396,7 @@ internal fun ViewerSession.applyCoarse(c: Incoming.CoarseLocations, detectTransi
         }
         recentPeopleTracker.recordRadarPresenceEvents(
             events = transitions,
-            selfId = agentIdBacking,
+            selfId = self,
             knownNameLookup = { id -> names[id] },
         )?.let { recentSnapshot = it }
     } else {
