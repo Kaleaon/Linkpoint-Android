@@ -66,6 +66,9 @@ data class CanonicalWorkloadTier(
     val bomWearableCount: Int,
     val bomAppearanceMode: String,
     val terseUpdateIntervalMs: Long,
+    val transitionMode: String = TRANSITION_MODE_NONE,
+    val crossingCycles: Int = 0,
+    val crossingBudgetMs: Long = 0L,
     val harnessDeltaNotes: String = "",
 ) {
     val linksetChildPrimCount: Int
@@ -88,6 +91,9 @@ data class CanonicalWorkloadTier(
 
     val highResTextureDimension: Int
         get() = textureDimensions.last()
+
+    val usesBorderCrossing: Boolean
+        get() = transitionMode == TRANSITION_MODE_BORDER_CROSSING
 
     init {
         require(id.isNotBlank()) { "Canonical workload tier id must not be blank" }
@@ -152,12 +158,35 @@ data class CanonicalWorkloadTier(
         require(terseUpdateIntervalMs >= 0L) {
             "Tier '$id' terseUpdateIntervalMs must be >= 0 (was $terseUpdateIntervalMs)"
         }
+        require(transitionMode in VALID_TRANSITION_MODES) {
+            "Tier '$id' has unsupported transitionMode '$transitionMode' (expected one of $VALID_TRANSITION_MODES)"
+        }
+        require(crossingCycles >= 0) {
+            "Tier '$id' crossingCycles must be >= 0 (was $crossingCycles)"
+        }
+        require(crossingBudgetMs >= 0L) {
+            "Tier '$id' crossingBudgetMs must be >= 0 (was $crossingBudgetMs)"
+        }
+        if (usesBorderCrossing) {
+            require(regionCount >= 2) {
+                "Tier '$id' border-crossing workload requires regionCount >= 2 (was $regionCount)"
+            }
+            require(crossingCycles >= 1) {
+                "Tier '$id' border-crossing workload requires crossingCycles >= 1 (was $crossingCycles)"
+            }
+            require(crossingBudgetMs > 0L) {
+                "Tier '$id' border-crossing workload requires crossingBudgetMs > 0 (was $crossingBudgetMs)"
+            }
+        }
     }
 
     companion object {
         const val BOM_MODE_NONE: String = "none"
         const val BOM_MODE_WEARABLE_BAKED_VISUAL_PARAMS: String = "wearable_baked_visual_params"
         val VALID_BOM_MODES: Set<String> = setOf(BOM_MODE_NONE, BOM_MODE_WEARABLE_BAKED_VISUAL_PARAMS)
+        const val TRANSITION_MODE_NONE: String = "none"
+        const val TRANSITION_MODE_BORDER_CROSSING: String = "border-crossing"
+        val VALID_TRANSITION_MODES: Set<String> = setOf(TRANSITION_MODE_NONE, TRANSITION_MODE_BORDER_CROSSING)
     }
 }
 
@@ -179,6 +208,7 @@ object CanonicalWorkloads {
     const val CROWDED_AVATARS_ID: String = "crowded-avatars"
     const val TELEPORT_CHURN_ID: String = "teleport-churn"
     const val HEAVY_COMBINED_ID: String = "heavy-combined"
+    const val REGION_CROSSING_ID: String = "region-crossing"
     const val EXECUTION_MODE_HEADLESS_JVM_PROTOCOL: String = "headless-jvm-protocol"
     const val EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING: String = "android-device-frame-timing"
 

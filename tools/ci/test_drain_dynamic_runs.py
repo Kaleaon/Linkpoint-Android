@@ -350,12 +350,25 @@ class DrainDynamicRunsTest(unittest.TestCase):
         wf = _load_yaml(DRAIN_WORKFLOW_PATH)
         on_cfg = wf.get("on") if wf.get("on") is not None else wf.get("true")
         self.assertIsInstance(on_cfg, dict)
-        # Must trigger ONLY on workflow_dispatch (never pull_request or pull_request_target).
-        self.assertEqual(list(on_cfg.keys()), ["workflow_dispatch"])
+        # Must trigger ONLY on schedule and workflow_dispatch (never pull_request or pull_request_target).
+        self.assertEqual(set(on_cfg.keys()), {"schedule", "workflow_dispatch"})
+        self.assertNotIn("pull_request", on_cfg)
+        self.assertNotIn("pull_request_target", on_cfg)
+
+        schedule_entries = on_cfg.get("schedule") or []
+        self.assertTrue(
+            any(
+                isinstance(entry, dict) and entry.get("cron") == "*/15 * * * *"
+                for entry in schedule_entries
+            ),
+            f"Expected 15-minute schedule cron in drain-dynamic-runs.yml (got {schedule_entries!r})",
+        )
+
         inputs = (on_cfg.get("workflow_dispatch") or {}).get("inputs") or {}
         self.assertIn("dry_run", inputs)
         self.assertIs(inputs["dry_run"].get("default"), True)
         self.assertIn("min_queued_threshold", inputs)
+        self.assertEqual(inputs["min_queued_threshold"].get("default"), "10")
         self.assertIn("include_in_progress", inputs)
         self.assertEqual(inputs["include_in_progress"].get("type"), "boolean")
         self.assertIs(inputs["include_in_progress"].get("default"), False)
@@ -368,6 +381,10 @@ class DrainDynamicRunsTest(unittest.TestCase):
         jobs = wf.get("jobs") or {}
         self.assertEqual(list(jobs.keys()), ["drain-dynamic-runs"])
         job = jobs["drain-dynamic-runs"]
+        job_if = str(job.get("if") or "")
+        self.assertIn("github.ref == 'refs/heads/main'", job_if)
+        self.assertIn("vars.AUTO_DRAIN_DYNAMIC_RUNS != 'false'", job_if)
+        self.assertIn("github.event_name == 'workflow_dispatch'", job_if)
         self.assertEqual(job.get("permissions"), {"contents": "read", "actions": "write"})
         steps = job.get("steps") or []
         for step in steps:
@@ -375,11 +392,24 @@ class DrainDynamicRunsTest(unittest.TestCase):
             if uses and not uses.startswith("./"):
                 self.assertRegex(uses, PINNED_ACTION_RE)
         run_step = steps[-1]
-        self.assertIn("INCLUDE_IN_PROGRESS", run_step.get("env") or {})
+        run_env = run_step.get("env") or {}
+        self.assertIn("DRY_RUN", run_env)
+        self.assertIn("github.event_name == 'schedule'", str(run_env.get("DRY_RUN") or ""))
+        self.assertIn("inputs.dry_run == false", str(run_env.get("DRY_RUN") or ""))
+        self.assertIn("MIN_QUEUED_THRESHOLD", run_env)
+        self.assertIn("github.event_name == 'schedule'", str(run_env.get("MIN_QUEUED_THRESHOLD") or ""))
+        self.assertIn("INCLUDE_IN_PROGRESS", run_env)
+        # Scheduled runs must never cancel in_progress runs.
+        self.assertIn(
+            "github.event_name == 'workflow_dispatch'",
+            str(run_env.get("INCLUDE_IN_PROGRESS") or ""),
+        )
         run_script = str(run_step.get("run") or "")
         self.assertNotIn("${{", run_script)
         self.assertIn("--include-in-progress", run_script)
         self.assertIn("--no-include-in-progress", run_script)
+        self.assertIn("--no-dry-run", run_script)
+        self.assertIn("--dry-run", run_script)
 
     def test_format_drain_summary_markdown_covers_empty_and_populated_plans(self) -> None:
         empty_plan = select_dynamic_runs_to_cancel([], min_queued_threshold=10)

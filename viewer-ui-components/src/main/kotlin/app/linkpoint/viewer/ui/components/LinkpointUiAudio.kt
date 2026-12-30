@@ -159,6 +159,14 @@ fun Modifier.audioClickable(
  *   [Key.SoftLeft] for a parent handler (and provide an explicit focusable companion control).
  * - Preserves `onLongClick = null` so drag-and-drop gestures and parent key handlers are not
  *   intercepted when no long-click handler is provided.
+
+ * - When [enabled] is true, [onLongClick] is non-null, and [keypadLongClickShortcutEnabled] is
+ *   true (the default), unmodified [KeyEventType.KeyDown] events for [Key.Menu] and [Key.SoftLeft]
+ *   invoke the wrapped long-click handler with audio feedback and consume the key event. Callers
+ *   that must reserve [Key.Menu] or [Key.SoftLeft] for a parent handler may pass
+ *   `keypadLongClickShortcutEnabled = false` alongside an explicit focusable companion control.
+ * - Preserves `onLongClick = null` so drag-and-drop gestures are not intercepted when no
+ *   long-click handler is provided.
  */
 @Composable
 fun Modifier.audioCombinedClickable(
@@ -175,56 +183,15 @@ fun Modifier.audioCombinedClickable(
     interactionSource: MutableInteractionSource? = null,
     indication: Indication? = null,
     enableLongClickKeypadShortcut: Boolean = true,
-    onClick: () -> Unit,
-): Modifier {
-    require(onClickLabel.isNotBlank()) {
-        "Modifier.audioCombinedClickable requires a non-blank onClickLabel."
-    }
-    if (onLongClick != null) {
-        require(!onLongClickLabel.isNullOrBlank()) {
-            "Modifier.audioCombinedClickable requires a non-blank onLongClickLabel when onLongClick is provided."
-        }
-    }
-    val performUiAudio = LocalUiAudioFeedback.current
-    val performHaptic = rememberHapticPerformer()
-    val hapticsEnabled = LocalHapticsEnabled.current
-    val wrappedLongClick: (() -> Unit)? = onLongClick?.let { handler ->
-        {
-            if (longClickSound != null) {
-                performUiAudio(longClickSound)
-            }
-            handler()
-        }
-    }
-    val wrappedDoubleClick: (() -> Unit)? = onDoubleClick?.let { handler ->
-        {
-            if (sound != null) {
-                performUiAudio(sound)
-            }
-            if (hapticEffect != null) {
-                performHaptic(hapticEffect)
-            }
-            handler()
-        }
-    }
-    val wrappedOnClick: () -> Unit = {
-        if (sound != null) {
-            performUiAudio(sound)
-        }
-        if (hapticEffect != null) {
-            performHaptic(hapticEffect)
-        }
-        onClick()
-    }
-    val keyHandled = if (enabled && enableLongClickKeypadShortcut && wrappedLongClick != null) {
-        // ui-audio-primitive: Modifier.audioCombinedClickable dispatches wrappedLongClick with longClickSound on Menu/SoftLeft
+
+    val withKeypadShortcut = if (enabled && keypadLongClickShortcutEnabled && wrappedLongClick != null) {
+        // ui-audio-primitive: Modifier.audioCombinedClickable delegates Key.Menu/Key.SoftLeft to wrappedLongClick with longClickSound
         this.onKeyEvent { event ->
-            val isUnmodified = !event.isAltPressed &&
-                !event.isCtrlPressed &&
-                !event.isMetaPressed &&
-                !event.isShiftPressed
             if (event.type == KeyEventType.KeyDown &&
-                isUnmodified &&
+                !event.isCtrlPressed &&
+                !event.isAltPressed &&
+                !event.isShiftPressed &&
+                !event.isMetaPressed &&
                 (event.key == Key.Menu || event.key == Key.SoftLeft)
             ) {
                 wrappedLongClick()
@@ -239,6 +206,8 @@ fun Modifier.audioCombinedClickable(
     val base = if (interactionSource != null || indication != null) {
         // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
         keyHandled.combinedClickable(
+
+        withKeypadShortcut.combinedClickable(
             interactionSource = interactionSource,
             indication = indication,
             enabled = enabled,
@@ -253,6 +222,8 @@ fun Modifier.audioCombinedClickable(
     } else {
         // ui-audio-primitive: Modifier.audioCombinedClickable delegates to Compose combinedClickable with UI audio
         keyHandled.combinedClickable(
+
+        withKeypadShortcut.combinedClickable(
             enabled = enabled,
             onClickLabel = onClickLabel,
             role = role,

@@ -170,4 +170,66 @@ class ClickableSemanticsAuditTest {
             violations.all { it.reason.contains("focusable companion control") },
         )
     }
+
+
+    @Test
+    fun scannerRequiresKeypadShortcutOrCompanionControlDeclarationWhenLongClickIsNonNull() {
+        val sampleSource =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.semantics.Role
+            fun KeypadAuditSample(reserveMenuKey: Boolean) {
+                val optedOutWithoutCompanion = Modifier.audioCombinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Apply",
+                    onLongClickLabel = "Manage",
+                    keypadLongClickShortcutEnabled = false,
+                    onClick = {},
+                    onLongClick = {},
+                )
+                val conditionalOptOutWithoutCompanion = Modifier.audioCombinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Apply",
+                    onLongClickLabel = "Manage",
+                    keypadLongClickShortcutEnabled = !reserveMenuKey,
+                    onClick = {},
+                    onLongClick = {},
+                )
+                // keypad-companion-control: trailing focusable manage ThemedIconButton
+                val optedOutWithCompanion = Modifier.audioCombinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Apply",
+                    onLongClickLabel = "Manage",
+                    keypadLongClickShortcutEnabled = false,
+                    onClick = {},
+                    onLongClick = {},
+                )
+                val explicitShortcutEnabled = Modifier.audioCombinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Apply",
+                    onLongClickLabel = "Manage",
+                    keypadLongClickShortcutEnabled = true,
+                    onClick = {},
+                    onLongClick = {},
+                )
+                val optedOutWithoutLongClick = Modifier.audioCombinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Apply",
+                    keypadLongClickShortcutEnabled = false,
+                    onClick = {},
+                    onLongClick = null,
+                )
+            }
+            """.trimIndent()
+
+        val violations = ClickableSemanticsScanner.scanSource("KeypadAuditSample.kt", sampleSource)
+        assertEquals(
+            "Expected 2 violations (optedOutWithoutCompanion and conditionalOptOutWithoutCompanion), got:\n" +
+                violations.joinToString("\n"),
+            2,
+            violations.size,
+        )
+        assertTrue(violations.all { it.reason.contains("keypad-companion-control") })
+    }
 }

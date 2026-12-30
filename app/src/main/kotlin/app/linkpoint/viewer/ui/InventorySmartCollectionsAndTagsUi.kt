@@ -100,10 +100,10 @@ internal fun InventorySmartCollectionsStrip(
     presets: List<InventorySmartCollection>,
     activePresetId: String?,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     horizontalPadding: Dp = LocalLinkpointDensity.current.controlHorizontalPadding,
     onTogglePreset: (InventorySmartCollection) -> Unit,
     onManagePreset: (InventorySmartCollection) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     if (presets.isEmpty()) return
     val density = LocalLinkpointLook.current.densityTokens
@@ -127,26 +127,8 @@ internal fun InventorySmartCollectionsStrip(
                 null
             }
             val chipContentColor = colors?.content ?: cs.onSurface
-            val chipModifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .audioCombinedClickable(
-                    enabled = enabled,
-                    role = Role.Button,
-                    onClickLabel = toggleLabel,
-                    onLongClickLabel = if (preset.isStarter) null else manageLabel,
-                    onClick = { onTogglePreset(preset) },
-                    onLongClick = if (preset.isStarter) {
-                        null
-                    } else {
-                        { onManagePreset(preset) }
-                    },
-                )
-                .semantics { this.selected = selected }
-                .testTag("inventory_smart_collection_chip_${preset.id}")
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                containerColor = colors?.container ?: cs.surfaceContainerHigh,
-                contentColor = chipContentColor,
+
+                contentColor = contentColor,
                 borderColor = if (selected) cs.primary else null,
                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
             ) {
@@ -188,6 +170,45 @@ internal fun InventorySmartCollectionsStrip(
                                 contentDescription = manageLabel,
                                 tint = chipContentColor,
                                 modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = chipModifier.padding(
+                            start = density.listSpacing,
+                            end = if (preset.isStarter) density.listSpacing else density.microSpacing,
+                            top = density.microSpacing,
+                            bottom = density.microSpacing,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        Icon(
+                            imageVector = if (selected) LinkpointIcons.Status.Confirm else LinkpointIcons.World.Bookmark,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = displayTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!preset.isStarter) {
+                        ThemedIconButton(
+                            onClick = { onManagePreset(preset) },
+                            enabled = enabled,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("inventory_smart_collection_manage_${preset.id}"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.System.Sliders,
+                                contentDescription = manageLabel,
+                                tint = contentColor,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
