@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -57,7 +58,6 @@ fun NotecardEditorDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
     val hostWindowHeightDp = rememberWindowHeightDp()
     val hostImeVisible = rememberImeVisible()
     val effectiveFontScale = currentEffectiveFontScale()
@@ -340,6 +340,7 @@ fun NotecardEditorDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -418,7 +419,7 @@ fun NotecardEditorDialog(
                                     Icon(
                                         imageVector = NotecardReaderLogic.iconForAssetType(embedded.assetType),
                                         contentDescription = null,
-                                        tint = cs.onSurfaceVariant,
+                                        tint = contentCs.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Column(
@@ -428,14 +429,14 @@ fun NotecardEditorDialog(
                                         Text(
                                             text = embedded.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(embedded.assetType)),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -501,7 +502,7 @@ fun NotecardEditorDialog(
                         NotecardParser.MAX_NOTECARD_BODY_BYTES,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isOverLimit) cs.error else cs.onSurfaceVariant,
+                    color = if (isOverLimit) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("notecard_editor_size_counter"),
                 )
                 if (isDirty) {
@@ -514,7 +515,7 @@ fun NotecardEditorDialog(
                             },
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         fontWeight = FontWeight.Medium,
                     )
                 }

@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.NearbyChatToastBorderPolicy
 import app.linkpoint.viewer.theme.NearbyChatToastChromeStyle
 import app.linkpoint.viewer.theme.NearbyChatToastSurfacePolicy
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ResolvedMotionTokens
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.WorldChatBarChromeStyle
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
@@ -58,6 +59,24 @@ fun shouldShowNearbyChatOverlay(
 fun resolveNearbyChatOverlayEnterTransition(reducedMotion: Boolean): EnterTransition = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(expandFrom = Alignment.Bottom)
 
 fun resolveNearbyChatOverlayExitTransition(reducedMotion: Boolean): ExitTransition = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)
+
+fun resolveNearbyChatOverlayEnterTransition(motion: ResolvedMotionTokens): EnterTransition = if (motion.isMotionCollapsed) {
+    EnterTransition.None
+} else {
+    fadeIn(animationSpec = motion.fadeInSpec()) + expandVertically(
+        animationSpec = motion.reflowSpec(),
+        expandFrom = Alignment.Bottom,
+    )
+}
+
+fun resolveNearbyChatOverlayExitTransition(motion: ResolvedMotionTokens): ExitTransition = if (motion.isMotionCollapsed) {
+    ExitTransition.None
+} else {
+    fadeOut(animationSpec = motion.fadeOutSpec()) + shrinkVertically(
+        animationSpec = motion.toggleSlideSpec(),
+        shrinkTowards = Alignment.Bottom,
+    )
+}
 
 data class WorldChatBarSurfaceConfig(
     val shape: Shape,

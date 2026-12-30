@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -549,6 +550,7 @@ fun ColumnScope.LoginBrandHeader(
                 borderColor = if (isFrostedGlass) null else look.headerDividerColor,
                 modifier = Modifier.testTag("login_header_polished"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -558,7 +560,7 @@ fun ColumnScope.LoginBrandHeader(
                         modifier = Modifier
                             .size(7.dp)
                             .clip(look.hudStatusIndicatorShape)
-                            .background(cs.primary),
+                            .background(contentCs.primary),
                     )
                     Text(
                         text = "${layout.localizedName()} · ${viewerStringResource("shell_login_tab_sign_in", "Sign In")}",
@@ -580,6 +582,7 @@ fun ColumnScope.LoginBrandHeader(
                     .fillMaxWidth()
                     .testTag("login_header_compact"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -599,7 +602,7 @@ fun ColumnScope.LoginBrandHeader(
                     Text(
                         text = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = frostedCs.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -816,6 +819,7 @@ fun ColumnScope.LoginStatusBanners(
                 .fillMaxWidth()
                 .testTag("login_disconnect_banner"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -856,7 +860,7 @@ fun ColumnScope.LoginStatusBanners(
                             Text(
                                 text = notice.typedReason.formatLocalized(notice.regionName),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurface,
+                                color = contentCs.onSurface,
                                 modifier = Modifier.linkpointAssertiveAlert(),
                             )
                         }
@@ -871,7 +875,7 @@ fun ColumnScope.LoginStatusBanners(
                             Icon(
                                 imageVector = LinkpointIcons.Action.Close,
                                 contentDescription = viewerStringResource("login_disconnect_dismiss_cd", "Dismiss alert"),
-                                tint = cs.onSurfaceVariant,
+                                tint = contentCs.onSurfaceVariant,
                             )
                         }
                     }

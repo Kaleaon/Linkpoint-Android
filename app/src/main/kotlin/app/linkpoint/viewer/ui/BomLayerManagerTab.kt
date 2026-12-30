@@ -154,6 +154,13 @@ fun BomLayerManagerTab(
 
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
     var selectedBakeSlot by remember { mutableStateOf<Int?>(null) }
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    LaunchedEffect(splitSelection, isSplitDetailPaneActive, selectedBakeSlot) {
+        if (isSplitDetailPaneActive) {
+            splitSelection.selectBomChannel(selectedBakeSlot)
+        }
+    }
     var sketchpadTargetSlot by remember { mutableStateOf<Int?>(null) }
     var alphaBodyMapOpen by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -537,6 +544,7 @@ fun BomLayerManagerTab(
                 shape = LocalLinkpointLook.current.tileShape,
                 containerColor = cs.surfaceContainerLow,
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -551,13 +559,13 @@ fun BomLayerManagerTab(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(LinkpointIcons.Layout.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = cs.primary)
+                            Icon(LinkpointIcons.Layout.Layers, contentDescription = null, modifier = Modifier.size(18.dp), tint = contentCs.primary)
                             Column {
                                 Text(stringResource(R.string.bom_layer_channels_title), style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     stringResource(R.string.bom_layer_channels_subtitle),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -593,7 +601,7 @@ fun BomLayerManagerTab(
                                 },
                                 selected = selected,
                                 active = selected || diag.isHiddenClassic || diag.hasLocalPreview,
-                                accent = if (diag.hasBakedTexture) cs.primary else cs.secondary,
+                                accent = if (diag.hasBakedTexture) contentCs.primary else contentCs.secondary,
                                 onClick = {
                                     selectedBakeSlot = if (selected) null else slotCode
                                 },

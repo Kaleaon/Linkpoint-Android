@@ -59,9 +59,9 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -583,7 +583,6 @@ internal fun InventorySharePickerSheetContent(
     onRlvaDisable: () -> Unit = {},
     showHeader: Boolean = true,
 ) {
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val title = stringResource(R.string.inventory_share_picker_title, recipientName)
@@ -876,11 +875,12 @@ internal fun InventorySharePickerSheetContent(
                         }
                     },
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     when {
                         isVerifying -> {
                             Text(
                                 text = stringResource(R.string.inventory_share_verifying_subfolders),
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier
                                     .linkpointPoliteStatus()
                                     .testTag("inventory_share_picker_verifying"),
@@ -1312,7 +1312,7 @@ internal fun InventoryPickerBrowserContent(
             }
         }
 
-        ThemedTextField(
+        ThemedSearchTextField(
             value = searchQuery,
             onValueChange = {
                 searchQuery = it
@@ -1452,10 +1452,11 @@ internal fun InventoryPickerBrowserContent(
                 shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = if (visible.isGlobalSearch) resolvedNoSearchMatchesMsg else resolvedEmptyFolderMsg,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier
                         .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding)
                         .testTag("${testTagPrefix}_empty_state"),
@@ -1486,6 +1487,7 @@ internal fun InventoryPickerBrowserContent(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("${testTagPrefix}_folder_${folder.id}"),
                     ) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1512,13 +1514,13 @@ internal fun InventoryPickerBrowserContent(
                                 Icon(
                                     imageVector = LinkpointIcons.Inventory.Folder,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = frostedCs.primary,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = folder.name,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = cs.onSurface,
+                                        color = frostedCs.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1526,7 +1528,7 @@ internal fun InventoryPickerBrowserContent(
                                         Text(
                                             text = folderAction.blockedReason,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = frostedCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1546,7 +1548,7 @@ internal fun InventoryPickerBrowserContent(
                                         imageVector = LinkpointIcons.Action.Share,
                                         contentDescription = folderAction.contentDescription,
                                         tint = if (folderAction.canTrigger) {
-                                            cs.primary
+                                            frostedCs.primary
                                         } else {
                                             stateTokens.iconButtonDisabledContentColor
                                         },

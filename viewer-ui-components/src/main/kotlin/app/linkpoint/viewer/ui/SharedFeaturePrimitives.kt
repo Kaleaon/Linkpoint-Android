@@ -282,6 +282,7 @@ fun ObjectUpdatesCompactLegendPill(modifier: Modifier = Modifier) {
         shape = look.chipShape,
         containerColor = cs.hudOverlaySurface(look),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
@@ -302,7 +303,7 @@ fun ObjectUpdatesCompactLegendPill(modifier: Modifier = Modifier) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis,

@@ -50,8 +50,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
@@ -257,10 +257,11 @@ fun LandExperiencesPanel(
                     .fillMaxWidth()
                     .testTag("${scopeTag}_experiences_empty"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = emptyText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
                 )
             }
@@ -295,6 +296,7 @@ fun LandExperiencesPanel(
                             vertical = LocalLinkpointDensity.current.cardPadding,
                         ),
                     ) {
+                        val frostedCs = MaterialTheme.colorScheme
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -307,14 +309,14 @@ fun LandExperiencesPanel(
                                 Text(
                                     text = title,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = cs.onSurface,
+                                    color = frostedCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = frostedCs.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -340,7 +342,7 @@ fun LandExperiencesPanel(
                                 enabled = isConnected && canEdit && !actionBusy,
                                 variant = ThemedButtonVariant.TEXT,
                                 colors = ButtonDefaults.textButtonColors(
-                                    contentColor = cs.error,
+                                    contentColor = frostedCs.error,
                                     disabledContentColor = rememberThemedControlStateTokens().destructiveDisabledContentColor,
                                 ),
                                 modifier = Modifier
@@ -405,7 +407,6 @@ private fun AddLandExperienceDialog(
     onSelectExperience: (UUID) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
@@ -503,11 +504,12 @@ private fun AddLandExperienceDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = {
                     query = it
@@ -533,7 +535,7 @@ private fun AddLandExperienceDialog(
                 Text(
                     text = activeError,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.error,
+                    color = contentCs.error,
                     modifier = Modifier.testTag("${scopeTag}_experiences_add_error"),
                 )
             }
@@ -548,7 +550,7 @@ private fun AddLandExperienceDialog(
                     Text(
                         text = stringResource(R.string.settings_land_experiences_search_empty, query.trim()),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                     )
                 } else {
                     Column(
@@ -590,14 +592,14 @@ private fun AddLandExperienceDialog(
                                         Text(
                                             text = title,
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = subtitle,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )

@@ -717,7 +717,7 @@
     <string name="inventory_tags_editor_title">الوسوم والتسمية: %1$s</string>
     <string name="inventory_tags_input_label">وسم جديد</string>
     <string name="inventory_tags_input_placeholder">مثال: رسمي، سايبر، ميش</string>
-    <string name="inventory_tags_overflow_count">+%1$d</string>
+    <string name="inventory_tags_overflow_count">&#x2066;+%1$d&#x2069;</string>
     <string name="inventory_tags_remove_cd">إزالة الوسم %1$s</string>
     <string name="inventory_tags_section_color_label">تسمية لونية</string>
     <string name="inventory_tags_section_tags">الوسوم</string>

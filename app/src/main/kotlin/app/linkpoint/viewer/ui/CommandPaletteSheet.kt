@@ -116,8 +116,8 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedAudioSelectable
@@ -1029,8 +1029,8 @@ private fun CommandPaletteSearchBar(
         stringResource(R.string.world_command_palette_voice_state_idle)
     }
 
-    val reducedMotion = rememberReducedMotionEnabled()
-    val pulseScale = if (isListening && !reducedMotion) {
+    val motion = rememberEffectiveLinkpointMotion()
+    val pulseScale = if (isListening && !motion.isMotionCollapsed) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
             initialValue = 0.96f,
@@ -1197,6 +1197,7 @@ private fun BestMatchCard(
             .fillMaxWidth()
             .testTag("command_palette_best_match"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1207,7 +1208,7 @@ private fun BestMatchCard(
                 modifier = Modifier
                     .width(4.dp)
                     .fillMaxHeight()
-                    .background(cs.primary),
+                    .background(contentCs.primary),
             )
             Column(
                 modifier = Modifier
@@ -1222,16 +1223,16 @@ private fun BestMatchCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
                         shape = look.badgeShape,
-                        containerColor = cs.primaryContainer,
-                        contentColor = cs.onPrimaryContainer,
-                        border = look.borderStroke(cs.primary),
+                        containerColor = contentCs.primaryContainer,
+                        contentColor = contentCs.onPrimaryContainer,
+                        border = look.borderStroke(contentCs.primary),
                         modifier = Modifier.size(40.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = iconForEntry(entry),
                                 contentDescription = null,
-                                tint = cs.onPrimaryContainer,
+                                tint = contentCs.onPrimaryContainer,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -1240,12 +1241,12 @@ private fun BestMatchCard(
                         Text(
                             text = entry.title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                         )
                         Text(
                             text = entry.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                         if (permission == McpToolPermission.OFF || entry.requireConfirmationFloor) {
                             Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
@@ -1261,8 +1262,8 @@ private fun BestMatchCard(
                         enabled = !disabled && !isExecuting,
                         shape = look.buttonShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = cs.primaryContainer,
-                            contentColor = cs.onPrimaryContainer,
+                            containerColor = contentCs.primaryContainer,
+                            contentColor = contentCs.onPrimaryContainer,
                         ),
                         contentPadding = LocalLinkpointDensity.current.buttonContentPadding,
                         modifier = Modifier
@@ -1346,10 +1347,11 @@ private fun SlotEditorRow(
                             containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainerLow,
                             borderColor = if (isSelected) cs.primary else null,
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Text(
                                 text = chipText,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                color = if (isSelected) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                                 modifier = Modifier.padding(
                                     horizontal = LocalLinkpointDensity.current.screenPadding,
                                     vertical = LocalLinkpointDensity.current.compactSpacing,
@@ -1537,10 +1539,11 @@ private fun CommandActionRow(
                     shape = look.badgeShape,
                     containerColor = cs.surfaceContainerHigh,
                 ) {
+                    val contentCs = MaterialTheme.colorScheme
                     Text(
                         text = shortcutLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                     )
                 }
@@ -1573,6 +1576,7 @@ private fun GuardBadge(
             containerColor = cs.surfaceContainerHighest,
             modifier = Modifier.testTag("command_palette_badge_off_$entryId"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier.padding(
                     horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
@@ -1584,13 +1588,13 @@ private fun GuardBadge(
                 Icon(
                     imageVector = LinkpointIcons.Action.BlockBan,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
                     text = stringResource(R.string.world_command_palette_badge_off),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
         }

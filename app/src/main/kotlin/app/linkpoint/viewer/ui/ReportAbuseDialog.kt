@@ -264,6 +264,7 @@ fun ReportAbuseDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -272,7 +273,7 @@ fun ReportAbuseDialog(
         ) {
             ThemedSectionTitle(stringResource(R.string.report_abuse_target_section))
             ThemedSurface(
-                containerColor = cs.surfaceContainerLow,
+                containerColor = contentCs.surfaceContainerLow,
                 shape = LocalLinkpointLook.current.tileShape,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -308,9 +309,9 @@ fun ReportAbuseDialog(
                 ThemedSurface(
                     onClick = { categoryMenuOpen = true },
                     enabled = canSelectCategory,
-                    containerColor = cs.surfaceContainerHigh,
+                    containerColor = contentCs.surfaceContainerHigh,
                     shape = LocalLinkpointLook.current.tileShape,
-                    borderColor = if (selectedCategory != null) cs.primary else null,
+                    borderColor = if (selectedCategory != null) contentCs.primary else null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -332,7 +333,7 @@ fun ReportAbuseDialog(
                             text = selectedCategory?.let { stringResource(it.labelRes()) }
                                 ?: stringResource(R.string.report_abuse_category_placeholder),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (selectedCategory != null) cs.onSurface else cs.onSurfaceVariant,
+                            color = if (selectedCategory != null) contentCs.onSurface else contentCs.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
@@ -340,7 +341,7 @@ fun ReportAbuseDialog(
                         Icon(
                             imageVector = LinkpointIcons.Nav.ArrowDropDown,
                             contentDescription = null,
-                            tint = cs.onSurfaceVariant,
+                            tint = contentCs.onSurfaceVariant,
                         )
                     }
                 }
@@ -441,7 +442,7 @@ fun ReportAbuseDialog(
             } ?: Text(
                 text = stringResource(R.string.report_abuse_confirmation_note),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
         }
     }

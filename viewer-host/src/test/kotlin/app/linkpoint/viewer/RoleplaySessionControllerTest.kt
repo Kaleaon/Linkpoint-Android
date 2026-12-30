@@ -38,6 +38,7 @@ class RoleplaySessionControllerTest {
         var syncCalls = 0
         var publishedOutcomes = 0
 
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val controller = RoleplaySessionController(
             scope = this,
             isConnected = { true },
@@ -52,11 +53,12 @@ class RoleplaySessionControllerTest {
             onSwitchOutcomePublished = { _, _ -> publishedOutcomes += 1 },
             loadPersonas = { _, _ -> RoleplayPersonaStoreState(activePersonaId = persona.id, personas = listOf(persona)) },
             savePersonas = { _, _, _ -> },
-            resolveAvatarId = { UUID.fromString("11111111-2222-3333-4444-555555555555") },
+            resolveAvatarId = { avatarId },
             resolveGridScope = { "agni" },
             syncChatOutboundOptions = { syncCalls += 1 },
         )
 
+        controller.loadPersonasForAvatar(avatarId)
         controller.savePersona(persona)
         controller.setOocMode(true)
         val pendingJob = controller.activatePersona(persona)
@@ -204,6 +206,7 @@ class RoleplaySessionControllerTest {
             syncChatOutboundOptions = { syncCalls += 1 },
         )
 
+        controller.loadPersonasForAvatar(avatarId)
         controller.setOocMode(true)
         val _ = controller.activatePersona(persona)
         advanceUntilIdle()

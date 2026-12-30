@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import java.util.UUID
 
 @Composable
@@ -200,12 +201,17 @@ internal fun LslScriptEditorTopStrips(
         onSavePreprocessedLsl = { fileTransferActions.requestSaveToFile(ScriptExportKind.PREPROCESSED) },
     )
 
+    val motion = rememberEffectiveLinkpointMotion()
     if (canShowEditorTools && isLslTarget) {
         LslEditorSegmentedTabs(
             activeTab = activeTab,
             onSelectTab = onSelectTab,
         )
-        AnimatedVisibility(visible = showPreprocStrip || activeTab == LslEditorTab.PREPROCESSED) {
+        AnimatedVisibility(
+            visible = showPreprocStrip || activeTab == LslEditorTab.PREPROCESSED,
+            enter = motion.expandEnterTransition(),
+            exit = motion.shrinkExitTransition(),
+        ) {
             LslPreprocessorSummaryStrip(
                 config = preprocConfig,
                 resolvedIncludesCount = preprocResult?.resolvedIncludes?.size ?: 0,
@@ -227,7 +233,11 @@ internal fun LslScriptEditorTopStrips(
         )
     }
 
-    AnimatedVisibility(visible = showSearchToolbar && canShowEditorTools) {
+    AnimatedVisibility(
+        visible = showSearchToolbar && canShowEditorTools,
+        enter = motion.expandEnterTransition(),
+        exit = motion.shrinkExitTransition(),
+    ) {
         LslSearchAndReplaceToolbar(
             host = host,
             readOnly = readOnly,

@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -826,7 +827,6 @@ fun BuildStudioAddItemDialog(
     inspectInfo: ObjectInspectInfo? = backend.inspectInfoFor(selectedObject.localId),
 ) {
     val session = host.session
-    val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val resources = context.resources
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
@@ -899,6 +899,7 @@ fun BuildStudioAddItemDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         if (rlvaLocked) {
             val lockTitle = if (rlvaInventoryLocked) {
                 viewerStringResource("more_inventory_label", "Inventory")
@@ -938,11 +939,11 @@ fun BuildStudioAddItemDialog(
                 Text(
                     text = viewerStringResource("world_build_studio_add_item_transferable_only_hint", "Only transferable items can be added to objects you do not own."),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("contents_add_item_transferable_only_hint"),
                 )
             }
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = filter,
                 onValueChange = { filter = it },
                 label = { Text(viewerStringResource("world_build_studio_add_item_search", "Filter loaded inventory items")) },
@@ -963,7 +964,7 @@ fun BuildStudioAddItemDialog(
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 Column(
@@ -992,7 +993,7 @@ fun BuildStudioAddItemDialog(
                             },
                             enabled = canMutateContents,
                             role = ThemedSurfaceRole.TILE,
-                            containerColor = cs.surfaceContainerLow,
+                            containerColor = contentCs.surfaceContainerLow,
                             modifier =
                             Modifier
                                 .fillMaxWidth()
@@ -1010,7 +1011,7 @@ fun BuildStudioAddItemDialog(
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (invItem.canOwnerCopy) cs.onSurfaceVariant else cs.error,
+                                    color = if (invItem.canOwnerCopy) contentCs.onSurfaceVariant else contentCs.error,
                                 )
                             }
                         }

@@ -232,6 +232,7 @@ fun ObjectWeightsBreakdownCard(
             .fillMaxWidth()
             .testTag(cardTestTag),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -247,7 +248,7 @@ fun ObjectWeightsBreakdownCard(
                     text = viewerStringResource("world_object_weights_title", "Object Weights"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 if (onRefresh != null) {
@@ -271,7 +272,7 @@ fun ObjectWeightsBreakdownCard(
                     Text(
                         text = viewerStringResource("world_object_weights_loading", "Loading object weights…"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
@@ -280,7 +281,7 @@ fun ObjectWeightsBreakdownCard(
                     Text(
                         text = viewerStringResource("world_object_weights_unavailable", "Object weights are unavailable on this grid or while disconnected."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
@@ -289,7 +290,7 @@ fun ObjectWeightsBreakdownCard(
                     Text(
                         text = viewerStringResource("world_object_weights_error", "Could not load object weights (%1\$s).", state.message),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
@@ -356,6 +357,7 @@ fun ParcelScriptInfoSection(
             .fillMaxWidth()
             .testTag("parcel_script_info_section"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -371,7 +373,7 @@ fun ParcelScriptInfoSection(
                     text = viewerStringResource("settings_parcel_script_info_title", "Parcel Script Info"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 ThemedButton(
@@ -393,7 +395,7 @@ fun ParcelScriptInfoSection(
                     Text(
                         text = viewerStringResource("settings_parcel_script_info_loading", "Loading parcel script usage…"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .linkpointPoliteStatus()
                             .testTag("parcel_script_info_status"),
@@ -404,7 +406,7 @@ fun ParcelScriptInfoSection(
                     Text(
                         text = viewerStringResource("settings_parcel_script_info_unavailable", "Parcel script info is unavailable on this grid or while disconnected."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier
                             .linkpointPoliteStatus()
                             .testTag("parcel_script_info_status"),
@@ -415,7 +417,7 @@ fun ParcelScriptInfoSection(
                     Text(
                         text = viewerStringResource("settings_parcel_script_info_error", "Could not load parcel script info (%1\$s).", state.message),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
+                        color = contentCs.error,
                         modifier = Modifier
                             .linkpointPoliteStatus()
                             .testTag("parcel_script_info_status"),
@@ -445,7 +447,7 @@ fun ParcelScriptInfoSection(
                         text = summaryText,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
-                        color = cs.primary,
+                        color = contentCs.primary,
                         modifier = Modifier.testTag("parcel_script_info_summary"),
                     )
 
@@ -453,7 +455,7 @@ fun ParcelScriptInfoSection(
                         Text(
                             text = viewerStringResource("settings_parcel_script_info_empty", "No scripted objects reported on this parcel."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .linkpointPoliteStatus()
                                 .testTag("parcel_script_info_status"),
@@ -474,7 +476,7 @@ fun ParcelScriptInfoSection(
                                     text = entry.name,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -489,7 +491,7 @@ fun ParcelScriptInfoSection(
                                         entry.urls.toString(),
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
+                                    color = contentCs.onSurfaceVariant,
                                 )
                             }
                         }

@@ -51,8 +51,8 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import java.util.Locale
 import java.util.UUID
@@ -166,6 +166,7 @@ internal fun WorldMapLandmarksPanel(
         shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainer,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -175,7 +176,7 @@ internal fun WorldMapLandmarksPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
                     label = { Text(stringResource(R.string.world_map_landmarks_filter)) },
@@ -300,14 +301,14 @@ internal fun WorldMapLandmarksPanel(
                                         Icon(
                                             imageVector = LinkpointIcons.Action.Favorite,
                                             contentDescription = null,
-                                            tint = cs.primary,
+                                            tint = contentCs.primary,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     } else {
                                         Icon(
                                             imageVector = LinkpointIcons.World.LandmarkPin,
                                             contentDescription = null,
-                                            tint = cs.onSurfaceVariant,
+                                            tint = contentCs.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }
@@ -315,14 +316,14 @@ internal fun WorldMapLandmarksPanel(
                                         Text(
                                             text = lm.name,
                                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = subtitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -388,7 +389,7 @@ internal fun WorldMapLandmarksPanel(
                                                         R.string.world_places_landmark_actions_cd,
                                                         lm.name,
                                                     ),
-                                                    tint = cs.onSurfaceVariant,
+                                                    tint = contentCs.onSurfaceVariant,
                                                 )
                                             }
                                             ThemedDropdownMenu(
@@ -445,14 +446,14 @@ internal fun WorldMapLandmarksPanel(
                                                         text = {
                                                             Text(
                                                                 text = stringResource(R.string.world_places_action_delete),
-                                                                color = if (canMutate) cs.error else stateTokens.destructiveDisabledContentColor,
+                                                                color = if (canMutate) contentCs.error else stateTokens.destructiveDisabledContentColor,
                                                             )
                                                         },
                                                         leadingIcon = {
                                                             Icon(
                                                                 imageVector = LinkpointIcons.Action.Trash,
                                                                 contentDescription = null,
-                                                                tint = if (canMutate) cs.error else stateTokens.destructiveDisabledContentColor,
+                                                                tint = if (canMutate) contentCs.error else stateTokens.destructiveDisabledContentColor,
                                                                 modifier = Modifier.size(18.dp),
                                                             )
                                                         },

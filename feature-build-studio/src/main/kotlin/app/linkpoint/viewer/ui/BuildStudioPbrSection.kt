@@ -383,6 +383,7 @@ fun BuildStudioPbrSection(
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_base_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -395,16 +396,16 @@ fun BuildStudioPbrSection(
                 Text(
                     text = viewerStringResource("world_build_studio_pbr_base_material", "Base Material"),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 val isActiveBadge =
                     editorState.faceState == MaterialFaceState.OVERRIDE ||
                         editorState.faceState == MaterialFaceState.BASE_ONLY
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (isActiveBadge) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
+                    containerColor = if (isActiveBadge) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else contentCs.surfaceContainerHighest,
                     borderColor = if (isActiveBadge) {
-                        cs.themedBorderTint(cs.primaryContainer, alpha = 0.5f)
+                        contentCs.themedBorderTint(contentCs.primaryContainer, alpha = 0.5f)
                     } else {
                         null
                     },
@@ -420,12 +421,12 @@ fun BuildStudioPbrSection(
                             Modifier
                                 .size(6.dp)
                                 .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                                .background(if (isActiveBadge) cs.primary else cs.onSurfaceVariant),
+                                .background(if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant),
                         )
                         Text(
                             text = stringResource(BuildStudioTextureLogic.faceStateLabelRes(editorState.faceState)),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isActiveBadge) cs.primary else cs.onSurfaceVariant,
+                            color = if (isActiveBadge) contentCs.primary else contentCs.onSurfaceVariant,
                         )
                     }
                 }
@@ -435,7 +436,7 @@ fun BuildStudioPbrSection(
                 Text(
                     text = viewerStringResource("world_build_studio_pbr_loading_base", "Loading base material asset…"),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
@@ -461,7 +462,7 @@ fun BuildStudioPbrSection(
                 Icon(
                     imageVector = LinkpointIcons.Layout.Layers,
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = contentCs.primary,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -473,7 +474,7 @@ fun BuildStudioPbrSection(
                                 viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
                             },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("build_pbr_base_name"),
@@ -644,10 +645,11 @@ fun BuildStudioPbrSection(
             shape = LocalLinkpointLook.current.cardShape,
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_disabled_prompt"),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Text(
                 text = viewerStringResource("world_build_studio_pbr_apply_base_prompt", "Pick a Base Material from inventory or paste a Base Material UUID above to unlock PBR override controls."),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = frostedCs.onSurfaceVariant,
                 modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
             )
         }
@@ -922,6 +924,7 @@ private fun PbrTextureSlotRow(
         shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -935,7 +938,7 @@ private fun PbrTextureSlotRow(
                 Text(
                     text = slotName,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (enabled) cs.onSurfaceVariant else stateTokens.listRowDisabledTitleColor,
+                    color = if (enabled) contentCs.onSurfaceVariant else stateTokens.listRowDisabledTitleColor,
                 )
                 ThemedButton(
                     enabled = enabled,
@@ -966,7 +969,7 @@ private fun PbrTextureSlotRow(
                 Icon(
                     imageVector = LinkpointIcons.Inventory.Texture,
                     contentDescription = null,
-                    tint = if (enabled) cs.primary else cs.onSurfaceVariant,
+                    tint = if (enabled) contentCs.primary else contentCs.onSurfaceVariant,
                 )
                 Text(
                     text =
@@ -977,7 +980,7 @@ private fun PbrTextureSlotRow(
                             viewerStringResource("world_build_studio_custom_uuid", "Custom UUID")
                         },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    color = if (enabled) contentCs.onSurface else contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).testTag("${testTagPrefix}_name"),
@@ -1011,7 +1014,7 @@ private fun PbrTextureSlotRow(
                     Icon(
                         imageVector = LinkpointIcons.Action.DeleteOutline,
                         contentDescription = viewerStringResource("world_build_studio_pbr_clear", "Clear"),
-                        tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
+                        tint = if (enabled) contentCs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
             }
