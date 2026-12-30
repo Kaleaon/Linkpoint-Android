@@ -61,9 +61,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import java.util.Locale
-import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
+import java.util.Locale
 
 fun filterAndSortTranslationLanguages(
     query: String,

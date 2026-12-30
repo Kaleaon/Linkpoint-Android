@@ -36,6 +36,7 @@ import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridService
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.security.SensitiveClipboard
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -48,9 +49,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import kotlinx.coroutines.launch
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlinx.coroutines.launch
 
 @Composable
 fun LocalRegionSettingsPanel(
