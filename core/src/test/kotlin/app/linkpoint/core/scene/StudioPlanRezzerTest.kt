@@ -9842,6 +9842,278 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun externalRezInterruptedAfterTexturesAndPrimsReturnsVerifiedTokenAndResumesWithoutDuplicates() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "agni_external_resume"
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = accountScope,
+        )
+
+        val tex1 = UUID.fromString("4c504c54-4c54-4000-8000-000000000101")
+        val tex2 = UUID.fromString("4c504c54-4c54-4000-8000-000000000102")
+        val pngBytes = MinimalRgbaPngCodec.encodePng(ByteArray(4 * 4 * 4) { 0x42.toByte() }, width = 4, height = 4)
+        val isolatedId = "isolated-ext-${UUID.randomUUID()}"
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = isolatedId, projectName = "External Pavilion"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "RootFloor",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 2f,
+                    sy = 2f,
+                    sz = 0.5f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(tex1, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    parentId = 1L,
+                    name = "PillarA",
+                    x = 1f,
+                    y = 0f,
+                    z = 1f,
+                    sx = 0.5f,
+                    sy = 0.5f,
+                    sz = 2f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(tex2, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+                LocalScenePrim(localId = 3L, parentId = 1L, name = "PillarB", x = -1f, y = 0f, z = 1f, sx = 0.5f, sy = 0.5f, sz = 2f),
+                LocalScenePrim(localId = 4L, parentId = 1L, name = "RoofA", x = 0f, y = 1f, z = 2f, sx = 2f, sy = 2f, sz = 0.5f),
+                LocalScenePrim(localId = 5L, parentId = 1L, name = "RoofB", x = 0f, y = -1f, z = 2f, sx = 2f, sy = 2f, sz = 0.5f),
+            ),
+            assets = mapOf(
+                tex1 to PfsBundledAsset(tex1, "png", pngBytes, PfsAssetKind.TEXTURE),
+                tex2 to PfsBundledAsset(tex2, "png", pngBytes, PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val initialQuote = coordinator.quoteAssetUploads(project, provenance = StudioBuildManifestProvenance.UntrustedExternal)
+        assertEquals(20, initialQuote.totalUploadPrice)
+        assertEquals(2, initialQuote.quotesByLocalId.size)
+
+        // Disconnect after 3 prims have been rezzed and persisted.
+        var rezInvocation = 0
+        session.onRezPrim = { _, _ ->
+            rezInvocation += 1
+            if (rezInvocation == 3) {
+                session.state.value = ConnectionState.DISCONNECTED
+            }
+        }
+
+        val interruptedOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            prequotedTextureUploads = initialQuote.quotesByLocalId,
+            approvedUploadFeeLinden = initialQuote.totalUploadPrice,
+            manifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+        )
+        assertTrue("Expected Interrupted outcome, got $interruptedOutcome", interruptedOutcome is StudioPlanRezOutcome.Interrupted)
+        val interrupted = interruptedOutcome as StudioPlanRezOutcome.Interrupted
+        assertEquals(3, interrupted.rezzedCount)
+        val persistedRef = interrupted.persistedManifest
+        assertNotNull("Interrupted outcome must return persistedManifest ref", persistedRef)
+        assertEquals(isolatedId, persistedRef!!.projectId)
+        assertTrue("provenanceToken must be non-blank", persistedRef.provenanceToken.isNotBlank())
+        assertFalse(
+            "toString() must redact raw provenanceToken",
+            persistedRef.toString().contains(persistedRef.provenanceToken),
+        )
+        assertFalse(
+            "Outcome toString() must redact raw provenanceToken",
+            interrupted.toString().contains(persistedRef.provenanceToken),
+        )
+
+        val uploadsBeforeResume = session.callLog.count { it.startsWith("upload:") }
+        assertEquals(2, uploadsBeforeResume)
+
+        // Reconnect and quote/resume with VerifiedToken.
+        session.state.value = ConnectionState.CONNECTED
+        session.onRezPrim = null
+        val verifiedProvenance = StudioBuildManifestProvenance.VerifiedToken(persistedRef.provenanceToken)
+        val resumeQuote = coordinator.quoteAssetUploads(project, provenance = verifiedProvenance)
+        assertEquals(0, resumeQuote.totalUploadPrice)
+        assertTrue(resumeQuote.quotesByLocalId.isEmpty())
+
+        val resumeOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = true,
+            approveInPlaceUpdates = true,
+            prequotedTextureUploads = resumeQuote.quotesByLocalId,
+            approvedUploadFeeLinden = null,
+            manifestProvenance = verifiedProvenance,
+        )
+        assertTrue("Expected Completed outcome on resume, got $resumeOutcome", resumeOutcome is StudioPlanRezOutcome.Completed)
+        val completed = resumeOutcome as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.uploadedTexturesCount)
+        assertEquals(2, completed.rezzedCount)
+        assertEquals(3, completed.skippedCount + completed.updatedCount)
+        assertTrue(completed.linked)
+        assertEquals(isolatedId, completed.persistedManifest?.projectId)
+        assertEquals(persistedRef.provenanceToken, completed.persistedManifest?.provenanceToken)
+        assertEquals(
+            "Must not re-upload already promoted textures",
+            2,
+            session.callLog.count { it.startsWith("upload:") },
+        )
+        assertEquals(
+            "Must not mint a new random persistProjectId on verified resume",
+            1,
+            manifestStore.listForAccount(accountScope).size,
+        )
+    }
+
+    @Test
+    fun cancelledAndFailedOutcomesReturnPersistedManifestAndUntrustedForgedIdRemainsIsolated() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "agni_forged_and_outcomes"
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = accountScope,
+            rezObjectTimeoutMs = 50L,
+        )
+
+        // 1) Missing bundled asset fails closed before writing any manifest snapshot -> persistedManifest is null.
+        val missingTexId = UUID.fromString("4c504c54-4c54-4000-8000-000000000199")
+        val missingAssetProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-missing-payload", projectName = "Missing Payload"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "MissingTexPrim",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(missingTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+            ),
+        )
+        val missingOutcome = coordinator.rezOrReconcileProject(
+            project = missingAssetProject,
+            uploadBundledAssets = true,
+            manifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+        )
+        assertTrue("Expected Failed outcome, got $missingOutcome", missingOutcome is StudioPlanRezOutcome.Failed)
+        assertNull((missingOutcome as StudioPlanRezOutcome.Failed).persistedManifest)
+
+        // 2) Failed outcome after rezzing prim 1 (prim 2 times out) returns persistedManifest.
+        val failProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-fail-partial", projectName = "Partial Fail"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "FirstPrim", x = 0f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f),
+                LocalScenePrim(localId = 2L, parentId = 1L, name = "TimeoutPrim", x = 1f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+        session.autoEmitObjectUpdate = false
+        session.onRezPrim = { count, assigned ->
+            if (count == 1) {
+                session.emitSimObject(localId = assigned)
+            }
+        }
+        val failedOutcome = coordinator.rezOrReconcileProject(
+            project = failProject,
+            uploadBundledAssets = false,
+            manifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+        )
+        assertTrue("Expected Failed outcome, got $failedOutcome", failedOutcome is StudioPlanRezOutcome.Failed)
+        val failed = failedOutcome as StudioPlanRezOutcome.Failed
+        assertEquals(1, failed.rezzedCount)
+        assertEquals("proj-fail-partial", failed.persistedManifest?.projectId)
+        assertTrue(failed.persistedManifest?.provenanceToken?.isNotBlank() == true)
+
+        // 3) Cancelled outcome after rezzing prim 1 returns persistedManifest.
+        val cancelSession = FakeStudioPlanRezSession().apply {
+            autoEmitObjectUpdate = false
+        }
+        val prim1Rezzed = CompletableDeferred<Unit>()
+        cancelSession.onRezPrim = { count, assigned ->
+            if (count == 1) {
+                cancelSession.emitSimObject(localId = assigned)
+                val _ = prim1Rezzed.complete(Unit)
+            }
+        }
+        val cancelProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-cancel-partial", projectName = "Partial Cancel"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "SavedPrim", x = 0f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f),
+                LocalScenePrim(localId = 2L, parentId = 1L, name = "PendingPrim", x = 1f, y = 0f, z = 0f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+        val cancelCoordinator = StudioPlanRezCoordinator(
+            session = cancelSession,
+            manifestStore = manifestStore,
+            accountScope = accountScope,
+            rezObjectTimeoutMs = 30_000L,
+        )
+        var cancelledOutcome: StudioPlanRezOutcome? = null
+        val job = launch {
+            cancelledOutcome = cancelCoordinator.rezOrReconcileProject(
+                project = cancelProject,
+                uploadBundledAssets = false,
+                manifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+            )
+        }
+        prim1Rezzed.await()
+        delay(20L)
+        job.cancel()
+        job.join()
+        assertTrue("Expected Cancelled outcome, got $cancelledOutcome", cancelledOutcome is StudioPlanRezOutcome.Cancelled)
+        val cancelled = cancelledOutcome as StudioPlanRezOutcome.Cancelled
+        assertEquals(1, cancelled.rezzedCount)
+        assertEquals("proj-cancel-partial", cancelled.persistedManifest?.projectId)
+        assertTrue(cancelled.persistedManifest?.provenanceToken?.isNotBlank() == true)
+
+        // 4) Untrusted external .pfs with a forged projectId matching an existing manifest still isolates.
+        session.autoEmitObjectUpdate = true
+        session.onRezPrim = null
+        val victimManifestBefore = requireNotNull(
+            manifestStore.load(accountScope, "proj-fail-partial", canonicalRegionIdentity(session.region.value)),
+        )
+        val forgedProject = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-fail-partial", projectName = "Forged External"),
+            regionName = "Sandbox Region",
+            prims = listOf(
+                LocalScenePrim(localId = 1L, name = "ForgedPrim", x = 5f, y = 5f, z = 0f, sx = 1f, sy = 1f, sz = 1f),
+            ),
+        )
+        val forgedOutcome = coordinator.rezOrReconcileProject(
+            project = forgedProject,
+            uploadBundledAssets = false,
+            manifestProvenance = StudioBuildManifestProvenance.UntrustedExternal,
+        )
+        assertTrue("Expected Completed outcome for isolated forged copy, got $forgedOutcome", forgedOutcome is StudioPlanRezOutcome.Completed)
+        val forgedCompleted = forgedOutcome as StudioPlanRezOutcome.Completed
+        assertNotEquals("proj-fail-partial", forgedCompleted.persistedManifest?.projectId)
+        val victimManifestAfter = requireNotNull(
+            manifestStore.load(accountScope, "proj-fail-partial", canonicalRegionIdentity(session.region.value)),
+        )
+        assertEquals(victimManifestBefore.provenanceToken, victimManifestAfter.provenanceToken)
+        assertEquals(victimManifestBefore.prims, victimManifestAfter.prims)
+    }
+
+    @Test
     fun preflightAllowsRezWithinSimWidePoolOrBonusCapacity() {
         val project = PrimforgeProject(
             manifest = PfsManifest(projectName = "PoolTest"),

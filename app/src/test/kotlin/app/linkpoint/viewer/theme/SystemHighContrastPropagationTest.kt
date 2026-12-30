@@ -218,9 +218,13 @@ class SystemHighContrastPropagationTest {
                 }
                 if (layout.look.card == CardStyle.QUIET) {
                     assertEquals(
-                        "$id CardStyle.QUIET cardBottomRuleWidth must stay 1.dp",
+                        "$id standard CardStyle.QUIET cardBottomRuleWidth must stay 1.dp",
                         1.dp,
-                        hcLook.cardBottomRuleWidth,
+                        defaultLook.cardBottomRuleWidth,
+                    )
+                    assertTrue(
+                        "$id high-contrast CardStyle.QUIET cardBottomRuleWidth ${hcLook.cardBottomRuleWidth} must be >= 2.dp",
+                        hcLook.cardBottomRuleWidth >= 2.dp,
                     )
                 }
 

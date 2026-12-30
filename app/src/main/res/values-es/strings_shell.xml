@@ -1818,6 +1818,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_custom_profile">— Perfil personalizado —</string>
     <string name="shell_login_custom_region_or_slurl">Región personalizada o SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // AUTENTICACIÓN DE RED</string>
+    <string name="shell_login_delete_active_custom_grid_error">Desconecta o cancela la reconexión antes de eliminar una cuadrícula personalizada activa.</string>
     <string name="shell_login_delete_grid_cd">Eliminar %1$s</string>
     <string name="shell_login_destination">Destino: %1$s</string>
     <string name="shell_login_edit_grid_cd">Editar %1$s</string>
@@ -1902,6 +1903,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_start_custom_placeholder">Región personalizada o SLurl</string>
     <string name="shell_login_start_favorites">Favoritos</string>
     <string name="shell_login_start_recent_locations">Ubicaciones recientes</string>
+    <string name="shell_login_start_region_prefix">Región: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · ACCESO GRID</string>
     <string name="shell_login_tab_sign_in">Iniciar sesión</string>
     <string name="shell_login_tab_splash_destinations">Portada y destinos</string>

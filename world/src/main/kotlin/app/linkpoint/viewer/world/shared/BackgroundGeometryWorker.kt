@@ -499,6 +499,14 @@ class BackgroundGeometryWorker(
         }
     }
 
+    internal fun seedReadyForTest(entries: List<ReadyPackedGeometry>) {
+        synchronized(lock) {
+            for (i in entries.indices) {
+                publishReadyLocked(entries[i])
+            }
+        }
+    }
+
     internal fun awaitTerminationForTest(timeoutMs: Long): Boolean = executor.awaitTermination(timeoutMs, TimeUnit.MILLISECONDS)
 
     private fun scheduleWorkersLocked() {
