@@ -1614,6 +1614,7 @@ internal class WorldRendererMaterialTextureDelegate(
             val resolvedHidden = BooleanArray(faceCount)
             val resolvedInvisible = BooleanArray(faceCount)
             var anyPendingBodyTex = false
+            var anyMouselookHeadHidden = false
 
             val selfBomOverride: ((Int) -> UUID?)? = if (d.isSelfAvatar) session.localTextures::resolveBomOverride else null
             for (i in d.faces.indices) {
@@ -1624,7 +1625,9 @@ internal class WorldRendererMaterialTextureDelegate(
                     bakedSlot = slot,
                     isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
                 )
-                val bomHidden = avatarRenderer.isClassicSlotHidden(o.localId, slot) || mouselookHeadHidden
+                if (mouselookHeadHidden) anyMouselookHeadHidden = true
+                val bomHidden = avatarRenderer.isClassicSlotHidden(o.localId, slot) ||
+                    (mouselookHeadHidden && d.headEntity == 0)
                 val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures, selfBomOverride)
                 val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures, selfBomOverride)
                 val effectiveId = resolveRlvaClassicAvatarTextureId(
@@ -1665,6 +1668,9 @@ internal class WorldRendererMaterialTextureDelegate(
                     d.desiredBase[i] = effectiveId
                 }
             }
+            if (d.headEntity != 0) {
+                syncDrawnMouselookLayers(d, o, d.mouselookSelfHidden, anyMouselookHeadHidden)
+            }
 
             val worldPosZ = session.scene.worldTransform(o)?.first?.z ?: o.position.z
             val revealSnap = avatarRevealCoordinator.updateAvatar(
@@ -1692,7 +1698,9 @@ internal class WorldRendererMaterialTextureDelegate(
                     val hidden = resolvedHidden[i]
                     if (hidden) {
                         if (!d.appliedHidden[i] || d.pbrFp[i] != -3) {
-                            rm.setMaterialInstanceAt(inst, i, hiddenFaceMaterial(AVATAR_SKIN_PBR))
+                            val hiddenMi = hiddenFaceMaterial(AVATAR_SKIN_PBR)
+                            applyFaceMaterialInPlace(d, i, hiddenMi)
+                            d.faceMaterials[i] = hiddenMi
                             d.appliedHidden[i] = true
                             d.pbrFp[i] = -3
                             d.appliedShaderPath[i] = "hidden"
@@ -1701,7 +1709,8 @@ internal class WorldRendererMaterialTextureDelegate(
                         continue
                     }
                     if (d.pbrFp[i] != -3 || d.appliedHidden[i] || d.appliedShaderPath[i] != shaderPathLabel) {
-                        rm.setMaterialInstanceAt(inst, i, silMi)
+                        applyFaceMaterialInPlace(d, i, silMi)
+                        d.faceMaterials[i] = silMi
                         touchIfUnbound(d.applied[i], null)
                         d.applied[i] = null
                         d.appliedHidden[i] = false
@@ -1749,8 +1758,8 @@ internal class WorldRendererMaterialTextureDelegate(
                                 litMaterialSupported -> materials.faceLit(fallbackApp, null, AVATAR_SKIN_PBR)
                                 else -> materials.face(fallbackApp, null, blend = false, lighting, outputLinear = postProcessingSupported)
                             }
-                            rm.setMaterialInstanceAt(inst, i, fallbackMi)
-                            d.invalidateTexAnimUv(i)
+                            applyFaceMaterialInPlace(d, i, fallbackMi)
+                            d.faceMaterials[i] = fallbackMi
                             touchIfUnbound(d.applied[i], null)
                             d.applied[i] = null
                             d.appliedHidden[i] = false
@@ -1798,8 +1807,8 @@ internal class WorldRendererMaterialTextureDelegate(
                     } else {
                         instanceForWithLabel(o, f, tex, pbr = AVATAR_SKIN_PBR, hud = false)
                     }
-                    rm.setMaterialInstanceAt(inst, i, mi)
-                    d.invalidateTexAnimUv(i)
+                    applyFaceMaterialInPlace(d, i, mi)
+                    d.faceMaterials[i] = mi
                     touchIfUnbound(d.applied[i], appliedId)
                     d.applied[i] = appliedId
                     d.desiredBase[i] = null
@@ -1928,6 +1937,7 @@ internal class WorldRendererMaterialTextureDelegate(
             WorldRenderOptimization.SplitRenderableLifecycle.destroyEntitiesAndSkinningBuffer(
                 primaryEntity = d.entity,
                 blendEntity = d.blendEntity,
+                headEntity = d.headEntity,
                 destroyEntity = { ent ->
                     if (d.owner === scene) sceneAddBatch.removeIfPresent(ent)
                     d.owner.remove(ent)

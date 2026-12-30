@@ -1724,6 +1724,7 @@ internal class WorldRendererEnvironmentDelegate(
                 WaterRenderLayers.SCREEN_OVERLAY_LAYER,
                 role != SecondaryViewRole.STEREO_RIGHT_EYE && screenOverlayLayerEnabled,
             )
+            target.setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, false)
             target.isPostProcessingEnabled = view.isPostProcessingEnabled
             target.isShadowingEnabled = view.isShadowingEnabled
             target.shadowType = view.shadowType

@@ -163,6 +163,37 @@ internal fun WorldRenderOptimization.isAvatarSkinSubsurfaceAllowedImpl(
     budgetTier != AdaptiveFrameGovernor.BudgetTier.CONSERVE &&
     !thermalThrottling
 
+internal fun WorldRenderOptimization.resolveClassicAvatarHeadSplitPlanImpl(
+    bakedSlots: IntArray,
+): WorldRenderOptimization.ClassicAvatarHeadSplitPlan {
+    var headCount = 0
+    for (slot in bakedSlots) {
+        if (isClassicAvatarHeadFace(slot)) headCount++
+    }
+    val bodyCount = bakedSlots.size - headCount
+    if (headCount == 0 || bodyCount == 0) {
+        return WorldRenderOptimization.ClassicAvatarHeadSplitPlan(
+            bodyFaceIndices = IntArray(bakedSlots.size) { it },
+            headFaceIndices = IntArray(0),
+        )
+    }
+    val bodyIndices = IntArray(bodyCount)
+    val headIndices = IntArray(headCount)
+    var bIdx = 0
+    var hIdx = 0
+    for (i in bakedSlots.indices) {
+        if (isClassicAvatarHeadFace(bakedSlots[i])) {
+            headIndices[hIdx++] = i
+        } else {
+            bodyIndices[bIdx++] = i
+        }
+    }
+    return WorldRenderOptimization.ClassicAvatarHeadSplitPlan(
+        bodyFaceIndices = bodyIndices,
+        headFaceIndices = headIndices,
+    )
+}
+
 internal fun WorldRenderOptimization.resolveSplitRenderablePlanImpl(
     shaderPaths: Array<String>,
     isMirror: Boolean = false,

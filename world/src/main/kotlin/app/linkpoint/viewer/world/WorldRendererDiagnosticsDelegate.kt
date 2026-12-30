@@ -746,7 +746,7 @@ internal class WorldRendererDiagnosticsDelegate(
         with(host) {
             val activeNativeObjects = HashSet<Long>(drawn.size * 2)
             for (d in drawn.values) {
-                WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity) { ent ->
+                WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(d.entity, d.blendEntity, d.headEntity) { ent ->
                     val ri = rm.getInstance(ent)
                     if (ri == 0) return@forEachEntity
                     val primCount = rm.getPrimitiveCount(ri)

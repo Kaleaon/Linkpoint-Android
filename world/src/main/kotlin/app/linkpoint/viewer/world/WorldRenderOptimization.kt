@@ -1026,6 +1026,44 @@ object WorldRenderOptimization {
     }
 
     /**
+     * Partitioning plan for a classic system avatar body splitting head/eyes faces
+     * (`HEAD_BAKED`, `EYES_BAKED`) into a companion Filament renderable entity (`headEntity`)
+     * so `HIDE_HEAD_ONLY` mouselook can move the head onto [WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER]
+     * without hiding it from mirrors, water reflections, or local reflection probes.
+     */
+    data class ClassicAvatarHeadSplitPlan(
+        val bodyFaceIndices: IntArray,
+        val headFaceIndices: IntArray,
+    ) {
+        val isSplit: Boolean
+            get() = bodyFaceIndices.isNotEmpty() && headFaceIndices.isNotEmpty()
+
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is ClassicAvatarHeadSplitPlan) return false
+            return bodyFaceIndices.contentEquals(other.bodyFaceIndices) &&
+                headFaceIndices.contentEquals(other.headFaceIndices)
+        }
+
+        override fun hashCode(): Int {
+            var result = bodyFaceIndices.contentHashCode()
+            result = 31 * result + headFaceIndices.contentHashCode()
+            return result
+        }
+    }
+
+    /** Returns `true` when [bakedSlot] is a classic avatar head or eyes slot (`HEAD_BAKED` / `EYES_BAKED`). */
+    fun isClassicAvatarHeadFace(bakedSlot: Int): Boolean = bakedSlot == app.linkpoint.core.scene.AvatarTextureSlots.HEAD_BAKED ||
+        bakedSlot == app.linkpoint.core.scene.AvatarTextureSlots.EYES_BAKED
+
+    /**
+     * Partition classic avatar face indices into body faces and head/eyes faces (`HEAD_BAKED`,
+     * `EYES_BAKED`). When no head faces or no body faces exist, [ClassicAvatarHeadSplitPlan.isSplit]
+     * is `false` and all faces stay on the primary entity.
+     */
+    fun resolveClassicAvatarHeadSplitPlan(bakedSlots: IntArray): ClassicAvatarHeadSplitPlan = resolveClassicAvatarHeadSplitPlanImpl(bakedSlots)
+
+    /**
      * Resolve how an entity's faces should be partitioned across its primary renderable and
      * optional companion blended renderable.
      */
@@ -1037,8 +1075,9 @@ object WorldRenderOptimization {
 
     /**
      * Pure-Kotlin lifecycle synchronizer shared by `WorldRenderer`, `AvatarRenderer`, and JVM
-     * lifecycle tests so primary and companion blended entities stay in lockstep across
-     * repartitioning, transforms, visibility, GPU skinning, shadow flags, AABBs, and teardown.
+     * lifecycle tests so primary, companion blended, and companion classic-head entities stay in
+     * lockstep across repartitioning, transforms, visibility, GPU skinning, shadow flags, AABBs,
+     * and teardown.
      */
     object SplitRenderableLifecycle {
         data class SyncResult(
@@ -1095,32 +1134,41 @@ object WorldRenderOptimization {
             allFacesPbrBlend: Boolean = false,
         ): Boolean = !isCompanionBlendEntity && objectCastShadows && !allFacesPbrBlend
 
-        fun forEachEntity(primaryEntity: Int, blendEntity: Int, action: (Int) -> Unit) {
+        fun forEachEntity(
+            primaryEntity: Int,
+            blendEntity: Int,
+            headEntity: Int = 0,
+            action: (Int) -> Unit,
+        ) {
             if (primaryEntity != 0) action(primaryEntity)
             if (blendEntity != 0) action(blendEntity)
+            if (headEntity != 0) action(headEntity)
         }
 
         fun destroyEntities(
             primaryEntity: Int,
             blendEntity: Int,
+            headEntity: Int = 0,
             destroyEntity: (Int) -> Unit,
         ) {
+            if (headEntity != 0) destroyEntity(headEntity)
             if (blendEntity != 0) destroyEntity(blendEntity)
             if (primaryEntity != 0) destroyEntity(primaryEntity)
         }
 
         /**
-         * Destroys [blendEntity] and [primaryEntity] (removing from scene and destroying their
-         * renderable components) strictly BEFORE invoking [destroySkinningBuffer] so Filament
-         * never observes a live renderable referencing a freed `SkinningBuffer`.
+         * Destroys [headEntity], [blendEntity], and [primaryEntity] (removing from scene and
+         * destroying their renderable components) strictly BEFORE invoking [destroySkinningBuffer]
+         * so Filament never observes a live renderable referencing a freed `SkinningBuffer`.
          */
         fun destroyEntitiesAndSkinningBuffer(
             primaryEntity: Int,
             blendEntity: Int,
+            headEntity: Int = 0,
             destroyEntity: (Int) -> Unit,
             destroySkinningBuffer: () -> Unit,
         ) {
-            destroyEntities(primaryEntity, blendEntity, destroyEntity)
+            destroyEntities(primaryEntity, blendEntity, headEntity, destroyEntity)
             destroySkinningBuffer()
         }
     }

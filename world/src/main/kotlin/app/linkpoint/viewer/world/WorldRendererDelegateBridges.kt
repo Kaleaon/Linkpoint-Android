@@ -175,6 +175,7 @@ internal fun WorldRenderer.buildRiggedOrStaticMeshDrawn(
     geomKind: String,
     onMissingAsset: (UUID) -> Unit,
     pendingSceneAdditions: EntityBatchBuffer? = null,
+    mouselookSelfHidden: Boolean = false,
 ): Drawn? = avatarEffectsDelegate.buildRiggedOrStaticMeshDrawn(
     o,
     ownerAvatar,
@@ -190,6 +191,7 @@ internal fun WorldRenderer.buildRiggedOrStaticMeshDrawn(
     geomKind,
     onMissingAsset,
     pendingSceneAdditions,
+    mouselookSelfHidden,
 )
 
 internal fun WorldRenderer.stepDynamicEffects(nowNanos: Long) = avatarEffectsDelegate.stepDynamicEffects(nowNanos)
@@ -401,6 +403,9 @@ internal fun WorldRenderer.buildDrawn(
     geometryKind: String = "Prim",
     pendingSceneAdditions: EntityBatchBuffer? = null,
     morphTargetBuffer: MorphTargetBuffer? = null,
+    isJellyDolled: Boolean = false,
+    mouselookSelfHidden: Boolean = false,
+    classicHeadMouselookHidden: Boolean = false,
 ): Drawn? = sceneSyncDelegate.buildDrawn(
     o,
     sig,
@@ -431,7 +436,17 @@ internal fun WorldRenderer.buildDrawn(
     geometryKind,
     pendingSceneAdditions,
     morphTargetBuffer,
+    isJellyDolled,
+    mouselookSelfHidden,
+    classicHeadMouselookHidden,
 )
+
+internal fun WorldRenderer.syncDrawnMouselookLayers(
+    d: Drawn,
+    o: SimObject,
+    mouselookSelfHidden: Boolean,
+    classicHeadMouselookHidden: Boolean,
+) = sceneSyncDelegate.syncDrawnMouselookLayers(d, o, mouselookSelfHidden, classicHeadMouselookHidden)
 
 internal fun WorldRenderer.totalTrackedGeometryBytes(): Long = computeGpuMemoryBreakdown().geometryBytes
 

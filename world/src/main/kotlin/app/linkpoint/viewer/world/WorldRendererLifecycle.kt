@@ -133,6 +133,7 @@ internal fun WorldRenderer.initializeWorldRenderer() {
     view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, true)
     view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
     view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, true)
+    view.setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, false)
     view.shadowType = View.ShadowType.PCF
     view.isShadowingEnabled = sunShadowsEnabled(effectiveShadowDetail)
     view.colorGrading = neutralFallbackColorGrading

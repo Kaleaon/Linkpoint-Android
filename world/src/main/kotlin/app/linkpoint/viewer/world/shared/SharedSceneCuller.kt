@@ -13,99 +13,6 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 /**
- * Active local reflection probe capture volume used during scene culling so off-screen walls,
- * furniture, and avatars surrounding the probe center are retained for cubemap capture even when
- * outside the main camera frustum.
- */
-data class LocalProbeCullingVolume(
-    val probeLocalId: Long,
-    val center: Vec3,
-    val radiusMeters: Float,
-) {
-    /** Allocation-free sphere intersection test against this probe's capture volume. */
-    fun intersectsSphere(cx: Float, cy: Float, cz: Float, radius: Float): Boolean {
-        val reach = radiusMeters + radius.coerceAtLeast(0f)
-        val dx = cx - center.x
-        val dy = cy - center.y
-        val dz = cz - center.z
-        return dx * dx + dy * dy + dz * dz <= reach * reach
-    }
-
-    fun intersectsSphere(pos: Vec3, radius: Float): Boolean = intersectsSphere(pos.x, pos.y, pos.z, radius)
-
-    companion object {
-        /** Minimum capture retention radius (meters) around a local probe center. */
-        const val MIN_CAPTURE_RADIUS_METERS: Float = 32f
-
-        /** Extra margin (meters) beyond the probe box half-diagonal so enclosing walls stay retained. */
-        const val ENCLOSURE_MARGIN_METERS: Float = 8f
-
-        fun fromProbe(
-            probeLocalId: Long,
-            center: Vec3,
-            scale: Vec3,
-            drawDistanceMeters: Float,
-        ): LocalProbeCullingVolume {
-            val probeHalfDiag = 0.5f * scale.length()
-            val desired = maxOf(probeHalfDiag + ENCLOSURE_MARGIN_METERS, MIN_CAPTURE_RADIUS_METERS)
-            val clamped = desired.coerceAtMost(drawDistanceMeters.coerceAtLeast(1f))
-            return LocalProbeCullingVolume(
-                probeLocalId = probeLocalId,
-                center = center,
-                radiusMeters = clamped,
-            )
-        }
-    }
-}
-
-/**
- * Prioritized visible draw candidate produced by [SharedSceneCuller] for both Filament and
- * OpenGL ES backends.
- */
-data class SceneDrawCandidate(
-    val obj: SimObject,
-    val pos: Vec3,
-    val rot: Quat,
-    val distSq: Float,
-    val priorityTier: Int,
-    val ownerAvatar: SimObject? = null,
-    val attachRoot: SimObject? = null,
-    val reflectionOnly: Boolean = false,
-    val visibilityMask: Int = if (reflectionOnly) PASS_WATER_REFLECTION else PASS_MAIN,
-) {
-    companion object {
-        /** Visible in the main camera frustum (eligible for main, shadow, and reflection passes). */
-        const val PASS_MAIN: Int = 1 shl 0
-
-        /** Off-frustum candidate retained for the horizontal water planar reflection pass. */
-        const val PASS_WATER_REFLECTION: Int = 1 shl 1
-
-        /** Off-frustum candidate retained for the local reflection probe cubemap capture pass. */
-        const val PASS_LOCAL_PROBE: Int = 1 shl 2
-
-        /** Off-frustum candidate retained for the oblique planar mirror reflection pass. */
-        const val PASS_PLANAR_MIRROR: Int = 1 shl 3
-
-        /** Bitmask of all off-frustum secondary reflection passes. */
-        const val PASS_SECONDARY_MASK: Int = PASS_WATER_REFLECTION or PASS_LOCAL_PROBE or PASS_PLANAR_MIRROR
-    }
-}
-
-/**
- * Output of a single backend-agnostic visibility, frustum-culling, and streaming-priority pass.
- */
-data class SceneCullingResult(
-    val candidates: List<SceneDrawCandidate>,
-    val avatarsCount: Int,
-    val attachmentsCount: Int,
-    val culledCount: Int,
-    val culledAvatarIds: Set<Long>,
-    val occludedCount: Int = 0,
-    val occludedLocalIds: Set<Long> = emptySet(),
-    val pendingOcclusionCount: Int = 0,
-)
-
-/**
  * Unified 2-pass visibility culler and streaming-priority sorter shared by Filament and OpenGL ES.
  *
  * - Pass 1 evaluates avatars against draw distance, frustum bounds (beyond an 8 m near-camera guard),
@@ -150,6 +57,61 @@ object SharedSceneCuller {
         (o.sound != null && !o.sound!!.stopped) ||
         o.hasVisibleHoverText ||
         (o.clickAction != ClickAction.TOUCH && o.clickAction != ClickAction.DISABLED && o.clickAction != ClickAction.IGNORE)
+
+    private fun resolveMouselookSelfReflectionMask(
+        px: Float,
+        py: Float,
+        pz: Float,
+        reflectionCuller: FrustumCuller?,
+        localProbeVolume: LocalProbeCullingVolume?,
+        planarMirrorCuller: FrustumCuller?,
+        retainMouselookSelfForReflections: Boolean,
+    ): Int {
+        var mask = 0
+        if (reflectionCuller != null && reflectionCuller.intersectsSphere(px, py, pz, AVATAR_FRUSTUM_RADIUS)) {
+            mask = mask or SceneDrawCandidate.PASS_WATER_REFLECTION
+        }
+        if (localProbeVolume != null && localProbeVolume.intersectsSphere(px, py, pz, AVATAR_FRUSTUM_RADIUS)) {
+            mask = mask or SceneDrawCandidate.PASS_LOCAL_PROBE
+        }
+        if (planarMirrorCuller != null && planarMirrorCuller.intersectsSphere(px, py, pz, AVATAR_FRUSTUM_RADIUS)) {
+            mask = mask or SceneDrawCandidate.PASS_PLANAR_MIRROR
+        }
+        if (mask == 0 && retainMouselookSelfForReflections) mask = SceneDrawCandidate.PASS_SECONDARY_MASK
+        return mask
+    }
+
+    private fun canRetainMouselookSelfAvatarForReflection(filter: RenderDebugFilter, localId: Long): Boolean = filter.shouldDrawObjectForReflection(
+        localId = localId,
+        isAvatar = true,
+        isSelfAvatar = true,
+        isAttachment = false,
+        isSelfAttachment = false,
+        isMesh = false,
+        isSculpt = false,
+        isPrim = false,
+    )
+
+    private fun canRetainMouselookSelfAttachmentForReflection(
+        filter: RenderDebugFilter,
+        localId: Long,
+        isMesh: Boolean,
+        isSculpt: Boolean,
+        isPrim: Boolean,
+        isNonMirrorProbe: Boolean,
+        attachmentPoint: Int,
+    ): Boolean = filter.shouldDrawObjectForReflection(
+        localId = localId,
+        isAvatar = false,
+        isSelfAvatar = false,
+        isAttachment = true,
+        isSelfAttachment = true,
+        isMesh = isMesh,
+        isSculpt = isSculpt,
+        isPrim = isPrim,
+        isReflectionProbe = isNonMirrorProbe,
+        attachmentPoint = attachmentPoint,
+    )
 
     /**
      * Collects the [SimObject.localId] of every attachment linkset root in [bodyAttachments]
@@ -359,6 +321,7 @@ object SharedSceneCuller {
         maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         isRiggedMesh: (UUID) -> Boolean = { false },
         alwaysShowFriends: Boolean = false,
+        retainMouselookSelfForReflections: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val maxAvatarDistSq = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }?.let { it * it }
@@ -431,25 +394,52 @@ object SharedSceneCuller {
             }
             val isSelfAv = o.localId == selfLocalId
             val isFriendAv = !isSelfAv && o.fullId != null && o.fullId in friendAvatarIds
-            if (!filter.shouldDrawObject(
-                    localId = o.localId,
-                    isAvatar = true,
-                    isSelfAvatar = isSelfAv,
-                    isAttachment = false,
-                    isSelfAttachment = false,
-                    isMesh = false,
-                    isSculpt = false,
-                    isPrim = false,
-                    isMouselook = isMouselook,
-                    isFriendAvatar = isFriendAv,
-                )
-            ) {
-                if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
-                    val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
-                    culledIds += o.localId
-                    culled++
+            val drawAvatarInMain = filter.shouldDrawObject(
+                localId = o.localId,
+                isAvatar = true,
+                isSelfAvatar = isSelfAv,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = isMouselook,
+                isFriendAvatar = isFriendAv,
+            )
+            var candidateReflOnly = inReflectionOnly
+            var candidateVisMask = visMask
+            var candidateMouselookSelfHidden = false
+            if (!drawAvatarInMain) {
+                val mouselookReflMask = if (isSelfAv && isMouselook && canRetainMouselookSelfAvatarForReflection(filter, o.localId)) {
+                    if (inReflectionOnly) {
+                        visMask
+                    } else {
+                        resolveMouselookSelfReflectionMask(
+                            px,
+                            py,
+                            pz,
+                            reflectionCuller,
+                            localProbeVolume,
+                            planarMirrorCuller,
+                            retainMouselookSelfForReflections,
+                        )
+                    }
+                } else {
+                    0
                 }
-                continue
+                if (mouselookReflMask != 0) {
+                    candidateReflOnly = true
+                    candidateVisMask = mouselookReflMask
+                    candidateMouselookSelfHidden = true
+                    reflectionOnlyAvatarMasks[o.localId] = mouselookReflMask
+                } else {
+                    if (!isSelfAv && filter.renderFriendsOnly && !isFriendAv) {
+                        val culledIds = culledAvatarIds ?: HashSet<Long>().also { culledAvatarIds = it }
+                        culledIds += o.localId
+                        culled++
+                    }
+                    continue
+                }
             }
             val wt = scene.worldTransform(o) ?: continue
             val tier = WorldRenderOptimization.avatarStreamingPriorityTier(
@@ -465,8 +455,9 @@ object SharedSceneCuller {
                 rot = wt.second,
                 distSq = d2,
                 priorityTier = tier,
-                reflectionOnly = inReflectionOnly,
-                visibilityMask = visMask,
+                reflectionOnly = candidateReflOnly,
+                visibilityMask = candidateVisMask,
+                mouselookSelfHidden = candidateMouselookSelfHidden,
             )
         }
 
@@ -519,23 +510,51 @@ object SharedSceneCuller {
                 if (!isIsolated && (d2 > maxDistSq || exceedsAvatarLimit)) continue
                 val isFriendAtt = !isSelfAtt && ownerAvatar.fullId != null && ownerAvatar.fullId in friendAvatarIds
                 val isRiggedHeadAtt = isSelfAtt && attachRoot.localId in selfHeadRiggedRootIds
-                if (!filter.shouldDrawObject(
-                        localId = o.localId,
-                        isAvatar = false,
-                        isSelfAvatar = false,
-                        isAttachment = true,
-                        isSelfAttachment = isSelfAtt,
-                        isMesh = isMeshObj,
-                        isSculpt = isSculptObj,
-                        isPrim = isPrimObj,
-                        isMouselook = isMouselook,
-                        isReflectionProbe = o.isReflectionProbe && o.reflectionProbe?.isMirror != true,
-                        attachmentPoint = attachRoot.attachmentPoint,
-                        isRiggedHeadAttachment = isRiggedHeadAtt,
-                        isFriendAvatar = isFriendAtt,
-                    )
-                ) {
-                    continue
+                val isNonMirrorProbeAtt = o.isReflectionProbe && o.reflectionProbe?.isMirror != true
+                val drawAttInMain = filter.shouldDrawObject(
+                    localId = o.localId,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = true,
+                    isSelfAttachment = isSelfAtt,
+                    isMesh = isMeshObj,
+                    isSculpt = isSculptObj,
+                    isPrim = isPrimObj,
+                    isMouselook = isMouselook,
+                    isReflectionProbe = isNonMirrorProbeAtt,
+                    attachmentPoint = attachRoot.attachmentPoint,
+                    isRiggedHeadAttachment = isRiggedHeadAtt,
+                    isFriendAvatar = isFriendAtt,
+                )
+                var attMouselookSelfHidden = false
+                var attMouselookReflMask = 0
+                if (!drawAttInMain) {
+                    attMouselookReflMask = if (isSelfAtt &&
+                        isMouselook &&
+                        canRetainMouselookSelfAttachmentForReflection(
+                            filter,
+                            o.localId,
+                            isMeshObj,
+                            isSculptObj,
+                            isPrimObj,
+                            isNonMirrorProbeAtt,
+                            attachRoot.attachmentPoint,
+                        )
+                    ) {
+                        reflectionOnlyAvatarMasks[ownerAvatar.localId] ?: resolveMouselookSelfReflectionMask(
+                            posBuf[0],
+                            posBuf[1],
+                            posBuf[2],
+                            reflectionCuller,
+                            localProbeVolume,
+                            planarMirrorCuller,
+                            retainMouselookSelfForReflections,
+                        )
+                    } else {
+                        0
+                    }
+                    if (attMouselookReflMask == 0) continue
+                    attMouselookSelfHidden = true
                 }
                 if (s.sizeCullEnabled &&
                     !isSizeCullExemptAttachment(o, attachRoot, scene) &&
@@ -561,7 +580,12 @@ object SharedSceneCuller {
                     distSq = d2,
                 )
                 val ownerReflMask = if (reflectionOnlyAvatarMasks.isEmpty()) null else reflectionOnlyAvatarMasks[ownerAvatar.localId]
-                val ownerReflOnly = ownerReflMask != null
+                val effectiveAttMask = if (attMouselookSelfHidden) {
+                    attMouselookReflMask
+                } else {
+                    ownerReflMask ?: SceneDrawCandidate.PASS_MAIN
+                }
+                val effectiveAttReflOnly = attMouselookSelfHidden || ownerReflMask != null
                 candidates += SceneDrawCandidate(
                     obj = o,
                     pos = avatarWt.first,
@@ -570,8 +594,9 @@ object SharedSceneCuller {
                     priorityTier = tier,
                     ownerAvatar = ownerAvatar,
                     attachRoot = attachRoot,
-                    reflectionOnly = ownerReflOnly,
-                    visibilityMask = ownerReflMask ?: SceneDrawCandidate.PASS_MAIN,
+                    reflectionOnly = effectiveAttReflOnly,
+                    visibilityMask = effectiveAttMask,
+                    mouselookSelfHidden = attMouselookSelfHidden,
                 )
                 continue
             }
@@ -750,6 +775,7 @@ object SharedSceneCuller {
         maxAttachmentsPerAvatar: Int = RenderTierPolicy.UNRESTRICTED_MAX_ATTACHMENTS_PER_AVATAR,
         isRiggedMesh: (UUID) -> Boolean = { false },
         alwaysShowFriends: Boolean = false,
+        retainMouselookSelfForReflections: Boolean = false,
     ): SceneCullingResult {
         val maxDistSq = drawDistanceMeters * drawDistanceMeters
         val maxAvatarDistSq = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }?.let { it * it }
@@ -854,19 +880,41 @@ object SharedSceneCuller {
                 culled += scene.bodyAttachmentsOf(av.localId).size
                 continue
             }
-            if (filter.shouldDrawObject(
-                    localId = av.localId,
-                    isAvatar = true,
-                    isSelfAvatar = isSelfAv,
-                    isAttachment = false,
-                    isSelfAttachment = false,
-                    isMesh = false,
-                    isSculpt = false,
-                    isPrim = false,
-                    isMouselook = isMouselook,
-                    isFriendAvatar = isFriendAv,
-                )
-            ) {
+            val drawAvInMain = filter.shouldDrawObject(
+                localId = av.localId,
+                isAvatar = true,
+                isSelfAvatar = isSelfAv,
+                isAttachment = false,
+                isSelfAttachment = false,
+                isMesh = false,
+                isSculpt = false,
+                isPrim = false,
+                isMouselook = isMouselook,
+                isFriendAvatar = isFriendAv,
+            )
+            val selfMouselookReflMask = if (isSelfAv && isMouselook) {
+                if (inReflectionOnly) {
+                    visMask
+                } else {
+                    resolveMouselookSelfReflectionMask(
+                        px,
+                        py,
+                        pz,
+                        reflectionCuller,
+                        localProbeVolume,
+                        planarMirrorCuller,
+                        retainMouselookSelfForReflections,
+                    )
+                }
+            } else {
+                0
+            }
+            val retainHiddenSelfAv = !drawAvInMain &&
+                isSelfAv &&
+                isMouselook &&
+                selfMouselookReflMask != 0 &&
+                canRetainMouselookSelfAvatarForReflection(filter, av.localId)
+            if (drawAvInMain || retainHiddenSelfAv) {
                 val wt = scene.worldTransform(av) ?: continue
                 avWt = wt
                 val avTier = WorldRenderOptimization.avatarStreamingPriorityTier(
@@ -882,8 +930,9 @@ object SharedSceneCuller {
                     rot = wt.second,
                     distSq = d2,
                     priorityTier = avTier,
-                    reflectionOnly = inReflectionOnly,
-                    visibilityMask = visMask,
+                    reflectionOnly = inReflectionOnly || retainHiddenSelfAv,
+                    visibilityMask = if (retainHiddenSelfAv) selfMouselookReflMask else visMask,
+                    mouselookSelfHidden = retainHiddenSelfAv,
                 )
             }
 
@@ -923,24 +972,36 @@ object SharedSceneCuller {
                 val isSculptObj = attObj.sculpt?.kind == SculptKind.SCULPT
                 val isPrimObj = !isMeshObj && !isSculptObj
                 val isRiggedHeadAtt = isSelfAv && attachRoot.localId in selfHeadRiggedRootIds
-                if (!filter.shouldDrawObject(
-                        localId = attObj.localId,
-                        isAvatar = false,
-                        isSelfAvatar = false,
-                        isAttachment = true,
-                        isSelfAttachment = isSelfAv,
-                        isMesh = isMeshObj,
-                        isSculpt = isSculptObj,
-                        isPrim = isPrimObj,
-                        isMouselook = isMouselook,
-                        isReflectionProbe = attObj.isReflectionProbe && attObj.reflectionProbe?.isMirror != true,
-                        attachmentPoint = attachRoot.attachmentPoint,
-                        isRiggedHeadAttachment = isRiggedHeadAtt,
-                        isFriendAvatar = isFriendAv,
+                val isNonMirrorProbeAtt = attObj.isReflectionProbe && attObj.reflectionProbe?.isMirror != true
+                val drawAttInMain = filter.shouldDrawObject(
+                    localId = attObj.localId,
+                    isAvatar = false,
+                    isSelfAvatar = false,
+                    isAttachment = true,
+                    isSelfAttachment = isSelfAv,
+                    isMesh = isMeshObj,
+                    isSculpt = isSculptObj,
+                    isPrim = isPrimObj,
+                    isMouselook = isMouselook,
+                    isReflectionProbe = isNonMirrorProbeAtt,
+                    attachmentPoint = attachRoot.attachmentPoint,
+                    isRiggedHeadAttachment = isRiggedHeadAtt,
+                    isFriendAvatar = isFriendAv,
+                )
+                val retainHiddenSelfAtt = !drawAttInMain &&
+                    isSelfAv &&
+                    isMouselook &&
+                    selfMouselookReflMask != 0 &&
+                    canRetainMouselookSelfAttachmentForReflection(
+                        filter,
+                        attObj.localId,
+                        isMeshObj,
+                        isSculptObj,
+                        isPrimObj,
+                        isNonMirrorProbeAtt,
+                        attachRoot.attachmentPoint,
                     )
-                ) {
-                    continue
-                }
+                if (!drawAttInMain && !retainHiddenSelfAtt) continue
                 if (s.sizeCullEnabled &&
                     !isSizeCullExemptAttachment(attObj, attachRoot, scene) &&
                     s.shouldSizeCull(
@@ -972,8 +1033,9 @@ object SharedSceneCuller {
                     priorityTier = tier,
                     ownerAvatar = av,
                     attachRoot = attachRoot,
-                    reflectionOnly = inReflectionOnly,
-                    visibilityMask = visMask,
+                    reflectionOnly = inReflectionOnly || retainHiddenSelfAtt,
+                    visibilityMask = if (retainHiddenSelfAtt) selfMouselookReflMask else visMask,
+                    mouselookSelfHidden = retainHiddenSelfAtt,
                 )
             }
             if (capRemoteAttachments) {

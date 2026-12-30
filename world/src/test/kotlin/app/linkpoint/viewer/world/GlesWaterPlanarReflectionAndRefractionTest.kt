@@ -1944,4 +1944,66 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertFalse(pass.hasAllocatedTargets)
         assertTrue(pass.shouldRedrawForFrame(vw, vh, true, waterHeight, pose, verEpoch0, moderateLoad = false))
     }
+
+    @Test
+    fun reflectionOnlyDrawItemsAreExcludedFromMainPassAndKeptInWaterReflectionPass() {
+        val ident = FloatArray(16).apply {
+            this[0] = 1f
+            this[5] = 1f
+            this[10] = 1f
+            this[15] = 1f
+            this[12] = 128f
+            this[13] = 128f
+            this[14] = 25f
+        }
+        val bodyFace = GlesDrawItem(
+            localId = 1L,
+            mesh = "body",
+            modelMatrix = ident,
+            textureGlId = 1,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            colorA = 1f,
+            isRigged = true,
+            worldBoundingRadius = 1f,
+            reflectionOnly = false,
+        )
+        val headFace = bodyFace.copy(mesh = "head", reflectionOnly = true)
+        val transparentHeadSilhouette = headFace.copy(mesh = "head_silhouette", isTransparent = true)
+
+        val mainOpaqueOut = ArrayList<GlesDrawItem<String>>()
+        val mainOpaque = filterDrawItemsForMainPass(
+            items = listOf(bodyFace, headFace),
+            reflectionOnlyLocalIds = emptySet(),
+            out = mainOpaqueOut,
+        )
+        assertEquals(listOf(bodyFace), mainOpaque)
+
+        val mainTransOut = ArrayList<GlesDrawItem<String>>()
+        val mainTrans = filterDrawItemsForMainPass(
+            items = listOf(transparentHeadSilhouette),
+            reflectionOnlyLocalIds = emptySet(),
+            out = mainTransOut,
+        )
+        assertTrue(mainTrans.isEmpty())
+
+        val reflOpaqueOut = ArrayList<GlesDrawItem<String>>()
+        val reflOpaque = filterOpaqueDrawItemsForReflectionPass(
+            opaqueItems = listOf(bodyFace, headFace),
+            reflectionCuller = null,
+            reflectionOnlyLocalIds = emptySet(),
+            out = reflOpaqueOut,
+        )
+        assertEquals(listOf(bodyFace, headFace), reflOpaque)
+
+        val reflTransOut = ArrayList<GlesDrawItem<String>>()
+        val reflTrans = filterTransparentDrawItemsForReflectionPass(
+            transparentItems = listOf(transparentHeadSilhouette),
+            reflectionCuller = null,
+            reflectionOnlyLocalIds = emptySet(),
+            out = reflTransOut,
+        )
+        assertEquals(listOf(transparentHeadSilhouette), reflTrans)
+    }
 }
