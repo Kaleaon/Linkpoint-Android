@@ -1891,6 +1891,16 @@ internal fun shouldRunGlesSceneSync(
     jellyDollStateVersion != lastJellyDollStateVersion ||
     nowNanos - lastSyncNanos > syncIntervalNanos
 
+internal fun shouldRetainMouselookHeadForReflections(
+    isMouselook: Boolean,
+    mouselookSelfVisibility: MouselookSelfVisibility,
+    isolatedLocalId: Long?,
+    hasAnyActiveReflectionPass: Boolean,
+): Boolean = isMouselook &&
+    mouselookSelfVisibility == MouselookSelfVisibility.HIDE_HEAD_ONLY &&
+    isolatedLocalId == null &&
+    hasAnyActiveReflectionPass
+
 internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
     val currentHighlightTransparent = renderDebugFilter.highlightTransparent
     if (currentHighlightTransparent != lastHighlightTransparent) {
@@ -1917,6 +1927,16 @@ internal fun GlesWorldRenderer.syncRetainedDrawCacheRenderFlags() {
     val currentPbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
     if (currentPbrAutoDisabledForVulkan != lastPbrAutoDisabledForVulkan) {
         lastPbrAutoDisabledForVulkan = currentPbrAutoDisabledForVulkan
+        retainedDrawCache.invalidate()
+    }
+    val currentRetainMouselookHeadForReflections = shouldRetainMouselookHeadForReflections(
+        isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
+        mouselookSelfVisibility = renderDebugFilter.mouselookSelfVisibility,
+        isolatedLocalId = renderDebugFilter.isolatedLocalId,
+        hasAnyActiveReflectionPass = reflectionCulling.hasAnyActivePass,
+    )
+    if (currentRetainMouselookHeadForReflections != lastRetainMouselookHeadForReflections) {
+        lastRetainMouselookHeadForReflections = currentRetainMouselookHeadForReflections
         retainedDrawCache.invalidate()
     }
 }
