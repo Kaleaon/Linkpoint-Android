@@ -586,14 +586,16 @@ fun ChatLogHistorySheet(
                                 items = filtered,
                                 key = { "${it.timestampMs}_${it.channelKey}_${it.senderName}_${it.message.hashCode()}" },
                             ) { entry ->
+                                val residentFallback = stringResource(R.string.notif_fallback_resident)
                                 val navTarget =
-                                    remember(entry, selfId, knownNames, friends, groups) {
+                                    remember(entry, selfId, knownNames, friends, groups, residentFallback) {
                                         ChatHistoryHydrator.resolveNavigationTarget(
                                             record = entry,
                                             selfId = selfId,
                                             knownNames = knownNames,
                                             friends = friends,
                                             groups = groups,
+                                            residentFallback = residentFallback,
                                         )
                                     }
                                 val canNavigate =

@@ -1131,9 +1131,11 @@ internal fun resolveStringResChunk19(name: String): Int = when (name) {
     "shell_login_show_password_cd" -> R.string.shell_login_show_password_cd
     "shell_login_skeuomorph_grid_access" -> R.string.shell_login_skeuomorph_grid_access
     "shell_login_sound" -> R.string.shell_login_sound
+    "shell_login_delete_active_custom_grid_error" -> R.string.shell_login_delete_active_custom_grid_error
     "shell_login_start_at" -> R.string.shell_login_start_at
     "shell_login_start_favorites" -> R.string.shell_login_start_favorites
     "shell_login_start_recent_locations" -> R.string.shell_login_start_recent_locations
+    "shell_login_start_region_prefix" -> R.string.shell_login_start_region_prefix
     "shell_login_swiss_grid_access" -> R.string.shell_login_swiss_grid_access
     "shell_login_tab_sign_in" -> R.string.shell_login_tab_sign_in
     "shell_login_tab_splash_destinations" -> R.string.shell_login_tab_splash_destinations

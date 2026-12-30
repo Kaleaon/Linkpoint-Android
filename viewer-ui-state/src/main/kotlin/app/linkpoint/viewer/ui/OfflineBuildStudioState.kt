@@ -36,6 +36,7 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsWorkspaceSettings
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -336,7 +337,12 @@ class OfflineBuildStudioState(
             return ConvertEditableMeshResult.RiggedUnsupported
         }
         if (PCode.isFoliage(prim.pcode)) {
-            return ConvertEditableMeshResult.UnsupportedGeometry("Foliage objects cannot be converted to editable meshes.")
+            return ConvertEditableMeshResult.UnsupportedGeometry(
+                reasonRes = ViewerResourceBridge.stringResByName(
+                    "offline_build_sub_object_unsupported_foliage",
+                    "Foliage objects cannot be converted to editable meshes.",
+                ),
+            )
         }
         val editable = try {
             when {
@@ -344,14 +350,27 @@ class OfflineBuildStudioState(
 
                 prim.sculpt != null -> {
                     return ConvertEditableMeshResult.UnsupportedGeometry(
-                        "Mesh or sculpt geometry must finish loading before converting to an editable mesh.",
+                        reasonRes = ViewerResourceBridge.stringResByName(
+                            "offline_build_sub_object_unsupported_loading",
+                            "Mesh or sculpt geometry must finish loading before converting to an editable mesh.",
+                        ),
                     )
                 }
 
                 else -> EditableStudioMesh.fromPrim(prim.params, detail = detail)
             }
         } catch (e: IllegalArgumentException) {
-            return ConvertEditableMeshResult.UnsupportedGeometry(e.message ?: "Unsupported mesh geometry")
+            return ConvertEditableMeshResult.UnsupportedGeometry(
+                reason = e.message.orEmpty(),
+                reasonRes = if (e.message.isNullOrBlank()) {
+                    ViewerResourceBridge.stringResByName(
+                        "offline_build_sub_object_unsupported_geometry",
+                        "Unsupported mesh geometry",
+                    )
+                } else {
+                    null
+                },
+            )
         }
         editableMeshMap[localId] = editable
         recordHistoryEntry(
@@ -1921,7 +1940,7 @@ class OfflineBuildStudioState(
         baseMask = InventoryPermissions.PERM_ALL,
         ownerMask = InventoryPermissions.PERM_ALL,
         nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
-        name = primNameMap[prim.localId]?.takeIf { it.isNotBlank() } ?: "Object #${prim.localId}",
+        name = primNameMap[prim.localId].orEmpty().ifBlank { "Object #${prim.localId}" },
         description = "",
     )
 

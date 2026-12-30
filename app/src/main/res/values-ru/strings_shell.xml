@@ -1881,6 +1881,7 @@
     <string name="shell_login_custom_profile">— Другой профиль —</string>
     <string name="shell_login_custom_region_or_slurl">Свой регион или SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // АВТОРИЗАЦИЯ ГРИДА</string>
+    <string name="shell_login_delete_active_custom_grid_error">Отключитесь или отмените переподключение перед удалением активного пользовательского грида.</string>
     <string name="shell_login_delete_grid_cd">Удалить %1$s</string>
     <string name="shell_login_destination">Назначение: %1$s</string>
     <string name="shell_login_edit_grid_cd">Изменить %1$s</string>
@@ -1966,6 +1967,7 @@
     <string name="shell_login_start_custom_placeholder">Свой регион или SLurl</string>
     <string name="shell_login_start_favorites">Избранное</string>
     <string name="shell_login_start_recent_locations">Недавние места</string>
+    <string name="shell_login_start_region_prefix">Регион: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · ДОСТУП К ГРИДУ</string>
     <string name="shell_login_tab_sign_in">Вход</string>
     <string name="shell_login_tab_splash_destinations">Заставка и места</string>
