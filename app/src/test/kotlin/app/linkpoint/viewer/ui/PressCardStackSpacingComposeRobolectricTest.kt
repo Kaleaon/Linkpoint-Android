@@ -2,23 +2,36 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AgentExperiencesState
+import app.linkpoint.core.model.AttachmentBodyRegion
+import app.linkpoint.core.model.AttachmentOccupancySnapshot
+import app.linkpoint.core.model.AttachmentSlotOccupancy
 import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -36,6 +49,7 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.OccupiedAttachmentEntry
 import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -44,6 +58,7 @@ import app.linkpoint.core.model.StarterAvatarCategory
 import app.linkpoint.core.model.StarterOutfitEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.GriefGuardAnomalyKind
 import app.linkpoint.core.scene.GriefGuardIncident
@@ -62,8 +77,10 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.AsyncLoadState
@@ -1182,6 +1199,338 @@ class PressCardStackSpacingComposeRobolectricTest {
         assertTrue(
             "Expected single card padding (~$singlePadding dp, not doubled) inside quick_prefs_venue_profile_card on Default, actual=$defaultEndInset dp",
             defaultEndInset in (singlePadding - 2f)..(singlePadding + 4f),
+        )
+    }
+
+    private fun extractNodeBackgroundColors(layoutInfo: LayoutInfo): List<Color> = layoutInfo.getModifierInfo().mapNotNull { info ->
+        val modifier = info.modifier
+        if (modifier.javaClass.simpleName != "BackgroundElement") return@mapNotNull null
+        val colorField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("color") }.getOrNull() }
+            .firstOrNull()
+        colorField?.let { field ->
+            field.isAccessible = true
+            when (val raw = field.get(modifier)) {
+                is Color -> raw
+                is Long -> Color(raw.toULong())
+                else -> null
+            }
+        }
+    }
+
+    private fun findNearestAncestorWithBackground(layoutInfo: LayoutInfo): LayoutInfo? = generateSequence(layoutInfo.parentInfo) { it.parentInfo }
+        .firstOrNull { extractNodeBackgroundColors(it).isNotEmpty() }
+
+    private fun hasDirectChildDrawWithContent(layoutInfo: LayoutInfo): Boolean {
+        val children = runCatching {
+            val method = layoutInfo.javaClass.getMethod("getChildren\$ui_release")
+            @Suppress("UNCHECKED_CAST")
+            method.invoke(layoutInfo) as? List<LayoutInfo>
+        }.getOrNull() ?: runCatching {
+            val method = layoutInfo.javaClass.getMethod("getChildren")
+            @Suppress("UNCHECKED_CAST")
+            method.invoke(layoutInfo) as? List<LayoutInfo>
+        }.getOrNull().orEmpty()
+        return children.any { child ->
+            child.getModifierInfo().any { info ->
+                info.modifier.javaClass.simpleName.contains("DrawWithContent")
+            }
+        }
+    }
+
+    private fun buildAttachmentSnapshot(): AttachmentOccupancySnapshot {
+        val hudItem = OccupiedAttachmentEntry(
+            itemId = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            name = "Press Radar HUD",
+        )
+        val headItem = OccupiedAttachmentEntry(
+            itemId = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            name = "Editorial Beret",
+        )
+        val unknownItem = OccupiedAttachmentEntry(
+            itemId = UUID.fromString("40000000-0000-4000-8000-000000000003"),
+            name = "Legacy Attachment",
+        )
+        val entriesByPoint = mapOf(
+            AttachmentPoint.HUD_TOP_RIGHT to listOf(hudItem),
+            2 to listOf(headItem),
+        )
+        val slots = AttachmentPoint.ALL.map { pt ->
+            AttachmentSlotOccupancy(
+                pointId = pt.id,
+                pointName = pt.name,
+                isHud = pt.isHud,
+                region = AttachmentBodyRegion.forPointId(pt.id),
+                items = entriesByPoint[pt.id].orEmpty(),
+            )
+        }
+        return AttachmentOccupancySnapshot(
+            totalWorn = 3,
+            maxAttachments = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+            slots = slots,
+            unknownPointItems = listOf(unknownItem),
+        )
+    }
+
+    @Test
+    fun attachmentOccupancySectionCardsUsePressTransparentFillsHairlineRulesAndZeroGapStack() {
+        val snapshot = buildAttachmentSnapshot()
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        var highContrast by mutableStateOf(false)
+        var wornCount by mutableIntStateOf(12)
+        var capturedCs: ColorScheme? = null
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedCs = MaterialTheme.colorScheme
+                capturedLook = LocalLinkpointLook.current
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    AttachmentBudgetMeter(wornCount = wornCount)
+                    AttachmentSlotsOccupancySection(
+                        snapshot = snapshot,
+                        canMutate = true,
+                        onMoveItemToFreeSlot = {},
+                        onDetachItem = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCs = requireNotNull(capturedCs)
+        val pressLook = requireNotNull(capturedLook)
+        assertEquals(1.dp, pressLook.cardBottomRuleWidth)
+        assertEquals(Color.Transparent, pressLook.cardSurface)
+
+        val sectionTags = listOf("hud_anchor_grid") +
+            AttachmentBodyRegion.BODY_REGIONS.map { "slot_region_card_${it.name.lowercase()}" } +
+            listOf("slot_region_card_other")
+        val allCardTags = listOf("outfits_attachment_budget_meter") + sectionTags
+
+        for (tag in allCardTags) {
+            val layoutInfo = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+            val bgColors = extractNodeBackgroundColors(layoutInfo)
+            assertTrue(
+                "Expected $tag to resolve Color.Transparent container under Press (CARD role), got $bgColors",
+                bgColors.isNotEmpty() && bgColors.all { it == Color.Transparent },
+            )
+            assertTrue(
+                "Expected $tag to draw Press bottom hairline rule decoration",
+                hasDirectChildDrawWithContent(layoutInfo),
+            )
+        }
+
+        // Verify AttachmentBudgetMeter warning and full states route semantic accent tint into Press rule style.
+        val warningRuleStyle = resolveThemedSurfaceRuleStyle(
+            look = pressLook,
+            role = ThemedSurfaceRole.CARD,
+            useDefaultBorder = true,
+            border = null,
+            borderColor = pressCs.tertiary,
+            containerColor = pressLook.cardSurface,
+            colorScheme = pressCs,
+        )
+        val fullRuleStyle = resolveThemedSurfaceRuleStyle(
+            look = pressLook,
+            role = ThemedSurfaceRole.CARD,
+            useDefaultBorder = true,
+            border = null,
+            borderColor = pressCs.error,
+            containerColor = pressLook.cardSurface,
+            colorScheme = pressCs,
+        )
+        assertEquals(1.dp, warningRuleStyle.bottomRuleWidth)
+        assertEquals(1.dp, fullRuleStyle.bottomRuleWidth)
+        assertNotEquals(Color.Transparent, warningRuleStyle.ruleColor)
+        assertNotEquals(Color.Transparent, fullRuleStyle.ruleColor)
+        composeRule.runOnIdle { wornCount = AttachmentOccupancySnapshot.WARNING_THRESHOLD }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected warning AttachmentBudgetMeter to keep transparent Press fill",
+            extractNodeBackgroundColors(
+                composeRule.onNodeWithTag("outfits_attachment_budget_meter").fetchSemanticsNode().layoutInfo,
+            ).all { it == Color.Transparent },
+        )
+        composeRule.runOnIdle { wornCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected full AttachmentBudgetMeter to keep transparent Press fill",
+            extractNodeBackgroundColors(
+                composeRule.onNodeWithTag("outfits_attachment_budget_meter").fetchSemanticsNode().layoutInfo,
+            ).all { it == Color.Transparent },
+        )
+
+        // All 7 AttachmentSlotsOccupancySection cards stack with 0.dp gap under Press.
+        val pressBounds = sectionTags.map { tag ->
+            tag to composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        }
+        for (index in 0 until pressBounds.lastIndex) {
+            val (prevTag, prevRect) = pressBounds[index]
+            val (nextTag, nextRect) = pressBounds[index + 1]
+            val gap = nextRect.top.value - prevRect.bottom.value
+            assertTrue(
+                "Expected 0dp Press stack gap between $prevTag and $nextTag, actual=$gap dp",
+                abs(gap) <= 1f,
+            )
+        }
+
+        // High Contrast Press resolves opaque colorScheme.surface and >= 2.dp hairline rules.
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+        val hcCs = requireNotNull(capturedCs)
+        val hcLook = requireNotNull(capturedLook)
+        assertTrue(
+            "Expected High Contrast Press bottom rule >= 2.dp, actual=${hcLook.cardBottomRuleWidth}",
+            hcLook.cardBottomRuleWidth >= 2.dp,
+        )
+        for (tag in allCardTags) {
+            val layoutInfo = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+            val bgColors = extractNodeBackgroundColors(layoutInfo)
+            assertTrue(
+                "Expected $tag to resolve opaque surface in High Contrast Press, got $bgColors",
+                bgColors.isNotEmpty() && bgColors.all { it == hcCs.surface.copy(alpha = 1f) },
+            )
+            assertTrue(
+                "Expected $tag to draw >= 2.dp hairline rule in High Contrast Press",
+                hasDirectChildDrawWithContent(layoutInfo),
+            )
+        }
+
+        // Non-Press layout pack retains density listSpacing between stacked section cards.
+        composeRule.runOnIdle {
+            highContrast = false
+            activePack = LayoutPacks.DEFAULT
+        }
+        composeRule.waitForIdle()
+        val defaultHud = composeRule.onNodeWithTag("hud_anchor_grid").getUnclippedBoundsInRoot()
+        val defaultHead = composeRule.onNodeWithTag("slot_region_card_head").getUnclippedBoundsInRoot()
+        val defaultGap = defaultHead.top.value - defaultHud.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press AttachmentSlotsOccupancySection to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
+        )
+    }
+
+    @Test
+    fun appearanceDisplayTogglesUsePressTransparentFillsHairlineRulesAndZeroGapBelowPreview() {
+        val host = createHost("press_appearance_display_toggles_test")
+        host.setPalette(Palettes.ALL.first().key)
+        host.setLayout(LayoutPacks.PRESS.key)
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        var highContrast by mutableStateOf(false)
+        var capturedCs: ColorScheme? = null
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedCs = MaterialTheme.colorScheme
+                capturedLook = LocalLinkpointLook.current
+                AppearanceBottomSheet(host = host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val pressLook = requireNotNull(capturedLook)
+        assertEquals(1.dp, pressLook.cardBottomRuleWidth)
+
+        val toggleTags = listOf(
+            "appearance_compact_density_switch",
+            "appearance_large_type_switch",
+            "appearance_desktop_floaters_switch",
+            "appearance_reduce_motion_switch",
+        )
+
+        for (tag in toggleTags) {
+            val switchNode = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val surfaceLayoutInfo = requireNotNull(findNearestAncestorWithBackground(switchNode.layoutInfo)) {
+                "Expected ancestor ThemedSurface with background for $tag"
+            }
+            val bgColors = extractNodeBackgroundColors(surfaceLayoutInfo)
+            assertTrue(
+                "Expected $tag card to resolve Color.Transparent under Press (CARD role), got $bgColors",
+                bgColors.isNotEmpty() && bgColors.all { it == Color.Transparent },
+            )
+            assertTrue(
+                "Expected $tag card to draw Press bottom hairline rule decoration",
+                hasDirectChildDrawWithContent(surfaceLayoutInfo),
+            )
+        }
+
+        // LiveDesignPreviewCard keeps listSpacing above the toggle stack, while the four toggles stack at 0.dp.
+        val previewFooterBounds = composeRule.onNodeWithTag("appearance_v3_profile_summary").getUnclippedBoundsInRoot()
+        val pressToggleBounds = toggleTags.map { tag ->
+            tag to composeRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+        }
+        val previewToFirstToggleGap = pressToggleBounds.first().second.top.value - previewFooterBounds.bottom.value
+        val expectedPressListSpacing = LookResolver.listSpacingFor(LayoutPacks.PRESS).value
+        assertTrue(
+            "Expected LiveDesignPreviewCard to keep ~$expectedPressListSpacing dp listSpacing above toggle stack on Press, actual=$previewToFirstToggleGap dp",
+            abs(previewToFirstToggleGap - expectedPressListSpacing) <= 1.5f,
+        )
+        for (index in 0 until pressToggleBounds.lastIndex) {
+            val (prevTag, prevRect) = pressToggleBounds[index]
+            val (nextTag, nextRect) = pressToggleBounds[index + 1]
+            val gap = nextRect.top.value - prevRect.bottom.value
+            assertTrue(
+                "Expected 0dp Press stack gap between $prevTag and $nextTag, actual=$gap dp",
+                abs(gap) <= 1f,
+            )
+        }
+
+        // High Contrast Press resolves opaque colorScheme.surface and >= 2.dp hairline rules.
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+        val hcCs = requireNotNull(capturedCs)
+        val hcLook = requireNotNull(capturedLook)
+        assertEquals(hcCs.surface.copy(alpha = 1f), hcLook.cardSurface)
+        assertTrue(
+            "Expected High Contrast Press bottom rule >= 2.dp, actual=${hcLook.cardBottomRuleWidth}",
+            hcLook.cardBottomRuleWidth >= 2.dp,
+        )
+        for (tag in toggleTags) {
+            val switchNode = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            val surfaceLayoutInfo = requireNotNull(findNearestAncestorWithBackground(switchNode.layoutInfo)) {
+                "Expected ancestor ThemedSurface with background for $tag in High Contrast Press"
+            }
+            val bgColors = extractNodeBackgroundColors(surfaceLayoutInfo)
+            assertTrue(
+                "Expected $tag card to resolve opaque surface in High Contrast Press, got $bgColors",
+                bgColors.isNotEmpty() && bgColors.all { it.alpha == 1f },
+            )
+            assertTrue(
+                "Expected $tag card to draw >= 2.dp hairline rule in High Contrast Press",
+                hasDirectChildDrawWithContent(surfaceLayoutInfo),
+            )
+        }
+
+        // Non-Press layout pack retains density listSpacing between display toggle cards.
+        composeRule.runOnIdle {
+            highContrast = false
+            activePack = LayoutPacks.DEFAULT
+            host.setLayout(LayoutPacks.DEFAULT.key)
+        }
+        composeRule.waitForIdle()
+        val defaultToggle0 = composeRule.onNodeWithTag(toggleTags[0]).getUnclippedBoundsInRoot()
+        val defaultToggle1 = composeRule.onNodeWithTag(toggleTags[1]).getUnclippedBoundsInRoot()
+        val defaultGap = defaultToggle1.top.value - defaultToggle0.bottom.value
+        val expectedDefaultSpacing = LookResolver.listSpacingFor(LayoutPacks.DEFAULT).value
+        assertTrue(
+            "Expected non-Press AppearanceLayoutsDisplayToggles to retain ~$expectedDefaultSpacing dp spacing, actual=$defaultGap dp",
+            abs(defaultGap - expectedDefaultSpacing) <= 1.5f,
         )
     }
 }
