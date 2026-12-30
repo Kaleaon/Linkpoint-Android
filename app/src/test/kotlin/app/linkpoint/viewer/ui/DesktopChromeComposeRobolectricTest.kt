@@ -10575,6 +10575,150 @@ class DesktopChromeComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun swissGridDesktopBars_suppressFourSidedBorderAndRenderSingleEdgeHairlines() {
+        var currentPack by mutableStateOf(LayoutPacks.SWISS)
+        var highContrast by mutableStateOf(false)
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("material_design_light"),
+                layout = currentPack,
+                highContrastOverride = highContrast,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Swiss Grid Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val swissLook = requireNotNull(capturedLook)
+        assertTrue("Swiss Grid look must enable flatOverlayChrome", swissLook.flatOverlayChrome)
+        val telemetryChrome = LookResolver.resolveDesktopMenuBarChrome(
+            desktopAdaptation = swissLook.desktopAdaptation,
+            isSharpBevel = LookResolver.isSharpBevel(swissLook),
+            isChamfer = swissLook.look.card == CardStyle.CHAMFER,
+            flatOverlayChrome = swissLook.flatOverlayChrome,
+            chamferMode = swissLook.chamferMode,
+        )
+        assertEquals(DesktopShadowSpec.NONE, telemetryChrome.dropdownShadow)
+        assertEquals(0.dp, telemetryChrome.dropdownShadowElevation)
+
+        val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val _ = menuBarNode.assertHeightIsAtLeast(DESKTOP_MIN_TARGET_SIZE)
+        val _ = taskbarNode.assertHeightIsAtLeast(DESKTOP_MIN_TARGET_SIZE)
+        val _ = composeRule.onNodeWithTag("desktop_menu_status_strip").assertIsDisplayed()
+
+        val menuBarModifiers = menuBarNode.fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier.toString() }
+        val taskbarModifiers = taskbarNode.fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier.toString() }
+        assertFalse(
+            "DesktopMenuBar must suppress 4-sided BorderModifierNodeElement under Swiss Grid: $menuBarModifiers",
+            menuBarModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+        assertFalse(
+            "DesktopTaskbar must suppress 4-sided BorderModifierNodeElement under Swiss Grid: $taskbarModifiers",
+            taskbarModifiers.any { it.contains("BorderModifierNodeElement") },
+        )
+
+        val menuBounds = menuBarNode.getUnclippedBoundsInRoot()
+        val menuDividerBounds = composeRule.onNodeWithTag("desktop_menu_bar_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Swiss Grid menu bar hairline must sit at the bottom viewport-facing edge " +
+                "(dividerBottom=${menuDividerBounds.bottom}, menuBottom=${menuBounds.bottom})",
+            kotlin.math.abs((menuBounds.bottom - menuDividerBounds.bottom).value) <= 1f,
+        )
+        assertEquals(1f, menuDividerBounds.height.value, 0.25f)
+
+        val taskbarBounds = taskbarNode.getUnclippedBoundsInRoot()
+        val taskbarDividerBounds = composeRule.onNodeWithTag("desktop_taskbar_swiss_divider")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Swiss Grid taskbar hairline must sit at the top viewport-facing edge " +
+                "(dividerTop=${taskbarDividerBounds.top}, taskbarTop=${taskbarBounds.top})",
+            kotlin.math.abs((taskbarDividerBounds.top - taskbarBounds.top).value) <= 1f,
+        )
+        assertEquals(1f, taskbarDividerBounds.height.value, 0.25f)
+
+        // Dropdown separator uses default contrast-checked 1.dp divider in standard mode
+        val _ = composeRule.onNodeWithTag("desktop_menu_header_file").performClick()
+        composeRule.waitForIdle()
+        val stdSepBounds = composeRule.onNodeWithTag("desktop_menu_separator_file_sep_1")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(1f, stdSepBounds.height.value, 0.25f)
+
+        // High Contrast scales both viewport hairlines and dropdown separators to 2.dp
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        assertEquals(
+            2f,
+            composeRule.onNodeWithTag("desktop_menu_bar_swiss_divider")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .height
+                .value,
+            0.25f,
+        )
+        assertEquals(
+            2f,
+            composeRule.onNodeWithTag("desktop_taskbar_swiss_divider")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .height
+                .value,
+            0.25f,
+        )
+        assertEquals(
+            2f,
+            composeRule.onNodeWithTag("desktop_menu_separator_file_sep_1")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .height
+                .value,
+            0.25f,
+        )
+
+        // Sibling layout packs must not render Swiss Grid viewport hairlines
+        val siblingPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LCARS,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.TERMINAL,
+            LayoutPacks.MAC_AQUA,
+        )
+        for (pack in siblingPacks) {
+            composeRule.runOnUiThread {
+                highContrast = false
+                currentPack = pack
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_bar_swiss_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_swiss_divider").assertDoesNotExist()
+        }
+    }
+
     private fun readTextStyle(
         node: SemanticsNodeInteraction,
         label: String,
