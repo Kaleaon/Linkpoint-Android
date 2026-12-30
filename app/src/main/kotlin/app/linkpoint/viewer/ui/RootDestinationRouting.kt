@@ -877,6 +877,7 @@ internal fun ShellScaffoldFrame(
                                 onNextParagraph = { state.host.documentAudioReader.nextParagraph() },
                                 onClose = { state.host.documentAudioReader.stop() },
                                 bookLeadingPaneWidthDpOverride = bookBottomBarMaxWidthDp,
+                                applyBottomSystemBarPadding = !showNavBottomBar && !showSoftKeyBar,
                             )
                         }
                         if (showNavBottomBar) {

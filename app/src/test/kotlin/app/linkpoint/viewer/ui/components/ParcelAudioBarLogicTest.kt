@@ -8,6 +8,7 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
+import app.linkpoint.viewer.theme.CYBERPUNK_CHAMFER_CUT_SIZE
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -17,6 +18,7 @@ import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.cyberpunkChamferShape
 import app.linkpoint.viewer.ui.resolveChatComposerBarShape
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import org.junit.Assert.assertEquals
@@ -706,10 +708,27 @@ class ParcelAudioBarLogicTest {
             )
         }
 
+        val cyberpunkChamfer = LayoutPacks.CYBERPUNK.cornerSmall.coerceAtLeast(4.dp)
+        for (floatingOverlay in listOf(false, true)) {
+            val cyberpunkRadius = resolveParcelAudioBarCornerRadius(
+                floatingOverlay = floatingOverlay,
+                layout = LayoutPacks.CYBERPUNK,
+            )
+            assertEquals(0.dp, cyberpunkRadius)
+            assertEquals(
+                "Cyberpunk (floating=$floatingOverlay) must resolve 8dp asymmetric chamfer shape",
+                cyberpunkChamferShape(CYBERPUNK_CHAMFER_CUT_SIZE),
+                resolveParcelAudioBarShape(
+                    barCornerRadius = cyberpunkRadius,
+                    layout = LayoutPacks.CYBERPUNK,
+                    chamferSize = cyberpunkChamfer,
+                ),
+            )
+        }
+
         for (pack in listOf(
             LayoutPacks.DEFAULT,
             LayoutPacks.PIP_BOY,
-            LayoutPacks.CYBERPUNK,
             LayoutPacks.METRO,
         )) {
             val chamferSize = pack.cornerSmall.coerceAtLeast(4.dp)
@@ -731,7 +750,7 @@ class ParcelAudioBarLogicTest {
     }
 
     @Test
-    fun chatComposerBarShapeUsesCutCornerOnlyForStargateTacticalFrame() {
+    fun chatComposerBarShapeUsesCutCornerForStargateAndCyberpunkTacticalFrames() {
         val stargateChamfer = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp)
         assertEquals(
             CutCornerShape(stargateChamfer),
@@ -740,8 +759,18 @@ class ParcelAudioBarLogicTest {
                 chamferSize = stargateChamfer,
             ),
         )
+        assertEquals(
+            cyberpunkChamferShape(CYBERPUNK_CHAMFER_CUT_SIZE),
+            resolveChatComposerBarShape(
+                surfaceCornerFrame = SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
+                chamferSize = stargateChamfer,
+            ),
+        )
 
-        for (frame in SurfaceCornerFrame.entries.filter { it != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME }) {
+        for (frame in SurfaceCornerFrame.entries.filter {
+            it != SurfaceCornerFrame.STARGATE_TACTICAL_FRAME &&
+                it != SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS
+        }) {
             assertEquals(
                 "Expected $frame to resolve RectangleShape",
                 RectangleShape,
