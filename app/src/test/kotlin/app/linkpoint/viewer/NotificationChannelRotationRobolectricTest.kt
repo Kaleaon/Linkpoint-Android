@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.core.app.RemoteInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
@@ -48,6 +49,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -57,6 +59,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class NotificationChannelRotationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun rotateChannelPreservesOsCustomizationsAcrossRevisionsAndDeletesOldChannel() {
@@ -751,6 +755,8 @@ class NotificationChannelRotationRobolectricTest {
 
 @RunWith(RobolectricTestRunner::class)
 class RadarImportanceMigrationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Config(application = Application::class)
     @Test
@@ -1072,6 +1078,8 @@ class RadarImportanceMigrationRobolectricTest {
 
 @RunWith(RobolectricTestRunner::class)
 class ChatDirectReplyReceiverBlockedRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun receiverPostsRedactedBlockedNotificationWhenPrivacyShieldActive() {
@@ -1303,6 +1311,8 @@ class ChatDirectReplyReceiverBlockedRobolectricTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
 class ChatDirectReplyReceiverFallbackRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun receiverWithoutLinkpointAppHostReadsPersistedRevisionsFromPrefsAndNeverCreatesV1() {

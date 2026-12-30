@@ -38,11 +38,14 @@ import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.Executors
 
 class TryOnAndOutfitStateHardeningTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private suspend fun withSessionScope(block: suspend (CoroutineScope) -> Unit) {
         val dispatcher = Executors.newCachedThreadPool().asCoroutineDispatcher()

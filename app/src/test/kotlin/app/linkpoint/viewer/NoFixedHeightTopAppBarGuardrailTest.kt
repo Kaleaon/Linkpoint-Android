@@ -13,11 +13,11 @@ class NoFixedHeightTopAppBarGuardrailTest {
 
     @Test
     fun noBareTopAppBarCallsInAppMain() {
-        val appMainRoot = FixedHeightTopAppBarScanner.resolveAppMainRoot()
-        val violations = FixedHeightTopAppBarScanner.scanDirectory(appMainRoot)
+        val mainRoots = FixedHeightTopAppBarScanner.resolveMainKotlinRoots()
+        val violations = FixedHeightTopAppBarScanner.scanDirectories(mainRoots)
 
         assertTrue(
-            "Bare TopAppBar( calls found in app/src/main/kotlin/. " +
+            "Bare TopAppBar( calls found in manifest src/main/kotlin/ roots. " +
                 "Use adaptive ShellHeaderRow instead so headers grow at 2.0x font scale:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),

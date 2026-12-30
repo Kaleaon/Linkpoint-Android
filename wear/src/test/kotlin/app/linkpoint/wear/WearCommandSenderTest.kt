@@ -2,6 +2,7 @@ package app.linkpoint.wear
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.data.WearCommandSender
@@ -12,6 +13,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,6 +21,9 @@ import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 class WearCommandSenderTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private lateinit var context: Context
 
     @Before

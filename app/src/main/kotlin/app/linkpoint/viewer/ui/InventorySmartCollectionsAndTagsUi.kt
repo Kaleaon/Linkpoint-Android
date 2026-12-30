@@ -34,7 +34,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -172,14 +174,19 @@ internal fun InventorySmartCollectionsStrip(
 internal fun InventoryItemTagBadgesRow(
     entry: InventoryItemTagEntry?,
     modifier: Modifier = Modifier,
+    invertedOnPrimary: Boolean = false,
 ) {
     if (entry == null || entry.isEmpty) return
     val density = LocalLinkpointLook.current.densityTokens
     val badgeShape = LocalLinkpointLook.current.badgeShape
+    val dotShape = LocalLinkpointLook.current.hudStatusIndicatorShape
     val cs = MaterialTheme.colorScheme
     val maxVisibleTags = 3
     val visibleTags = entry.tags.take(maxVisibleTags)
     val overflowCount = (entry.tags.size - maxVisibleTags).coerceAtLeast(0)
+    val tagContainerColor = if (invertedOnPrimary) cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f) else cs.surfaceContainerHighest
+    val tagBorderColor = if (invertedOnPrimary) cs.onPrimary else null
+    val tagTextColor = if (invertedOnPrimary) cs.onPrimary else cs.onSurfaceVariant
     ThemedFlowActionRow(
         modifier = modifier.testTag("inventory_item_tag_badges"),
         horizontalSpacing = density.microSpacing,
@@ -191,8 +198,12 @@ internal fun InventoryItemTagBadgesRow(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
-                containerColor = cs.themedSubtleContainerTint(label.containerTone(), alpha = 0.16f),
-                borderColor = swatch.copy(alpha = 0.5f),
+                containerColor = if (invertedOnPrimary) {
+                    cs.themedSurfaceTint(cs.onPrimary, alpha = 0.18f)
+                } else {
+                    cs.themedSubtleContainerTint(label.containerTone(), alpha = 0.16f)
+                },
+                borderColor = if (invertedOnPrimary) cs.onPrimary else cs.themedBorderTint(swatch, alpha = 0.5f),
                 modifier = Modifier.testTag("inventory_color_label_badge_${label.name.lowercase()}"),
             ) {
                 Row(
@@ -200,16 +211,33 @@ internal fun InventoryItemTagBadgesRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(LocalLinkpointLook.current.hudStatusIndicatorShape)
-                            .background(swatch),
-                    )
+                    if (invertedOnPrimary) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(dotShape)
+                                .background(cs.onPrimary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(dotShape)
+                                    .background(swatch),
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(dotShape)
+                                .background(swatch),
+                        )
+                    }
                     Text(
                         text = labelText,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurface,
+                        color = if (invertedOnPrimary) cs.onPrimary else cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -220,13 +248,14 @@ internal fun InventoryItemTagBadgesRow(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
-                containerColor = cs.surfaceContainerHighest,
+                containerColor = tagContainerColor,
+                borderColor = tagBorderColor,
                 modifier = Modifier.testTag("inventory_tag_badge_$tag"),
             ) {
                 Text(
                     text = "#$tag",
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = tagTextColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),
@@ -237,12 +266,13 @@ internal fun InventoryItemTagBadgesRow(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = badgeShape,
-                containerColor = cs.surfaceContainerHighest,
+                containerColor = tagContainerColor,
+                borderColor = tagBorderColor,
             ) {
                 Text(
                     text = stringResource(R.string.inventory_tags_overflow_count, overflowCount),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
+                    color = tagTextColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = density.microSpacing, vertical = 2.dp),
