@@ -73,6 +73,7 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.MovableFocusController
 import app.linkpoint.viewer.ui.components.PipBoyMapTerrainScrimOverlay
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -95,6 +96,7 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
 import app.linkpoint.viewer.ui.components.pipBoyTacticalPanelFrame
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -1431,7 +1433,8 @@ internal fun MapDestinationBar(
     parsedLocalCoordinates: LocalCoordinates? = null,
 ) {
     val fontScale = currentEffectiveFontScale()
-    val destinationField: @Composable (Modifier) -> Unit = { fieldModifier ->
+    val destinationFocusController = remember { MovableFocusController(null) }
+    val destinationField = rememberMovableSlot(focusController = destinationFocusController) { fieldModifier ->
         ThemedTextField(
             value = destination,
             onValueChange = onDestinationChange,
@@ -1501,6 +1504,7 @@ internal fun MapDestinationBar(
             maxWidth = maxWidth,
             fontScale = fontScale,
         )
+        destinationFocusController.onTransitionKey(stackActions)
         if (stackActions) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
