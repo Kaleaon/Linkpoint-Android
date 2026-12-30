@@ -702,7 +702,7 @@ internal suspend fun InventoryActionLogic.executeUngroupFolderImpl(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        val detail = e.message?.takeIf { it.isNotBlank() } ?: "Failed to trash folder"
+        val detail = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
         return UngroupFolderOutcome.Completed(
             moveResult = moveResult.copy(
                 failed = moveResult.failed + 1,

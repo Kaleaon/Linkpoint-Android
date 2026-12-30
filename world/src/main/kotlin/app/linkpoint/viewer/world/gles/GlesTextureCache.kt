@@ -84,10 +84,12 @@ class GlesTextureCache(
     internal var pboRingCursor: Int = 0
 
     /** Cumulative OpenGL ES 3.0 texture sub-image uploads staged through the PBO ring. */
+    @Volatile
     var pboUploadCount: Long = 0L
         internal set
 
     /** Cumulative OpenGL ES 3.0 PBO staging failures that fell back to direct CPU uploads. */
+    @Volatile
     var pboCpuFallbackCount: Long = 0L
         internal set
     internal val topDownGlIds = HashSet<Int>()
