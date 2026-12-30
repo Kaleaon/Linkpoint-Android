@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
@@ -71,7 +72,7 @@ import java.util.UUID
 
 @Composable
 fun OfflineBuildStudioInspectorPane(
-    paneModifier: Modifier,
+    modifier: Modifier,
     ownVerticalScroll: Boolean,
     inspectorScrollState: ScrollState,
     state: OfflineBuildStudioState,
@@ -115,6 +116,10 @@ fun OfflineBuildStudioInspectorPane(
     onCopiedShapeChange: (BuildShapeClipboard) -> Unit,
     activeTransformClipboard: BuildTransformClipboard,
     onTransformClipboardChange: (BuildTransformClipboard) -> Unit,
+    defaultCreationPermissions: DefaultCreationPermissions = state.defaultCreationPermissions,
+    onUpdateDefaultCreationPermissions: ((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit = { transform ->
+        state.updateDefaultCreationPermissions(transform(state.defaultCreationPermissions))
+    },
     onFocusCamera: (Vec3, Float) -> Unit,
     onShowLinearArray: () -> Unit,
     onShowColladaExportDialog: () -> Unit,
@@ -140,7 +145,7 @@ fun OfflineBuildStudioInspectorPane(
     }
 
     Column(
-        modifier = paneModifier
+        modifier = modifier
             .then(if (ownVerticalScroll) Modifier.verticalScroll(inspectorScrollState) else Modifier)
             .testTag("offline_build_inspector_pane"),
         verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
@@ -954,6 +959,12 @@ fun OfflineBuildStudioInspectorPane(
                 },
                 onOpenRezStudioPlan = openQueueOutboxDialog,
                 canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
+                gridSettings = state.gridSettings,
+                onUpdateGridSettings = { transform ->
+                    state.updateGridSettings(transform(state.gridSettings))
+                },
+                defaultCreationPermissions = defaultCreationPermissions,
+                onUpdateDefaultCreationPermissions = onUpdateDefaultCreationPermissions,
                 foliageSelection = foliageSelection,
                 selectionModes = BuildStudioSelectionModes(
                     boxSelectEnabled = state.boxSelectEnabled,
@@ -1068,7 +1079,16 @@ fun OfflineBuildStudioInspectorPane(
                             }
 
                             is ConvertEditableMeshResult.UnsupportedGeometry -> {
-                                setStatus(result.reason, true)
+                                val msg = result.reasonRes?.let(resources::getString)
+                                    ?: result.reason.ifBlank {
+                                        resources.getString(
+                                            ViewerResourceBridge.stringResByName(
+                                                "offline_build_sub_object_unsupported_geometry",
+                                                "Unsupported mesh geometry",
+                                            ),
+                                        )
+                                    }
+                                setStatus(msg, true)
                             }
 
                             ConvertEditableMeshResult.MissingPrim -> Unit

@@ -1125,6 +1125,9 @@ class GlesWorldRenderer(
                 skipFrameSpuriousCount = skipFrameStats.spuriousCount,
                 skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
                 skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
+                pboStagingBytes = textures?.pboRingBytes ?: 0L,
+                pboUploadCount = textures?.pboUploadCount ?: 0L,
+                pboCpuFallbackCount = textures?.pboCpuFallbackCount ?: 0L,
             ),
             frameTelemetry = frameTelemetry.toDiagnosticsTelemetry(
                 fps = stats.fps,
