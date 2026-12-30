@@ -1726,6 +1726,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">Avatar PBR Materials</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
     <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disabled (0%) — static collision volumes.</string>
@@ -3370,6 +3371,7 @@
     <string name="sound_ui_event_money_increase">Money received</string>
     <string name="sound_ui_event_offer_received">Inventory offer</string>
     <string name="sound_ui_event_preview_cd">Preview %1$s</string>
+    <string name="sound_ui_event_radar_alert">Radar alert</string>
     <string name="sound_ui_event_snapshot_shutter">Snapshot shutter</string>
     <string name="sound_ui_event_teleport">Teleport</string>
     <string name="sound_ui_event_vip_friend_im">VIP friend IM</string>

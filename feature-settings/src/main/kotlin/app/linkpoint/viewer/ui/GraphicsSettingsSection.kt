@@ -528,7 +528,7 @@ fun GraphicsSettingsPanel(
                         role = ThemedSurfaceRole.BADGE,
                         shape = SettingsThemeStyle.badgeShape(layout),
                         containerColor = if (isCurrent) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                        borderColor = if (isCurrent) panelAccent else cs.outlineVariant,
+                        borderColor = if (isCurrent) panelAccent else null,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -888,6 +888,8 @@ fun GraphicsSettingsPanel(
                         thermalProtectionActive ||
                         effectiveBatterySaver,
                     testTagPrefix = "settings",
+                    pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
+                    pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
                 )
                 ThemedLabeledSlider(
                     label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),
@@ -1497,7 +1499,6 @@ fun TelemetryPreviewTile(
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
-        borderColor = cs.outlineVariant,
         modifier = modifier.semantics(mergeDescendants = true) {},
     ) {
         Column(

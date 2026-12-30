@@ -1856,7 +1856,7 @@ private fun OfflineOutfitCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(4f / 3f)
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(LocalLinkpointLook.current.cardShape)
                     .background(cs.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {

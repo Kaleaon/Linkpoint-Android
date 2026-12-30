@@ -869,6 +869,7 @@ internal fun ViewerSession.resetSessionState() {
     overheadChatBuffer.clear()
     scene.clear()
     heightmap.clear()
+    worldRegions.clearAll()
     _terrainVersion.value = 0
     clearParcelOverlayState()
     resetMediaWaterAndCollisionState()

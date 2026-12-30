@@ -33,8 +33,8 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.UUID
 
 /**
@@ -124,7 +124,7 @@ internal fun OutfitsBreadcrumbBar(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .linkpointBringIntoViewOnFocus()
-                        .audioClickable(role = Role.Button, onClick = onNavigateRoot)
+                        .themedAudioClickable(role = Role.Button, onClick = onNavigateRoot)
                         .padding(horizontal = densityTokens.microSpacing)
                         .testTag("${testTagPrefix}_breadcrumb_root"),
                 ) {
@@ -162,7 +162,7 @@ internal fun OutfitsBreadcrumbBar(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .linkpointBringIntoViewOnFocus()
-                                .audioClickable(role = Role.Button) { onNavigateToCategory(node.folder.id) }
+                                .themedAudioClickable(role = Role.Button) { onNavigateToCategory(node.folder.id) }
                                 .padding(horizontal = densityTokens.microSpacing)
                                 .testTag("${testTagPrefix}_breadcrumb_segment_${node.folder.id}"),
                         ) {

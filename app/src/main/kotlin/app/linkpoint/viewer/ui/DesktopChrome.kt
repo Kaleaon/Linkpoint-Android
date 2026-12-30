@@ -150,6 +150,7 @@ import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import java.util.Locale
 
 internal fun formatDesktopClockTime(
@@ -789,6 +790,7 @@ internal fun DesktopMenuButtonsRow(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val glassEnabled = LocalGlassEffectsEnabled.current
     val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
+    val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
     val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
     val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
         colorScheme = cs,
@@ -814,7 +816,7 @@ internal fun DesktopMenuButtonsRow(
                 .desktopDockEdgeFadeMask(
                     showStart = canScrollBackward,
                     showEnd = canScrollForward,
-                    useFlatWireframeChrome = useFlatWireframeOverflowChrome,
+                    useFlatWireframeChrome = skipEdgeFadeMask,
                 )
                 .horizontalScroll(menuScrollState)
                 .desktopHorizontalWheelScroll(menuScrollState)
@@ -1748,6 +1750,7 @@ internal fun DesktopTaskbar(
 
                         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                         val useFlatWireframeOverflowChrome = look.usesFlatWireframeOverflowChrome()
+                        val skipEdgeFadeMask = useFlatWireframeOverflowChrome || look.usesRetroBevelChrome()
                         val overflowRuleWidth = resolveShellRuleWidth(look.controlBorderWidth)
                         val overflowChevronTint = resolveAdaptiveNavOverflowChevronTint(
                             colorScheme = cs,
@@ -1766,6 +1769,7 @@ internal fun DesktopTaskbar(
                             horizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                            skipEdgeFadeMask = skipEdgeFadeMask,
                             dividerColor = cs.outline,
                             ruleWidth = overflowRuleWidth,
                             chevronTint = overflowChevronTint,
@@ -1840,6 +1844,7 @@ internal fun DesktopTaskbar(
                             horizontalArrangement = dockHorizontalArrangement,
                             isRtl = isRtl,
                             useFlatWireframeOverflowChrome = useFlatWireframeOverflowChrome,
+                            skipEdgeFadeMask = skipEdgeFadeMask,
                             dividerColor = cs.outline,
                             ruleWidth = overflowRuleWidth,
                             chevronTint = overflowChevronTint,
@@ -1895,6 +1900,7 @@ private fun DesktopTaskbarOverflowStrip(
     horizontalArrangement: Arrangement.Horizontal,
     isRtl: Boolean,
     useFlatWireframeOverflowChrome: Boolean,
+    skipEdgeFadeMask: Boolean,
     dividerColor: Color,
     ruleWidth: Dp,
     chevronTint: Color,
@@ -1927,7 +1933,7 @@ private fun DesktopTaskbarOverflowStrip(
                 .desktopDockEdgeFadeMask(
                     showStart = canScrollBackward,
                     showEnd = canScrollForward,
-                    useFlatWireframeChrome = useFlatWireframeOverflowChrome,
+                    useFlatWireframeChrome = skipEdgeFadeMask,
                 )
                 .horizontalScroll(scrollState)
                 .desktopHorizontalWheelScroll(scrollState)

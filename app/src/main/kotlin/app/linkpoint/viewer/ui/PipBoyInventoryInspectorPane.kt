@@ -51,8 +51,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
 import java.util.UUID
 
@@ -177,8 +177,9 @@ internal fun PipBoyInventoryInspectorPane(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .background(cs.surfaceContainerLow)
-                    .audioClickable(
+                    .themedAudioClickable(
                         role = Role.Button,
+                        shape = look.tileShape,
                         hapticEffect = HapticEffect.CHIP_TAP,
                         onClick = onToggleExpanded,
                     )

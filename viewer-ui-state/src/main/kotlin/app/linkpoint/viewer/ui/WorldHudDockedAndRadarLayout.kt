@@ -557,6 +557,7 @@ fun resolveSoundRadarHingeObstacleRect(
  *
  * Includes top banners, the expanded or collapsed minimap, Movement Pad, Action Cluster,
  * One-Handed Utility Rail (and stacked one-handed thumb dock), macro strip, Desktop Camera HUD,
+ * inline Camera & Graphics strip, Hop Itinerary pill, Voice Live Captions card,
  * performance/lag telemetry, physical foldable hinge bounds, and any custom 2D cluster placements
  * from [resolved2dClusterPlacements].
  */
@@ -591,11 +592,22 @@ fun collectSoundRadarHudObstacles(
     sideToolbarRailObstacles: List<HudRect> = emptyList(),
     sideToolbarStartClearanceDp: Float = 0f,
     sideToolbarEndClearanceDp: Float = 0f,
+    inlineSubViewBounds: HudRect? = null,
+    hopItineraryVisible: Boolean = false,
+    hopItinerarySizeDp: Pair<Float, Float> = 0f to 0f,
+    voiceCaptionsVisible: Boolean = false,
+    voiceCaptionsSizeDp: Pair<Float, Float> = 0f to 0f,
+    voiceCaptionsOffsetYDp: Float = 0f,
+    hudTopClearanceDp: Float = minimapTopClearanceDp,
+    activeTopBanner: Boolean = false,
+    measuredBannerHeightDp: Float = 0f,
+    topBannerLayout: TopBannerSlotLayout? = null,
+    voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
 ): List<HudRect> {
     if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
         return emptyList()
     }
-    val obstacles = ArrayList<HudRect>(14)
+    val obstacles = ArrayList<HudRect>(18)
     fun addIfValid(rect: HudRect?) {
         if (rect == null) return
         if (
@@ -610,8 +622,88 @@ fun collectSoundRadarHudObstacles(
         }
     }
 
+    fun addDefaultPerfLagIfVisible() {
+        if (
+            (effectiveOneHandedMode.isActive || !resolved2dClusterPlacements.containsKey(Hud2dClusterId.PERF_LAG)) &&
+            perfLagVisible &&
+            perfLagSizeDp.first > 0f &&
+            perfLagSizeDp.second > 0f
+        ) {
+            addIfValid(
+                WorldHudSlotLayout.computeDefaultClusterBounds(
+                    clusterId = Hud2dClusterId.PERF_LAG,
+                    viewportWidthDp = viewportWidthDp,
+                    viewportHeightDp = viewportHeightDp,
+                    clusterWidthDp = perfLagSizeDp.first,
+                    clusterHeightDp = perfLagSizeDp.second,
+                    thumbstickPlacement = thumbstickPlacement,
+                    topStartEndPaddingDp = topStartEndPaddingDp,
+                    perfLagTopOffsetDp = perfLagTopOffsetDp,
+                    perfLagEndPaddingDp = perfLagEndPaddingDp,
+                    minimapTopClearanceDp = minimapTopClearanceDp,
+                    hudBottomClearanceDp = hudBottomClearanceDp,
+                    extraHudPadHDp = extraHudPadHDp,
+                    extraHudPadTopDp = extraHudPadTopDp,
+                    extraHudPadBottomDp = extraHudPadBottomDp,
+                    trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                    sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+                    sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                ),
+            )
+        }
+    }
+
+    fun addDefaultVoiceCaptionsIfVisible() {
+        if (
+            (effectiveOneHandedMode.isActive || !resolved2dClusterPlacements.containsKey(Hud2dClusterId.VOICE_CAPTIONS)) &&
+            voiceCaptionsVisible
+        ) {
+            val fallbackWidthDp = voiceCaptionsBottomLayout?.maxWidthDp?.value?.takeIf { it.isFinite() && it > 0f }
+                ?: VOICE_CAPTIONS_DEFAULT_MAX_WIDTH.value
+            val effectiveWidthDp = voiceCaptionsSizeDp.first.takeIf { it.isFinite() && it > 0f } ?: fallbackWidthDp
+            val effectiveHeightDp = voiceCaptionsSizeDp.second.takeIf { it.isFinite() && it > 0f }
+                ?: HUD_MIN_BOTTOM_BAR_HEIGHT.value
+            val baseRect = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                clusterWidthDp = effectiveWidthDp,
+                clusterHeightDp = effectiveHeightDp,
+                thumbstickPlacement = thumbstickPlacement,
+                topStartEndPaddingDp = topStartEndPaddingDp,
+                perfLagTopOffsetDp = perfLagTopOffsetDp,
+                perfLagEndPaddingDp = perfLagEndPaddingDp,
+                minimapTopClearanceDp = minimapTopClearanceDp,
+                hudBottomClearanceDp = hudBottomClearanceDp,
+                extraHudPadHDp = extraHudPadHDp,
+                extraHudPadTopDp = extraHudPadTopDp,
+                extraHudPadBottomDp = extraHudPadBottomDp,
+                trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
+                sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+                sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+            )
+            val safeOffsetY = voiceCaptionsOffsetYDp.takeIf { it.isFinite() } ?: 0f
+            val finalRect = if (safeOffsetY != 0f) {
+                val rectHeight = baseRect.height
+                val shiftedTop = (baseRect.top + safeOffsetY).coerceIn(0f, (viewportHeightDp - rectHeight).coerceAtLeast(0f))
+                val shiftedBottom = (shiftedTop + rectHeight).coerceAtMost(viewportHeightDp)
+                HudRect(
+                    left = baseRect.left,
+                    top = shiftedTop,
+                    right = baseRect.right,
+                    bottom = shiftedBottom,
+                )
+            } else {
+                baseRect
+            }
+            addIfValid(finalRect)
+        }
+    }
+
     addIfValid(hingeObstacleBounds)
     addIfValid(topBannerBounds)
+    addIfValid(inlineSubViewBounds)
     if (effectiveOneHandedMode.isActive || !resolved2dClusterPlacements.containsKey(Hud2dClusterId.MACRO_STRIP)) {
         addIfValid(macroStripBounds)
     }
@@ -639,6 +731,9 @@ fun collectSoundRadarHudObstacles(
         addIfValid(oneHandedGeometry.utilityRailBounds)
         addIfValid(oneHandedGeometry.bannerBounds)
         addIfValid(oneHandedGeometry.chatBarBounds)
+        addIfValid(minimapBounds)
+        addDefaultPerfLagIfVisible()
+        addDefaultVoiceCaptionsIfVisible()
         return obstacles
     }
 
@@ -705,19 +800,20 @@ fun collectSoundRadarHudObstacles(
             ),
         )
     }
-    if (
-        !resolved2dClusterPlacements.containsKey(Hud2dClusterId.PERF_LAG) &&
-        perfLagVisible &&
-        perfLagSizeDp.first > 0f &&
-        perfLagSizeDp.second > 0f
-    ) {
+    addDefaultPerfLagIfVisible()
+    if (!resolved2dClusterPlacements.containsKey(Hud2dClusterId.HOP_ITINERARY) && hopItineraryVisible) {
+        val fallbackHopWidthDp = topBannerLayout?.maxWidthDp?.value?.takeIf { it.isFinite() && it > 0f }
+            ?: viewportWidthDp
+        val effectiveHopWidthDp = hopItinerarySizeDp.first.takeIf { it.isFinite() && it > 0f } ?: fallbackHopWidthDp
+        val effectiveHopHeightDp = hopItinerarySizeDp.second.takeIf { it.isFinite() && it > 0f }
+            ?: HUD_MIN_TOP_BANNER_HEIGHT.value
         addIfValid(
             WorldHudSlotLayout.computeDefaultClusterBounds(
-                clusterId = Hud2dClusterId.PERF_LAG,
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
-                clusterWidthDp = perfLagSizeDp.first,
-                clusterHeightDp = perfLagSizeDp.second,
+                clusterWidthDp = effectiveHopWidthDp,
+                clusterHeightDp = effectiveHopHeightDp,
                 thumbstickPlacement = thumbstickPlacement,
                 topStartEndPaddingDp = topStartEndPaddingDp,
                 perfLagTopOffsetDp = perfLagTopOffsetDp,
@@ -728,11 +824,16 @@ fun collectSoundRadarHudObstacles(
                 extraHudPadTopDp = extraHudPadTopDp,
                 extraHudPadBottomDp = extraHudPadBottomDp,
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
+                hudTopClearanceDp = hudTopClearanceDp,
+                activeTopBanner = activeTopBanner,
+                measuredBannerHeightDp = measuredBannerHeightDp,
+                topBannerLayout = topBannerLayout,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
             ),
         )
     }
+    addDefaultVoiceCaptionsIfVisible()
 
     return obstacles
 }

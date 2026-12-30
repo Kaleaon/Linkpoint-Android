@@ -13,7 +13,7 @@ import kotlin.math.PI
  * appear here to be written to [RlvaRestrictionStore], otherwise it is recorded as
  * [RlvaAuditOutcome.UNSUPPORTED].
  */
-internal val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
+val SUPPORTED_RESTRICTION_BEHAVIOURS: Set<String> = setOf(
     // Movement & sit
     "sittp",
     "standtp",

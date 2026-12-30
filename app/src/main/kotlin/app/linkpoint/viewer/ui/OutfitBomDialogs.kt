@@ -182,7 +182,7 @@ fun SaveOutfitDialog(
                 // guardrail-allow-fixed-dialog-height: 4:3 outfit thumbnail preview container
                 .heightIn(max = 160.dp)
                 .aspectRatio(4f / 3f)
-                .clip(MaterialTheme.shapes.medium)
+                .clip(LocalLinkpointLook.current.cardShape)
                 .background(cs.surfaceContainerHigh)
                 .testTag("save_outfit_thumbnail_preview"),
             contentAlignment = Alignment.Center,
@@ -429,7 +429,6 @@ fun AttachmentPointPickerDialog(
             val canConfirmReplace = selectionEnabled && confirmBlockReason == null
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
-                shape = MaterialTheme.shapes.small,
                 containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                 borderColor = cs.tertiary,
                 modifier = Modifier
@@ -816,9 +815,8 @@ fun BomWearablesStatusCard(
     val bomCount = remember(wearableEntries) { wearableEntries.count { it.slot?.isBomLayer == true } }
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerLow,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(

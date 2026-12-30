@@ -1760,6 +1760,7 @@
     <string name="settings_graphics_avatar_pbr_mode_label">Materiali PBR avatar</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controlla i materiali glTF 2.0 PBR sugli allegati avatar indipendentemente da prim e terreno del mondo. Colore base salta le mappe normale, ORM ed emissiva.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La fascia del dispositivo, la protezione termica o il risparmio energetico stanno disattivando le mappe PBR secondarie sugli avatar.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2">Disattivato automaticamente sui driver Vulkan inferiori a 1.2 — gli allegati dell’avatar usano materiali Blinn-Phong legacy.</string>
     <string name="settings_graphics_avatar_physics_label">Fisica dell\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulazione in tempo reale di rimbalzo e oscillazione per i wearable fisici dell\'avatar (seno, pancia, glutei).</string>
     <string name="settings_graphics_avatar_physics_summary_off">Disattivata (0%) — volumi di collisione statici.</string>
@@ -3434,6 +3435,7 @@
     <string name="sound_ui_event_money_increase">Denaro ricevuto</string>
     <string name="sound_ui_event_offer_received">Offerta di inventario</string>
     <string name="sound_ui_event_preview_cd">Anteprima %1$s</string>
+    <string name="sound_ui_event_radar_alert">Avviso radar</string>
     <string name="sound_ui_event_snapshot_shutter">Otturatore foto</string>
     <string name="sound_ui_event_teleport">Teletrasporto</string>
     <string name="sound_ui_event_vip_friend_im">IM amico VIP</string>

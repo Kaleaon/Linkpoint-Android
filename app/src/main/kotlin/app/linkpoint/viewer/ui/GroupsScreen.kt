@@ -42,6 +42,7 @@ import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
@@ -601,9 +602,7 @@ internal fun GroupMemberCard(
         if (isProtected) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
-                shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 64.dp)
@@ -637,7 +636,7 @@ internal fun GroupMemberCard(
                         Text(
                             text = displayName,
                             style = MaterialTheme.typography.titleSmall,
-                            color = cs.onSurface.copy(alpha = 0.8f),
+                            color = LocalLinkpoint.current.mutedOnSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1627,9 +1626,9 @@ internal fun InviteGroupMemberDialog(
                         val candidateInteractionSource = remember { MutableInteractionSource() }
                         ThemedSurface(
                             role = ThemedSurfaceRole.CARD,
-                            shape = MaterialTheme.shapes.small,
+                            shape = LocalLinkpointLook.current.tileShape,
                             containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
-                            borderColor = if (isSelected) cs.primary else cs.outlineVariant,
+                            borderColor = if (isSelected) cs.primary else null,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

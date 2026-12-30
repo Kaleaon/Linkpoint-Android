@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
+import app.linkpoint.core.scene.LightSyncGate
 import app.linkpoint.core.scene.ResolvedStudioLight
 import app.linkpoint.core.scene.StudioLight
 import app.linkpoint.core.scene.StudioLightPreset
@@ -140,6 +141,7 @@ class LiveStudioLightPoolTest {
         assertEquals(3, allowedFilamentStudioLightCount(8, normal, DeviceTier.HIGH_END))
         assertEquals(3, allowedFilamentStudioLightCount(8, normal, DeviceTier.STANDARD))
 
+        assertEquals(2, allowedFilamentStudioLightCount(6, normal, DeviceTier.CONSTRAINED))
         assertEquals(2, allowedFilamentStudioLightCount(8, normal, DeviceTier.CONSTRAINED))
         assertEquals(1, allowedFilamentStudioLightCount(1, normal, DeviceTier.CONSTRAINED))
         assertEquals(0, allowedFilamentStudioLightCount(0, normal, DeviceTier.CONSTRAINED))
@@ -159,6 +161,62 @@ class LiveStudioLightPoolTest {
     }
 
     @Test
+    fun partitionSubtractsActiveStudioLightsFromWorldLocalLightBudget() {
+        val threeSlots = StudioLightState.fromPreset(StudioLightPreset.NEON_RIM, enabled = true)
+        val allThree = StudioLight.resolveAll(threeSlots, eye, target, up, thermalThrottling = false)
+        val normal = FilamentPowerLoadPolicy()
+
+        // HIGH_END with 8 total lights -> 3 studio (Key, Rim, Fill) + 5 world = 8
+        val highEnd = partitionFilamentStudioLights(
+            resolvedStudioLights = allThree,
+            maxFilamentLocalLights = 8,
+            powerPolicy = normal,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(
+            listOf(StudioLightSlot.KEY, StudioLightSlot.RIM, StudioLightSlot.FILL),
+            highEnd.keptStudioLights.map { it.slot },
+        )
+        assertEquals(5, highEnd.remainingWorldLocalLights)
+        assertEquals(8, highEnd.keptStudioLights.size + highEnd.remainingWorldLocalLights)
+
+        // CONSTRAINED with 6 total lights -> 2 studio (Key, Rim) + 4 world = 6 (never exceeds 6)
+        val constrained = partitionFilamentStudioLights(
+            resolvedStudioLights = allThree,
+            maxFilamentLocalLights = 6,
+            powerPolicy = normal,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(
+            listOf(StudioLightSlot.KEY, StudioLightSlot.RIM),
+            constrained.keptStudioLights.map { it.slot },
+        )
+        assertEquals(4, constrained.remainingWorldLocalLights)
+        assertEquals(6, constrained.keptStudioLights.size + constrained.remainingWorldLocalLights)
+
+        // Thermal throttling with 2 total lights -> 1 studio (Key) + 1 world = 2
+        val throttled = partitionFilamentStudioLights(
+            resolvedStudioLights = allThree,
+            maxFilamentLocalLights = 2,
+            powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(listOf(StudioLightSlot.KEY), throttled.keptStudioLights.map { it.slot })
+        assertEquals(1, throttled.remainingWorldLocalLights)
+        assertEquals(2, throttled.keptStudioLights.size + throttled.remainingWorldLocalLights)
+
+        // Zero budget -> 0 studio + 0 world
+        val zero = partitionFilamentStudioLights(
+            resolvedStudioLights = allThree,
+            maxFilamentLocalLights = 0,
+            powerPolicy = normal,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertTrue(zero.keptStudioLights.isEmpty())
+        assertEquals(0, zero.remainingWorldLocalLights)
+    }
+
+    @Test
     fun zeroBudgetDestroysAllEntitiesAndClearsThermalCap() {
         val pool = IntArray(StudioLightSlot.entries.size)
         var nextEntityId = 200
@@ -172,16 +230,15 @@ class LiveStudioLightPoolTest {
             up = up,
             thermalThrottling = true,
         )
+        val initialPartition = partitionFilamentStudioLights(
+            resolvedStudioLights = initialResolved,
+            maxFilamentLocalLights = 8,
+            powerPolicy = FilamentPowerLoadPolicy(),
+            deviceTier = DeviceTier.HIGH_END,
+        )
         val initialCapped = syncStudioLightPool(
             pool = pool,
-            resolvedLights = prioritizeFilamentStudioLights(
-                studioLights = initialResolved,
-                maxAllowedLights = allowedFilamentStudioLightCount(
-                    maxFilamentLocalLights = 8,
-                    powerPolicy = FilamentPowerLoadPolicy(),
-                    deviceTier = DeviceTier.HIGH_END,
-                ),
-            ),
+            resolvedLights = initialPartition.keptStudioLights,
             createLight = { nextEntityId++ },
             updateLight = { _, _ -> },
             destroyLight = { destroyed += it },
@@ -190,16 +247,18 @@ class LiveStudioLightPoolTest {
         assertEquals(3, pool.count { it != 0 })
         val createdEntities = pool.toSet()
 
-        val allowedZero = allowedFilamentStudioLightCount(
+        val zeroPartition = partitionFilamentStudioLights(
+            resolvedStudioLights = initialResolved,
             maxFilamentLocalLights = 0,
             powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
             deviceTier = DeviceTier.HIGH_END,
         )
-        assertEquals(0, allowedZero)
+        assertTrue(zeroPartition.keptStudioLights.isEmpty())
+        assertEquals(0, zeroPartition.remainingWorldLocalLights)
 
         val afterZeroCapped = syncStudioLightPool(
             pool = pool,
-            resolvedLights = prioritizeFilamentStudioLights(initialResolved, allowedZero),
+            resolvedLights = zeroPartition.keptStudioLights,
             createLight = { nextEntityId++ },
             updateLight = { _, _ -> },
             destroyLight = { destroyed += it },
@@ -231,21 +290,19 @@ class LiveStudioLightPoolTest {
         val rimEntity = pool[StudioLightSlot.RIM.ordinal]
         assertTrue(keyEntity != 0 && fillEntity != 0 && rimEntity != 0)
 
-        val batterySaverPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true)
-        val allowed = allowedFilamentStudioLightCount(
+        val batterySaverPartition = partitionFilamentStudioLights(
+            resolvedStudioLights = allThree,
             maxFilamentLocalLights = 8,
-            powerPolicy = batterySaverPolicy,
+            powerPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true),
             deviceTier = DeviceTier.HIGH_END,
         )
-        assertEquals(1, allowed)
-
-        val trimmed = prioritizeFilamentStudioLights(allThree, allowed)
-        assertEquals(listOf(StudioLightSlot.KEY), trimmed.map { it.slot })
+        assertEquals(listOf(StudioLightSlot.KEY), batterySaverPartition.keptStudioLights.map { it.slot })
+        assertEquals(7, batterySaverPartition.remainingWorldLocalLights)
 
         assertFalse(
             syncStudioLightPool(
                 pool = pool,
-                resolvedLights = trimmed,
+                resolvedLights = batterySaverPartition.keptStudioLights,
                 createLight = { nextEntityId++ },
                 updateLight = { _, _ -> },
                 destroyLight = { destroyed += it },
@@ -278,20 +335,19 @@ class LiveStudioLightPoolTest {
         val fillEntity = pool[StudioLightSlot.FILL.ordinal]
         val rimEntity = pool[StudioLightSlot.RIM.ordinal]
 
-        val allowed = allowedFilamentStudioLightCount(
-            maxFilamentLocalLights = 8,
+        val constrainedPartition = partitionFilamentStudioLights(
+            resolvedStudioLights = allThree,
+            maxFilamentLocalLights = 6,
             powerPolicy = FilamentPowerLoadPolicy(),
             deviceTier = DeviceTier.CONSTRAINED,
         )
-        assertEquals(2, allowed)
-
-        val trimmed = prioritizeFilamentStudioLights(allThree, allowed)
-        assertEquals(listOf(StudioLightSlot.KEY, StudioLightSlot.RIM), trimmed.map { it.slot })
+        assertEquals(listOf(StudioLightSlot.KEY, StudioLightSlot.RIM), constrainedPartition.keptStudioLights.map { it.slot })
+        assertEquals(4, constrainedPartition.remainingWorldLocalLights)
 
         assertFalse(
             syncStudioLightPool(
                 pool = pool,
-                resolvedLights = trimmed,
+                resolvedLights = constrainedPartition.keptStudioLights,
                 createLight = { nextEntityId++ },
                 updateLight = { _, _ -> },
                 destroyLight = { destroyed += it },
@@ -337,19 +393,19 @@ class LiveStudioLightPoolTest {
         )
 
         // Thermal throttling constrains allowed count to 1 -> only Key (25f, not capped) remains.
-        val allowed = allowedFilamentStudioLightCount(
+        val throttledPartition = partitionFilamentStudioLights(
+            resolvedStudioLights = resolvedThrottled,
             maxFilamentLocalLights = 8,
             powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
             deviceTier = DeviceTier.HIGH_END,
         )
-        assertEquals(1, allowed)
-        val trimmed = prioritizeFilamentStudioLights(resolvedThrottled, allowed)
-        assertEquals(listOf(StudioLightSlot.KEY), trimmed.map { it.slot })
-        assertFalse(trimmed.single().thermallyCapped)
+        assertEquals(listOf(StudioLightSlot.KEY), throttledPartition.keptStudioLights.map { it.slot })
+        assertFalse(throttledPartition.keptStudioLights.single().thermallyCapped)
+        assertEquals(7, throttledPartition.remainingWorldLocalLights)
 
         val cappedAfterTrim = syncStudioLightPool(
             pool = pool,
-            resolvedLights = trimmed,
+            resolvedLights = throttledPartition.keptStudioLights,
             createLight = { nextEntityId++ },
             updateLight = { _, _ -> },
             destroyLight = { destroyed += it },
@@ -357,5 +413,89 @@ class LiveStudioLightPoolTest {
         assertFalse(cappedAfterTrim)
         assertEquals(1, pool.count { it != 0 })
         assertEquals(2, destroyed.size)
+    }
+
+    @Test
+    fun togglingStudioLightSlotInvalidatesLightSyncGateViaRemainingWorldBudget() {
+        val gate = LightSyncGate()
+        val normal = FilamentPowerLoadPolicy()
+
+        val disabledPartition = partitionFilamentStudioLights(
+            resolvedStudioLights = emptyList(),
+            maxFilamentLocalLights = 6,
+            powerPolicy = normal,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(6, disabledPartition.remainingWorldLocalLights)
+
+        gate.recordSynced(
+            sceneVersion = 1L,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            targetX = 1f,
+            targetY = 0f,
+            targetZ = 0f,
+            maxLocalLights = disabledPartition.remainingWorldLocalLights,
+            maxLightRangeMeters = 64f,
+            allowProjectorPrefetch = true,
+            effectiveSpotShadowDetail = 0,
+            effectiveBatterySaver = false,
+            gpuOverloaded = false,
+            hasPendingProjectorTextures = false,
+        )
+        assertFalse(
+            gate.shouldSync(
+                sceneVersion = 1L,
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                targetX = 1f,
+                targetY = 0f,
+                targetZ = 0f,
+                maxLocalLights = disabledPartition.remainingWorldLocalLights,
+                maxLightRangeMeters = 64f,
+                allowProjectorPrefetch = true,
+                effectiveSpotShadowDetail = 0,
+                effectiveBatterySaver = false,
+                gpuOverloaded = false,
+                hasActiveFades = false,
+                allowPendingProjectorRetry = false,
+            ),
+        )
+
+        val oneSlotState = StudioLightState(
+            enabled = true,
+            key = StudioLightState.DEFAULT_KEY.copy(enabled = true),
+            fill = StudioLightState.DEFAULT_FILL.copy(enabled = false),
+            rim = StudioLightState.DEFAULT_RIM.copy(enabled = false),
+        )
+        val enabledPartition = partitionFilamentStudioLights(
+            resolvedStudioLights = StudioLight.resolveAll(oneSlotState, eye, target, up, thermalThrottling = false),
+            maxFilamentLocalLights = 6,
+            powerPolicy = normal,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertEquals(5, enabledPartition.remainingWorldLocalLights)
+
+        assertTrue(
+            gate.shouldSync(
+                sceneVersion = 1L,
+                camX = 0f,
+                camY = 0f,
+                camZ = 0f,
+                targetX = 1f,
+                targetY = 0f,
+                targetZ = 0f,
+                maxLocalLights = enabledPartition.remainingWorldLocalLights,
+                maxLightRangeMeters = 64f,
+                allowProjectorPrefetch = true,
+                effectiveSpotShadowDetail = 0,
+                effectiveBatterySaver = false,
+                gpuOverloaded = false,
+                hasActiveFades = false,
+                allowPendingProjectorRetry = false,
+            ),
+        )
     }
 }

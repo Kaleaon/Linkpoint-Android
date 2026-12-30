@@ -65,7 +65,6 @@ import app.linkpoint.viewer.data.disableCameraConstraints
 import app.linkpoint.viewer.data.displayNameFormat
 import app.linkpoint.viewer.data.exportSettingsBackup
 import app.linkpoint.viewer.data.friendPresenceLocalChat
-import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.gamepadRumbleEnabled
 import app.linkpoint.viewer.data.handheldGyroEnabled
@@ -120,7 +119,6 @@ import app.linkpoint.viewer.data.radarAlertChatRange
 import app.linkpoint.viewer.data.radarAlertDrawDistance
 import app.linkpoint.viewer.data.radarAlertLocalChat
 import app.linkpoint.viewer.data.radarAlertRegion
-import app.linkpoint.viewer.data.radarAlertSound
 import app.linkpoint.viewer.data.radarAlertToast
 import app.linkpoint.viewer.data.radialPieMenuEnabled
 import app.linkpoint.viewer.data.reduceMotionEnabled
@@ -425,10 +423,10 @@ class ViewerHostSettingsBackupController(
         host.radarAlertRegion.value = prefs.radarAlertRegion
         host.radarAlertLocalChat.value = prefs.radarAlertLocalChat
         host.radarAlertToast.value = prefs.radarAlertToast
-        host.radarAlertSound.value = prefs.radarAlertSound
+        host.radarAlertSound.value = host.audioSettings.value.radarAlertSoundOn
         host.friendPresenceToast.value = prefs.friendPresenceToast
         host.friendPresenceLocalChat.value = prefs.friendPresenceLocalChat
-        host.friendPresenceSound.value = prefs.friendPresenceSound
+        host.friendPresenceSound.value = host.audioSettings.value.friendPresenceSoundOn
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
         host.notifyMissedVoiceCalls.value = prefs.notifyMissedVoiceCalls
         host.notifyAppUpdates.value = prefs.notifyAppUpdates

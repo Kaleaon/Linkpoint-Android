@@ -2941,6 +2941,79 @@ class WorldRenderOptimizationTest {
             dofKey,
         )
 
+        val vignetteOnlyGrade = app.linkpoint.core.scene.CinematicLook.resolve(
+            app.linkpoint.core.scene.CinematicLookSettings(
+                vignetteEnabled = true,
+                vignetteMidPoint = 0.65f,
+                vignetteRoundness = 0.4f,
+                vignetteFeather = 0.25f,
+            ),
+        )
+        assertTrue(vignetteOnlyGrade.active)
+        assertTrue(vignetteOnlyGrade.vignetteEnabled)
+        assertFalse(vignetteOnlyGrade.colorGradingActive)
+
+        val vignetteProfile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = vignetteOnlyGrade.colorGradingActive,
+            displayWideColorGamut = true,
+            deviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(
+            "Vignette-only Phototools settings must keep HIGH LUT quality instead of promoting to ULTRA",
+            ColorGradingLutQuality.HIGH,
+            vignetteProfile.lutQuality,
+        )
+        val vignetteKey = WorldRenderOptimization.buildColorGradingKey(
+            grade = vignetteOnlyGrade,
+            lutQuality = vignetteProfile.lutQuality,
+            wideColorGamutEnabled = vignetteProfile.wideColorGamutEnabled,
+        )
+        assertEquals(
+            "Enabling vignette alone must not change ColorGradingBuildKey",
+            neutralKey,
+            vignetteKey,
+        )
+
+        assertTrue(
+            "Uncapped vignette must enable main-view post-processing when supported",
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = false,
+                postProcessingSupported = true,
+                vignetteEnabled = true,
+            ),
+        )
+        assertFalse(
+            "Capped vignette with no other pass must not force main-view post-processing",
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = false,
+                postProcessingSupported = true,
+                vignetteEnabled = false,
+            ),
+        )
+        assertFalse(
+            "Unsupported post-processing must remain false even when vignette is requested",
+            WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = false,
+                colorGradingActive = false,
+                dofEnabled = false,
+                taaOrSsrRequired = false,
+                filamentViewRequiresPostProcessing = false,
+                linearOutputRequiresSrgbEncode = false,
+                postProcessingSupported = false,
+                vignetteEnabled = true,
+            ),
+        )
+
         for (focusMode in app.linkpoint.core.scene.DofFocusMode.entries) {
             val modeGrade = app.linkpoint.core.scene.CinematicLook.resolve(
                 app.linkpoint.core.scene.CinematicLookSettings(
