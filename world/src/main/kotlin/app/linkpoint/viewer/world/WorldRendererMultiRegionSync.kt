@@ -88,7 +88,6 @@ internal fun WorldRendererSceneSyncDelegate.syncMultiRegionTerrain(
         )
         val activeNeighborHandles = HashSet<Long>(8)
         val neighborChunkBudget = (maxTerrainChunksPerFrame / 2).coerceAtLeast(1)
-        val showTerrain = renderDebugFilter.showTerrain && renderDebugFilter.isolatedLocalId == null
 
         for (entry in visibleNeighbors) {
             if (activeNeighborHandles.size >= caps.maxNeighborRegions) break
@@ -107,11 +106,7 @@ internal fun WorldRendererSceneSyncDelegate.syncMultiRegionTerrain(
                 continue
             }
             activeNeighborHandles += entry.handle
-            val neighborRenderer = neighborTerrains.getOrPut(entry.handle) {
-                createTerrainRenderer().also { created ->
-                    created.setVisible(showTerrain)
-                }
-            }
+            val neighborRenderer = terrainCoordinator.getOrCreateNeighbor(entry.handle)
             val stitchedNeighbors = TerrainEdgeStitcher.resolveAdjacentHeights(
                 targetHandle = entry.handle,
                 targetSizeX = entry.regionSizeX,
@@ -150,14 +145,7 @@ internal fun WorldRendererSceneSyncDelegate.syncMultiRegionTerrain(
         }
 
         // Destroy neighbor terrain renderers that departed or moved out of draw distance.
-        val it = neighborTerrains.entries.iterator()
-        while (it.hasNext()) {
-            val e = it.next()
-            if (e.key !in activeNeighborHandles) {
-                e.value.destroy()
-                it.remove()
-            }
-        }
+        terrainCoordinator.retainNeighbors(activeNeighborHandles)
     }
 }
 
@@ -352,32 +340,10 @@ internal fun WorldRenderer.destroyAllNeighborObjects() {
 }
 
 internal fun WorldRenderer.destroyAllNeighborTerrains() {
-    for (nt in neighborTerrains.values) {
-        nt.destroy()
-    }
-    neighborTerrains.clear()
+    terrainCoordinator.destroyAllNeighbors()
 }
 
 internal fun WorldRenderer.clearNeighborRenderablesCpuOnly() {
     neighborDrawn.clear()
-    neighborTerrains.clear()
-}
-
-internal fun WorldRenderer.setNeighborTerrainsVisible(visible: Boolean) {
-    for (nt in neighborTerrains.values) {
-        nt.setVisible(visible)
-    }
-}
-
-internal fun WorldRenderer.updateNeighborTerrainsUnderwaterCaustics(
-    strength: Float,
-    timeSeconds: Float,
-    colorR: Float,
-    colorG: Float,
-    colorB: Float,
-    frozen: Boolean = false,
-) {
-    for (nt in neighborTerrains.values) {
-        nt.updateUnderwaterCaustics(strength, timeSeconds, colorR, colorG, colorB, frozen = frozen)
-    }
+    terrainCoordinator.clearNeighborsCpuOnly()
 }

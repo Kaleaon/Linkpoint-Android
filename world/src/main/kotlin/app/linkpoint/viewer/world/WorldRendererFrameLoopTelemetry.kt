@@ -133,7 +133,8 @@ internal fun WorldRendererFrameLoopDelegate.computeTotalFrameDrawLoad(out: Filam
         }
         var neighborTerrainCalls = 0
         var neighborTerrainTris = 0
-        for (neighborTerrain in neighborTerrains.values) {
+        for (i in 0 until terrainCoordinator.neighborCount) {
+            val neighborTerrain = terrainCoordinator.neighborAt(i)
             neighborTerrainCalls += neighborTerrain.activeDrawCalls
             neighborTerrainTris += neighborTerrain.activeTriangleCount
         }

@@ -309,7 +309,7 @@ class TerrainRenderer(
     maxTextureDimension: Int = TERRAIN_PBR_ARRAY_DIMENSION,
     private val textureDestroyer: FilamentTextureDestroyer? = null,
     private val useLitMaterial: Boolean = true,
-) {
+) : FilamentTerrainControlTarget {
     private val pbrState = TerrainPbrLayerState()
     private var currentDeviceTier: DeviceTier = deviceTier
     private var pbrArrayDimension: Int = resolveTerrainPbrArrayDimension(deviceTier, maxTextureDimension)
@@ -487,10 +487,10 @@ class TerrainRenderer(
 
     val isVisibleInScene: Boolean get() = chunkInScene.any { it }
 
-    fun setTriplanarEnabled(
+    override fun setTriplanarEnabled(
         enabled: Boolean,
-        fadeStartMeters: Float = DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS,
-        fadeEndMeters: Float = DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS,
+        fadeStartMeters: Float,
+        fadeEndMeters: Float,
     ) {
         val (effectiveStart, effectiveEnd) = sanitizeTerrainTriplanarFade(
             enabled = enabled,
@@ -518,13 +518,13 @@ class TerrainRenderer(
      * Uses [UnderwaterCausticsStateCache] so disabled tiers and steady-state unfrozen daytime
      * frames incur zero JNI parameter updates.
      */
-    fun updateUnderwaterCaustics(
+    override fun updateUnderwaterCaustics(
         strength: Float,
         timeSeconds: Float,
         colorR: Float,
         colorG: Float,
         colorB: Float,
-        frozen: Boolean = false,
+        frozen: Boolean,
     ) {
         if (!underwaterCausticsStateCache.updateIfChanged(strength, timeSeconds, colorR, colorG, colorB, frozen)) return
         val cachedStrength = underwaterCausticsStateCache.strength
@@ -540,7 +540,7 @@ class TerrainRenderer(
         }
     }
 
-    fun setVisible(show: Boolean) {
+    override fun setVisible(show: Boolean) {
         visible = show
         chunkVisibilityBatch.clear()
         for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
@@ -662,7 +662,7 @@ class TerrainRenderer(
      *
      * Must be invoked on the Filament render thread.
      */
-    fun replaceLitMaterial() {
+    override fun replaceLitMaterial() {
         val nextInstance = materials.terrain.createInstance()
         applyCachedUniformsToLitInstance(nextInstance)
         val previousInstance = materialOwnership.replaceLitInstance(nextInstance)
@@ -682,7 +682,7 @@ class TerrainRenderer(
     }
 
     /** Record all active Filament [MaterialInstance] native handles currently bound to live terrain chunks. */
-    fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
+    override fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
         for (i in 0 until TerrainChunkGrid.CHUNK_COUNT) {
             val entity = chunkEntities[i]
             if (entity == 0) continue
@@ -862,10 +862,13 @@ class TerrainRenderer(
      *   bounded suppression cooldown so active frames do not immediately re-upload them.
      * - [MemoryTrimTier.AGGRESSIVE]: clear cooldown and release all 4 PBR arrays.
      */
-    @JvmOverloads
+    override fun trimMemory(tier: MemoryTrimTier) {
+        trimMemory(tier, lastDetailUpdateNanosOrClock())
+    }
+
     fun trimMemory(
         tier: MemoryTrimTier,
-        nowNanos: Long = lastDetailUpdateNanosOrClock(),
+        nowNanos: Long,
     ) {
         sliceCache.trim()
         pbrArrayUploader.trimStagingPool()
@@ -890,7 +893,7 @@ class TerrainRenderer(
      * Trim terrain PBR staging caches and release secondary arrays ([aggressive] = false) or all
      * four PBR array textures ([aggressive] = true) after safely rebinding defaults.
      */
-    fun trimMemory(aggressive: Boolean) {
+    override fun trimMemory(aggressive: Boolean) {
         trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
     }
 
@@ -905,10 +908,13 @@ class TerrainRenderer(
      * [maxTextureDimension] change. Retires oversized/mismatched array textures cleanly so active
      * layers re-upload at the target resolution on subsequent [updateDetail] calls.
      */
-    @JvmOverloads
-    fun updateDeviceTier(
+    fun updateDeviceTier(tier: DeviceTier) {
+        updateDeviceTier(tier, TERRAIN_PBR_ARRAY_DIMENSION)
+    }
+
+    override fun updateDeviceTier(
         tier: DeviceTier,
-        maxTextureDimension: Int = TERRAIN_PBR_ARRAY_DIMENSION,
+        maxTextureDimension: Int,
     ) {
         val upgraded = tier.ordinal > currentDeviceTier.ordinal
         currentDeviceTier = tier
@@ -928,7 +934,7 @@ class TerrainRenderer(
     }
 
     /** Record all texture UUIDs currently bound to terrain detail and PBR material channels. */
-    fun collectActiveTextures(out: MutableSet<UUID>) {
+    override fun collectActiveTextures(out: MutableSet<UUID>) {
         pbrState.collectActiveTextures(out)
     }
 
@@ -1113,7 +1119,7 @@ class TerrainRenderer(
     }
 
     /** Rebind all terrain detail and PBR array samplers with the updated [Materials.sampler]. */
-    fun rebindDetailSamplers() {
+    override fun rebindDetailSamplers() {
         if (safeMaterialNativeObject(instance) == 0L) return
         rebindTerrainArraySamplers(
             detailArray = pbrArrayUploader.detailArrayTex,
@@ -1134,7 +1140,7 @@ class TerrainRenderer(
     }
 
     /** Reset cached PBR slices, resolved materials, and bound detail/PBR uniforms for a live texture/material flush. */
-    fun resetPbrCaches() {
+    override fun resetPbrCaches() {
         secondaryTrimCooldown.clear()
         resetTerrainPbrCaches(
             state = pbrState,
@@ -1242,7 +1248,7 @@ class TerrainRenderer(
         tex.uploadImage(engine, 0, buf.duplicate().order(ByteOrder.nativeOrder()), Texture.Format.R, Texture.Type.UBYTE)
     }
 
-    fun destroy() {
+    override fun destroy() {
         chunkController.reset()
         estimatedGeometryBytes = 0L
         compositionValues = null

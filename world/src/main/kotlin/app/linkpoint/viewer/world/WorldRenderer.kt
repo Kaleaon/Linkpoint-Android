@@ -690,7 +690,28 @@ class WorldRenderer(
     internal var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     internal var latestAuroraFrame: AuroraAtmosphereFrame? = null
     internal val terrain = createTerrainRenderer()
-    internal val neighborTerrains = HashMap<Long, TerrainRenderer>()
+    private val neighborTerrains = HashMap<Long, TerrainRenderer>()
+    internal val terrainCoordinator = FilamentTerrainCoordinator(
+        root = terrain,
+        neighbors = neighborTerrains,
+        createNeighbor = ::createTerrainRenderer,
+    )
+
+    internal fun forEachNeighborTerrainForAccounting(action: (TerrainRenderer) -> Unit) {
+        val coord: FilamentTerrainCoordinator<TerrainRenderer>? = terrainCoordinator
+        if (coord != null) {
+            for (i in 0 until coord.neighborCount) {
+                action(coord.neighborAt(i))
+            }
+            return
+        }
+        val neighbors: HashMap<Long, TerrainRenderer>? = neighborTerrains
+        if (neighbors != null && neighbors.isNotEmpty()) {
+            for (neighbor in neighbors.values) {
+                action(neighbor)
+            }
+        }
+    }
 
     internal fun effectiveTerrainMaxTextureDimension(): Int = if (gpuMipmapGenerationSupported) {
         textureFetcherRef.maxDimension
@@ -744,8 +765,7 @@ class WorldRenderer(
                 labels?.renderMetadataRangeMeters = value.renderMetadataRangeMeters
                 dynamicResDirty = true
                 forceSync = true
-                terrain.setVisible(value.showTerrain)
-                setNeighborTerrainsVisible(value.showTerrain && value.isolatedLocalId == null)
+                terrainCoordinator.applyRenderDebugFilter(value)
                 environmentRenderer.setLayerVisibility(
                     showSky = value.showSky,
                     showWater = value.showWater,
