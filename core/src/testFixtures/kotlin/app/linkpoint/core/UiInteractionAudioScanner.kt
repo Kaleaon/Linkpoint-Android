@@ -280,23 +280,13 @@ object UiInteractionAudioScanner {
     private val NAMED_ACTION_ARG_REGEX = Regex("""^\s*action\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
     private val RAW_BACK_HANDLER_REGEX = Regex("""(?<![A-Za-z0-9_])(PredictiveBackHandler|BackHandler)\s*[\(\{]""")
 
-    fun resolveViewerRoot(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer"),
-            File("app/src/main/kotlin/app/linkpoint/viewer"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer from ${File(".").absolutePath}")
-    }
+    fun resolveViewerRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveViewerRoots(repoRoot)
 
-    fun resolveUiRoot(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
-    }
+    fun resolveUiRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
+
+    fun resolveViewerRoot(): File = resolveViewerRoots().first()
+
+    fun resolveUiRoot(): File = resolveUiRoots().first()
 
     fun resolveWearUiRoot(): File {
         val candidates = listOf(
@@ -313,6 +303,29 @@ object UiInteractionAudioScanner {
 
     // scanWearDirectory paths are relative to the Wear ui root; no nested alias is valid.
     private fun isAllowedWearAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES
+
+    fun scanDirectories(roots: List<File> = resolveViewerRoots()): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        val seenPaths = HashSet<String>()
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(roots)) {
+            seenPaths += relativePath
+            if (relativePath.startsWith("ui/")) {
+                seenPaths += relativePath.removePrefix("ui/")
+            }
+            violations += scanSource(relativePath, file.readText())
+        }
+        for (allowedFile in ALLOWED_AUDIO_PRIMITIVE_FILES.sorted()) {
+            if (allowedFile !in seenPaths) {
+                violations += Violation(
+                    filePath = allowedFile,
+                    lineNumber = 1,
+                    modifierName = "stale-allowlist",
+                    line = "stale ALLOWED_AUDIO_PRIMITIVE_FILES entry (file not found in manifest roots)",
+                )
+            }
+        }
+        return violations
+    }
 
     fun scanDirectory(root: File): List<Violation> {
         val violations = mutableListOf<Violation>()

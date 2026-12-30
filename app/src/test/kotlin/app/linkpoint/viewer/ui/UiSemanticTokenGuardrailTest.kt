@@ -4947,12 +4947,12 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun noUnexemptedRawBevel3DFrameInWin95ChromeFiles() {
-        val uiDir = resolveUiDir()
+        val uiDirs = resolveUiDirs()
         val violations = mutableListOf<String>()
         for (relPath in win95ChromeBevelGuardedFiles) {
-            val file = File(uiDir, relPath)
-            assertTrue("Expected Win95 chrome file to exist: $relPath", file.isFile)
-            violations += findUnexemptedRawBevel3DFrameCalls(relPath, readSourceLines(file))
+            val file = uiDirs.firstNotNullOfOrNull { File(it, relPath).takeIf(File::isFile) }
+            assertTrue("Expected Win95 chrome file to exist in manifest ui_kotlin_source_roots: $relPath", file != null)
+            violations += findUnexemptedRawBevel3DFrameCalls(relPath, readSourceLines(requireNotNull(file)))
         }
         assertTrue(
             "Found unexempted raw bevel3DFrame(...) calls in Win95 chrome files " +
@@ -5108,14 +5108,15 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun desktopChromeControlsDoNotReferenceLocalIndicationCurrent() {
-        val controlsFile = File(resolveUiDir(), "components/DesktopChromeControls.kt")
+        val controlsFile = resolveUiDirs()
+            .firstNotNullOfOrNull { File(it, "components/DesktopChromeControls.kt").takeIf(File::isFile) }
         assertTrue(
-            "Expected DesktopChromeControls.kt at ${controlsFile.absolutePath}",
-            controlsFile.isFile,
+            "Expected components/DesktopChromeControls.kt in manifest ui_kotlin_source_roots",
+            controlsFile != null,
         )
         val violations = findDesktopChromeLocalIndicationViolations(
             relPath = "components/DesktopChromeControls.kt",
-            lines = readSourceLines(controlsFile),
+            lines = readSourceLines(requireNotNull(controlsFile)),
         )
         assertTrue(
             "DesktopChromeControls.kt must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
@@ -5271,21 +5272,17 @@ class UiSemanticTokenGuardrailTest {
     fun safeListItemCallSitesDoNotAttachRawInteractiveModifiersWithoutThemedInteractiveState() {
         val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relPath = file.relativeTo(uiDir).path.replace('\\', '/')
-                val source = file.readText(Charsets.UTF_8)
-                if ("SafeListItem" in source) {
-                    violations += findRawClickableCalls(
-                        source = source,
-                        relPath = relPath,
-                        callRegex = safeListItemCallRegex,
-                        label = "SafeListItem attaches raw click/toggle/select modifier",
-                    )
-                }
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val source = file.readText(Charsets.UTF_8)
+            if ("SafeListItem" in source) {
+                violations += findRawClickableCalls(
+                    source = source,
+                    relPath = relPath,
+                    callRegex = safeListItemCallRegex,
+                    label = "SafeListItem attaches raw click/toggle/select modifier",
+                )
             }
+        }
         assertTrue(
             "Found SafeListItem call sites attaching raw click/toggle/select modifiers without themedInteractiveState:\n" +
                 violations.joinToString("\n"),
@@ -5298,21 +5295,17 @@ class UiSemanticTokenGuardrailTest {
         val uiDir = resolveUiDir()
         val violations = mutableListOf<String>()
 
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val relPath = file.relativeTo(uiDir).path.replace('\\', '/')
-                val source = file.readText(Charsets.UTF_8)
-                if ("ThemedSurface" in source || "ThemedCard" in source) {
-                    violations += findRawClickableCalls(
-                        source = source,
-                        relPath = relPath,
-                        callRegex = themedSurfaceOrCardCallRegex,
-                        label = "ThemedSurface/ThemedCard attaches raw click/toggle/select modifier",
-                    )
-                }
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val source = file.readText(Charsets.UTF_8)
+            if ("ThemedSurface" in source || "ThemedCard" in source) {
+                violations += findRawClickableCalls(
+                    source = source,
+                    relPath = relPath,
+                    callRegex = themedSurfaceOrCardCallRegex,
+                    label = "ThemedSurface/ThemedCard attaches raw click/toggle/select modifier",
+                )
             }
+        }
 
         assertTrue(
             "Found raw clickable ThemedSurface/ThemedCard without themedInteractiveState (zero allowed):\n" +
@@ -5323,7 +5316,7 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun auditedSharedInteractiveComponentsWireThemedInteractiveState() {
-        val uiDir = resolveUiDir()
+        val uiDirs = resolveUiDirs()
         val auditedFiles = listOf(
             "components/ThemedSegmentedSubViewBar.kt",
             "components/AccessiblePrecisionSliders.kt",
@@ -5335,8 +5328,8 @@ class UiSemanticTokenGuardrailTest {
             "components/PoseStandControlCard.kt",
         )
         val missing = auditedFiles.filter { relPath ->
-            val file = File(uiDir, relPath)
-            !file.isFile || "themedInteractiveState(" !in stripCommentsPreservingNewlines(file.readText(Charsets.UTF_8))
+            val file = uiDirs.firstNotNullOfOrNull { File(it, relPath).takeIf(File::isFile) }
+            file == null || "themedInteractiveState(" !in stripCommentsPreservingNewlines(file.readText(Charsets.UTF_8))
         }
         assertTrue(
             "Expected all audited shared interactive component files to wire themedInteractiveState(...), missing: $missing",

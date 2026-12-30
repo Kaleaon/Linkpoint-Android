@@ -60,6 +60,9 @@ dependencies {
     implementation(libs.arcore)
     if (hasWorldTestFixtures) {
         testFixturesImplementation(project(":core"))
+        if (hasCoreTestFixtures) {
+            testFixturesImplementation(testFixtures(project(":core")))
+        }
         testFixturesImplementation(project(":viewer-contracts"))
         testFixturesImplementation(libs.kotlinx.coroutines.android)
     }
