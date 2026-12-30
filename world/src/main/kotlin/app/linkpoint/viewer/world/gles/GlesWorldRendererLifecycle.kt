@@ -683,7 +683,12 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
         }
     }
     when (swapStatus) {
-        GlesEglStatus.OK -> cubemapCapture.markFrameRendered(frameCubemapToken)
+        GlesEglStatus.OK -> {
+            cubemapCapture.markFrameRendered(frameCubemapToken)
+            if (firstFrameGate.onBackendFrameCompleted()) {
+                app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
+            }
+        }
 
         GlesEglStatus.CONTEXT_LOST -> {
             handleContextLost()
@@ -1541,6 +1546,7 @@ internal fun GlesWorldRenderer.createTouchController(): ViewportTouchController 
 internal fun GlesWorldRenderer.destroyImpl() {
     if (destroyed) return
     destroyed = true
+    firstFrameGate.markDestroyed()
     _studioLightThermalCapActive.value = false
     cubemapCapture.onLifecycleStoppedOrDestroyed()
     trimDispatcher.cancel()
