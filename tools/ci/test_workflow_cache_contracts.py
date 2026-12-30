@@ -784,16 +784,43 @@ _CCACHE_ABI_SETS = {
 }
 
 
-def _parse_ccache_profile(profile: str) -> tuple[str, set[str]] | None:
+_CCACHE_ABI_NAMES_BY_LENGTH = tuple(
+    sorted(_CCACHE_ABI_SETS, key=len, reverse=True)
+)
+
+
+def _parse_ccache_profile(profile: str) -> list[tuple[str, set[str]]] | None:
     cleaned = profile.strip()
-    if "-" not in cleaned:
+    if not cleaned:
         return None
-    build_type, abi = cleaned.split("-", 1)
-    flag_group = _CCACHE_BUILD_TYPE_GROUPS.get(build_type)
-    abi_set = _CCACHE_ABI_SETS.get(abi)
-    if flag_group is None or abi_set is None:
-        return None
-    return flag_group, abi_set
+    targets: list[tuple[str, set[str]]] = []
+    remaining = cleaned
+    while remaining:
+        if "-" not in remaining:
+            return None
+        build_type, rest = remaining.split("-", 1)
+        flag_group = _CCACHE_BUILD_TYPE_GROUPS.get(build_type)
+        if flag_group is None:
+            return None
+        matched_abi: str | None = None
+        next_remaining = ""
+        for abi_name in _CCACHE_ABI_NAMES_BY_LENGTH:
+            if rest == abi_name:
+                matched_abi = abi_name
+                next_remaining = ""
+                break
+            prefix = f"{abi_name}-"
+            if rest.startswith(prefix):
+                matched_abi = abi_name
+                next_remaining = rest[len(prefix) :]
+                if not next_remaining:
+                    return None
+                break
+        if matched_abi is None:
+            return None
+        targets.append((flag_group, _CCACHE_ABI_SETS[matched_abi]))
+        remaining = next_remaining
+    return targets or None
 
 
 def find_incompatible_ccache_fallback_profiles(
@@ -838,14 +865,20 @@ def find_incompatible_ccache_fallback_profiles(
                         f"unrecognized ccache profile pairing '{primary}' -> '{fb}'"
                     )
                     continue
-                primary_group, primary_abis = primary_parsed
-                fb_group, fb_abis = fb_parsed
-                if primary_group != fb_group or not (primary_abis & fb_abis):
+                has_compatible_target = any(
+                    primary_group == fb_group and bool(primary_abis & fb_abis)
+                    for primary_group, primary_abis in primary_parsed
+                    for fb_group, fb_abis in fb_parsed
+                )
+                if not has_compatible_target:
+                    primary_targets = [
+                        (group, sorted(abis)) for group, abis in primary_parsed
+                    ]
+                    fb_targets = [(group, sorted(abis)) for group, abis in fb_parsed]
                     errors.append(
                         f"{workflow_name} (job '{job_id}', step '{step_name}'): "
                         f"incompatible ccache fallback_profile '{fb}' for profile '{primary}' "
-                        f"(flag groups {primary_group!r} vs {fb_group!r}, "
-                        f"ABIs {sorted(primary_abis)} vs {sorted(fb_abis)})"
+                        f"(targets {primary_targets!r} vs {fb_targets!r})"
                     )
     return errors
 
@@ -915,8 +948,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                             )
                             self.assertEqual(
                                 str(with_cfg.get("key-suffix") or "").strip(),
-                                "${{ github.run_id }}-${{ github.run_attempt }}",
-                                f"{wf_name}:{job_id} must set run-scoped key-suffix for v5 miss-aware config-cache refresh",
+                                "",
+                                f"{wf_name}:{job_id} must omit key-suffix for content-addressed v5 config-cache keys",
                             )
                             task_signature = str(with_cfg.get("task-signature") or "").strip()
                             self.assertTrue(
@@ -2367,6 +2400,42 @@ class WorkflowCacheContractsTest(unittest.TestCase):
                         }
                     ]
                 },
+                "composite-bad-host": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "host-x86_64",
+                            },
+                        }
+                    ]
+                },
+                "composite-bad-cross-pair": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "debug-arm64",
+                            },
+                        }
+                    ]
+                },
+                "valid-composite-fallback": {
+                    "steps": [
+                        {
+                            "name": "Restore ccache",
+                            "uses": "./.github/actions/setup-ccache",
+                            "with": {
+                                "profile": "release-arm-debug-x86_64",
+                                "fallback_profiles": "release-arm",
+                            },
+                        }
+                    ]
+                },
                 "valid-release-fallback": {
                     "steps": [
                         {
@@ -2393,10 +2462,13 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             }
         }
         errors = find_incompatible_ccache_fallback_profiles("synthetic-ccache.yml", bad_wf)
-        self.assertEqual(len(errors), 3, errors)
+        self.assertEqual(len(errors), 5, errors)
         self.assertTrue(any("cross-build-type" in e for e in errors), errors)
         self.assertTrue(any("cross-abi" in e for e in errors), errors)
         self.assertTrue(any("host-to-ndk" in e for e in errors), errors)
+        self.assertTrue(any("composite-bad-host" in e for e in errors), errors)
+        self.assertTrue(any("composite-bad-cross-pair" in e for e in errors), errors)
+        self.assertFalse(any("valid-composite-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-release-fallback" in e for e in errors), errors)
         self.assertFalse(any("valid-no-fallback" in e for e in errors), errors)
 

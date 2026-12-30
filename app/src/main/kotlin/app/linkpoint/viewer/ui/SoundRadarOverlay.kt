@@ -775,7 +775,7 @@ internal fun SoundRadarQuickMutePopover(
                     AdaptiveCardButtonAction(
                         label = muteStateDescription,
                         onClick = {
-                            LinkpointUiAudio.performToggle(performUiAudio, checked = !isMuted)
+                            LinkpointUiAudio.performToggle(performUiAudio, checked = isMuted)
                             onToggleSessionMute()
                         },
                         variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,

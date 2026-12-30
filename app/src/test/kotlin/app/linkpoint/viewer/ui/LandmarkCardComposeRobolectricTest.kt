@@ -42,8 +42,11 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.DecodedMapTile
 import app.linkpoint.viewer.data.MapTileLoader
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
@@ -420,5 +423,58 @@ class LandmarkCardComposeRobolectricTest {
         )
         val outFile = File(outputPath)
         assertTrue(outFile.exists() && outFile.length() > 0L)
+    }
+
+    @Test
+    fun terminalLandmarkMaturityBadgeAlignsClipAndBorderShapeWithControlBorderAndHighContrastWidth() {
+        val destination = SlurlDestination(region = "Ahern", x = 128, y = 128, z = 25)
+        val regionBlock = MapBlockInfo(997, 1002, "Ahern", access = 13, regionFlags = 0L, waterHeight = 20, agents = 18, mapImageId = UUID(0L, 0L))
+        var highContrast by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                LandmarkCard(
+                    destination = destination,
+                    onTeleport = {},
+                    onViewOnMap = {},
+                    onSave = {},
+                    isConnected = true,
+                    isSaved = false,
+                    regionBlock = regionBlock,
+                    mapServerUrl = null,
+                    mapTileLoader = null,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val stdLook = requireNotNull(observedLook)
+        val stdBadgeNode = composeRule.onNodeWithTag("landmark_card_maturity_badge").fetchSemanticsNode()
+        val stdBorder = stdBadgeNode.observedBorders().single()
+        val stdClips = stdBadgeNode.observedClipShapes()
+        assertEquals(stdLook.controlBorder, stdBorder.color)
+        assertEquals(stdLook.controlBorderWidth, stdBorder.width)
+        assertEquals(stdLook.badgeShape, stdBorder.shape)
+        assertTrue(
+            "Expected landmark_card_maturity_badge clip shape to match look.badgeShape (${stdLook.badgeShape}), got $stdClips",
+            stdClips.contains(stdLook.badgeShape),
+        )
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(observedLook)
+        val hcBadgeNode = composeRule.onNodeWithTag("landmark_card_maturity_badge").fetchSemanticsNode()
+        val hcBorder = hcBadgeNode.observedBorders().single()
+        assertEquals(2.dp, hcLook.controlBorderWidth)
+        assertEquals(hcLook.controlBorder, hcBorder.color)
+        assertEquals(2.dp, hcBorder.width)
+        assertEquals(hcLook.badgeShape, hcBorder.shape)
     }
 }

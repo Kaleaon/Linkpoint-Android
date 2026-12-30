@@ -508,6 +508,54 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn("Baseline validation failed", result.stderr)
                 self.assertIn(missing_field, result.stderr)
 
+    def test_jvm_benchmark_rejects_mismatched_digest_even_without_strict_mode(
+        self,
+    ) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline = fixture / "tools/ci/benchmark_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["commit"].pop("workflow", None)
+        data["commit"].pop("runId", None)
+        data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            data["benchmarks"]
+        )
+        first_key = next(iter(data["benchmarks"]))
+        data["benchmarks"][first_key]["median"] = float(data["benchmarks"][first_key]["median"]) + 1.0
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(
+            fixture,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Baseline validation failed", result.stderr)
+        self.assertIn("benchmarksSha256", result.stderr)
+
+    def test_jvm_benchmark_promoted_ratchet_triggers_provenance_on_benchmarks_sha256(
+        self,
+    ) -> None:
+        import promote_device_baselines
+
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        promote_device_baselines.apply_ci_ratchets(fixture, {"jvm_benchmark"})
+
+        baseline = fixture / "tools/ci/benchmark_baseline.json"
+        data = json.loads(baseline.read_text(encoding="utf-8"))
+        data["commit"].pop("workflow", None)
+        data["commit"].pop("runId", None)
+        data["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            data["benchmarks"]
+        )
+        baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(
+            fixture,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Baseline validation failed", result.stderr)
+        self.assertIn("workflow", result.stderr)
+
     def test_fails_when_benchmark_record_workflow_requests_write_or_writes_baseline(self) -> None:
         fixture_write = self._create_repo_fixture(writable_dirs=(".github",))
         workflow_write = fixture_write / ".github/workflows/benchmark-record.yml"
@@ -6782,13 +6830,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         res = self._run_guardrails(fixture)
         self.assertEqual(res.returncode, 0, msg=res.stderr + res.stdout)
 
-        # 3) Strict mode also has no baseline wildcard-count ceiling.
+        # 3) Strict mode enforces zero wildcard rules in baseline-prof.txt.
         prof_path.write_text(
             "HSPLapp/linkpoint/viewer/Class0->**(**)**\nLapp/linkpoint/viewer/ConcreteClass;\n",
             encoding="utf-8",
         )
         res = self._run_guardrails(fixture, env_overrides={"STRICT_BASELINE_PROFILE": "1"})
-        self.assertEqual(res.returncode, 0, msg=res.stderr + res.stdout)
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("exceeding limit 0 under STRICT_BASELINE_PROFILE=1", res.stderr + res.stdout)
 
         # 4) Strict mode requires non-empty startup-prof.txt with zero wildcards.
         prof_path.write_text("Lapp/linkpoint/viewer/ConcreteClass;\n", encoding="utf-8")
@@ -7280,7 +7329,6 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "        with:\n"
             "          scope: app-roborazzi\n"
             "          key-version: v5\n"
-            "          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}\n"
             '          task-signature: ":app:verifyRoborazziDebug -Plinkpoint.roborazziOnly=true -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.skipFilamentMaterials=true"\n'
             "          path: |\n"
             "            .gradle/configuration-cache\n"
@@ -8767,6 +8815,159 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 0,
                 msg=f"Expected exit code 0 for safe piped subshell.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
             )
+
+    def test_split_privilege_baseline_refresh_workflow_guardrails_reject_regressions(self) -> None:
+        with self.subTest(case="stage1-write-permission-rejected"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            wf_path = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
+            content = wf_path.read_text(encoding="utf-8")
+            target = (
+                "  refresh-pss-soak-baseline:\n"
+                "    name: Generate Candidate PSS Soak Baseline\n"
+                "    runs-on: ubuntu-latest\n"
+                "    timeout-minutes: 75\n"
+                "    permissions:\n"
+                "      contents: read\n"
+            )
+            replacement = (
+                "  refresh-pss-soak-baseline:\n"
+                "    name: Generate Candidate PSS Soak Baseline\n"
+                "    runs-on: ubuntu-latest\n"
+                "    timeout-minutes: 75\n"
+                "    permissions:\n"
+                "      contents: write\n"
+            )
+            self.assertIn(target, content)
+            wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+            res = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn(
+                "pss-soak-baseline-refresh.yml (job refresh-pss-soak-baseline): Stage 1 permissions must be strictly {contents: read}",
+                res.stderr,
+            )
+
+        with self.subTest(case="stage2-gradlew-invocation-rejected"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            wf_path = fixture / ".github/workflows/macrobenchmark-baseline-refresh.yml"
+            content = wf_path.read_text(encoding="utf-8")
+            target = "          python3 tools/ci/promote_device_baselines.py \\"
+            replacement = "          ./gradlew help\n          python3 tools/ci/promote_device_baselines.py \\"
+            self.assertIn(target, content)
+            wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+            res = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn(
+                "macrobenchmark-baseline-refresh.yml (job promote-macrobenchmark-baseline",
+                res.stderr,
+            )
+            self.assertIn("must not invoke ./gradlew", res.stderr)
+
+        with self.subTest(case="stage2-missing-provenance-revalidation-rejected"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            wf_path = fixture / ".github/workflows/thermal-stability-baseline-refresh.yml"
+            content = wf_path.read_text(encoding="utf-8")
+            marker = "  promote-thermal-stability-baseline:"
+            head, tail = content.split(marker, 1)
+            self.assertIn("--require-run-provenance", tail)
+            wf_path.write_text(
+                head + marker + tail.replace("--require-run-provenance", "--no-provenance"),
+                encoding="utf-8",
+            )
+            res = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn(
+                "thermal-stability-baseline-refresh.yml (job promote-thermal-stability-baseline): must re-validate downloaded candidate artifact with --require-run-provenance",
+                res.stderr,
+            )
+
+        with self.subTest(case="stage2-missing-wildcard-revalidation-rejected"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            wf_path = fixture / ".github/workflows/baseline-profile-refresh.yml"
+            content = wf_path.read_text(encoding="utf-8")
+            marker = "  promote-baseline-profile:"
+            head, tail = content.split(marker, 1)
+            self.assertIn("->**(**)**", tail)
+            wf_path.write_text(
+                head + marker + tail.replace("->**(**)**", "WILDCARD_DISABLED"),
+                encoding="utf-8",
+            )
+            res = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn(
+                "baseline-profile-refresh.yml (job promote-baseline-profile): must re-validate downloaded candidate artifact with ->**(**)**",
+                res.stderr,
+            )
+
+        with self.subTest(case="stage2-auto-merge-rejected"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            wf_path = fixture / ".github/workflows/pss-soak-baseline-refresh.yml"
+            content = wf_path.read_text(encoding="utf-8")
+            target = '            echo "Opened promotion PR: ${PR_URL}" >> "${GITHUB_STEP_SUMMARY}"'
+            replacement = (
+                '            echo "Opened promotion PR: ${PR_URL}" >> "${GITHUB_STEP_SUMMARY}"\n'
+                '            gh pr merge --auto "${PR_URL}"'
+            )
+            self.assertIn(target, content)
+            wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+            res = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("must never auto-merge pull requests", res.stderr)
+
+    def test_baseline_freshness_guardrail_warns_and_enforces_strict_window(self) -> None:
+        fixture = self._create_repo_fixture()
+        summary_file = fixture / "freshness_summary.md"
+        summary_file.write_text("", encoding="utf-8")
+
+        # 1) Fresh baselines within window pass cleanly.
+        fresh_res = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "BASELINE_FRESHNESS_NOW_UTC": "2026-12-30T12:00:00Z",
+                "BASELINE_FRESHNESS_MAX_AGE_DAYS": "30",
+                "BASELINE_FRESHNESS_STRICT": "1",
+            },
+        )
+        self.assertEqual(
+            fresh_res.returncode,
+            0,
+            msg=f"Expected fresh baselines to pass.\nstdout:\n{fresh_res.stdout}\nstderr:\n{fresh_res.stderr}",
+        )
+        self.assertIn("[check_repo_guardrails] OK: baseline freshness verified", fresh_res.stdout)
+
+        # 2) Stale baselines emit non-blocking warnings with exact refresh workflow names by default.
+        warn_res = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "BASELINE_FRESHNESS_NOW_UTC": "2027-03-01T00:00:00Z",
+                "BASELINE_FRESHNESS_MAX_AGE_DAYS": "30",
+                "BASELINE_FRESHNESS_STRICT": "0",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            },
+        )
+        self.assertEqual(
+            warn_res.returncode,
+            0,
+            msg=f"Expected non-strict freshness check to warn and exit 0.\nstdout:\n{warn_res.stdout}\nstderr:\n{warn_res.stderr}",
+        )
+        self.assertIn("::warning title=Baseline freshness (pss_soak_baseline.json)::", warn_res.stdout)
+        self.assertIn(".github/workflows/pss-soak-baseline-refresh.yml", warn_res.stdout)
+        self.assertIn(".github/workflows/thermal-stability-baseline-refresh.yml", warn_res.stdout)
+        self.assertIn(".github/workflows/macrobenchmark-baseline-refresh.yml", warn_res.stdout)
+        summary_text = summary_file.read_text(encoding="utf-8")
+        self.assertIn("### Baseline Freshness (30-day window)", summary_text)
+
+        # 3) Stale baselines fail hard when BASELINE_FRESHNESS_STRICT=1.
+        strict_res = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "BASELINE_FRESHNESS_NOW_UTC": "2027-03-01T00:00:00Z",
+                "BASELINE_FRESHNESS_MAX_AGE_DAYS": "30",
+                "BASELINE_FRESHNESS_STRICT": "1",
+            },
+        )
+        self.assertNotEqual(strict_res.returncode, 0)
+        self.assertIn("check_repo_guardrails error: stale baseline 'tools/ci/pss_soak_baseline.json'", strict_res.stderr)
+        self.assertIn(".github/workflows/pss-soak-baseline-refresh.yml", strict_res.stderr)
 
 
 def load_tests(

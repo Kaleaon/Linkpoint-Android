@@ -15,6 +15,7 @@ import app.linkpoint.viewer.world.shared.GeometryBuildSpec
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import app.linkpoint.viewer.world.shared.SoftwareOcclusionPolicy
 import com.google.android.filament.*
 import java.util.UUID
 import kotlin.math.abs
@@ -177,6 +178,13 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
         val meshDecodeVer = meshes.decodeCompletionVersion
         val jellyStateVer = avatarRenderer.jellyDollStateVersion
         val retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume
+        val occlusionEnabled = occlusionViewProjValid && SoftwareOcclusionPolicy.isEnabled(
+            deviceTier = deviceTier,
+            filter = filter,
+            thermalTier = appliedThermalTier,
+            batterySaverEnabled = effectiveBatterySaver,
+            budgetTier = budget.tier,
+        )
         val culling = (
             if (cullingParams.bypassBackgroundPrepCache) {
                 null
@@ -204,6 +212,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
                     alwaysShowFriends = avatarRenderer.alwaysShowFriends,
                     retainMouselookSelfForReflections = retainMouselookSelfForReflections,
+                    occlusionEnabled = occlusionEnabled,
                 )
             }
             ) ?: SharedSceneCuller.collectCandidates(
@@ -230,7 +239,12 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             cullWorldAnimeshByScreenSize = crowdBudget.cullWorldAnimeshByScreenSize,
             mouselookSelfVisibility = mouselookSelfVisibilitySnapshot,
             scratch = sceneCullerScratch,
-            occlusionConfig = buildOcclusionConfig(filter),
+            occlusionConfig = buildOcclusionConfig(
+                filter = filter,
+                thermalTier = appliedThermalTier,
+                batterySaverEnabled = effectiveBatterySaver,
+                budgetTier = budget.tier,
+            ),
             friendAvatarIds = friendAvatarIds,
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
