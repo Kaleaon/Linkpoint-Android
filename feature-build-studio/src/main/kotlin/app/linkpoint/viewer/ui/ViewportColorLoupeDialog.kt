@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.viewportBoundedAspectRatio
@@ -240,6 +241,7 @@ fun ViewportColorLoupeDialog(
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
+                            .edgeDragGestureExclusion()
                             .onSizeChanged { canvasSize = it }
                             .linkpointDpadCapture(
                                 baseStateDescription = stateDesc,

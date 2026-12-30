@@ -594,6 +594,7 @@
     </plurals>
     <string name="commerce_wishlist_all_category">الكل (%1$d)</string>
     <string name="commerce_wishlist_buy_tour_started">بدأت جولة الشراء بـ %1$d محطات</string>
+    <string name="commerce_wishlist_buy_tour_unavailable">تعذر بدء جولة الشراء — لا توجد عناصر للشراء لها موقع متجر صالح.</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_chip">قائمة الأمنيات</string>
     <string name="commerce_wishlist_close_cd">إغلاق قائمة أمنيات التسوق</string>
@@ -612,6 +613,7 @@
     <string name="commerce_wishlist_demo_picker_unlink">إلغاء ربط النسخة التجريبية</string>
     <string name="commerce_wishlist_empty_body">ثبّت البائعين من العالم أو البحث في المنطقة لمقارنة النسخ التجريبية وتتبع الإنفاق المخطط وبدء جولة الشراء.</string>
     <string name="commerce_wishlist_empty_title">لا يوجد بائعون مثبّتون بعد</string>
+    <string name="commerce_wishlist_item_removed_undo">تمت إزالة %1$s من قائمة الرغبات</string>
     <string name="commerce_wishlist_launch_buy_tour">بدء جولة الشراء (%1$d)</string>
     <string name="commerce_wishlist_link_demo">ربط نسخة تجريبية</string>
     <string name="commerce_wishlist_mark_purchased_body">لقد اشتريت للتو \"%1$s\". هل تريد تحديده كتم الشراء في قائمة أمنيات التسوق؟</string>
@@ -625,6 +627,7 @@
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">إزالة %1$s من قائمة الأمنيات</string>
     <string name="commerce_wishlist_teleport_cd">الانتقال إلى %1$s</string>
+    <string name="commerce_wishlist_teleport_unavailable">تعذر الانتقال إلى %1$s — لا يوجد موقع متجر صالح.</string>
     <string name="commerce_wishlist_title">قائمة أمنيات التسوق</string>
     <string name="commerce_wishlist_today_spent">اليوم: %1$s</string>
     <plurals name="commerce_wishlist_trash_complete">
@@ -637,8 +640,10 @@
     </plurals>
     <string name="commerce_wishlist_trash_nothing_eligible">لا توجد نسخ تجريبية متخطاة غير مرتداة لنقلها إلى المهملات.</string>
     <string name="commerce_wishlist_trash_skipped">حذف المتخطى (%1$d)</string>
+    <string name="commerce_wishlist_trashing_skipped">جارٍ النقل إلى المهملات…</string>
     <string name="commerce_wishlist_wear_demo">ارتداء التجريبي</string>
     <string name="commerce_wishlist_wear_demo_started">جارٍ ارتداء النسخة التجريبية: %1$s</string>
+    <string name="commerce_wishlist_wearing_demo">جارٍ الارتداء…</string>
     <string name="enum_classified_category_employment">توظيف</string>
     <string name="enum_classified_category_land_rental">تأجير أراضٍ</string>
     <string name="enum_classified_category_new_products">منتجات جديدة</string>
