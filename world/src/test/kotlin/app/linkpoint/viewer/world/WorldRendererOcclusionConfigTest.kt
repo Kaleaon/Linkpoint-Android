@@ -5,6 +5,7 @@ import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.MeshOccluderProxyBox
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.HeightmapSnapshot
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -91,5 +92,103 @@ class WorldRendererOcclusionConfigTest {
         )
         assertNotNull(cfg)
         assertNull(cfg!!.heightmapSnapshot)
+    }
+
+    @Test
+    fun buildOcclusionConfigReturnsNullUnderThermalBatterySaverAndConserveLimits() {
+        val vp = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+        val enabledFilter = RenderDebugFilter(enableOcclusionCulling = true)
+
+        assertNotNull(
+            WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+                deviceTier = DeviceTier.STANDARD,
+                filter = enabledFilter,
+                viewProjValid = true,
+                viewProj = vp,
+                pbrAlphaModeForFace = { _, _ -> null },
+                textureHasAlpha = { false },
+                meshOccluderProxyBox = { null },
+                heightmapSnapshot = null,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertNotNull(
+            WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+                deviceTier = DeviceTier.HIGH_END,
+                filter = enabledFilter,
+                viewProjValid = true,
+                viewProj = vp,
+                pbrAlphaModeForFace = { _, _ -> null },
+                textureHasAlpha = { false },
+                meshOccluderProxyBox = { null },
+                heightmapSnapshot = null,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            ),
+        )
+
+        assertNull(
+            WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+                deviceTier = DeviceTier.HIGH_END,
+                filter = enabledFilter,
+                viewProjValid = true,
+                viewProj = vp,
+                pbrAlphaModeForFace = { _, _ -> null },
+                textureHasAlpha = { false },
+                meshOccluderProxyBox = { null },
+                heightmapSnapshot = null,
+                thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertNull(
+            WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+                deviceTier = DeviceTier.HIGH_END,
+                filter = enabledFilter,
+                viewProjValid = true,
+                viewProj = vp,
+                pbrAlphaModeForFace = { _, _ -> null },
+                textureHasAlpha = { false },
+                meshOccluderProxyBox = { null },
+                heightmapSnapshot = null,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertNull(
+            WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+                deviceTier = DeviceTier.HIGH_END,
+                filter = enabledFilter,
+                viewProjValid = true,
+                viewProj = vp,
+                pbrAlphaModeForFace = { _, _ -> null },
+                textureHasAlpha = { false },
+                meshOccluderProxyBox = { null },
+                heightmapSnapshot = null,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+                batterySaverEnabled = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertNull(
+            WorldRendererSceneSyncDelegate.buildOcclusionConfig(
+                deviceTier = DeviceTier.HIGH_END,
+                filter = enabledFilter,
+                viewProjValid = true,
+                viewProj = vp,
+                pbrAlphaModeForFace = { _, _ -> null },
+                textureHasAlpha = { false },
+                meshOccluderProxyBox = { null },
+                heightmapSnapshot = null,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+                batterySaverEnabled = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            ),
+        )
     }
 }
