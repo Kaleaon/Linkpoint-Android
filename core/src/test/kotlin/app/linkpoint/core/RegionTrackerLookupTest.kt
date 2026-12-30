@@ -74,7 +74,7 @@ class RegionTrackerLookupTest {
     fun queryTrackedRegionByNameIfIdleReturnsOnlineAndOfflineBlocks() = runBlocking {
         val scope = liveIoTestScope()
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim))
 
             // 1. Online region with agents & Moderate rating (access=21)
@@ -127,7 +127,7 @@ class RegionTrackerLookupTest {
     fun queryTrackedRegionByNameIfIdleYieldsWhenWorldMapSearchOrTeleportIsBusy() = runBlocking {
         val scope = liveIoTestScope()
         FakeSim().use { sim ->
-            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(fakeHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             session.connect(makeLogin(sim))
 
             // Start a World Map search and keep it in flight.
