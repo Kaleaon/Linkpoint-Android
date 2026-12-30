@@ -708,8 +708,7 @@ internal object OverlayRegistryEmbeddedEntries {
         ConcreteOverlayEntry(
             surfaceId = "invite_group_member_dialog",
             displayName = "Invite Group Member Dialog",
-            relativeFilePath = "GroupsScreen.kt",
-            composableSymbol = "InviteGroupMemberDialog",
+            relativeFilePath = "InviteGroupMemberDialog.kt",
             archetype = OverlayArchetype.CONTENT_READER_SHEET,
             rootTag = "invite_group_member_dialog",
             rendersAsDialog = true,
