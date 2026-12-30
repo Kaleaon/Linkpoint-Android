@@ -1755,6 +1755,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_custom_profile">— Benutzerdefiniertes Profil —</string>
     <string name="shell_login_custom_region_or_slurl">Benutzerdefinierte Region oder SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID-AUTH</string>
+    <string name="shell_login_delete_active_custom_grid_error">Trennen Sie die Verbindung oder brechen Sie die Wiederverbindung ab, bevor Sie ein aktives benutzerdefiniertes Grid löschen.</string>
     <string name="shell_login_delete_grid_cd">%1$s löschen</string>
     <string name="shell_login_destination">Bestimmungsort: %1$s</string>
     <string name="shell_login_edit_grid_cd">%1$s bearbeiten</string>
@@ -1838,6 +1839,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_start_custom_placeholder">Benutzerdefinierte Region oder SLurl</string>
     <string name="shell_login_start_favorites">Favoriten</string>
     <string name="shell_login_start_recent_locations">Letzte Orte</string>
+    <string name="shell_login_start_region_prefix">Startregion: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ZUGANG</string>
     <string name="shell_login_tab_sign_in">Anmelden</string>
     <string name="shell_login_tab_splash_destinations">Startbild &amp; Ziele</string>
@@ -2063,8 +2065,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_tp_back">TP zurück</string>
     <string name="shell_root_tp_forward">TP vorwärts</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">Stimme (%1$s)</string>
-    <string name="shell_root_voice_status_cd">Sprachsteuerung</string>
     <string name="shell_saf_open_destination_failed">Zieldatei kann nicht geöffnet werden</string>
     <string name="shell_script_debug_clipboard_label">Skript-Debug</string>
     <string name="shell_side_pane_hide">Seitenbereich ausblenden</string>
@@ -2167,10 +2167,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regionen, von denen Sie teleportieren oder in denen Sie ankommen, erscheinen hier.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Suchregion oder coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Alle anzeigen (%1$s)</string>
-    <string name="shell_topbar_account_hub">Konto-Hub (%1$s)</string>
     <string name="shell_topbar_notifications_count">Benachrichtigungen (%1$d)</string>
-    <string name="shell_topbar_teleport_back">Zurück teleportieren</string>
-    <string name="shell_topbar_teleport_forward">Vorwärts teleportieren</string>
     <string name="shell_undo_action">Rückgängig</string>
     <string name="shell_update_available_body">Sie sind auf v%1$s. Der neue Build wird von den GitHub-Versionen des Projekts heruntergeladen und installiert - Ihre Einstellungen bleiben erhalten.</string>
     <string name="shell_update_available_title">Update verfügbar</string>
@@ -2225,8 +2222,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Anheften</string>
     <string name="split_detail_action_rez">Rezzen</string>
     <string name="split_detail_action_unpin">Lösen</string>
-    <string name="split_detail_chat_no_messages">Keine aktuellen Nachrichten in diesem Verlauf.</string>
-    <string name="split_detail_chat_reply_hint">Im Verlauf antworten…</string>
     <string name="split_detail_empty_inventory">Wähle ein Inventarobjekt aus, um Berechtigungen und Aktionen zu prüfen.</string>
     <string name="split_detail_empty_mute_list">Wähle einen blockierten Bewohner, ein Objekt oder einen Ton aus, um Stummschaltregeln zu prüfen.</string>
     <string name="split_detail_empty_objects">Wähle ein Objekt in der Nähe aus, um Details und Aktionen zu prüfen.</string>
@@ -2309,4 +2304,6 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_transactions">Transaktionen</string>
     <string name="tab_world">Welt</string>
     <string name="tab_world_rail">3D-Welt</string>
+    <string name="time_picker_switch_to_dial_cd">Zur Zifferblattauswahl wechseln</string>
+    <string name="time_picker_switch_to_input_cd">Zur Texteingabe wechseln</string>
 </resources>

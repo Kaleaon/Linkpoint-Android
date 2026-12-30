@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraBookmark
 import app.linkpoint.core.scene.CameraMode
@@ -11,8 +13,11 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.world.ThermalHeadroomTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -304,5 +309,163 @@ class UnifiedVisualPresetCodecTest {
                 activeAssetGridKey = "   ",
             ).sanitized().activeAssetGridKey,
         )
+    }
+
+    @Test
+    fun resolveEffectiveUnifiedQualityPreservesAllFieldsWhenUnconstrainedOnFilament() {
+        val highQuality = UnifiedQualitySnapshot(
+            shadowDetail = 2,
+            shadowResolutionScale = 1.5f,
+            lodFactor = 2.0f,
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            glowOn = true,
+            dynamicSkyIbl = true,
+        )
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val resolved = resolveEffectiveUnifiedQuality(
+                requested = highQuality,
+                deviceTier = tier,
+                effectiveBatterySaver = false,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+                renderBackendStatus = filamentStatus,
+            )
+            assertEquals(highQuality, resolved.quality)
+            assertNull(resolved.clampReason)
+        }
+    }
+
+    @Test
+    fun resolveEffectiveUnifiedQualityClampsConstrainedBatteryThermalAndGlesStates() {
+        val highQuality = UnifiedQualitySnapshot(
+            shadowDetail = 2,
+            shadowResolutionScale = 1.5f,
+            lodFactor = 2.0f,
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            glowOn = true,
+            dynamicSkyIbl = true,
+        )
+        val filamentStatus = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+
+        val constrained = resolveEffectiveUnifiedQuality(
+            requested = highQuality,
+            deviceTier = DeviceTier.CONSTRAINED,
+            effectiveBatterySaver = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            renderBackendStatus = filamentStatus,
+        )
+        assertEquals(UnifiedPresetClampReason.CONSTRAINED_TIER, constrained.clampReason)
+        assertEquals(1, constrained.quality.shadowDetail)
+        assertEquals(DeviceTierDefaults.CONSTRAINED.shadowResolutionScale, constrained.quality.shadowResolutionScale, 0.001f)
+        assertEquals(DeviceTierDefaults.CONSTRAINED.lodFactor, constrained.quality.lodFactor, 0.001f)
+        assertEquals(AntiAliasingMode.NONE, constrained.quality.antiAliasingMode)
+        assertEquals(SsaoQuality.OFF, constrained.quality.ssaoQuality)
+        assertFalse(constrained.quality.ssrEnabled)
+        assertFalse(constrained.quality.glowOn)
+        assertFalse(constrained.quality.dynamicSkyIbl)
+
+        val battery = resolveEffectiveUnifiedQuality(
+            requested = highQuality,
+            deviceTier = DeviceTier.STANDARD,
+            effectiveBatterySaver = true,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            renderBackendStatus = filamentStatus,
+        )
+        assertEquals(UnifiedPresetClampReason.BATTERY_SAVER, battery.clampReason)
+        assertEquals(0, battery.quality.shadowDetail)
+        assertEquals(DeviceTierDefaults.CONSTRAINED.shadowResolutionScale, battery.quality.shadowResolutionScale, 0.001f)
+        assertEquals(DeviceTierDefaults.CONSTRAINED.lodFactor, battery.quality.lodFactor, 0.001f)
+        assertEquals(AntiAliasingMode.NONE, battery.quality.antiAliasingMode)
+        assertEquals(SsaoQuality.OFF, battery.quality.ssaoQuality)
+        assertFalse(battery.quality.ssrEnabled)
+        assertFalse(battery.quality.glowOn)
+        assertFalse(battery.quality.dynamicSkyIbl)
+
+        val preThrottle = resolveEffectiveUnifiedQuality(
+            requested = highQuality,
+            deviceTier = DeviceTier.STANDARD,
+            effectiveBatterySaver = false,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+            renderBackendStatus = filamentStatus,
+        )
+        assertEquals(UnifiedPresetClampReason.THERMAL_PRE_THROTTLE, preThrottle.clampReason)
+        assertEquals(0, preThrottle.quality.shadowDetail)
+        assertEquals(DeviceTierDefaults.CONSTRAINED.shadowResolutionScale, preThrottle.quality.shadowResolutionScale, 0.001f)
+        assertEquals(DeviceTierDefaults.CONSTRAINED.lodFactor, preThrottle.quality.lodFactor, 0.001f)
+        assertEquals(AntiAliasingMode.NONE, preThrottle.quality.antiAliasingMode)
+        assertEquals(SsaoQuality.OFF, preThrottle.quality.ssaoQuality)
+        assertFalse(preThrottle.quality.ssrEnabled)
+        assertFalse(preThrottle.quality.glowOn)
+        assertFalse(preThrottle.quality.dynamicSkyIbl)
+
+        val throttled = resolveEffectiveUnifiedQuality(
+            requested = highQuality,
+            deviceTier = DeviceTier.STANDARD,
+            effectiveBatterySaver = false,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+            renderBackendStatus = filamentStatus,
+        )
+        assertEquals(UnifiedPresetClampReason.THERMAL_THROTTLING, throttled.clampReason)
+        assertEquals(0, throttled.quality.shadowDetail)
+        assertEquals(AntiAliasingMode.NONE, throttled.quality.antiAliasingMode)
+        assertEquals(SsaoQuality.OFF, throttled.quality.ssaoQuality)
+        assertFalse(throttled.quality.ssrEnabled)
+        assertFalse(throttled.quality.glowOn)
+        assertFalse(throttled.quality.dynamicSkyIbl)
+
+        val gles2 = resolveEffectiveUnifiedQuality(
+            requested = highQuality,
+            deviceTier = DeviceTier.STANDARD,
+            effectiveBatterySaver = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            renderBackendStatus = RenderBackendStatus(
+                requestedBackend = RenderEngineBackend.OPENGL_ES,
+                activeBackend = RenderEngineBackend.OPENGL_ES,
+                detectedGlesMajor = 2,
+                detectedGlesMinor = 0,
+            ),
+        )
+        assertEquals(UnifiedPresetClampReason.GLES_UNSUPPORTED, gles2.clampReason)
+        assertEquals(0, gles2.quality.shadowDetail)
+        assertEquals(AntiAliasingMode.NONE, gles2.quality.antiAliasingMode)
+        assertEquals(SsaoQuality.OFF, gles2.quality.ssaoQuality)
+        assertFalse(gles2.quality.ssrEnabled)
+        assertFalse(gles2.quality.dynamicSkyIbl)
+
+        // Already-safe preset under constrained tier reports no clamp reason.
+        val alreadySafe = UnifiedQualitySnapshot(
+            shadowDetail = 0,
+            shadowResolutionScale = 0.5f,
+            lodFactor = 0.75f,
+            antiAliasingMode = AntiAliasingMode.NONE,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            glowOn = false,
+            dynamicSkyIbl = false,
+        )
+        val safeResult = resolveEffectiveUnifiedQuality(
+            requested = alreadySafe,
+            deviceTier = DeviceTier.CONSTRAINED,
+            effectiveBatterySaver = true,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+            renderBackendStatus = filamentStatus,
+        )
+        assertEquals(alreadySafe, safeResult.quality)
+        assertNull(safeResult.clampReason)
     }
 }
