@@ -101,10 +101,13 @@ class RoleplaySessionController(
 
     fun loadPersonasForAvatar(avatarId: UUID) {
         if (!isConnected() || resolveAvatarId() != avatarId) return
-        resetSessionState()
+        clearSessionState(syncOutbound = false)
         val owner = RoleplayPersonaSessionScope(avatarId, resolveGridScope(), ++scopeRevision)
         val loaded = loadPersonas(owner.avatarId, owner.gridScope)
-        if (!isConnected() || resolveAvatarId() != owner.avatarId || resolveGridScope() != owner.gridScope) return
+        if (!isConnected() || resolveAvatarId() != owner.avatarId || resolveGridScope() != owner.gridScope) {
+            syncChatOutboundOptions()
+            return
+        }
         _roleplayPersonas.value = loaded.personas
         _activeRoleplayPersonaId.value = loaded.activePersonaId
         _roleplayOocMode.value = false
@@ -170,6 +173,10 @@ class RoleplaySessionController(
      * and synchronizes outgoing chat options with the session.
      */
     fun resetSessionState() {
+        clearSessionState(syncOutbound = true)
+    }
+
+    private fun clearSessionState(syncOutbound: Boolean) {
         _accountScope.value = null
         switchCoordinator.cancelPending()
         _activeRoleplayPersonaId.value = null
@@ -177,7 +184,9 @@ class RoleplaySessionController(
         _roleplayOocStyle.value = OocBracketStyle.DOUBLE_PAREN
         _localChatRange.value = LocalChatRange.SAY
         _roleplaySwitchStatus.value = null
-        syncChatOutboundOptions()
+        if (syncOutbound) {
+            syncChatOutboundOptions()
+        }
         // Publish the cleared list after its associated defaults and outbound chat
         // options are reset, so observers never see an empty list with the old active persona.
         _roleplayPersonas.value = emptyList()

@@ -135,7 +135,7 @@ object AppLocaleController {
     ): String {
         val storedTag = readStoredTag(prefs)
         val sdkInt = currentSdkInt()
-        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && sdkInt >= Build.VERSION_CODES.TIRAMISU) {
             val manager = runCatching { context.getSystemService(LocaleManager::class.java) }.getOrNull()
             if (manager != null) {
                 val platformTag = readAndMigratePlatformTag(manager)
