@@ -138,6 +138,8 @@ import app.linkpoint.viewer.data.sendLocalTypingIndicators
 import app.linkpoint.viewer.data.serverDmHistorySyncEnabled
 import app.linkpoint.viewer.data.showChatTimestampSeconds
 import app.linkpoint.viewer.data.showChatTimestamps
+import app.linkpoint.viewer.data.showGroupChatInLocalChat
+import app.linkpoint.viewer.data.showImsInLocalChat
 import app.linkpoint.viewer.data.syncAndroidDndToBusy
 import app.linkpoint.viewer.data.vipFriendsSkipAutoReply
 import app.linkpoint.viewer.data.voiceHardwarePttBinding
@@ -269,6 +271,8 @@ class ViewerHostSettingsBackupController(
         host.chatFontSize.value = prefs.chatFontSize
         host.showChatTimestamps.value = prefs.showChatTimestamps
         host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
+        host.showImsInLocalChat.value = prefs.showImsInLocalChat
+        host.showGroupChatInLocalChat.value = prefs.showGroupChatInLocalChat
         val reloadedBuildGrid = prefs.loadBuildGridSettings()
         host.buildGridSettings.value = reloadedBuildGrid
         host.renderDebugFilter.value = host.renderDebugFilter.value.copy(

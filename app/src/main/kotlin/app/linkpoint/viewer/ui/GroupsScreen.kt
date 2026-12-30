@@ -854,8 +854,11 @@ internal fun PostGroupNoticeDialog(
     }
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val accountScope = remember(host) { ScheduledGroupNoticeCoordinator.resolveAccountScope(host) }
-    val composerStore = remember(ctx) { ScheduledGroupNoticeCoordinator.store(ctx) }
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
+    val accountScope = remember(host, activeGridCacheKey, connectionState) {
+        ScheduledGroupNoticeCoordinator.resolveAccountScope(host)
+    }
+    val composerStore = remember(host) { host.groupNoticeComposerStore }
     val storeRevision by composerStore.revision.collectAsStateWithLifecycle()
     val initialDraft = remember(group.id, accountScope) {
         composerStore.loadDraft(accountScope, group.id)
