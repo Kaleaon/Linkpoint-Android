@@ -334,10 +334,12 @@ internal fun WorldRenderOptimization.resolveMainViewPostProcessingEnabledImpl(
     filamentViewRequiresPostProcessing: Boolean,
     linearOutputRequiresSrgbEncode: Boolean = true,
     postProcessingSupported: Boolean = true,
+    vignetteEnabled: Boolean = false,
 ): Boolean = postProcessingSupported && (
     bloomEnabled ||
         colorGradingActive ||
         dofEnabled ||
+        vignetteEnabled ||
         taaOrSsrRequired ||
         filamentViewRequiresPostProcessing ||
         linearOutputRequiresSrgbEncode

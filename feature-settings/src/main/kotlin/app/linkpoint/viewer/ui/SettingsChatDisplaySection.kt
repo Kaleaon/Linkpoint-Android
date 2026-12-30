@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -42,8 +45,12 @@ import app.linkpoint.viewer.setChatFontSize
 import app.linkpoint.viewer.setChatTextColor
 import app.linkpoint.viewer.setShowChatTimestampSeconds
 import app.linkpoint.viewer.setShowChatTimestamps
+import app.linkpoint.viewer.setShowGroupChatInLocalChat
+import app.linkpoint.viewer.setShowImsInLocalChat
 import app.linkpoint.viewer.showChatTimestampSeconds
 import app.linkpoint.viewer.showChatTimestamps
+import app.linkpoint.viewer.showGroupChatInLocalChat
+import app.linkpoint.viewer.showImsInLocalChat
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
@@ -62,9 +69,10 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 fun chatFontSizeLabel(size: ChatFontSize): String = when (size) {
@@ -101,6 +109,8 @@ fun SettingsChatDisplaySection(
     val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val showChatTimestamps by host.showChatTimestamps.collectAsStateWithLifecycle()
     val showChatTimestampSeconds by host.showChatTimestampSeconds.collectAsStateWithLifecycle()
+    val showImsInLocalChat by host.showImsInLocalChat.collectAsStateWithLifecycle()
+    val showGroupChatInLocalChat by host.showGroupChatInLocalChat.collectAsStateWithLifecycle()
     val chatTextColors by host.chatTextColors.collectAsStateWithLifecycle()
     var expandedSource by remember { mutableStateOf<ChatColorSource?>(null) }
     val cs = MaterialTheme.colorScheme
@@ -168,6 +178,20 @@ fun SettingsChatDisplaySection(
         enabled = showChatTimestamps,
         modifier = Modifier.testTag("settings_show_chat_timestamp_seconds_toggle"),
     )
+    ThemedSwitchRow(
+        title = viewerStringResource("settings_show_ims_in_local_chat_title", "Show IMs in Local Chat"),
+        summary = viewerStringResource("settings_show_ims_in_local_chat_summary", "Mirror incoming 1:1 and conference IMs into Local Chat"),
+        checked = showImsInLocalChat,
+        onCheckedChange = { enabled -> host.setShowImsInLocalChat(enabled) },
+        modifier = Modifier.testTag("settings_show_ims_in_local_chat_toggle"),
+    )
+    ThemedSwitchRow(
+        title = viewerStringResource("settings_show_group_chat_in_local_chat_title", "Show Group Chat in Local Chat"),
+        summary = viewerStringResource("settings_show_group_chat_in_local_chat_summary", "Mirror active group chat into Local Chat"),
+        checked = showGroupChatInLocalChat,
+        onCheckedChange = { enabled -> host.setShowGroupChatInLocalChat(enabled) },
+        modifier = Modifier.testTag("settings_show_group_chat_in_local_chat_toggle"),
+    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -227,11 +251,18 @@ fun SettingsChatDisplaySection(
                         .fillMaxWidth()
                         .background(rowSurface),
                 ) {
+                    val rowInteractionSource = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
+                            .themedInteractiveState(
+                                interactionSource = rowInteractionSource,
+                                shape = RectangleShape,
+                            )
                             .audioClickable(
+                                interactionSource = rowInteractionSource,
+                                indication = LocalIndication.current,
                                 role = Role.Button,
                                 sound = UiInteractionSound.SELECTION_TICK,
                             ) {
@@ -297,11 +328,18 @@ fun SettingsChatDisplaySection(
                                     surface = cs.surfaceContainer,
                                     highContrast = highContrast,
                                 ) ?: cs.onSurface
+                                val swatchInteractionSource = remember { MutableInteractionSource() }
                                 Box(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(swatchShape)
+                                        .themedInteractiveState(
+                                            interactionSource = swatchInteractionSource,
+                                            shape = swatchShape,
+                                        )
                                         .audioClickable(
+                                            interactionSource = swatchInteractionSource,
+                                            indication = LocalIndication.current,
                                             role = Role.Button,
                                             sound = UiInteractionSound.SELECTION_TICK,
                                         ) {

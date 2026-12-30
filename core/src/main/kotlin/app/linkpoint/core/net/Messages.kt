@@ -113,6 +113,27 @@ object Messages {
         colorArgb: Int = DEFAULT_VIEWER_EFFECT_COLOR_ARGB,
     ): Outgoing = viewerEffectLookAtImpl(agentId, sessionId, effectId, sourceId, targetId, targetOffsetX, targetOffsetY, targetOffsetZ, lookAtType, duration, colorArgb)
 
+    /**
+     * Encode a `ViewerEffect` (`Medium 17`, NotTrusted, Zerocoded) packet containing a single
+     * `EffectPointAt` (`type = 9`) block with 57-byte `TypeData` matching `LLHUDEffectPointAt`.
+     *
+     * When [targetId] is [NULL_UUID], `(targetOffsetX, targetOffsetY, targetOffsetZ)` represents
+     * global coordinates; otherwise it is a local offset relative to the target object.
+     */
+    fun viewerEffectPointAt(
+        agentId: UUID,
+        sessionId: UUID,
+        effectId: UUID,
+        sourceId: UUID = agentId,
+        targetId: UUID = NULL_UUID,
+        targetOffsetX: Double = 0.0,
+        targetOffsetY: Double = 0.0,
+        targetOffsetZ: Double = 0.0,
+        pointAtType: Int = PointAtTargetType.SELECT,
+        duration: Float = 0f,
+        colorArgb: Int = DEFAULT_VIEWER_EFFECT_COLOR_ARGB,
+    ): Outgoing = viewerEffectPointAtImpl(agentId, sessionId, effectId, sourceId, targetId, targetOffsetX, targetOffsetY, targetOffsetZ, pointAtType, duration, colorArgb)
+
     /** chatType: 0 whisper, 1 normal, 2 shout, 4 start typing, 5 stop typing (see [ChatType]). */
     fun chatFromViewer(agentId: UUID, sessionId: UUID, text: String, chatType: Int, channel: Int) = Outgoing(Msg.ChatFromViewer, agentData(agentId, sessionId).str2(text).u8(chatType).s32(channel).toByteArray(), true)
 

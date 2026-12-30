@@ -643,9 +643,11 @@ private fun LocalUiSounds.playCustomToneAsync(
             val stepMs = minOf(LocalUiSounds.CUSTOM_TONE_COMPLETION_POLL_INTERVAL_MS, LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS - elapsedMs)
             delay(stepMs)
             elapsedMs += stepMs
+            // Identity alone decides liveness here: a WAV reclaim bumps the
+            // pool generations while preserving this tone, and it must still
+            // time out and release. Superseded/stopped tones fail the id check.
             val stillActive = synchronized(lock) {
-                activeCustomTone?.id == toneId &&
-                    isCustomToneCurrentLocked(toneId, expectedBgGen, bypassDnd, expectedNonBypassGen)
+                activeCustomTone?.id == toneId
             }
             if (!stillActive) return@launch
             if (elapsedMs >= LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS) break

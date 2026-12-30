@@ -14,6 +14,9 @@ import java.util.concurrent.TimeUnit
 object ScheduledGroupNoticeWorkScheduler {
     const val WORK_DATA_NOTICE_ID = "scheduled_notice_id"
 
+    @Volatile
+    internal var cancelOverrideForTest: ((Context, String) -> Unit)? = null
+
     fun uniqueWorkName(noticeId: String): String = "scheduled_group_notice_$noticeId"
 
     fun enqueue(
@@ -41,6 +44,11 @@ object ScheduledGroupNoticeWorkScheduler {
         context: Context,
         noticeId: String,
     ) {
+        val override = cancelOverrideForTest
+        if (override != null) {
+            override(context, noticeId)
+            return
+        }
         val _ = runCatching {
             WorkManager.getInstance(context).cancelUniqueWork(uniqueWorkName(noticeId))
         }

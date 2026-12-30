@@ -502,7 +502,17 @@ object WorldRenderOptimization {
         filamentViewRequiresPostProcessing: Boolean,
         linearOutputRequiresSrgbEncode: Boolean = true,
         postProcessingSupported: Boolean = true,
-    ): Boolean = resolveMainViewPostProcessingEnabledImpl(bloomEnabled = bloomEnabled, colorGradingActive = colorGradingActive, dofEnabled = dofEnabled, taaOrSsrRequired = taaOrSsrRequired, filamentViewRequiresPostProcessing = filamentViewRequiresPostProcessing, linearOutputRequiresSrgbEncode = linearOutputRequiresSrgbEncode, postProcessingSupported = postProcessingSupported)
+        vignetteEnabled: Boolean = false,
+    ): Boolean = resolveMainViewPostProcessingEnabledImpl(
+        bloomEnabled = bloomEnabled,
+        colorGradingActive = colorGradingActive,
+        dofEnabled = dofEnabled,
+        taaOrSsrRequired = taaOrSsrRequired,
+        filamentViewRequiresPostProcessing = filamentViewRequiresPostProcessing,
+        linearOutputRequiresSrgbEncode = linearOutputRequiresSrgbEncode,
+        postProcessingSupported = postProcessingSupported,
+        vignetteEnabled = vignetteEnabled,
+    )
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
@@ -641,6 +651,18 @@ object WorldRenderOptimization {
             get() = gpuDistanceMeters * gpuDistanceMeters
 
         fun activeDistanceMeters(gpuSkinningEnabled: Boolean): Float = if (gpuSkinningEnabled) gpuDistanceMeters else cpuDistanceMeters
+
+        /**
+         * Returns a copy whose CPU and GPU cutoff distances are clamped to [maxDistanceMeters]
+         * when it is a finite non-negative limit (e.g. `effectiveAvatarDrawDistanceMeters`).
+         */
+        fun clampedToMaxDistance(maxDistanceMeters: Float?): AvatarSkinDistances {
+            val limit = maxDistanceMeters?.takeIf { it.isFinite() && it >= 0f } ?: return this
+            return AvatarSkinDistances(
+                cpuDistanceMeters = minOf(cpuDistanceMeters, limit),
+                gpuDistanceMeters = minOf(gpuDistanceMeters, limit),
+            )
+        }
     }
 
     /**

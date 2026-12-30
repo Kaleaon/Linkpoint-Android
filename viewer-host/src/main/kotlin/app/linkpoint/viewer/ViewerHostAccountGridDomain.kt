@@ -20,6 +20,7 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.security.AndroidLoginCredentialGateway
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.security.LoginCredentialGateway
@@ -43,6 +44,7 @@ import java.util.UUID
 
 interface ViewerHostAccountGridDomain {
     fun evictAllHttpIdleConnections()
+    fun clearGridHealthProbeCache()
     fun endpointPolicyForGrid(grid: Grid): EndpointPolicy
     val savedPasswordCount: MutableStateFlow<Int>
     val biometricPaymentConfirmEnabled: MutableStateFlow<Boolean>
@@ -215,8 +217,13 @@ internal class ViewerHostAccountGridDomainImpl(
 
     override fun evictAllHttpIdleConnections() {
         with(host) {
+            val sharedPool = runtime.sharedHttpConnectionPool
+            sharedPool?.evictAll()
+            runtime.evictFallbackHttpPoolIfInitialized()
             for (client in activeHttpClients) {
-                client.evictIdleConnections()
+                if (sharedPool == null || (client as? OkHttpViewerHttp)?.activeConnectionPool !== sharedPool) {
+                    client.evictIdleConnections()
+                }
             }
         }
     }
@@ -1007,6 +1014,8 @@ internal class ViewerHostAccountGridDomainImpl(
     }
 
     internal val gridHealthProbeCache = GridHealthProbeCache()
+    internal val gridHealthStateLock = Any()
+    internal val gridHealthInvalidationEpochs = HashMap<String, Long>()
     internal val _gridHealthSnapshots = MutableStateFlow<Map<String, GridHealthProbeResult>>(emptyMap())
     override val gridHealthSnapshots: StateFlow<Map<String, GridHealthProbeResult>> = _gridHealthSnapshots.asStateFlow()
 
@@ -1016,12 +1025,39 @@ internal class ViewerHostAccountGridDomainImpl(
     @androidx.annotation.VisibleForTesting
     override var gridHealthProberOverride: (suspend (List<Grid>) -> Map<String, GridHealthProbeResult>)? = null
 
+    override fun clearGridHealthProbeCache() {
+        synchronized(gridHealthStateLock) {
+            gridHealthProbeCache.invalidateAll()
+        }
+    }
+
+    internal fun invalidateGridHealthState(vararg gridKeys: String) {
+        val normalizedKeys = gridKeys
+            .asSequence()
+            .map { it.trim().lowercase(Locale.US) }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        if (normalizedKeys.isEmpty()) return
+        synchronized(gridHealthStateLock) {
+            for (key in normalizedKeys) {
+                gridHealthInvalidationEpochs[key] = (gridHealthInvalidationEpochs[key] ?: 0L) + 1L
+                gridHealthProbeCache.invalidate(key)
+            }
+            _gridHealthSnapshots.update { current ->
+                val filtered = current.filterKeys { it.trim().lowercase(Locale.US) !in normalizedKeys }
+                if (filtered.size == current.size) current else filtered
+            }
+        }
+    }
+
     override suspend fun probeAllSavedOnlineGrids(forceRefresh: Boolean): Map<String, GridHealthProbeResult> = with(host) {
         probeAllSavedOnlineGridsImpl(
             forceRefresh = forceRefresh,
             cache = gridHealthProbeCache,
             snapshotsFlow = _gridHealthSnapshots,
             refreshingFlow = _gridHealthRefreshing,
+            stateLock = gridHealthStateLock,
+            invalidationEpochs = gridHealthInvalidationEpochs,
         )
     }
 

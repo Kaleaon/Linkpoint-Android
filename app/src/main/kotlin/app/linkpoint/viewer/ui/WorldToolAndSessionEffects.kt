@@ -137,6 +137,33 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
             ),
         )
     }
+    LaunchedEffect(
+        host,
+        activeTool,
+        buildStudioTarget,
+        buildMultiSelectedIds,
+    ) {
+        val selectedFullId = if (activeTool == ActiveWorldTool.BUILD_STUDIO) {
+            buildStudioTarget?.first?.obj?.fullId
+                ?: buildMultiSelectedIds.firstOrNull()?.let { host.session.scene.get(it)?.fullId }
+        } else {
+            null
+        }
+        if (selectedFullId != null) {
+            val _ = host.session.setPointAtTarget(
+                targetId = selectedFullId,
+                targetOffset = app.linkpoint.core.scene.Vec3.ZERO,
+                pointAtType = app.linkpoint.core.net.PointAtTargetType.SELECT,
+            )
+        } else {
+            val _ = host.session.clearPointAtTarget()
+        }
+    }
+    DisposableEffect(host) {
+        onDispose {
+            val _ = host.session.clearPointAtTarget()
+        }
+    }
     LaunchedEffect(renderer, activeTool, buildBoxSelectMode) {
         val active = activeTool == ActiveWorldTool.BUILD_STUDIO && buildBoxSelectMode
         renderer.boxSelectModeEnabled = active
@@ -563,6 +590,8 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
             camControlsExpanded = false
             activeTool = ActiveWorldTool.NONE
             hudMenuOpen = false
+            clearHudLoupeSession()
+            renderer.cancelActiveTouchGestures()
             selectedPick = null
             sharedMediaTarget = null
             inspectAvatarAttachmentsTarget = null

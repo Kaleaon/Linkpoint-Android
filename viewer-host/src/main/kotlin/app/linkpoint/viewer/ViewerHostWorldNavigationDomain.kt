@@ -529,7 +529,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
         ioDispatcher = persistenceIoDispatcher,
     )
 
-    override val hypergridPassportStore = HypergridPassportStore(app)
+    override val hypergridPassportStore = HypergridPassportStore(app).also { runtime.hypergridPassportStoreRef = it }
 
     override val hypergridPassportController = HypergridPassportController(
         store = hypergridPassportStore,
@@ -676,6 +676,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
             val _ = runCatching { uiSounds.release() }
             val _ = runCatching { spokenReadout.release() }
             val _ = runCatching { documentAudioReader.release() }
+            val _ = runCatching { runtime.sharedTtsEngine.shutdown() }
             val _ = runCatching { notificationTonePreview.release() }
             val _ = runCatching { inventorySoundPreview.release() }
             val _ = runCatching { incomingCallRingtone.release() }

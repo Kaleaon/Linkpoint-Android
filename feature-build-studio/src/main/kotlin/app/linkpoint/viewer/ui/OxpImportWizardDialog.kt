@@ -58,6 +58,7 @@ import app.linkpoint.core.scene.detectLegacyParentLocalOxpArchive
 import app.linkpoint.core.scene.evaluateOxpImportPreflight
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -74,6 +75,8 @@ import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -86,9 +89,6 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Interactive mobile modal wizard for importing Firestorm `.oxp` v2 linkset archives onto the
@@ -557,7 +557,9 @@ fun OxpImportWizardDialog(
                         .testTag("oxp_import_confirm_fee_accept"),
                 ) {
                     Text(
-                        viewerStringResource("world_oxp_import_confirm_fee_accept", "Confirm L\$ %1\$d & Import",
+                        viewerStringResource(
+                            "world_oxp_import_confirm_fee_accept",
+                            "Confirm L\$ %1\$d & Import",
                             pendingQuote.totalUploadPrice,
                         ),
                     )
@@ -565,7 +567,9 @@ fun OxpImportWizardDialog(
             },
         ) {
             Text(
-                text = viewerStringResource("world_oxp_import_confirm_fee_message", "Uploading %1\$d bundled assets to this grid is quoted at L\$ %2\$d. Confirm to begin uploading assets and rezzing %3\$d prims.",
+                text = viewerStringResource(
+                    "world_oxp_import_confirm_fee_message",
+                    "Uploading %1\$d bundled assets to this grid is quoted at L\$ %2\$d. Confirm to begin uploading assets and rezzing %3\$d prims.",
                     pendingQuote.quotedAssetsCount,
                     pendingQuote.totalUploadPrice,
                     archiveForConfirm.linkset.size,
@@ -643,9 +647,7 @@ private fun OxpImportArchiveSummarySection(
 
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
-                    border = look.borderStroke(cs.outlineVariant, 1.dp),
                     useDefaultBorder = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier
@@ -991,7 +993,9 @@ private fun OxpImportCrossGridAssetsSection(
                         )
                     } else if (quoteSummary != null) {
                         Text(
-                            text = viewerStringResource("world_oxp_import_estimated_fee_value", "L\$ %1\$d",
+                            text = viewerStringResource(
+                                "world_oxp_import_estimated_fee_value",
+                                "L\$ %1\$d",
                                 quoteSummary.totalUploadPrice,
                             ),
                             style = MaterialTheme.typography.titleSmall,
@@ -1048,21 +1052,27 @@ private fun OxpImportProgressCard(progress: OxpImportProgress) {
             viewerStringResource("world_oxp_import_phase_rezzing", "Rezzing prim %1\$d/%2\$d: %3\$s", 1, progress.totalPrimsCount.coerceAtLeast(1), progress.activeLabel)
 
         OxpImportPhase.UPLOADING_ASSETS ->
-            viewerStringResource("world_oxp_import_phase_uploading", "Uploading asset %1\$d/%2\$d: %3\$s",
+            viewerStringResource(
+                "world_oxp_import_phase_uploading",
+                "Uploading asset %1\$d/%2\$d: %3\$s",
                 progress.uploadedAssetsCount.coerceAtLeast(1),
                 progress.totalAssetsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         OxpImportPhase.REZZING_PRIMS ->
-            viewerStringResource("world_oxp_import_phase_rezzing", "Rezzing prim %1\$d/%2\$d: %3\$s",
+            viewerStringResource(
+                "world_oxp_import_phase_rezzing",
+                "Rezzing prim %1\$d/%2\$d: %3\$s",
                 progress.rezzedPrimsCount.coerceAtLeast(1),
                 progress.totalPrimsCount.coerceAtLeast(1),
                 progress.activeLabel,
             )
 
         OxpImportPhase.RESTORING_CONTENTS ->
-            viewerStringResource("world_oxp_import_phase_restoring", "Restoring item %1\$d/%2\$d: %3\$s",
+            viewerStringResource(
+                "world_oxp_import_phase_restoring",
+                "Restoring item %1\$d/%2\$d: %3\$s",
                 progress.restoredItemsCount.coerceAtLeast(1),
                 progress.totalItemsCount.coerceAtLeast(1),
                 progress.activeLabel,
@@ -1147,7 +1157,9 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
 
             is OxpImportOutcome.Cancelled -> {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("world_oxp_import_cancelled_summary", "Import cancelled after %1\$d prims, %2\$d uploads, and %3\$d items.",
+                    message = viewerStringResource(
+                        "world_oxp_import_cancelled_summary",
+                        "Import cancelled after %1\$d prims, %2\$d uploads, and %3\$d items.",
                         outcome.rezzedPrimsCount,
                         outcome.uploadedAssetsCount,
                         outcome.restoredItemsCount,
@@ -1159,7 +1171,9 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
 
             is OxpImportOutcome.Interrupted -> {
                 ThemedInlineStatusBanner(
-                    message = viewerStringResource("world_oxp_import_interrupted_summary", "Disconnected after %1\$d prims, %2\$d uploads, and %3\$d items.",
+                    message = viewerStringResource(
+                        "world_oxp_import_interrupted_summary",
+                        "Disconnected after %1\$d prims, %2\$d uploads, and %3\$d items.",
                         outcome.rezzedPrimsCount,
                         outcome.uploadedAssetsCount,
                         outcome.restoredItemsCount,
@@ -1172,7 +1186,10 @@ private fun OxpImportOutcomeSection(outcome: OxpImportOutcome) {
             is OxpImportOutcome.Failed -> {
                 val detail = outcome.cause.toUserFacingError(context = context, logTag = "OxpImportWizard")
                 ThemedInlineStatusBanner(
-                    message = viewerPluralStringResource("world_oxp_import_failed_summary", "Import failed after %1\$d prim: %2\$s", "Import failed after %1\$d prims: %2\$s",
+                    message = viewerPluralStringResource(
+                        "world_oxp_import_failed_summary",
+                        "Import failed after %1\$d prim: %2\$s",
+                        "Import failed after %1\$d prims: %2\$s",
                         outcome.rezzedPrimsCount,
                         outcome.rezzedPrimsCount,
                         detail,
@@ -1209,37 +1226,51 @@ fun oxpPreflightBlockerMessage(blocker: StudioPlanPreflightBlocker): String = wh
         viewerStringResource("world_build_rez_studio_plan_blocker_create_denied", "This parcel does not allow you to create objects here.")
 
     is StudioPlanPreflightBlocker.InsufficientPrimCapacity ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_capacity", "Not enough prim capacity: plan needs %1\$d, parcel has %2\$d remaining.",
+        viewerStringResource(
+            "world_build_rez_studio_plan_blocker_capacity",
+            "Not enough prim capacity: plan needs %1\$d, parcel has %2\$d remaining.",
             blocker.required,
             blocker.available,
         )
 
     is StudioPlanPreflightBlocker.LinksetLimitExceeded ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_linkset_limit", "Linkset prim count (%1\$d) exceeds the maximum allowed (%2\$d).",
+        viewerStringResource(
+            "world_build_rez_studio_plan_blocker_linkset_limit",
+            "Linkset prim count (%1\$d) exceeds the maximum allowed (%2\$d).",
             blocker.primCount,
             blocker.maxPrims,
         )
 
     is StudioPlanPreflightBlocker.LinksetDistanceExceeded ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_linkset_distance", "Linkset span (%1\$.1f m) exceeds the maximum allowed (%2\$.0f m).",
+        viewerStringResource(
+            "world_build_rez_studio_plan_blocker_linkset_distance",
+            "Linkset span (%1\$.1f m) exceeds the maximum allowed (%2\$.0f m).",
             blocker.maxDistanceMeters,
             blocker.maxAllowedMeters,
         )
 
     is StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired ->
-        viewerPluralStringResource("world_build_rez_studio_plan_blocker_in_place_update_approval", "Confirm updating %1\$d live in-world prim before continuing.", "Confirm updating %1\$d live in-world prims before continuing.",
+        viewerPluralStringResource(
+            "world_build_rez_studio_plan_blocker_in_place_update_approval",
+            "Confirm updating %1\$d live in-world prim before continuing.",
+            "Confirm updating %1\$d live in-world prims before continuing.",
             blocker.updateCount,
             blocker.updateCount,
         )
 
     is StudioPlanPreflightBlocker.UploadFeeQuoteRequired ->
-        viewerPluralStringResource("world_build_rez_studio_plan_blocker_upload_fee_quote", "Quote upload fees for %1\$d local asset before rezzing.", "Quote upload fees for %1\$d local assets before rezzing.",
+        viewerPluralStringResource(
+            "world_build_rez_studio_plan_blocker_upload_fee_quote",
+            "Quote upload fees for %1\$d local asset before rezzing.",
+            "Quote upload fees for %1\$d local assets before rezzing.",
             blocker.unquotedAssetCount,
             blocker.unquotedAssetCount,
         )
 
     is StudioPlanPreflightBlocker.UploadFeeApprovalRequired ->
-        viewerStringResource("world_build_rez_studio_plan_blocker_upload_fee_approval", "Approve the L\$%1\$d upload fee before rezzing.",
+        viewerStringResource(
+            "world_build_rez_studio_plan_blocker_upload_fee_approval",
+            "Approve the L\$%1\$d upload fee before rezzing.",
             blocker.quotedUploadFeeLinden,
         )
 }

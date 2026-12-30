@@ -144,7 +144,6 @@ internal fun PhototoolsStudioLightRigSection(
             role = ThemedSurfaceRole.TILE,
             shape = look.tileShape,
             containerColor = cs.surfaceContainerLow,
-            borderColor = cs.outlineVariant,
             contentPadding = PaddingValues(density.listSpacing / 2),
         ) {
             Row(
@@ -171,7 +170,6 @@ internal fun PhototoolsStudioLightRigSection(
                         shape = look.tileShape,
                         containerColor = if (isSelected) cs.surfaceContainerHighest else Color.Transparent,
                         useDefaultBorder = isSelected,
-                        borderColor = if (isSelected) cs.outlineVariant else null,
                     ) {
                         Box(
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -312,7 +310,7 @@ internal fun PhototoolsStudioLightRigSection(
                             role = ThemedSurfaceRole.TILE,
                             shape = look.badgeShape,
                             containerColor = Color(swatch.r, swatch.g, swatch.b),
-                            borderColor = if (isSwatchSelected) cs.onSurface else cs.outlineVariant,
+                            borderColor = if (isSwatchSelected) cs.onSurface else null,
                         ) {}
                     }
                 }
@@ -553,7 +551,6 @@ private fun StudioLightOrbitPad(
         role = ThemedSurfaceRole.TILE,
         shape = look.badgeShape,
         containerColor = cs.surfaceContainerLowest,
-        borderColor = cs.outlineVariant,
     ) {
         Box(
             modifier = Modifier.size(164.dp),
@@ -621,7 +618,6 @@ private fun StudioLightOrbitPad(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.badgeShape,
                 containerColor = cs.surfaceContainerHigh,
-                borderColor = cs.outlineVariant,
             ) {
                 Box(
                     modifier = Modifier.size(28.dp),
