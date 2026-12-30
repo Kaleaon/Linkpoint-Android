@@ -2,6 +2,7 @@ package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
 import app.linkpoint.core.TestSignal
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
@@ -14,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -29,6 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Multiagent call preservation across region crossings and switching back to spatial voice
  */
 class VoiceControllerBehaviorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeDataChannel : VoiceDataChannel {
         override var listener: VoiceDataChannelListener? = null

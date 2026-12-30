@@ -1350,6 +1350,12 @@
     <string name="world_a11y_role_resident">Résident</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Actif</string>
+    <string name="world_accordion_active_count_cd">Actifs : %1$d</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="many">%1$d éléments</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">Replié</string>
     <string name="world_action_accordion_expanded">Déplié</string>
     <plurals name="world_action_arc_label">
@@ -2446,6 +2452,7 @@
     <string name="world_build_studio_delink">Déconnecter</string>
     <string name="world_build_studio_description">Désignation des marchandises</string>
     <string name="world_build_studio_discard_body">Vous avez des modifications d\'objet non enregistrées. Les ignorer et fermer le studio ?</string>
+    <string name="world_build_studio_display_overlays_section_title">Superpositions d\'affichage</string>
     <string name="world_build_studio_edit">Modifier</string>
     <string name="world_build_studio_edit_linked">Modifier les parties liées</string>
     <string name="world_build_studio_edit_permissions">Modifier les autorisations</string>
@@ -3033,6 +3040,10 @@
     <string name="world_build_studio_shininess_low">Faible</string>
     <string name="world_build_studio_shininess_medium">Moyenne</string>
     <string name="world_build_studio_shininess_none">Aucune</string>
+    <string name="world_build_studio_show_hidden_selection_label">Afficher la sélection masquée</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Dessiner les contours des objets sélectionnés à travers les murs et la géométrie</string>
+    <string name="world_build_studio_show_light_radius_label">Afficher le rayon lumineux de la sélection</string>
+    <string name="world_build_studio_show_light_radius_summary">Prévisualiser la portée 3D des lumières ponctuelles sélectionnées</string>
     <string name="world_build_studio_size_copied">Taille copiée</string>
     <string name="world_build_studio_size_lock_ratio_cd">Verrouiller les proportions de taille</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Déverrouillé</string>
@@ -5897,6 +5908,21 @@
     <string name="world_tool_dock_detent_peek">Aperçu de l\'en-tête</string>
     <string name="world_tool_dock_drag_handle_cd">Redimensionner le panneau d\'outils ancré</string>
     <string name="world_tool_dock_expand">Élargir le panneau d\'outils</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="one">%1$d outil actif</item>
+        <item quantity="many">%1$d outils actifs</item>
+        <item quantity="other">%1$d outils actifs</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="one">%1$d raccourci</item>
+        <item quantity="many">%1$d raccourcis</item>
+        <item quantity="other">%1$d raccourcis</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="one">%1$d outil</item>
+        <item quantity="many">%1$d outils</item>
+        <item quantity="other">%1$d outils</item>
+    </plurals>
     <string name="world_tools_animation_explorer">Explorateur d\'animations</string>
     <string name="world_tools_avatar_health">Santé de l\'avatar</string>
     <string name="world_tools_cache_assets">Cache et ressources</string>

@@ -15,11 +15,11 @@ class FrostedCalibrationGuardrailTest {
 
     @Test
     fun noUncalibratedLiquidGlassCallsInAppMain() {
-        val appMainRoot = FrostedCalibrationScanner.resolveAppMainRoot()
-        val violations = FrostedCalibrationScanner.scanUncalibratedLiquidGlassDirectory(appMainRoot)
+        val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots()
+        val violations = FrostedCalibrationScanner.scanUncalibratedLiquidGlassDirectories(mainRoots)
 
         assertTrue(
-            "Uncalibrated themedLiquidGlass( calls found in app/src/main/kotlin/. " +
+            "Uncalibrated themedLiquidGlass( calls found in manifest src/main/kotlin/ roots. " +
                 "Use ThemedFrostedGlassHost or pair with FrostedBackdropScope:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -28,16 +28,17 @@ class FrostedCalibrationGuardrailTest {
 
     @Test
     fun noOuterColorSchemeForegroundCapturesInGuardedFrostedSurfaces() {
-        val appMainRoot = FrostedCalibrationScanner.resolveAppMainRoot()
+        val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots()
         val guardedTargets = listOf(
             "app/linkpoint/viewer/ui/NotificationBellAndToastHost.kt" to "AlertToastHost",
             "app/linkpoint/viewer/ui/RegionRestartEvacuationUi.kt" to "RegionRestartCountdownBanner",
             "app/linkpoint/viewer/ui/PrivacyShieldBanner.kt" to "PrivacyShieldScreenshotBanner",
             "app/linkpoint/viewer/ui/AppearanceLivePreviewCard.kt" to "LiveDesignPreviewCard",
             "app/linkpoint/viewer/ui/MoreUtilityScreens.kt" to "MoreProfileCard",
+            "app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt" to "AdaptiveSplitCockpitPane",
         )
         val violations = FrostedCalibrationScanner.scanGuardedOuterColorSchemeCaptures(
-            mainRoot = appMainRoot,
+            mainRoots = mainRoots,
             guardedTargets = guardedTargets,
         )
 

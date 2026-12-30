@@ -1377,6 +1377,13 @@
     <string name="world_a11y_role_resident">Житель</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Активно</string>
+    <string name="world_accordion_active_count_cd">Активно: %1$d</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элементов</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">Свёрнуто</string>
     <string name="world_action_accordion_expanded">Развёрнуто</string>
     <plurals name="world_action_arc_label">
@@ -2566,6 +2573,7 @@
     <string name="world_build_studio_delink">Разъединить</string>
     <string name="world_build_studio_description">Описание</string>
     <string name="world_build_studio_discard_body">У вас есть несохранённые изменения объекта. Отменить их и закрыть студию?</string>
+    <string name="world_build_studio_display_overlays_section_title">Наложения отображения</string>
     <string name="world_build_studio_edit">Изменить</string>
     <string name="world_build_studio_edit_linked">Редактировать части</string>
     <string name="world_build_studio_edit_permissions">Изменить права</string>
@@ -3170,6 +3178,10 @@
     <string name="world_build_studio_shininess_low">Низкий</string>
     <string name="world_build_studio_shininess_medium">Средний</string>
     <string name="world_build_studio_shininess_none">Нет</string>
+    <string name="world_build_studio_show_hidden_selection_label">Показать скрытое выделение</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Отрисовывать контуры выделенных объектов сквозь стены и геометрию</string>
+    <string name="world_build_studio_show_light_radius_label">Показать радиус света для выделения</string>
+    <string name="world_build_studio_show_light_radius_summary">Предпросмотр 3D-радиуса точечных источников света вокруг выделения</string>
     <string name="world_build_studio_size_copied">Размер скопирован</string>
     <string name="world_build_studio_size_lock_ratio_cd">Зафиксировать пропорции размера</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Разблокировано</string>
@@ -6113,6 +6125,24 @@
     <string name="world_tool_dock_detent_peek">Только заголовок</string>
     <string name="world_tool_dock_drag_handle_cd">Изменить размер закреплённой панели</string>
     <string name="world_tool_dock_expand">Развернуть панель инструментов</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="one">%1$d активный инструмент</item>
+        <item quantity="few">%1$d активных инструмента</item>
+        <item quantity="many">%1$d активных инструментов</item>
+        <item quantity="other">%1$d активных инструментов</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="one">%1$d раздел</item>
+        <item quantity="few">%1$d раздела</item>
+        <item quantity="many">%1$d разделов</item>
+        <item quantity="other">%1$d разделов</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="one">%1$d инструмент</item>
+        <item quantity="few">%1$d инструмента</item>
+        <item quantity="many">%1$d инструментов</item>
+        <item quantity="other">%1$d инструментов</item>
+    </plurals>
     <string name="world_tools_animation_explorer">Обозреватель анимаций</string>
     <string name="world_tools_avatar_health">Здоровье аватара</string>
     <string name="world_tools_cache_assets">Кэш и ресурсы</string>

@@ -251,6 +251,7 @@ internal fun RootMainActiveContent(
                         onDesktopModalOverlayOpenChanged = onDesktopModalOverlayOpenChanged,
                         floaterFocusRequestNonce = desktopFloaterFocusRequestNonce,
                         onReturnFocusToViewport = onReturnFocusToViewport,
+                        destinationBadges = currentDestinationBadgesState.value,
                     )
                 } else if (useSplitCockpit) {
                     RootSplitCockpitContent(

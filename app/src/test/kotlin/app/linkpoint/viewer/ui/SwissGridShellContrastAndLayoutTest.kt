@@ -232,6 +232,10 @@ class SwissGridShellContrastAndLayoutTest {
         assertEquals(2.dp, resolveSegmentedTextHairlineWidth(hcLook))
         assertEquals(2.dp, resolveSegmentedTextActiveUnderlineWidth(stdLook))
         assertEquals(3.dp, resolveSegmentedTextActiveUnderlineWidth(hcLook))
+        assertEquals(2.dp, resolveRuleHeaderStrokeWidth(isActive = true, highContrast = false))
+        assertEquals(1.dp, resolveRuleHeaderStrokeWidth(isActive = false, highContrast = false))
+        assertEquals(3.dp, resolveRuleHeaderStrokeWidth(isActive = true, highContrast = true))
+        assertEquals(2.dp, resolveRuleHeaderStrokeWidth(isActive = false, highContrast = true))
     }
 
     @Test

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import android.view.MotionEvent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,13 +73,11 @@ import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.metadataFontSize
-import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.LcarsPillCap
-import app.linkpoint.viewer.ui.components.LcarsSweepBar
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -117,22 +114,30 @@ internal fun DesktopMenuBar(
         isSharpBevel = isSharpBevel,
         isChamfer = state.layout.look.card == CardStyle.CHAMFER,
         flatOverlayChrome = state.look.flatOverlayChrome,
+        chamferMode = state.layout.chamferMode,
     )
     val isGlossTreatment = state.look.surfaceTreatment == SurfaceTreatment.GLOSS
     val isGloss = isGlossTreatment && glassEnabled
     val isFrosted = state.look.surfaceTreatment == SurfaceTreatment.FROSTED
     val useFrostedCapsuleChrome = LookResolver.usesFrostedCapsuleFloaterCorners(state.layout)
     val useFrostedGlass = isFrosted && glassEnabled
+    val showFullBleedFrostedDivider = usesFullBleedFrostedBarDivider(
+        useFrostedGlass = useFrostedGlass,
+        useFrostedCapsuleChrome = useFrostedCapsuleChrome,
+    )
     val isAquaPorcelain = state.look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
     val isArtDeco = state.layout.navChrome == NavChrome.LEFT_RAIL
+    val isCyberpunk = state.layout.navChrome == NavChrome.CYBERPUNK
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
     val showLcarsSweep = menuBarChrome.showElbowBar
     val triggerMinHeight = menuBarChrome.height.coerceAtLeast(DESKTOP_MIN_TARGET_SIZE)
-    val barContainerColor = when {
-        showLcarsSweep -> cs.background
-        isGlossTreatment || useFrostedGlass -> cs.surfaceContainerHigh
-        else -> cs.surfaceContainer
-    }
+    val barContainerColor = resolveDesktopBarContainerColor(
+        colorScheme = cs,
+        showLcarsSweep = showLcarsSweep,
+        isSharpBevel = isSharpBevel,
+        isGlossTreatment = isGlossTreatment,
+        useFrostedGlass = useFrostedGlass,
+    )
     val lcarsSweepColors = if (showLcarsSweep) {
         resolveLcarsDesktopSweepColors(
             colorScheme = cs,
@@ -182,7 +187,7 @@ internal fun DesktopMenuBar(
     } else {
         baseBarColors
     }
-    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco) {
+    val barBorder = if (isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand) {
         null
     } else {
         resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
@@ -210,6 +215,7 @@ internal fun DesktopMenuBar(
                             refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
                             tintOverride = barContainerColor,
                             rimWidth = chromeRuleWidth,
+                            drawRim = useFrostedCapsuleChrome,
                         )
                         .clip(barShape)
                         .then(if (useFrostedCapsuleChrome) Modifier.consumeDesktopOverlayPointers() else Modifier)
@@ -287,34 +293,18 @@ internal fun DesktopMenuBar(
                         )
                     }
                 }
-                if (lcarsSweepColors != null) {
-                    LcarsSweepBar(
-                        height = 6.dp,
-                        primaryColor = lcarsSweepColors.primarySweepColor,
-                        secondaryColor = lcarsSweepColors.secondarySweepColor,
-                        tertiaryColor = lcarsSweepColors.tertiarySweepColor,
-                        endCapShape = menuBarChrome.titleCapShape,
-                        modifier = Modifier.clearAndSetSemantics {
-                            testTag = "desktop_menu_bar_lcars_sweep_bar"
-                        },
-                    )
-                }
-                if (stargateColors != null) {
-                    ThemedHorizontalDivider(
-                        thickness = chromeRuleWidth,
-                        color = stargateColors.divider,
-                        modifier = Modifier.testTag("desktop_menu_bar_stargate_divider"),
-                    )
-                }
-                if (isArtDeco) {
-                    ArtDecoRuleHeaderDivider(
-                        modifier = Modifier.testTag("desktop_menu_bar_art_deco_divider"),
-                        metallic = lp.metallic,
-                        fallbackAccent = cs.primary,
-                        showSteppedTicks = true,
-                        surfaceBackground = barContainerColor,
-                    )
-                }
+                DesktopBarViewportDividers(
+                    state = state,
+                    tagPrefix = "desktop_menu_bar",
+                    lcarsSweepColors = lcarsSweepColors,
+                    lcarsEndCapShape = menuBarChrome.titleCapShape,
+                    stargateDividerColor = stargateColors?.divider,
+                    isArtDeco = isArtDeco,
+                    isCyberpunk = isCyberpunk,
+                    showFullBleedFrostedDivider = showFullBleedFrostedDivider,
+                    chromeRuleWidth = chromeRuleWidth,
+                    barContainerColor = barContainerColor,
+                )
             }
         }
     }
@@ -480,7 +470,7 @@ internal fun DesktopMenuButtonsRow(
                 showStart = canScrollBackward,
                 showEnd = canScrollForward,
                 enabled = useFlatWireframeOverflowChrome,
-                dividerColor = cs.outline,
+                dividerColor = resolveFlatWireframeOverflowDividerColor(look, cs, surfaceBackground),
                 dividerWidth = overflowRuleWidth,
             ),
         contentAlignment = Alignment.CenterStart,
@@ -544,6 +534,7 @@ internal fun DesktopMenuButtonsRow(
                         isSharpBevel = isSharpBevel,
                         isChamfer = look.look.card == CardStyle.CHAMFER,
                         flatOverlayChrome = look.flatOverlayChrome,
+                        chamferMode = look.chamferMode,
                     )
                     val controlShape = menuBarChrome.controlShape
                     val triggerLabelStyle = MaterialTheme.typography.labelMedium.copy(

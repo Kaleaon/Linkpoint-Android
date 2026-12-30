@@ -21,6 +21,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
@@ -28,6 +29,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class EepSettingsPipelineTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun customSky(starBrightness: Double = 215.0) = EnvironmentSerializer.withSunAngles(
         base = Env.DEFAULT_SKY,

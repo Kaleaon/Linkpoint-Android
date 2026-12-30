@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
@@ -288,6 +291,22 @@ private const val MAC_AQUA_FIELD_LABEL_LAYOUT_ID = "mac_aqua_field_label"
 private const val MAC_AQUA_FIELD_WELL_LAYOUT_ID = "mac_aqua_field_well"
 private const val MAC_AQUA_FIELD_SUPPORTING_LAYOUT_ID = "mac_aqua_field_supporting"
 
+const val THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG = "themed_text_field_custom_outline"
+private val OUTLINED_TEXT_FIELD_LABEL_TOP_PADDING = 8.dp
+
+@Immutable
+data class ThemedTextFieldOutlineBorderThickness(
+    val unfocused: Dp,
+    val focused: Dp,
+)
+
+fun resolveThemedTextFieldOutlineBorderThickness(
+    look: ResolvedLook,
+): ThemedTextFieldOutlineBorderThickness = ThemedTextFieldOutlineBorderThickness(
+    unfocused = look.controlBorderWidth.coerceAtLeast(OutlinedTextFieldDefaults.UnfocusedBorderThickness),
+    focused = look.controlBorderWidth.coerceAtLeast(OutlinedTextFieldDefaults.FocusedBorderThickness),
+)
+
 @Immutable
 data class MacAquaTextFieldColors(
     val containerColor: Color,
@@ -326,10 +345,11 @@ data class MacAquaTextFieldColors(
  * Pure WCAG-checked color resolver for Mac OS X Aqua recessed text-field wells.
  *
  * Derives container, border, focus halo, text, label, placeholder, supporting, and error colors
- * while enforcing [ColorContrast.textFloor] (4.5:1 standard / 7.0:1 high-contrast) for text and
- * [ColorContrast.chromeFloor] (3.0:1 standard / 4.5:1 high-contrast) for borders, focus halos,
- * icons, and disabled chrome. When [glassEnabled] is `false`, returns opaque flat container fills,
- * suppresses translucent inner shadows/catchlights, and renders opaque focus rings.
+ * while enforcing [MacAquaAccessibilityPolicy.textFloor] (4.5:1 standard / 7.0:1 high-contrast)
+ * for text and [MacAquaAccessibilityPolicy.chromeFloor] (3.0:1 standard / 4.5:1 high-contrast)
+ * for borders, focus halos, icons, and disabled chrome. When [highContrast] is `true` or
+ * [glassEnabled] is `false`, returns opaque flat container fills, suppresses translucent inner
+ * shadows/catchlights, and renders opaque focus rings.
  */
 fun resolveMacAquaTextFieldColors(
     look: ResolvedLook,
@@ -338,8 +358,13 @@ fun resolveMacAquaTextFieldColors(
     glassEnabled: Boolean,
     highContrast: Boolean,
 ): MacAquaTextFieldColors {
-    val textFloor = ColorContrast.textFloor(highContrast)
-    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val policy = MacAquaAccessibilityPolicy.from(
+        highContrast = highContrast,
+        glassEnabled = glassEnabled,
+    )
+    val textFloor = policy.textFloor
+    val chromeFloor = policy.chromeFloor
+    val allowSpecular = policy.allowGelSpecular
     val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = highContrast)
     val hostSurface = colorScheme.surface.copy(alpha = 1f)
 
@@ -359,12 +384,12 @@ fun resolveMacAquaTextFieldColors(
         if (highContrast) 0.16f else 0.24f,
     )
 
-    val innerShadowColor = if (glassEnabled) {
+    val innerShadowColor = if (allowSpecular) {
         colorScheme.scrim.copy(alpha = if (look.isLight) 0.14f else 0.26f)
     } else {
         Color.Transparent
     }
-    val bottomCatchlightColor = if (glassEnabled) {
+    val bottomCatchlightColor = if (allowSpecular) {
         specularHighlight.copy(alpha = if (look.isLight) 0.35f else 0.14f)
     } else {
         Color.Transparent
@@ -400,8 +425,8 @@ fun resolveMacAquaTextFieldColors(
         bg = hostSurface,
         minRatio = chromeFloor,
     )
-    val focusHaloColor = if (glassEnabled) {
-        focusHaloBase.copy(alpha = if (highContrast) 0.50f else 0.36f)
+    val focusHaloColor = if (allowSpecular) {
+        focusHaloBase.copy(alpha = 0.36f)
     } else {
         focusHaloBase
     }
@@ -410,8 +435,8 @@ fun resolveMacAquaTextFieldColors(
         bg = hostSurface,
         minRatio = chromeFloor,
     )
-    val errorFocusHaloColor = if (glassEnabled) {
-        errorFocusHaloBase.copy(alpha = if (highContrast) 0.50f else 0.36f)
+    val errorFocusHaloColor = if (allowSpecular) {
+        errorFocusHaloBase.copy(alpha = 0.36f)
     } else {
         errorFocusHaloBase
     }
@@ -624,11 +649,15 @@ private fun ThemedTextFieldShell(
     val useMacAquaDecoration = !useRetroBevel &&
         !useFrostedDecoration &&
         look.usesMacAquaControls
+    val useCustomOutlineThickness = !useRetroBevel &&
+        !useFrostedDecoration &&
+        !useMacAquaDecoration &&
+        look.controlBorderWidth > OutlinedTextFieldDefaults.UnfocusedBorderThickness
     val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
     val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused = if (useFrostedDecoration || useRetroBevel || useMacAquaDecoration) {
+    val isFocused = if (useFrostedDecoration || useRetroBevel || useMacAquaDecoration || useCustomOutlineThickness) {
         interactionSource.collectIsFocusedAsState().value
     } else {
         false
@@ -694,7 +723,7 @@ private fun ThemedTextFieldShell(
             useNestedFrostedInset = useNestedFrostedInset,
         )
     }
-    if (useRetroBevel || useFrostedDecoration || useMacAquaDecoration) {
+    if (useRetroBevel || useFrostedDecoration || useMacAquaDecoration || useCustomOutlineThickness) {
         val resolvedTextColor = textStyle.color.takeOrElse {
             when {
                 !enabled -> colors.disabledTextColor
@@ -705,11 +734,35 @@ private fun ThemedTextFieldShell(
         }
         val mergedTextStyle = textStyle.merge(TextStyle(color = resolvedTextColor))
         val cursorColor = if (effectiveIsError) colors.errorCursorColor else colors.cursorColor
+        val outlineThickness = if (useCustomOutlineThickness) {
+            resolveThemedTextFieldOutlineBorderThickness(look)
+        } else {
+            null
+        }
         val decoratedModifier = modifier
             .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
             .linkpointFieldLabel(accessibilityLabel)
             .linkpointFieldError(errorMessage)
+            .then(
+                if (useCustomOutlineThickness) {
+                    Modifier.themedTextFieldChromeModifier(
+                        look = look,
+                        colorScheme = cs,
+                        resolvedShape = resolvedShape,
+                        enabled = enabled,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .semantics(mergeDescendants = true) {}
+            .then(
+                if (useCustomOutlineThickness && label != null) {
+                    Modifier.padding(top = OUTLINED_TEXT_FIELD_LABEL_TOP_PADDING)
+                } else {
+                    Modifier
+                },
+            )
             .defaultMinSize(
                 minWidth = OutlinedTextFieldDefaults.MinWidth,
                 minHeight = OutlinedTextFieldDefaults.MinHeight,
@@ -767,6 +820,26 @@ private fun ThemedTextFieldShell(
                         )
                     }
 
+                    useCustomOutlineThickness && outlineThickness != null -> {
+                        ThickOutlineTextFieldDecoration(
+                            value = valueText,
+                            innerTextField = innerTextField,
+                            enabled = enabled,
+                            singleLine = singleLine,
+                            visualTransformation = visualTransformation,
+                            interactionSource = interactionSource,
+                            isError = effectiveIsError,
+                            label = label,
+                            placeholder = placeholder,
+                            leadingIcon = leadingIcon,
+                            trailingIcon = trailingIcon,
+                            supportingText = resolvedSupportingText,
+                            shape = resolvedShape,
+                            colors = fieldColors,
+                            outlineThickness = outlineThickness,
+                        )
+                    }
+
                     else -> {
                         FrostedTextFieldDecoration(
                             value = valueText,
@@ -812,6 +885,54 @@ private fun ThemedTextFieldShell(
             colors,
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThickOutlineTextFieldDecoration(
+    value: String,
+    innerTextField: @Composable () -> Unit,
+    enabled: Boolean,
+    singleLine: Boolean,
+    visualTransformation: VisualTransformation,
+    interactionSource: MutableInteractionSource,
+    isError: Boolean,
+    label: (@Composable () -> Unit)?,
+    placeholder: (@Composable () -> Unit)?,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    supportingText: (@Composable () -> Unit)?,
+    shape: Shape,
+    colors: TextFieldColors,
+    outlineThickness: ThemedTextFieldOutlineBorderThickness,
+) {
+    OutlinedTextFieldDefaults.DecorationBox(
+        value = value,
+        visualTransformation = visualTransformation,
+        innerTextField = innerTextField,
+        placeholder = placeholder,
+        label = label,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        supportingText = supportingText,
+        singleLine = singleLine,
+        enabled = enabled,
+        isError = isError,
+        interactionSource = interactionSource,
+        colors = colors,
+        container = {
+            OutlinedTextFieldDefaults.Container(
+                enabled = enabled,
+                isError = isError,
+                interactionSource = interactionSource,
+                modifier = Modifier.testTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG),
+                colors = colors,
+                shape = shape,
+                focusedBorderThickness = outlineThickness.focused,
+                unfocusedBorderThickness = outlineThickness.unfocused,
+            )
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1214,6 +1335,10 @@ private fun MacAquaTextFieldDecoration(
         isFocused || isError -> 1.75.dp
         else -> 1.dp
     }
+    val policy = MacAquaAccessibilityPolicy.from(
+        highContrast = highContrast,
+        glassEnabled = glassEnabled,
+    )
     val activeHaloColor = when {
         !enabled || !isFocused -> Color.Transparent
         isError -> aquaColors.errorFocusHaloColor
@@ -1230,7 +1355,7 @@ private fun MacAquaTextFieldDecoration(
         .drawBehind {
             if (activeHaloColor != Color.Transparent) {
                 val outline = shape.createOutline(size, layoutDirection, this)
-                if (glassEnabled) {
+                if (policy.allowGelSpecular) {
                     drawOutline(
                         outline = outline,
                         color = activeHaloColor.copy(alpha = activeHaloColor.alpha * 0.55f),
@@ -1253,7 +1378,7 @@ private fun MacAquaTextFieldDecoration(
         .clip(shape)
         .background(color = wellFillColor, shape = shape)
         .drawWithContent {
-            if (glassEnabled && enabled && size.height > 0f) {
+            if (policy.allowGelSpecular && enabled && size.height > 0f) {
                 val outline = shape.createOutline(size, layoutDirection, this)
                 if (aquaColors.innerShadowColor.alpha > 0f) {
                     drawOutline(

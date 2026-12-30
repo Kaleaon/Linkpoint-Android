@@ -269,6 +269,21 @@ internal fun resolveDesktopBarBorder(
     look.panelBorder ?: look.borderStroke(fallbackColor)
 }
 
+/** Resolves the bar container fill color for [DesktopMenuBar] and [DesktopTaskbar]. */
+internal fun resolveDesktopBarContainerColor(
+    colorScheme: ColorScheme,
+    showLcarsSweep: Boolean = false,
+    isSharpBevel: Boolean = false,
+    isGlossTreatment: Boolean = false,
+    isAquaPorcelain: Boolean = false,
+    useFrostedGlass: Boolean = false,
+): Color = when {
+    showLcarsSweep -> colorScheme.background
+    isSharpBevel -> colorScheme.surface
+    isGlossTreatment || isAquaPorcelain || useFrostedGlass -> colorScheme.surfaceContainerHigh
+    else -> colorScheme.surfaceContainer
+}
+
 internal data class MacAquaMenuBarColors(
     val contentColor: Color,
     val secondaryContentColor: Color,

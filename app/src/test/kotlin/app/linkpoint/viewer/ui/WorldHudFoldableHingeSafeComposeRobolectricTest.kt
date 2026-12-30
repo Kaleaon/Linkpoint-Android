@@ -42,6 +42,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ScriptDialogMacroReplayState
 import app.linkpoint.core.model.ScriptDialogMacroStep
@@ -95,6 +96,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class WorldHudFoldableHingeSafeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

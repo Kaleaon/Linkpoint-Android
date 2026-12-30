@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -1565,7 +1566,6 @@ internal fun InventoryPickerBrowserContent(
                     }
                     val actionable = itemEval.isEligible && itemActionEnabled
                     val surfaceColor = if (itemEval.isEligible) cs.surfaceContainerHigh else cs.surfaceContainerLow
-                    val surfaceShape = MaterialTheme.shapes.small
                     val surfaceBorder = LocalLinkpointLook.current.borderStroke(
                         color = if (itemEval.isEligible) cs.outlineVariant else cs.themedBorderTint(cs.outlineVariant, alpha = 0.25f),
                         enforceContrast = itemEval.isEligible,
@@ -1650,16 +1650,16 @@ internal fun InventoryPickerBrowserContent(
                     if (itemAction == null || !itemEval.isEligible) {
                         ThemedSurface(
                             onClick = { onItemClick(item) },
+                            role = ThemedSurfaceRole.TILE,
                             containerColor = surfaceColor,
-                            shape = surfaceShape,
                             border = surfaceBorder,
                             modifier = rowModifier.semantics { role = Role.Button },
                             content = rowContent,
                         )
                     } else {
                         ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
                             containerColor = surfaceColor,
-                            shape = surfaceShape,
                             border = surfaceBorder,
                             modifier = rowModifier,
                             content = rowContent,

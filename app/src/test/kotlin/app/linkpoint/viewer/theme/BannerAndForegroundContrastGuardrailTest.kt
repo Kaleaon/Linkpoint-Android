@@ -798,11 +798,11 @@ class BannerAndForegroundContrastGuardrailTest {
 
     @Test
     fun noUnallowlistedActiveForegroundAlphaInUiComposables() {
-        val uiRoot = ActiveForegroundAlphaScanner.resolveAppUiRoot()
-        val violations = ActiveForegroundAlphaScanner.scanDirectory(uiRoot)
+        val uiRoots = ActiveForegroundAlphaScanner.resolveUiRoots()
+        val violations = ActiveForegroundAlphaScanner.scanDirectories(uiRoots)
 
         assertTrue(
-            "Unallowlisted .copy(alpha = ...) calls found on active text/icon foreground tokens under viewer/ui/:\n" +
+            "Unallowlisted .copy(alpha = ...) calls found on active text/icon foreground tokens under manifest viewer/ui/ roots:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )

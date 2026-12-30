@@ -3,6 +3,14 @@ package app.linkpoint.viewer.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,14 +19,22 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.group.GroupMemberInactivityFilter
 import app.linkpoint.core.group.GroupMemberSortMode
+import app.linkpoint.core.model.GroupBanEntry
+import app.linkpoint.core.model.GroupPowers
+import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.GroupNoticeTemplate
 import app.linkpoint.viewer.data.ScheduledGroupNotice
 import app.linkpoint.viewer.data.ScheduledNoticeStatus
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +44,9 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class GroupOfficerTriageComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -100,6 +119,7 @@ class GroupOfficerTriageComposeRobolectricTest {
         val eligibleId = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val ownerId = UUID.fromString("22222222-2222-2222-2222-222222222222")
         var toggled = 0
+        var isSelected by mutableStateOf(false)
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
@@ -122,9 +142,12 @@ class GroupOfficerTriageComposeRobolectricTest {
                         onEject = {},
                         onBan = {},
                         selectionMode = true,
-                        isSelected = false,
+                        isSelected = isSelected,
                         isProtected = false,
-                        onToggleSelect = { toggled++ },
+                        onToggleSelect = {
+                            toggled++
+                            isSelected = !isSelected
+                        },
                     )
                     GroupMemberCard(
                         agentId = ownerId,
@@ -152,13 +175,31 @@ class GroupOfficerTriageComposeRobolectricTest {
             }
         }
 
-        val _ = composeRule.onNodeWithTag("group_member_checkbox_$eligibleId").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("group_member_card_$eligibleId").performClick()
+        val cardNode = composeRule.onNodeWithTag("group_member_card_$eligibleId")
+        val _ = cardNode
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+        val mergedText = cardNode.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+        assertTrue(mergedText.contains("Alex Vance"))
+        assertTrue(mergedText.contains("Member · 42d ago"))
+
+        val _ = composeRule
+            .onNodeWithTag("group_member_checkbox_$eligibleId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = composeRule
+            .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertCountEquals(1)
+
+        val _ = cardNode.performClick()
         composeRule.waitForIdle()
         assertEquals(1, toggled)
+        val _ = cardNode.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
 
         val _ = composeRule.onNodeWithTag("group_member_protected_$ownerId").assertIsDisplayed()
-        composeRule.onNodeWithTag("group_member_checkbox_$ownerId").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_member_checkbox_$ownerId", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -297,5 +338,217 @@ class GroupOfficerTriageComposeRobolectricTest {
         assertEquals("Friday Party", scheduledSubject)
         assertTrue(scheduledAtMs > System.currentTimeMillis() - 60_000L)
         assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun banEntryCardSelectionModeExposesSingleLabeledCheckboxAndNonSelectionKeepsUnbanButton() {
+        val selectedBanId = UUID.fromString("33333333-3333-3333-3333-333333333333")
+        val regularBanId = UUID.fromString("44444444-4444-4444-4444-444444444444")
+        val selectedEntry = GroupBanEntry(agentId = selectedBanId, banDateIso = "2026-10-01")
+        val regularEntry = GroupBanEntry(agentId = regularBanId, banDateIso = "2026-10-02")
+        var isBanSelected by mutableStateOf(false)
+        var toggledId: UUID? = null
+        var unbannedId: UUID? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                androidx.compose.foundation.layout.Column {
+                    GroupBanEntryCard(
+                        entry = selectedEntry,
+                        resolvedName = "Morgan Slate",
+                        selectionMode = true,
+                        isBanSelected = isBanSelected,
+                        onToggleBanSelected = { id ->
+                            toggledId = id
+                            isBanSelected = !isBanSelected
+                        },
+                        onUnban = {},
+                    )
+                    GroupBanEntryCard(
+                        entry = regularEntry,
+                        resolvedName = "Riley Ash",
+                        selectionMode = false,
+                        isBanSelected = false,
+                        onToggleBanSelected = {},
+                        onUnban = { unbannedId = it.agentId },
+                    )
+                }
+            }
+        }
+
+        val banCard = composeRule.onNodeWithTag("group_ban_row_$selectedBanId")
+        val _ = banCard
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+        val mergedText = banCard.fetchSemanticsNode().config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+        assertTrue(mergedText.contains("Morgan Slate"))
+        assertTrue(mergedText.contains("2026-10-01"))
+        assertTrue(mergedText.contains(selectedBanId.toString()))
+
+        val _ = composeRule
+            .onNodeWithTag("group_ban_checkbox_$selectedBanId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+        val _ = composeRule
+            .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+            .assertCountEquals(1)
+
+        val _ = banCard.performClick()
+        composeRule.waitForIdle()
+        assertEquals(selectedBanId, toggledId)
+        val _ = banCard.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
+
+        val _ = composeRule
+            .onNodeWithTag("group_ban_row_$regularBanId")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Role))
+        val _ = composeRule.onNodeWithTag("group_unban_$regularBanId").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(regularBanId, unbannedId)
+    }
+
+    @Test
+    fun inactivityFilterRowAndBulkActionBarExposeSelectableGroupAndPoliteStatus() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                androidx.compose.foundation.layout.Column {
+                    GroupMembersInactivityFilterRow(
+                        inactivityFilter = GroupMemberInactivityFilter.ALL,
+                        onInactivityFilterChange = {},
+                        sortMode = GroupMemberSortMode.DEFAULT,
+                        onSortModeChange = {},
+                        canBulkTriage = true,
+                        selectionMode = true,
+                        onToggleSelectionMode = {},
+                        eligibleVisibleCount = 3,
+                        allEligibleSelected = false,
+                        onToggleSelectAllVisible = {},
+                    )
+                    GroupMembersBulkActionBar(
+                        selectedCount = 2,
+                        canManageRoles = true,
+                        canEject = true,
+                        canBan = true,
+                        isConnected = true,
+                        applyOverlayBottomPadding = false,
+                        onBulkRoles = {},
+                        onBulkEject = {},
+                        onBulkBan = {},
+                    )
+                }
+            }
+        }
+
+        listOf("all", "30d", "90d", "unknown").forEach { suffix ->
+            val chipNode = composeRule
+                .onNodeWithTag("group_members_inactivity_chip_$suffix")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertTrue(
+                "Expected SelectableGroup ancestor for group_members_inactivity_chip_$suffix",
+                hasSelectableGroupAncestor(chipNode),
+            )
+        }
+        listOf(
+            "group_members_sort_button",
+            "group_members_selection_mode_toggle",
+            "group_members_select_all_btn",
+        ).forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+            assertFalse(
+                "Expected $tag to stay outside SelectableGroup",
+                hasSelectableGroupAncestor(node),
+            )
+        }
+
+        val _ = composeRule
+            .onNodeWithTag("group_members_selected_count_label")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test
+    fun bulkAssignRolesDialogModeChipsExposeSelectableGroup() {
+        val roleId = UUID.fromString("55555555-5555-5555-5555-555555555555")
+        val ownerRoleId = UUID.fromString("66666666-6666-6666-6666-666666666666")
+        val roles = listOf(
+            GroupRoleData(
+                roleId = roleId,
+                name = "Officers",
+                title = "Officer",
+                description = "Moderators",
+                powers = 0L,
+                memberCount = 2,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                BulkAssignRolesDialog(
+                    memberCount = 2,
+                    roles = roles,
+                    ownerRoleId = ownerRoleId,
+                    effectivePowers = GroupPowers.ROLE_ASSIGN_MEMBER or GroupPowers.ROLE_REMOVE_MEMBER,
+                    isConnected = true,
+                    onApply = { _, _ -> null },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        listOf("group_bulk_roles_mode_add", "group_bulk_roles_mode_remove").forEach { tag ->
+            val chipNode = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
+            assertTrue(
+                "Expected SelectableGroup ancestor for $tag",
+                hasSelectableGroupAncestor(chipNode),
+            )
+        }
+    }
+
+    @Test
+    fun scheduledNoticesQueueCardExposesSectionHeadingSemantics() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val headingText = app.getString(R.string.group_scheduled_notices_section_title)
+        val notice = ScheduledGroupNotice(
+            id = "sched-heading-1",
+            accountScope = "acc",
+            groupId = UUID.randomUUID().toString(),
+            groupName = "Builders Guild",
+            subject = "Sunday Build Jam",
+            body = "Bring your latest mesh.",
+            scheduledAtMs = System.currentTimeMillis() + 3_600_000L,
+            createdAtMs = System.currentTimeMillis(),
+            status = ScheduledNoticeStatus.PENDING,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScheduledNoticesQueueCard(
+                    scheduledNotices = listOf(notice),
+                    isConnected = true,
+                    onSendNow = {},
+                    onCancelNotice = {},
+                )
+            }
+        }
+
+        val _ = composeRule
+            .onNodeWithText(headingText)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    private fun hasSelectableGroupAncestor(node: SemanticsNode): Boolean {
+        var current = node.parent
+        while (current != null) {
+            if (SemanticsProperties.SelectableGroup in current.config) {
+                return true
+            }
+            current = current.parent
+        }
+        return false
     }
 }

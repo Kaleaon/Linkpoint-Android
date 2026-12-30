@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -103,6 +104,9 @@ internal fun PolishedGlassShell(
     val layoutDirection = LocalLayoutDirection.current
     val keypadActive = LocalKeypadMode.current.isKeypadActive
     val showSoftKeyBar = keypadActive && !imeVisible
+    val docReaderState by state.host.documentAudioReader.state.collectAsStateWithLifecycle()
+    val showMiniPlayer = docReaderState.isActive && !imeVisible
+    val hasDockedBottomChrome = showSoftKeyBar || showMiniPlayer
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
     val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
@@ -179,7 +183,7 @@ internal fun PolishedGlassShell(
                 }
                 val activeRailTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val pillBg = if (active) activeRailTabColors.container else Color.Transparent
                     val pillFg = if (active) activeRailTabColors.content else chromeSecondaryFg
@@ -276,7 +280,7 @@ internal fun PolishedGlassShell(
             },
             bottomBar = null,
             bodyWrapper = { pad, body ->
-                val bodyPadding = if (showBottomDock && !showSoftKeyBar) {
+                val bodyPadding = if (showBottomDock && !hasDockedBottomChrome) {
                     PaddingValues(
                         start = pad.calculateStartPadding(layoutDirection),
                         top = pad.calculateTopPadding(),
@@ -287,11 +291,11 @@ internal fun PolishedGlassShell(
                     pad
                 }
                 val coveredSafeAreaSides = resolveFloatingChromeCoveredSafeAreaSides(
-                    hasBottomOverlayInset = showBottomDock && !showSoftKeyBar && bottomOverlayInsetDp > 0.dp,
+                    hasBottomOverlayInset = showBottomDock && !hasDockedBottomChrome && bottomOverlayInsetDp > 0.dp,
                     bottomCoversLeadingPaneOnly = bookDockWidthDp != null,
                 )
                 val coveredSafeAreaInsets = coveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
-                val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive
+                val hasFloatingBottomDockPreIme = !compactPolicy.hideBottomBar && !keypadActive && !docReaderState.isActive
                 val effectiveBottomChromeHeightDp = if (hasFloatingBottomDockPreIme) {
                     0.dp
                 } else {
@@ -317,7 +321,7 @@ internal fun PolishedGlassShell(
                             body()
                         }
                     }
-                    val snackbarBottomOverlayInset = if (showSoftKeyBar) 0.dp else bottomOverlayInsetDp
+                    val snackbarBottomOverlayInset = if (hasDockedBottomChrome) 0.dp else bottomOverlayInsetDp
                     val snackbarBookLeadingPaneWidthDp = if (bookLeadingPaneWidthDp != null && compactPolicy.useStartRail) {
                         (bookLeadingPaneWidthDp - with(density) { startRailWidthPx.toDp() } - chromeRuleWidth).coerceAtLeast(0.dp)
                     } else {
@@ -343,7 +347,7 @@ internal fun PolishedGlassShell(
                             bookAlignment = Alignment.BottomStart,
                             defaultAlignment = Alignment.BottomCenter,
                         ).then(
-                            if (showSoftKeyBar && showBottomDock) {
+                            if (hasDockedBottomChrome && showBottomDock) {
                                 Modifier.padding(bottom = bottomOverlayInsetDp)
                             } else {
                                 Modifier
@@ -517,7 +521,7 @@ internal fun TerminalWireframeShell(
                 )
                 val isCompressed = fitMetrics.compressionPass > 0
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val tabFg = if (active) cs.onPrimaryContainer else cs.onSurface
                     Row(

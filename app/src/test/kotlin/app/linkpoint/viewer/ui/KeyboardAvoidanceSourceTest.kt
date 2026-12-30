@@ -133,4 +133,15 @@ class KeyboardAvoidanceSourceTest {
         assertTrue(manifest.contains("android:windowSoftInputMode=\"adjustResize\""))
         assertFalse(manifest.contains("adjustNothing"))
     }
+
+    @Test
+    fun loginStartupOverlayPairsSafeAreaChromePaddingWithImePadding() {
+        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginStartupOverlay.kt")
+        assertTrue(
+            "LoginStartupOverlay must keep .background(cs.background) before .safeAreaChromePadding().imePadding() on its root container",
+            Regex(
+                """\.background\(cs\.background\)\s*\.safeAreaChromePadding\(\)\s*\.imePadding\(\)""",
+            ).containsMatchIn(src),
+        )
+    }
 }

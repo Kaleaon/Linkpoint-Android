@@ -3,21 +3,17 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -36,6 +32,13 @@ import app.linkpoint.viewer.ui.components.DesktopStatusActionButton
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 
+internal fun shouldShowDesktopMenuUnreadTrigger(
+    navChrome: NavChrome,
+    moreBadgeCount: Int,
+): Boolean = moreBadgeCount > 0 &&
+    navChrome != NavChrome.WIN95_CLASSIC &&
+    navChrome != NavChrome.FRUTIGER_AERO
+
 @Composable
 internal fun DesktopMenuTelemetryStrip(
     state: ShellChromeState,
@@ -50,10 +53,16 @@ internal fun DesktopMenuTelemetryStrip(
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
     val isStargateCommand = state.layout.navChrome == NavChrome.STARGATE_COMMAND
+    val moreBadgeCount = state.badgeCount(NavDestination.MORE)
+    val showUnreadTrigger = shouldShowDesktopMenuUnreadTrigger(
+        navChrome = state.layout.navChrome,
+        moreBadgeCount = moreBadgeCount,
+    )
     val telemetryLayout = menuBarWidth?.let { width ->
         resolveDesktopMenuTelemetryLayout(
             menuBarWidth = width,
             fontScale = currentEffectiveFontScale(),
+            hasUnreadTrigger = showUnreadTrigger,
         )
     }
     val telemetry = state.telemetry
@@ -75,11 +84,13 @@ internal fun DesktopMenuTelemetryStrip(
         desktopAdaptation = look.desktopAdaptation,
         isSharpBevel = isSharpBevel,
         isChamfer = look.look.card == CardStyle.CHAMFER,
+        chamferMode = look.chamferMode,
     ).controlShape
     val showRegion = telemetryLayout?.showRegion ?: true
     val regionMaxWidth = telemetryLayout?.regionMaxWidth ?: DESKTOP_MENU_REGION_WIDE_MAX_WIDTH
     val showFps = telemetryLayout?.showFps ?: true
     val showClock = telemetryLayout?.showClock ?: true
+    val showUnreadButton = telemetryLayout?.showUnreadTrigger ?: showUnreadTrigger
     Row(
         modifier = Modifier
             .testTag("desktop_menu_status_strip"),
@@ -185,6 +196,31 @@ internal fun DesktopMenuTelemetryStrip(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("desktop_status_clock"),
             )
+        }
+        if (showUnreadButton) {
+            val moreLabel = stringResource(NavDestination.MORE.labelRes)
+            DesktopStatusActionButton(
+                onClick = { state.onSelectDestination(NavDestination.MORE) },
+                shape = controlShape,
+                modifier = Modifier.testTag("desktop_status_unread_trigger"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.hudChipIconGap),
+                ) {
+                    Icon(
+                        imageVector = NavDestination.MORE.icon,
+                        contentDescription = moreLabel,
+                        tint = regionColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    ShellTabBadge(
+                        count = moreBadgeCount,
+                        destination = NavDestination.MORE,
+                        active = state.isDestinationActive(NavDestination.MORE),
+                    )
+                }
+            }
         }
         DesktopStatusActionButton(
             onClick = state.onOpenAppearance,

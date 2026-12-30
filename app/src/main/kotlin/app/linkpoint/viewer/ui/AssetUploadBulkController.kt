@@ -5,7 +5,6 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,10 +24,68 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import java.util.WeakHashMap
+
+/**
+ * UI callbacks invoked by [BulkUploadController] during bulk quote and upload execution.
+ * Rebound on each composition of [AssetUploadScreen] so recreated UI receives callbacks
+ * instead of stale lambdas from a disposed Activity.
+ */
+internal data class BulkUploadUiCallbacks(
+    val onStartUploading: () -> Unit = {},
+    val onFinishUploading: () -> Unit = {},
+    val onStatusNotice: (String?) -> Unit = {},
+    val onClearUploadError: () -> Unit = {},
+    val onReceiptAdded: (UploadedAssetReceipt) -> Unit = {},
+)
+
+/**
+ * Host-keyed retention store for [BulkUploadController] so staged bulk upload queues,
+ * in-flight ingest jobs, and disk spool/share directories survive Activity recreation.
+ * Keyed weakly by [ViewerHost] to avoid retaining test hosts.
+ */
+internal object BulkUploadControllerStore {
+    private val lock = Any()
+    private val controllers = WeakHashMap<ViewerHost, BulkUploadController>()
+
+    fun getOrCreate(
+        host: ViewerHost,
+        context: Context,
+        audioTranscoder: AudioUploadTranscoder,
+    ): BulkUploadController = synchronized(lock) {
+        controllers.getOrPut(host) {
+            val appContext = context.applicationContext ?: context
+            val retainedScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            BulkUploadController(
+                host = host,
+                ctx = appContext,
+                scope = retainedScope,
+                audioTranscoder = audioTranscoder,
+                ownsScope = true,
+            )
+        }
+    }
+
+    fun peek(host: ViewerHost): BulkUploadController? = synchronized(lock) {
+        controllers[host]
+    }
+
+    fun dispose(host: ViewerHost, controller: BulkUploadController) {
+        synchronized(lock) {
+            if (controllers[host] === controller) {
+                val _ = controllers.remove(host)
+            }
+        }
+        controller.dispose()
+    }
+}
 
 /**
  * State & orchestration holder for multi-asset bulk uploads, extracted out of [AssetUploadScreen]
@@ -55,17 +112,45 @@ internal class BulkUploadController(
         host.session.fetchInventoryFolders(folderIds)
     },
     private val refreshBalance: () -> Unit = { host.session.refreshBalance() },
+    private val ownsScope: Boolean = false,
 ) {
     var queue by mutableStateOf<List<BulkUploadItem>>(emptyList())
     var thumbnails by mutableStateOf<Map<Int, Bitmap>>(emptyMap())
     var nextItemId by mutableIntStateOf(1)
     var preparing by mutableStateOf(false)
     var quoteState by mutableStateOf<BatchUploadQuoteState>(BatchUploadQuoteState.Idle)
-    var batchDirPath by mutableStateOf<String?>(null)
+    private var batchDirPathState by mutableStateOf<String?>(null)
+    var batchDirPath: String?
+        get() = batchDirPathState
+        set(value) {
+            val prev = batchDirPathState
+            batchDirPathState = value
+            if (!value.isNullOrBlank()) {
+                host.activeBulkUploadBatchDirPath = value
+            } else if (host.activeBulkUploadBatchDirPath == prev) {
+                host.activeBulkUploadBatchDirPath = null
+            }
+        }
     var spoolDirPath by mutableStateOf<String?>(null)
         private set
 
+    @Volatile
+    private var uiCallbacks: BulkUploadUiCallbacks? = null
+
     private val activeIngestJobs = mutableListOf<Job>()
+
+    internal val isScopeActive: Boolean
+        get() = scope.isActive
+
+    fun bindUiCallbacks(callbacks: BulkUploadUiCallbacks) {
+        uiCallbacks = callbacks
+    }
+
+    fun unbindUiCallbacks(expected: BulkUploadUiCallbacks) {
+        if (uiCallbacks === expected) {
+            uiCallbacks = null
+        }
+    }
 
     private fun ensureSpoolDir(): File {
         val existing = spoolDirPath?.let(::File)
@@ -131,9 +216,13 @@ internal class BulkUploadController(
         quoteState = BatchUploadQuoteState.Idle
     }
 
-    /** Release all active spool files, staged batch files, and thumbnails when the dialog is disposed. */
+    /** Release all active spool files, staged batch files, thumbnails, and owned scope when disposed. */
     fun dispose() {
         clear()
+        uiCallbacks = null
+        if (ownsScope) {
+            scope.cancel()
+        }
     }
 
     /**
@@ -313,13 +402,27 @@ internal class BulkUploadController(
         onClearUploadError: () -> Unit,
         onReceiptAdded: (UploadedAssetReceipt) -> Unit,
     ) {
-        if (!hasUploadCap || isUploading || preparing || quoteState is BatchUploadQuoteState.Quoting) return
+        if (!hasUploadCap ||
+            isUploading ||
+            preparing ||
+            quoteState is BatchUploadQuoteState.Quoting ||
+            quoteState is BatchUploadQuoteState.Uploading
+        ) {
+            return
+        }
         val targets = if (onlyFailed) {
             queue.filter { it.status == BulkUploadItemStatus.FAILED && it.isCompatible }
         } else {
             queue.filter { it.isUploadableNow }
         }
         if (targets.isEmpty()) return
+        uiCallbacks = BulkUploadUiCallbacks(
+            onStartUploading = onStartUploading,
+            onFinishUploading = onFinishUploading,
+            onStatusNotice = onStatusNotice,
+            onClearUploadError = onClearUploadError,
+            onReceiptAdded = onReceiptAdded,
+        )
         val targetIds = targets.map { it.id }.toSet()
 
         val maxConcurrency = bulkUploadConcurrencyForTier(host.deviceTierState.value)
@@ -330,8 +433,8 @@ internal class BulkUploadController(
             fun batchScopeIsCurrent(): Boolean = itemQuotes.values.all { quote ->
                 quote.uploadScopeId == null || host.session.isAssetUploadQuoteCurrent(quote)
             }
-            onClearUploadError()
-            onStartUploading()
+            uiCallbacks?.onClearUploadError?.invoke()
+            uiCallbacks?.onStartUploading?.invoke()
             val itemsToRun = queue.filter { it.id in targetIds && it.isUploadableNow }
             scope.launch {
                 try {
@@ -405,7 +508,7 @@ internal class BulkUploadController(
                                 }
                             }
                             if (batchScopeIsCurrent()) {
-                                onReceiptAdded(
+                                uiCallbacks?.onReceiptAdded?.invoke(
                                     UploadedAssetReceipt(
                                         kind = uploadedItem.kind ?: UploadAssetKind.IMAGE,
                                         name = uploadedItem.assetName,
@@ -432,7 +535,7 @@ internal class BulkUploadController(
                         failedCount = runResult.failedItemErrors.size,
                         skippedCount = summaryAfter.skippedCount,
                     )
-                    onStatusNotice(
+                    uiCallbacks?.onStatusNotice?.invoke(
                         ctx.getString(
                             R.string.upload_bulk_complete_notice,
                             runResult.succeededItemIds.size,
@@ -462,7 +565,7 @@ internal class BulkUploadController(
                         reason = UploadQuoteFailureReason.UploadFailed(),
                     )
                 } finally {
-                    onFinishUploading()
+                    uiCallbacks?.onFinishUploading?.invoke()
                 }
             }
         }
@@ -489,7 +592,7 @@ internal class BulkUploadController(
                     onConfirmUpload = { executeConfirmed(quoted.itemQuotes) },
                     onCancelUpload = {
                         quoteState = AssetUploadLogic.transitionBatchAfterCancel(quoteState)
-                        onStatusNotice(ctx.getString(R.string.commerce_upload_notice_cancelled))
+                        uiCallbacks?.onStatusNotice?.invoke(ctx.getString(R.string.commerce_upload_notice_cancelled))
                     },
                 ),
             )
@@ -503,8 +606,8 @@ internal class BulkUploadController(
             }
         }
 
-        onClearUploadError()
-        onStatusNotice(null)
+        uiCallbacks?.onClearUploadError?.invoke()
+        uiCallbacks?.onStatusNotice?.invoke(null)
         quoteState = BatchUploadQuoteState.Quoting(completed = 0, total = targets.size)
         scope.launch {
             try {

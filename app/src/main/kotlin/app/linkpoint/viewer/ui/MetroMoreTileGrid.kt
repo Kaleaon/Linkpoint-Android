@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +30,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,7 +40,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 
 internal data class MetroMoreTileModel(
     val testTag: String,
@@ -178,71 +179,85 @@ private fun MetroMoreLiveTile(
     modifier: Modifier = Modifier,
 ) {
     // Authentic Windows Phone / Metro 0dp solid-accent Live Tile with telemetry and counter badge.
-    Column(
+    ThemedSurface(
+        onClick = tile.onClick,
+        role = ThemedSurfaceRole.TILE,
+        shape = RectangleShape,
+        containerColor = backgroundColor,
+        contentColor = contentColor,
+        useDefaultBorder = false,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        allowNeutralCardFillNormalization = false,
         modifier =
         modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 96.dp)
-            .background(backgroundColor, RectangleShape)
-            .audioClickable(role = Role.Button, onClick = tile.onClick)
-            .padding(LocalLinkpointDensity.current.cardPadding)
+            .semantics { role = Role.Button }
             .testTag(tile.testTag),
-        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(LocalLinkpointDensity.current.cardPadding),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Icon(
-                imageVector = tile.icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(26.dp),
-            )
-            val badgeTag = tile.badgeTag
-            if (tile.badgeCount > 0 && badgeTag != null) {
-                val badgeLabel = if (tile.badgeCount > 99) "99+" else tile.badgeCount.toString()
-                ThemedSurface(
-                    shape = RectangleShape,
-                    containerColor = contentColor,
-                    contentColor = backgroundColor,
-                    modifier = Modifier.testTag(badgeTag),
-                ) {
-                    Text(
-                        text = badgeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = tile.icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(26.dp),
+                )
+                val badgeTag = tile.badgeTag
+                if (tile.badgeCount > 0 && badgeTag != null) {
+                    val badgeLabel = if (tile.badgeCount > 99) "99+" else tile.badgeCount.toString()
+                    ThemedSurface(
+                        shape = RectangleShape,
+                        containerColor = contentColor,
+                        contentColor = backgroundColor,
+                        modifier = Modifier.testTag(badgeTag),
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
-        }
-        Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.listSpacing))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-        ) {
-            Text(
-                text = tile.title.lowercase(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = contentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (tile.subtitle.isNotBlank()) {
+            Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.listSpacing))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
                 Text(
-                    text = tile.subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = resolveMetroTileSubtitleColor(
-                        contentColor = contentColor,
-                        backgroundColor = backgroundColor,
-                    ),
-                    maxLines = 3,
+                    text = tile.title.lowercase(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (tile.subtitle.isNotBlank()) {
+                    Text(
+                        text = tile.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = resolveMetroTileSubtitleColor(
+                            contentColor = contentColor,
+                            backgroundColor = backgroundColor,
+                            minContrast = LocalLinkpointLook.current.textFloor,
+                        ),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

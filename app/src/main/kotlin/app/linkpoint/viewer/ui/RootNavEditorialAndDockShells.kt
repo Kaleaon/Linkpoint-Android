@@ -114,7 +114,7 @@ internal fun PressEditorialShell(
                     )
                 }
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -358,7 +358,7 @@ internal fun CompactDockShell(
                     )
                 }
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     val itemModifier = Modifier
                         .fillMaxWidth()

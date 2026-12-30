@@ -34,6 +34,7 @@ enum class CurrentOutfitItemAction {
     COPY,
     CREATE_LINK,
     DELETE,
+    ADD_TO_OBJECT,
 }
 
 /** Pure-JVM editable inventory item kind for notecard/script/gesture/material edit checks. */
@@ -93,6 +94,7 @@ enum class WornItemBlockedAction {
     DELETE,
     EMPTY,
     SHARE,
+    ADD_TO_OBJECT,
 }
 
 /**

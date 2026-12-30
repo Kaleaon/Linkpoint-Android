@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -38,6 +39,9 @@ import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShoppingWishlistControllerTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val tempFolder = TemporaryFolder()
 
@@ -247,6 +251,23 @@ class ShoppingWishlistControllerTest {
             WishlistDecision.PURCHASED,
             wishlistController.state.value.items.first { it.id == item.id }.decision,
         )
+    }
+
+    @Test
+    fun `restoreItem reinserts removed item at its prior index and persists`() {
+        val (wishlistController, _) = createControllers()
+
+        val first = wishlistController.pinVendor("First Dress", "Atelier", 100, "secondlife://Sim/1/1/20", "Sim")
+        val second = wishlistController.pinVendor("Second Dress", "Atelier", 200, "secondlife://Sim/2/2/20", "Sim")
+        val third = wishlistController.pinVendor("Third Dress", "Atelier", 300, "secondlife://Sim/3/3/20", "Sim")
+        // Newest pinned is first: [third, second, first]
+        assertEquals(listOf(third.id, second.id, first.id), wishlistController.state.value.items.map { it.id })
+
+        wishlistController.removeItem(second.id)
+        assertEquals(listOf(third.id, first.id), wishlistController.state.value.items.map { it.id })
+
+        wishlistController.restoreItem(second, index = 1)
+        assertEquals(listOf(third.id, second.id, first.id), wishlistController.state.value.items.map { it.id })
     }
 
     @Test

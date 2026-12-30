@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -121,7 +122,7 @@ internal fun MetroPivotShell(
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Row(
                         modifier =
@@ -361,16 +362,30 @@ internal fun MetroPivotShell(
                         state.isUltraCompactWidth ||
                             shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
                     val pivotItems = state.navLayout.pivotItems
+                    val moreBadgeCount = state.badgeCount(NavDestination.MORE)
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
                         pivotItems = pivotItems,
                     )
-                    val overflowStateDescription = if (state.selectedDestination !in pivotItems) {
+                    val activeOverflowLabel = if (state.selectedDestination !in pivotItems) {
                         localizedTabLabel(state.selectedDestination)
                     } else {
                         null
                     }
+                    val unreadLabel = if (moreBadgeCount > 0) {
+                        pluralStringResource(
+                            R.plurals.shell_tab_unread_count,
+                            moreBadgeCount,
+                            moreBadgeCount,
+                        )
+                    } else {
+                        null
+                    }
+                    val overflowStateDescription = formatMetroOverflowStateDescription(
+                        activeOverflowLabel = activeOverflowLabel,
+                        unreadLabel = unreadLabel,
+                    )
                     ShellBottomBarContainer(
                         minHeight = compactAppBarMinHeight,
                         color = cs.surfaceContainerLow,
@@ -390,6 +405,7 @@ internal fun MetroPivotShell(
                             ),
                             actions = overflowActions,
                             overflowStateDescription = overflowStateDescription,
+                            moreBadgeCount = moreBadgeCount,
                         )
                     }
                 }
@@ -510,7 +526,7 @@ internal fun RuleAndRailShell(
                     minRatio = ColorContrast.WCAG_AA_TEXT,
                 )
                 for (dest in state.navLayout.wideItems) {
-                    val active = state.isDestinationActive(dest)
+                    val active = state.isWideDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Row(
                         modifier =

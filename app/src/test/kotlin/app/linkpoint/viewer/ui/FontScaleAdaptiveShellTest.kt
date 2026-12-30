@@ -817,10 +817,10 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun shouldUsePipBoyTwoRowTelemetryGrid_switchesAtLargeFontScaleLargeTypeOrNarrowWidth() {
-        // Default 1.0x scale on 360dp+ viewports keeps the single-row four-cell layout.
-        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        // Default 1.0x scale on viewports wider than 360dp keeps the single-row four-cell layout.
+        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 361.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
         assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
-        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.34f, false)))
+        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.34f, false)))
 
         // Threshold 1.35x, 1.5x, and 2.0x font scales switch to the 2x2 grid.
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.35f, false)))
@@ -831,9 +831,33 @@ class FontScaleAdaptiveShellTest {
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.0f, true)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 840.dp, effectiveFontScale = effectiveFontScale(1.0f, true)))
 
-        // Narrow widths (< 360dp) switch to the 2x2 grid even at 1.0x font scale.
+        // Compact phone widths (<= 360dp) switch to the 2x2 grid even at 1.0x font scale so POS never clips.
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.34f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 359.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 320.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+    }
+
+    @Test
+    fun shouldStackPipBoyTelemetryCells_stacksAtLargeScaleOnCompactOrVeryLargeScaleOverall() {
+        // Unstacked at standard and moderate scales on compact and wide viewports.
+        assertFalse(shouldStackPipBoyTelemetryCells(maxWidth = 320.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertFalse(shouldStackPipBoyTelemetryCells(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertFalse(shouldStackPipBoyTelemetryCells(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.35f, false)))
+        assertFalse(shouldStackPipBoyTelemetryCells(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.49f, false)))
+        assertFalse(shouldStackPipBoyTelemetryCells(maxWidth = 361.dp, effectiveFontScale = effectiveFontScale(1.5f, false)))
+        assertFalse(shouldStackPipBoyTelemetryCells(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.5f, false)))
+        assertFalse(shouldStackPipBoyTelemetryCells(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.74f, false)))
+
+        // Stacked at >= 1.5x on compact widths (<= 360dp).
+        assertTrue(shouldStackPipBoyTelemetryCells(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.5f, false)))
+        assertTrue(shouldStackPipBoyTelemetryCells(maxWidth = 320.dp, effectiveFontScale = effectiveFontScale(1.5f, false)))
+        assertTrue(shouldStackPipBoyTelemetryCells(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(2.0f, false)))
+
+        // Stacked at >= 1.75x regardless of viewport width.
+        assertTrue(shouldStackPipBoyTelemetryCells(maxWidth = 361.dp, effectiveFontScale = effectiveFontScale(1.75f, false)))
+        assertTrue(shouldStackPipBoyTelemetryCells(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.75f, false)))
+        assertTrue(shouldStackPipBoyTelemetryCells(maxWidth = 840.dp, effectiveFontScale = effectiveFontScale(2.0f, false)))
     }
 
     @Test

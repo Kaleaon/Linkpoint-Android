@@ -99,3 +99,7 @@
 /core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/ @Kaleaon
 **/Mcp*.kt @Kaleaon
 **/*Rlva*.kt @Kaleaon
+
+# security exclude_paths (ownerless overrides; must remain last)
+/tools/ci/test_*.py
+**/src/test/**

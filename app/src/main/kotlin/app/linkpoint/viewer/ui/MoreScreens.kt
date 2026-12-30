@@ -125,10 +125,11 @@ internal fun resolveMetroTileSubtitleColor(
     contentColor: Color,
     backgroundColor: Color,
     alpha: Float = 0.88f,
+    minContrast: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color {
     val opaqueBg = backgroundColor.copy(alpha = 1f)
     val dimmed = ColorContrast.compositeOver(contentColor.copy(alpha = alpha), opaqueBg)
-    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.WCAG_AA_TEXT)
+    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, minContrast)
 }
 
 internal val MORE_HUB_TILE_ICON_BOX_SIZE: Dp = 36.dp

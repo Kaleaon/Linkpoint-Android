@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -40,6 +41,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -211,7 +213,7 @@ internal fun MoreHubTile(
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
-                    chamferSize = 5.dp,
+                    chamferSize = resolveChamferCutSize(layout, ChamferSurfaceRole.TILE),
                 )
             }
 
@@ -220,7 +222,7 @@ internal fun MoreHubTile(
                     accentColor = cs.primary,
                     containerColor = tileSurfaceColor,
                     colorScheme = cs,
-                    cutSize = 5.dp,
+                    cutSize = resolveChamferCutSize(layout, ChamferSurfaceRole.TILE),
                     highContrast = LocalLinkpointLook.current.highContrast,
                 )
             }

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.HypergridPassportReducer
 import app.linkpoint.viewer.data.HypergridPassportStore
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class HypergridPassportControllerTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val tempFolder = TemporaryFolder()
