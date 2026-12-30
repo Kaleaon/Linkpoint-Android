@@ -337,6 +337,9 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
             skipFrameSpuriousCount = stats.skipFrameSpuriousCount,
             skipFrameDisplayStuffedCount = stats.skipFrameDisplayStuffedCount,
             skipFrameReclaimMemoryCount = stats.skipFrameReclaimMemoryCount,
+            pboStagingBytes = stats.pboStagingBytes.coerceAtLeast(0L),
+            pboUploadCount = stats.pboUploadCount.coerceAtLeast(0L),
+            pboCpuFallbackCount = stats.pboCpuFallbackCount.coerceAtLeast(0L),
         )
         val cameraEye = host.currentCameraEyePosition() ?: Vec3.ZERO
         SceneDiagnosticsSnapshot(
@@ -411,6 +414,9 @@ internal fun McpSessionBridgeImpl.buildRenderStatsJson(): String {
         put("reflectionsRebuilds", stats.reflectionsRebuilds)
         put("vsyncStatus", stats.vsyncStatus)
         put("maxRenderScalePercent", stats.maxRenderScalePercent)
+        put("pboStagingBytes", stats.pboStagingBytes.coerceAtLeast(0L))
+        put("pboUploadCount", stats.pboUploadCount.coerceAtLeast(0L))
+        put("pboCpuFallbackCount", stats.pboCpuFallbackCount.coerceAtLeast(0L))
     }.toString()
 }
 

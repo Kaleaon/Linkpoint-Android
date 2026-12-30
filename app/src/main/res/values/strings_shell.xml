@@ -1760,6 +1760,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_custom_profile">— Custom Profile —</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_cyberpunk_grid_access">NETLINK // GRID AUTH</string>
+    <string name="shell_login_delete_active_custom_grid_error">Disconnect or cancel reconnect before deleting an active custom grid.</string>
     <string name="shell_login_delete_grid_cd">Delete %1$s</string>
     <string name="shell_login_destination">Destination: %1$s</string>
     <string name="shell_login_edit_grid_cd">Edit %1$s</string>
@@ -1844,6 +1845,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_start_custom_placeholder">Custom region or SLurl</string>
     <string name="shell_login_start_favorites">Favorites</string>
     <string name="shell_login_start_recent_locations">Recent locations</string>
+    <string name="shell_login_start_region_prefix">Region: %1$s</string>
     <string name="shell_login_swiss_grid_access">01 · GRID ACCESS</string>
     <string name="shell_login_tab_sign_in">Sign In</string>
     <string name="shell_login_tab_splash_destinations">Splash &amp; Destinations</string>
@@ -2073,8 +2075,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_root_tp_back">TP Back</string>
     <string name="shell_root_tp_forward">TP Forward</string>
     <string name="shell_root_uid">UID: %1$s</string>
-    <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
-    <string name="shell_root_voice_status_cd">Voice controls</string>
     <string name="shell_saf_open_destination_failed">Unable to open destination file</string>
     <string name="shell_script_debug_clipboard_label">Script Debug</string>
     <string name="shell_side_pane_hide">Hide side pane</string>
@@ -2180,10 +2180,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_teleport_history_dropd_regions_you_teleport_from_or">Regions you teleport from or arrive in appear here.</string>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Search region or coords…</string>
     <string name="shell_teleport_history_dropd_show_all">Show all (%1$s)</string>
-    <string name="shell_topbar_account_hub">Account Hub (%1$s)</string>
     <string name="shell_topbar_notifications_count">Notifications (%1$d)</string>
-    <string name="shell_topbar_teleport_back">Teleport Back</string>
-    <string name="shell_topbar_teleport_forward">Teleport Forward</string>
     <string name="shell_undo_action">Undo</string>
     <string name="shell_update_available_body">You\'re on v%1$s. The new build downloads from the project\'s GitHub releases and installs over this one — your settings are kept.</string>
     <string name="shell_update_available_title">Update available</string>
@@ -2238,8 +2235,6 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_action_pin">Pin</string>
     <string name="split_detail_action_rez">Rez</string>
     <string name="split_detail_action_unpin">Unpin</string>
-    <string name="split_detail_chat_no_messages">No recent messages in this thread.</string>
-    <string name="split_detail_chat_reply_hint">Reply to thread…</string>
     <string name="split_detail_empty_inventory">Select an inventory item to inspect its permissions and actions.</string>
     <string name="split_detail_empty_mute_list">Select a blocked resident, object, or sound to inspect mute rules.</string>
     <string name="split_detail_empty_objects">Select a nearby object to inspect its details and actions.</string>

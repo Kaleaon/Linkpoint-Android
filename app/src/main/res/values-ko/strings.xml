@@ -177,12 +177,10 @@
     <plurals name="conflict_resolver_action_replace_items">
         <item quantity="other">%1$d개 항목 교체</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">%1$s에서 교체 (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">지금 \'%1$s\' 부착</string>
     <string name="conflict_resolver_cap_ready_subtitle">현재 %1$d / %2$d개의 부착물을 착용 중입니다. \'%3$s\' 부착을 진행할 수 있습니다.</string>
     <string name="conflict_resolver_cap_subtitle">Second Life에서는 최대 %1$d개의 부착물을 착용할 수 있습니다. \'%2$s\'을(를) 착용할 공간을 만들려면 아래에서 항목을 분리하세요.</string>
     <string name="conflict_resolver_cap_title">부착물 한도 도달 (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">RLVa로 잠김</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="other">\'%1$s\'을(를) 착용하면 %3$s의 %2$d개 항목이 교체됩니다</item>
     </plurals>
@@ -195,7 +193,6 @@
     <string name="contact_sheet_action_saving_frames">프레임 저장 중…</string>
     <string name="contact_sheet_action_saving_sheet">저장 중…</string>
     <string name="contact_sheet_action_upload_sl">SL에 업로드</string>
-    <string name="contact_sheet_close_cd">컨택트 시트 닫기</string>
     <string name="contact_sheet_empty_slot">비어 있음</string>
     <string name="contact_sheet_grid_2x2">2×2 그리드</string>
     <string name="contact_sheet_grid_3x2">3×2 벤더</string>
@@ -645,7 +642,6 @@
     <string name="document_audio_previous_paragraph_cd">이전 단락</string>
     <string name="document_audio_resume_action">계속하기</string>
     <string name="document_audio_speed_cd">재생 속도 %1$s. 탭하여 변경합니다.</string>
-    <string name="document_audio_stop_action">중지</string>
     <string name="document_audio_stop_cd">오디오 리더 중지</string>
     <string name="document_audio_tts_language_missing_notice">\"%1$s\" 음성 데이터가 이 기기에 설치되어 있지 않습니다. 가능하면 기본 음성을 사용합니다.</string>
     <string name="document_audio_tts_unavailable_notice">기기에 사용 가능한 텍스트 음성 변환 엔진이 없습니다. 문서를 들으려면 Android 설정에서 음성 서비스를 활성화하세요.</string>
@@ -974,7 +970,6 @@
     <string name="group_mute_option_15m">15분 일시 중지</string>
     <string name="group_mute_option_1h">1시간 일시 중지</string>
     <string name="group_mute_option_indefinite">무기한 음소거</string>
-    <string name="group_mute_option_rules">알림 규칙…</string>
     <string name="group_mute_option_unmute">음소거 해제</string>
     <string name="group_mute_option_until_relog">다시 로그인할 때까지 음소거</string>
     <string name="group_mute_status_indefinite">음소거됨</string>
@@ -1529,7 +1524,6 @@
     <plurals name="inventory_hygiene_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">인벤토리에서 폴더 열기</string>
     <string name="inventory_hygiene_jump_to_item_cd">인벤토리에서 항목으로 이동</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="other">유지 · 링크 %1$d개</item>
@@ -2220,7 +2214,9 @@
     <string name="outfits_arc_unavailable">지역 장면이 로드될 때까지 아바타 복잡도를 사용할 수 없습니다.</string>
     <string name="outfits_arc_unlimited">무제한</string>
     <string name="outfits_arc_within_limit">한도 %1$s 이내</string>
-    <string name="outfits_attachment_budget_count">부착물 %1$d / %2$d</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="other">부착물 %1$d / %2$d</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">한도 도달</string>
     <string name="outfits_attachment_budget_percent">%1$d%% 사용 중</string>
     <string name="outfits_attachments_view_list">목록</string>
@@ -2285,7 +2281,6 @@
     <string name="outfits_favorites_empty_title">즐겨찾는 착용품이 아직 없습니다</string>
     <string name="outfits_favorites_filter_label">즐겨찾는 착용 아이템 필터링</string>
     <string name="outfits_favorites_filter_placeholder">즐겨찾는 착용품 필터링…</string>
-    <string name="outfits_favorites_loading">즐겨찾는 착용품 불러오는 중…</string>
     <string name="outfits_favorites_remove_failed">\"%1$s\" 항목을 즐겨찾기에서 제거할 수 없습니다.</string>
     <string name="outfits_favorites_removed_notice">\"%1$s\" 항목이 즐겨찾기에서 제거됨</string>
     <string name="outfits_favorites_sort_cd">즐겨찾는 착용품 정렬: %1$s</string>
@@ -2395,7 +2390,6 @@
     <string name="outfits_search_clear_cd">의상 검색 지우기</string>
     <string name="outfits_search_placeholder">의상 및 착용 항목 검색…</string>
     <string name="outfits_slot_empty_region_hint">이 부위의 모든 슬롯이 비어 있습니다.</string>
-    <string name="outfits_slot_free_badge">비어 있음</string>
     <string name="outfits_slot_move_to_free">빈 슬롯으로 이동</string>
     <string name="outfits_slot_occupied_count">%1$d / %2$d 사용 중</string>
     <string name="outfits_slot_region_arms_hands">팔 및 손</string>
@@ -2499,7 +2493,6 @@
     <string name="phototools_turnaround_retake_step">%1$s 재촬영 중…</string>
     <string name="phototools_turnaround_rlva_blocked">RLVa 카메라 잠금(@camunlock=n 또는 강제 마우스룩)으로 인해 턴어라운드 회전이 차단되었습니다.</string>
     <string name="phototools_turnaround_status_cancelled">턴어라운드 촬영이 취소되었습니다. 카메라와 배경이 복원되었습니다.</string>
-    <string name="phototools_turnaround_status_composing">컨택트 시트 합성 중…</string>
     <string name="phototools_turnaround_status_failed">턴어라운드 촬영에 실패했습니다. 카메라와 배경이 복원되었습니다.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="other">컨택트 시트 준비 완료 (%1$d개 각도)</item>
@@ -2554,8 +2547,6 @@
     <string name="pip_announcement_exited">화면 속 화면 모드를 종료했습니다</string>
     <string name="pocket_mode_distance_m">%1$d m</string>
     <string name="pocket_mode_hold_to_talk">길게 눌러 말하기</string>
-    <string name="pocket_mode_menu_disable">3D 월드 재개</string>
-    <string name="pocket_mode_menu_enable">포켓 3D 끄기</string>
     <string name="pocket_mode_mic_muted">마이크 음소거됨</string>
     <string name="pocket_mode_mute_mic">마이크 음소거</string>
     <string name="pocket_mode_nearby_empty">%1$s 근처에 주민이 없습니다</string>
