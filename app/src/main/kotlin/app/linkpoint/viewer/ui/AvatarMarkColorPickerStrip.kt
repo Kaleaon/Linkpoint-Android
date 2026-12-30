@@ -79,7 +79,8 @@ internal fun AvatarMarkColorPickerStrip(
             horizontalSpacing = 2.dp,
             verticalSpacing = 2.dp,
         ) {
-            val swatchShape = LocalLinkpointLook.current.swatchShape
+            val look = LocalLinkpointLook.current
+            val swatchShape = look.swatchShape
             for (preset in MiniMapMarkColor.entries) {
                 val isSelected = selectedColor == preset
                 val swatchLabel = stringResource(preset.labelRes())
@@ -113,7 +114,7 @@ internal fun AvatarMarkColorPickerStrip(
                             .background(swatchColor)
                             .themedBorder(
                                 color = if (isSelected) contentCs.onSurface else contentCs.outlineVariant,
-                                width = if (isSelected) 2.dp else 1.dp,
+                                width = if (isSelected) look.emphasisBorderWidth() else 1.dp,
                                 shape = swatchShape,
                             ),
                         contentAlignment = Alignment.Center,
