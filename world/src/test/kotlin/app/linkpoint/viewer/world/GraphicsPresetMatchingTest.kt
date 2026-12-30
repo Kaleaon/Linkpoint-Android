@@ -1,10 +1,15 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class GraphicsPresetMatchingTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun exactPresetSnapshotsShortCircuitToOwnLevelAcrossAllScopes() {

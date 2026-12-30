@@ -76,6 +76,54 @@ class PolicyLoaderTest(unittest.TestCase):
                     "security": {"paths": [".github/workflows/"]},
                 },
             }),
+            json.dumps({
+                "version": 1,
+                "categories": {
+                    "core_protocol": {"paths": ["core/"]},
+                    "filament_rendering": {"paths": ["materials/"]},
+                    "security": {"paths": ["tools/ci/*.py"], "exclude_paths": "tools/ci/test_*.py"},
+                },
+            }),
+            json.dumps({
+                "version": 1,
+                "categories": {
+                    "core_protocol": {"paths": ["core/"]},
+                    "filament_rendering": {"paths": ["materials/"]},
+                    "security": {"paths": ["tools/ci/*.py"], "exclude_paths": None},
+                },
+            }),
+            json.dumps({
+                "version": 1,
+                "categories": {
+                    "core_protocol": {"paths": ["core/"]},
+                    "filament_rendering": {"paths": ["materials/"]},
+                    "security": {"paths": ["tools/ci/*.py"], "exclude_paths": [""]},
+                },
+            }),
+            json.dumps({
+                "version": 1,
+                "categories": {
+                    "core_protocol": {"paths": ["core/"]},
+                    "filament_rendering": {"paths": ["materials/"]},
+                    "security": {"paths": ["tools/ci/*.py"], "exclude_paths": ["/tools/ci/test_*.py"]},
+                },
+            }),
+            json.dumps({
+                "version": 1,
+                "categories": {
+                    "core_protocol": {"paths": ["core/"]},
+                    "filament_rendering": {"paths": ["materials/"]},
+                    "security": {"paths": ["tools/ci/*.py"], "exclude_paths": ["tools/ci/test *.py"]},
+                },
+            }),
+            json.dumps({
+                "version": 1,
+                "categories": {
+                    "core_protocol": {"paths": ["core/"]},
+                    "filament_rendering": {"paths": ["materials/"]},
+                    "security": {"paths": ["tools/ci/*.py"], "exclude_paths": [" tools/ci/test_*.py"]},
+                },
+            }),
         )
         for payload in invalid_payloads:
             with self.subTest(payload=payload[:60]):
@@ -318,12 +366,89 @@ class GlobAndClassificationTest(unittest.TestCase):
             }
         )
         self.assertTrue(tracked_rlva_files, "Expected tracked *Rlva*.kt files in repository")
+        tracked_rlva_test_count = 0
+        tracked_rlva_prod_count = 0
         for path in tracked_rlva_files:
             with self.subTest(tracked_rlva=path):
+                result = sp.classify_sensitive_paths([path], policy=policy)
+                if sp.path_matches_pattern(path, "**/src/test/**"):
+                    tracked_rlva_test_count += 1
+                    self.assertFalse(result["sensitive"])
+                    self.assertEqual(result["sensitive_categories"], [])
+                    self.assertTrue(result["automerge_eligible"])
+                else:
+                    tracked_rlva_prod_count += 1
+                    self.assertTrue(result["sensitive"])
+                    self.assertIn("security", result["sensitive_categories"])
+                    self.assertFalse(result["automerge_eligible"])
+        self.assertGreater(tracked_rlva_test_count, 0, "Expected tracked *Rlva*.kt unit test files")
+        self.assertGreater(tracked_rlva_prod_count, 0, "Expected tracked production *Rlva*.kt files")
+
+    def test_excluded_unit_test_paths_are_not_sensitive_while_production_and_build_paths_stay_protected(self) -> None:
+        policy = sp.load_sensitive_path_policy(repo_root=REPO_ROOT)
+
+        excluded_unit_test_paths = (
+            "tools/ci/test_sensitive_paths.py",
+            "tools/ci/test_check_kotlin_source_invariants.py",
+            "build-logic/src/test/kotlin/app/linkpoint/buildlogic/AndroidLibraryConventionPluginTest.kt",
+            "core/src/test/kotlin/app/linkpoint/core/mcp/McpLocalServerTest.kt",
+            "core/src/test/kotlin/app/linkpoint/core/RlvaSessionSecurityGatesTest.kt",
+            "app/src/test/kotlin/app/linkpoint/viewer/ui/RlvaImComposerGuardTest.kt",
+            "viewer-host/src/test/kotlin/app/linkpoint/viewer/McpTeleportRlvaGateTest.kt",
+        )
+        for path in excluded_unit_test_paths:
+            with self.subTest(excluded=path):
+                self.assertFalse(sp.path_matches_policy(path, policy))
+                self.assertEqual(sp.find_sensitive_paths([path], policy), ())
+                result = sp.classify_sensitive_paths([path], policy=policy)
+                self.assertFalse(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], [])
+                self.assertTrue(result["automerge_eligible"])
+
+        still_protected_paths = (
+            "tools/ci/sensitive_paths.py",
+            "build-logic/build.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpLocalServer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsRlvaGuard.kt",
+            "tools/firebase-rules-tests/firestore.rules.test.mjs",
+            "app/src/androidTest/kotlin/app/linkpoint/viewer/McpInstrumentationTest.kt",
+            "app/src/androidTest/kotlin/app/linkpoint/viewer/RlvaInstrumentationTest.kt",
+        )
+        for path in still_protected_paths:
+            with self.subTest(protected=path):
+                self.assertTrue(sp.path_matches_policy(path, policy))
+                self.assertEqual(sp.find_sensitive_paths([path], policy), (path,))
                 result = sp.classify_sensitive_paths([path], policy=policy)
                 self.assertTrue(result["sensitive"])
                 self.assertIn("security", result["sensitive_categories"])
                 self.assertFalse(result["automerge_eligible"])
+
+        mixed_result = sp.classify_sensitive_paths(
+            [
+                "tools/ci/test_sensitive_paths.py",
+                "core/src/test/kotlin/app/linkpoint/core/RlvaSessionSecurityGatesTest.kt",
+                "tools/ci/sensitive_paths.py",
+            ],
+            policy=policy,
+        )
+        self.assertTrue(mixed_result["sensitive"])
+        self.assertEqual(mixed_result["sensitive_categories"], ["security"])
+        self.assertFalse(mixed_result["automerge_eligible"])
+
+    def test_plain_dict_policy_defaults_to_no_exclusions(self) -> None:
+        plain_policy: dict[str, list[str]] = {
+            "security": ["tools/ci/*.py", "**/*Rlva*.kt"],
+        }
+        self.assertTrue(sp.path_matches_policy("tools/ci/test_sensitive_paths.py", plain_policy))
+        result = sp.classify_sensitive_paths(
+            ["tools/ci/test_sensitive_paths.py", "core/src/test/kotlin/RlvaTest.kt"],
+            policy=plain_policy,
+        )
+        self.assertTrue(result["sensitive"])
+        self.assertEqual(result["sensitive_categories"], ["security"])
+        self.assertFalse(result["automerge_eligible"])
 
 
 if __name__ == "__main__":

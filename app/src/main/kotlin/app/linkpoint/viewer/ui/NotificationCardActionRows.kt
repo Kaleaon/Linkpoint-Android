@@ -191,17 +191,13 @@ internal fun NotificationCard(
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-    val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowNames()
-    }
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
+    val hideNames = privacyPolicy.hideNames
+    val hideLocation = privacyPolicy.hideLocation
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-    val canShowNewNoticeIdentity = remember(host.session, privacyShield.isActive, rlvaEnabled, rlvaRestrictions) {
-        !privacyShield.isActive && (!rlvaEnabled || host.session.rlva.canShowNames())
-    }
-    val canShowInventoryOfferPreview = remember(host.session, canShowNewNoticeIdentity, rlvaEnabled, rlvaRestrictions) {
-        canShowNewNoticeIdentity &&
-            (!rlvaEnabled || (host.session.rlva.canShowLocation() && host.session.rlva.canOpenInventory()))
+    val canShowNewNoticeIdentity = !hideNames
+    val canShowInventoryOfferPreview = remember(host.session, hideNames, hideLocation, rlvaEnabled, rlvaRestrictions) {
+        !hideNames && !hideLocation && (!rlvaEnabled || host.session.rlva.canOpenInventory())
     }
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     var reconnectingNotice by remember { mutableStateOf<String?>(null) }
@@ -287,6 +283,7 @@ internal fun NotificationCard(
                     item = item,
                     isCautionCard = isCautionCard,
                     hideNames = hideNames,
+                    hideLocation = hideLocation,
                 )
                 NotificationCardAttachmentsSection(cardCtx)
                 NotificationCardActiveActions(cardCtx)

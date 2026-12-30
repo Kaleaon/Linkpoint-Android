@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.DetectedRentalSignal
 import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeKind
@@ -24,6 +25,8 @@ import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
 class LandWatchdogComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

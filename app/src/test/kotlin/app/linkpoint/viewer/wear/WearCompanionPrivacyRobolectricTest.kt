@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.wear
 
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.awaitState
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.model.ChatEntry
@@ -32,6 +33,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -40,6 +42,9 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class WearCompanionPrivacyRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val app: TestLinkpointApp
         get() = ApplicationProvider.getApplicationContext()
 
