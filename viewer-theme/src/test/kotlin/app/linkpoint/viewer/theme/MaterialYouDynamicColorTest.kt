@@ -54,6 +54,9 @@ class MaterialYouDynamicColorTest {
                 onErrorContainer = Color(0xFFF9DEDC),
                 outline = Color(0xFF938F99),
                 outlineVariant = Color(0xFF49454F),
+                inverseSurface = Color(0xFFE4DCEB),
+                inverseOnSurface = Color(0xFF2F2A36),
+                inversePrimary = Color(0xFF6348A8),
                 surfaceDim = Color(0xFF141218),
                 surfaceBright = Color(0xFF3B383E),
                 surfaceContainerLowest = Color(0xFF0F0D13),
@@ -91,6 +94,9 @@ class MaterialYouDynamicColorTest {
                 onErrorContainer = Color(0xFF410E0B),
                 outline = Color(0xFF79747E),
                 outlineVariant = Color(0xFFCAC4D0),
+                inverseSurface = Color(0xFF332D3B),
+                inverseOnSurface = Color(0xFFF3EAF9),
+                inversePrimary = Color(0xFFCBB4FF),
                 surfaceDim = Color(0xFFDED8E1),
                 surfaceBright = Color(0xFFFEF7FF),
                 surfaceContainerLowest = Color(0xFFFFFFFF),
@@ -128,6 +134,9 @@ class MaterialYouDynamicColorTest {
                 onErrorContainer = Color(0xFF2B2323),
                 outline = Color(0xFF222226),
                 outlineVariant = Color(0xFF1C1C20),
+                inverseSurface = Color(0xFF2C2C32),
+                inverseOnSurface = Color(0xFF323238),
+                inversePrimary = Color(0xFF303036),
                 surfaceDim = Color(0xFF0D0D0F),
                 surfaceBright = Color(0xFF2A2A2F),
                 surfaceContainerLowest = Color(0xFF0A0A0C),
@@ -165,6 +174,9 @@ class MaterialYouDynamicColorTest {
                 onErrorContainer = Color(0xFFE8D8D8),
                 outline = Color(0xFFE2E2E6),
                 outlineVariant = Color(0xFFE8E8EC),
+                inverseSurface = Color(0xFFE0E0E6),
+                inverseOnSurface = Color(0xFFD8D8DE),
+                inversePrimary = Color(0xFFDCDCE2),
                 surfaceDim = Color(0xFFDCDCE2),
                 surfaceBright = Color(0xFFFFFFFF),
                 surfaceContainerLowest = Color(0xFFFFFFFF),
@@ -202,6 +214,9 @@ class MaterialYouDynamicColorTest {
                 onErrorContainer = Color(0xFFFFDAD6),
                 outline = Color(0xFFA08C8A),
                 outlineVariant = Color(0xFF534341),
+                inverseSurface = Color(0xFFEFDDD9),
+                inverseOnSurface = Color(0xFF382C2A),
+                inversePrimary = Color(0xFFAE2A22),
                 surfaceDim = Color(0xFF1A1110),
                 surfaceBright = Color(0xFF423735),
                 surfaceContainerLowest = Color(0xFF140C0B),
@@ -239,6 +254,9 @@ class MaterialYouDynamicColorTest {
                 onErrorContainer = Color(0xFF410002),
                 outline = Color(0xFF857371),
                 outlineVariant = Color(0xFFD8C2BF),
+                inverseSurface = Color(0xFF392D2B),
+                inverseOnSurface = Color(0xFFFFEDEA),
+                inversePrimary = Color(0xFFFFB4AB),
                 surfaceDim = Color(0xFFE8D6D4),
                 surfaceBright = Color(0xFFFFF8F7),
                 surfaceContainerLowest = Color(0xFFFFFFFF),
@@ -498,6 +516,18 @@ class MaterialYouDynamicColorTest {
                     scheme.surfaceContainerHigh,
                     scheme.surfaceVariant,
                 )
+                assertContrast(
+                    "$label inverseOnSurface/inverseSurface",
+                    scheme.inverseOnSurface,
+                    scheme.inverseSurface,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                assertContrast(
+                    "$label inversePrimary/inverseSurface",
+                    scheme.inversePrimary,
+                    scheme.inverseSurface,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
 
                 assertContrast("$label onBadge/badge", extra.onBadge, extra.badge, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$label onOk/ok", extra.onOk, extra.ok, ColorContrast.WCAG_AA_TEXT)
@@ -707,6 +737,123 @@ class MaterialYouDynamicColorTest {
     }
 
     @Test
+    fun dynamicInverseRolesPreservedAndContrastGuardedOnNonVoidLayouts() {
+        val standardCases = syntheticCases.filter {
+            it.name == "standard_dark_wallpaper" || it.name == "standard_light_wallpaper"
+        }
+        assertEquals(2, standardCases.size)
+
+        for (testCase in standardCases) {
+            val scheme = buildLinkpointColorScheme(
+                dynamicScheme = testCase.scheme,
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = false,
+            )
+            val label = "${testCase.name} × ${LayoutPacks.M3_EXPRESSIVE.key}"
+
+            // Exact preservation when dynamic inverse roles already meet WCAG AA
+            assertEquals(
+                "$label inverseSurface must preserve dynamicScheme.inverseSurface",
+                testCase.scheme.inverseSurface,
+                scheme.inverseSurface,
+            )
+            assertEquals(
+                "$label inverseOnSurface must preserve dynamicScheme.inverseOnSurface",
+                testCase.scheme.inverseOnSurface,
+                scheme.inverseOnSurface,
+            )
+            assertEquals(
+                "$label inversePrimary must preserve dynamicScheme.inversePrimary",
+                testCase.scheme.inversePrimary,
+                scheme.inversePrimary,
+            )
+            assertNotEquals(
+                "$label inverseSurface must not overwrite with onSurface",
+                scheme.onSurface,
+                scheme.inverseSurface,
+            )
+
+            // Translucent input inverse tokens normalize to full opacity and match opaque outputs
+            val translucentScheme = buildLinkpointColorScheme(
+                dynamicScheme = testCase.scheme.copy(
+                    inverseSurface = testCase.scheme.inverseSurface.copy(alpha = 0.45f),
+                    inverseOnSurface = testCase.scheme.inverseOnSurface.copy(alpha = 0.35f),
+                    inversePrimary = testCase.scheme.inversePrimary.copy(alpha = 0.55f),
+                ),
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = false,
+            )
+            assertEquals("$label translucent inverseSurface alpha must normalize to 1f", 1f, translucentScheme.inverseSurface.alpha, 1e-6f)
+            assertEquals("$label translucent inverseOnSurface alpha must normalize to 1f", 1f, translucentScheme.inverseOnSurface.alpha, 1e-6f)
+            assertEquals("$label translucent inversePrimary alpha must normalize to 1f", 1f, translucentScheme.inversePrimary.alpha, 1e-6f)
+            assertEquals("$label translucent inverseSurface must match opaque output", scheme.inverseSurface, translucentScheme.inverseSurface)
+            assertEquals("$label translucent inverseOnSurface must match opaque output", scheme.inverseOnSurface, translucentScheme.inverseOnSurface)
+            assertEquals("$label translucent inversePrimary must match opaque output", scheme.inversePrimary, translucentScheme.inversePrimary)
+
+            // Mid-tone inverseSurface is clamped with inverted polarity (!effectiveLight) in high-contrast mode
+            val midToneInverse = Color(0xFF7B7482)
+            val midToneHcScheme = buildLinkpointColorScheme(
+                dynamicScheme = testCase.scheme.copy(
+                    inverseSurface = midToneInverse,
+                    inverseOnSurface = Color(0xFF837C8A),
+                    inversePrimary = Color(0xFF857596),
+                ),
+                isLight = testCase.isLight,
+                layout = LayoutPacks.M3_EXPRESSIVE,
+                highContrast = true,
+            )
+            val hcInverseAnchor = if (!testCase.isLight) Color.Black else Color.White
+            assertContrast(
+                "$label (highContrast) inverseSurface vs inverted anchor",
+                hcInverseAnchor,
+                midToneHcScheme.inverseSurface,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            assertContrast(
+                "$label (highContrast) inverseOnSurface/inverseSurface",
+                midToneHcScheme.inverseOnSurface,
+                midToneHcScheme.inverseSurface,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            assertContrast(
+                "$label (highContrast) inversePrimary/inverseSurface",
+                midToneHcScheme.inversePrimary,
+                midToneHcScheme.inverseSurface,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            assertEquals("$label (highContrast) inverseSurface alpha must be 1f", 1f, midToneHcScheme.inverseSurface.alpha, 1e-6f)
+            assertEquals("$label (highContrast) inverseOnSurface alpha must be 1f", 1f, midToneHcScheme.inverseOnSurface.alpha, 1e-6f)
+            assertEquals("$label (highContrast) inversePrimary alpha must be 1f", 1f, midToneHcScheme.inversePrimary.alpha, 1e-6f)
+        }
+
+        // Extreme low-contrast schemes clamp inverseOnSurface and inversePrimary to WCAG AA / high-contrast floors
+        val lowContrastCases = syntheticCases.filter {
+            it.name == "extreme_low_contrast_dark" || it.name == "extreme_low_contrast_light"
+        }
+        assertEquals(2, lowContrastCases.size)
+
+        for (testCase in lowContrastCases) {
+            for (highContrast in listOf(false, true)) {
+                val scheme = buildLinkpointColorScheme(
+                    dynamicScheme = testCase.scheme,
+                    isLight = testCase.isLight,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    highContrast = highContrast,
+                )
+                val floor = ColorContrast.textFloor(highContrast)
+                val label = "${testCase.name} × ${LayoutPacks.M3_EXPRESSIVE.key} (highContrast=$highContrast)"
+                assertContrast("$label inverseOnSurface/inverseSurface", scheme.inverseOnSurface, scheme.inverseSurface, floor)
+                assertContrast("$label inversePrimary/inverseSurface", scheme.inversePrimary, scheme.inverseSurface, floor)
+                assertEquals("$label inverseSurface alpha must be 1f", 1f, scheme.inverseSurface.alpha, 1e-6f)
+                assertEquals("$label inverseOnSurface alpha must be 1f", 1f, scheme.inverseOnSurface.alpha, 1e-6f)
+                assertEquals("$label inversePrimary alpha must be 1f", 1f, scheme.inversePrimary.alpha, 1e-6f)
+            }
+        }
+    }
+
+    @Test
     fun dynamicVoidLayoutsFallBackToInk2OutlineAndSynthesizedSurfaceVariant() {
         val voidLayouts = LayoutPacks.ALL.filter { it.useVoidBackground }
         assertTrue("Expected at least one void layout pack", voidLayouts.isNotEmpty())
@@ -724,12 +871,39 @@ class MaterialYouDynamicColorTest {
                         highContrast = highContrast,
                     )
                     val expectedSynthesized = ColorContrast.blend(scheme.background, scheme.surface, 0.45f)
+                    val textFloor = ColorContrast.textFloor(highContrast)
+                    val expectedInverseOnSurface = ColorContrast.bestOnColor(
+                        scheme.onSurface,
+                        scheme.background,
+                        scheme.surface,
+                        textFloor,
+                    )
+                    val expectedInversePrimary = ColorContrast.ensureMinContrast(
+                        scheme.primary,
+                        scheme.onSurface,
+                        textFloor,
+                    )
                     val label = "${testCase.name} × ${layout.key} (highContrast=$highContrast)"
                     assertEquals("$label void outline must fall back to onSurfaceVariant", scheme.onSurfaceVariant, scheme.outline)
                     assertEquals(
                         "$label void surfaceVariant must fall back to synthesized blend",
                         expectedSynthesized,
                         scheme.surfaceVariant,
+                    )
+                    assertEquals(
+                        "$label void inverseSurface must fall back to onSurface",
+                        scheme.onSurface,
+                        scheme.inverseSurface,
+                    )
+                    assertEquals(
+                        "$label void inverseOnSurface must match deterministic void fallback",
+                        expectedInverseOnSurface,
+                        scheme.inverseOnSurface,
+                    )
+                    assertEquals(
+                        "$label void inversePrimary must match deterministic void fallback",
+                        expectedInversePrimary,
+                        scheme.inversePrimary,
                     )
                 }
             }

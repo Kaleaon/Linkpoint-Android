@@ -869,29 +869,42 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
 ): app.linkpoint.viewer.world.shared.GpuMemoryBreakdown {
     reconcileWireframeGpuMemoryAccounting(evictOverflow = false)
     val tex = textures
+    val prim: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = primCache
+    val foliage: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = foliageCache
+    val mesh: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = meshCache
+    val rigged: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = riggedMeshCache
+    val sculpt: BoundedGpuGeometryCache<*, GlesMeshBuffer>? = sculptCache
     val sharedGeometryBytes =
-        primCache.totalEstimatedBytes +
-            foliageCache.totalEstimatedBytes +
-            meshCache.totalEstimatedBytes +
-            riggedMeshCache.totalEstimatedBytes +
-            sculptCache.totalEstimatedBytes
+        (prim?.totalEstimatedBytes ?: 0L) +
+            (foliage?.totalEstimatedBytes ?: 0L) +
+            (mesh?.totalEstimatedBytes ?: 0L) +
+            (rigged?.totalEstimatedBytes ?: 0L) +
+            (sculpt?.totalEstimatedBytes ?: 0L)
+    val legacyBump: GlesLegacyBumpCache? = legacyBumpCache
+    val splitSpec: GlesSplitSpecularCache? = splitSpecularGpuCache
+    val ownedGeom: GlesOwnedGeometryTracker? = ownedDrawnGeometryTracker
+    val waterPrims: GlesWaterPrimRenderer? = waterPrimRenderer
+    val parcelOverlay: GlesParcelOverlayRenderer? = parcelOverlayRenderer
     val physicsOverlay: GlesPhysicsOverlayRenderer? = physicsOverlayRenderer
     val renderMetadataOverlay: GlesRenderMetadataOverlayRenderer? = renderMetadataOverlayRenderer
+    val arrayGhostOverlay: GlesArrayGhostOverlayRenderer? = arrayGhostOverlayRenderer
+    val ubo: GlesUniformBuffers? = uniformBuffers
     return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
         cachedTextureBytes = tex?.textureBytesUsed ?: 0L,
         mediaTextureBytes = tex?.mediaTextureBytesUsed ?: 0L,
-        legacyBumpTextureBytes = legacyBumpCache.estimatedGpuBytes,
+        legacyBumpTextureBytes = legacyBump?.estimatedGpuBytes ?: 0L,
         skyIblTextureBytes = skyIblManager?.estimatedGpuBytes ?: 0L,
-        splitSpecularTextureBytes = splitSpecularGpuCache.estimatedGpuBytes,
+        splitSpecularTextureBytes = splitSpec?.estimatedGpuBytes ?: 0L,
         environmentTextureBytes = envPasses?.estimatedGpuTextureBytes ?: 0L,
         sharedGeometryCacheBytes = sharedGeometryBytes,
-        ownedDrawnGeometryBytes = ownedDrawnGeometryTracker.totalBytes,
+        ownedDrawnGeometryBytes = ownedGeom?.totalBytes ?: 0L,
         environmentGeometryBytes = envPasses?.estimatedGeometryBytes ?: 0L,
-        waterPrimGeometryBytes = waterPrimRenderer.estimatedGeometryBytes,
-        parcelOverlayGeometryBytes = parcelOverlayRenderer.estimatedGeometryBytes,
+        waterPrimGeometryBytes = waterPrims?.estimatedGeometryBytes ?: 0L,
+        parcelOverlayGeometryBytes = parcelOverlay?.estimatedGeometryBytes ?: 0L,
         physicsOverlayGeometryBytes = physicsOverlay?.estimatedGeometryBytes ?: 0L,
         renderMetadataOverlayGeometryBytes = renderMetadataOverlay?.estimatedGeometryBytes ?: 0L,
+        arrayGhostOverlayGeometryBytes = arrayGhostOverlay?.estimatedGeometryBytes ?: 0L,
         hudGeometryBytes = hudPass?.estimatedGeometryBytes ?: 0L,
         postPassGeometryBytes = postBloomPass?.estimatedGeometryBytes ?: 0L,
         shadowTargetBytes = envPasses?.shadowTargetBytes ?: 0L,
@@ -900,6 +913,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
         localProbeTargetBytes = localProbeCapturePass?.allocatedTargetBytes ?: 0L,
         planarMirrorTargetBytes = planarMirrorPass?.allocatedTargetBytes ?: 0L,
         pboStagingBytes = tex?.pboRingBytes ?: 0L,
+        uniformBufferBytes = ubo?.estimatedGpuBytes ?: 0L,
     )
 }
 

@@ -1787,7 +1787,6 @@ internal fun FloaterCaptionButton(
 ) {
     val look = LocalLinkpointLook.current
     val layout = LocalLinkpointLayout.current
-    val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -1901,7 +1900,6 @@ internal fun FloaterCaptionButton(
                                     ?: layout.cornerSmall,
                                 raised = !isPressed,
                                 drawRim = visualBorder == null,
-                                rimColor = cs.outlineVariant,
                                 enabled = enabled,
                             )
 

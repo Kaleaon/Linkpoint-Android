@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,21 +29,44 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.TryOnAttachmentDiffEntry
+import app.linkpoint.core.TryOnAttachmentDiffKind
+import app.linkpoint.core.TryOnComplexitySummary
+import app.linkpoint.core.TryOnOutfitDiff
+import app.linkpoint.core.TryOnOutfitSnapshot
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupContributionResult
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitCategoryFolderNode
+import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.script.ScriptLintDiagnostic
 import app.linkpoint.core.script.ScriptLintReason
 import app.linkpoint.core.script.ScriptLintSeverity
+import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.HopItinerary
+import app.linkpoint.core.tools.HopItineraryStop
+import app.linkpoint.core.tools.HopStopStatus
+import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.viewer.HopItineraryUiState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RegionTrackerUiState
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.TryOnSessionState
+import app.linkpoint.viewer.audio.DocumentAudioPlaybackStatus
+import app.linkpoint.viewer.audio.DocumentAudioReaderState
+import app.linkpoint.viewer.audio.DocumentAudioSourceKind
+import app.linkpoint.viewer.audio.SpokenReadoutEngineStatus
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.GestureSoundboardPack
+import app.linkpoint.viewer.data.GestureSoundboardState
+import app.linkpoint.viewer.data.GroupNotificationRule
 import app.linkpoint.viewer.data.HudToolbarDockEdge
 import app.linkpoint.viewer.data.HudToolbarLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
@@ -886,6 +910,631 @@ class NarrowPhoneRows320dpInvariantComposeRobolectricTest {
             assertTrue(
                 "Expected 'SL' ancestor breadcrumb >= 48dp x 48dp at fontScale=$scale, actual=${slBounds.width}x${slBounds.height}",
                 slBounds.width >= 48.dp && slBounds.height >= 48.dp,
+            )
+        }
+    }
+
+    @Test
+    fun tryOnFloatingBarStacksThreeActionsBelowTitleAt320dp1xAnd2x() {
+        val state = TryOnSessionState(
+            activeDemoName = "Cyberpunk Neon Trenchcoat Demo",
+            triedFolderIds = listOf(UUID.fromString("40000000-0000-4000-8000-000000009701")),
+            baseline = TryOnOutfitSnapshot(
+                capturedAtMs = 1_000L,
+                baseOutfitFolderId = null,
+                cofTargetIds = emptySet(),
+                wearableOrderDescriptions = emptyMap(),
+                wearablesBySlot = emptyMap(),
+                attachmentsByItemId = emptyMap(),
+                totalArcScore = 12_000,
+            ),
+            diff = TryOnOutfitDiff(
+                attachmentDiffs = listOf(
+                    TryOnAttachmentDiffEntry(
+                        pointId = 2,
+                        pointLabel = "Skull",
+                        kind = TryOnAttachmentDiffKind.ADDED,
+                        addedItemId = UUID.fromString("40000000-0000-4000-8000-000000009702"),
+                        addedName = "Neon Visor",
+                        displacedItemId = null,
+                        displacedName = null,
+                        arcDelta = 2_400,
+                    ),
+                ),
+                wearableDiffs = emptyList(),
+                complexity = TryOnComplexitySummary(
+                    baselineArc = 12_000,
+                    currentArc = 14_400,
+                    deltaArc = 2_400,
+                    percentDelta = 20,
+                ),
+            ),
+        )
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+                        TryOnFloatingBar(
+                            state = state,
+                            onExpandDiff = {},
+                            onRevert = {},
+                            onKeep = {},
+                            onKeepAndFile = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val titleBounds = composeRule.onNodeWithTag("try_on_bar_title", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val revertBounds = composeRule.onNodeWithTag("try_on_bar_revert_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val keepBounds = composeRule.onNodeWithTag("try_on_bar_keep_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val keepAndFileBounds = composeRule.onNodeWithTag("try_on_bar_keep_and_file_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertReadableWidth("try_on_bar_title", titleBounds, 1.dp, scale)
+            assertWithinViewport("try_on_bar_title", titleBounds, scale)
+            assertWithinViewport("try_on_bar_revert_button", revertBounds, scale)
+            assertWithinViewport("try_on_bar_keep_button", keepBounds, scale)
+            assertWithinViewport("try_on_bar_keep_and_file_button", keepAndFileBounds, scale)
+            assertTrue(
+                "Expected Revert button (${revertBounds.top}) to stack below title (${titleBounds.bottom}) at fontScale=$scale",
+                revertBounds.top >= titleBounds.bottom - 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun assetBlacklistSoundRowStacksActionsBelowHeadlineAt320dp1xAnd2x() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val soundId = UUID.fromString("00000000-0000-4000-8000-000000009711")
+        val soundName = "Loud Marketplace Airhorn Loop"
+        val added = app.host.derenderPermanent(
+            id = soundId,
+            name = soundName,
+            type = AssetBlacklistType.SOUND,
+        )
+        assertTrue(added)
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        try {
+            composeRule.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        AssetBlacklistScreen(host = app.host)
+                    }
+                }
+            }
+
+            for (scale in testedFontScales) {
+                composeRule.runOnIdle { activeFontScale = scale }
+                composeRule.waitForIdle()
+
+                val titleBounds = composeRule.onNodeWithText(soundName)
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                val playBounds = composeRule.onNodeWithTag("blacklist_play_sound_$soundId")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                    .getUnclippedBoundsInRoot()
+                val copyBounds = composeRule.onNodeWithTag("blacklist_copy_uuid_$soundId")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                    .getUnclippedBoundsInRoot()
+                val restoreBounds = composeRule.onNodeWithTag("blacklist_restore_$soundId")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                    .getUnclippedBoundsInRoot()
+
+                assertReadableWidth("blacklist_sound_headline", titleBounds, 1.dp, scale)
+                assertWithinViewport("blacklist_sound_headline", titleBounds, scale)
+                assertWithinViewport("blacklist_play_sound", playBounds, scale)
+                assertWithinViewport("blacklist_copy_uuid", copyBounds, scale)
+                assertWithinViewport("blacklist_restore", restoreBounds, scale)
+                assertTrue(
+                    "Expected Play button (${playBounds.top}) to stack below sound headline (${titleBounds.bottom}) at fontScale=$scale",
+                    playBounds.top >= titleBounds.bottom - 1.dp,
+                )
+            }
+        } finally {
+            val _ = app.host.removeFromAssetBlacklist(soundId)
+        }
+    }
+
+    @Test
+    fun parcelTextureSelectorRowKeepsTitleReadableAndStacksActionsAt320dp1xAnd2x() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val textureId = UUID.fromString("00000000-0000-4000-8000-000000009721")
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        ParcelTextureSelectorRow(
+                            host = app.host,
+                            label = "Media texture",
+                            textureId = textureId,
+                            canManage = true,
+                            chooseTag = "parcel_media_choose",
+                            clearTag = "parcel_media_clear",
+                            valueTag = "parcel_media_value",
+                            onChoose = {},
+                            onClear = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val valueBounds = composeRule.onNodeWithTag("parcel_media_value")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val chooseBounds = composeRule.onNodeWithTag("parcel_media_choose")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val clearBounds = composeRule.onNodeWithTag("parcel_media_clear")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertReadableWidth("parcel_media_value", valueBounds, 1.dp, scale)
+            assertWithinViewport("parcel_media_value", valueBounds, scale)
+            assertWithinViewport("parcel_media_choose", chooseBounds, scale)
+            assertWithinViewport("parcel_media_clear", clearBounds, scale)
+            assertTrue(
+                "Expected Choose button (${chooseBounds.top}) to stack below texture value (${valueBounds.bottom}) at fontScale=$scale",
+                chooseBounds.top >= valueBounds.bottom - 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun inventoryTexturePreviewDialogStacksFormatChipsBelowFullPermsBadgeAt320dp1x() {
+        verifyInventoryTexturePreviewDialogAt(fontScale = 1.0f)
+    }
+
+    @Test
+    fun inventoryTexturePreviewDialogStacksFormatChipsBelowFullPermsBadgeAt320dp2x() {
+        verifyInventoryTexturePreviewDialogAt(fontScale = 2.0f)
+    }
+
+    private fun verifyInventoryTexturePreviewDialogAt(fontScale: Float) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val folderId = UUID.fromString("00000000-0000-4000-8000-000000009731")
+        val assetId = UUID.fromString("00000000-0000-4000-8000-000000009732")
+        val badgeText = app.getString(R.string.commerce_inv_texture_full_perms_badge)
+        val item = InventoryItem(
+            id = UUID.fromString("00000000-0000-4000-8000-000000009733"),
+            parentId = folderId,
+            name = "Oak Planks Diffuse",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = assetId,
+            ownerMask = InventoryPermissions.PERM_CMT,
+            baseMask = InventoryPermissions.PERM_CMT,
+        )
+        val rgba = byteArrayOf(
+            0, 255.toByte(), 0, 255.toByte(), 0, 0, 255.toByte(), 128.toByte(),
+            255.toByte(), 0, 0, 255.toByte(), 255.toByte(), 255.toByte(), 255.toByte(), 64,
+        )
+        val sampleTexture = TextureData(
+            width = 2,
+            height = 2,
+            hasAlpha = true,
+            levels = listOf(rgba),
+            isTopDown = false,
+        )
+
+        RuntimeEnvironment.setFontScale(fontScale)
+        withInventoryState(app.host.session, InventoryState(items = mapOf(folderId to listOf(item)))) {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryTexturePreviewDialog(
+                        host = app.host,
+                        item = item,
+                        onDismiss = {},
+                        loadTexture = { sampleTexture },
+                        decodeDispatcher = Dispatchers.Main.immediate,
+                    )
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                composeRule.onAllNodes(hasTestTag("texture_preview_format_png"))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+
+            val _ = composeRule.onNodeWithTag("texture_preview_format_tga").performScrollTo()
+            composeRule.waitForIdle()
+
+            val badgeBounds = composeRule.onNodeWithText(badgeText)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val pngBounds = composeRule.onNodeWithTag("texture_preview_format_png")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val tgaBounds = composeRule.onNodeWithTag("texture_preview_format_tga")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertReadableWidth("texture_preview_full_perms_badge", badgeBounds, 1.dp, fontScale)
+            assertWithinViewport("texture_preview_full_perms_badge", badgeBounds, fontScale)
+            assertWithinViewport("texture_preview_format_png", pngBounds, fontScale)
+            assertWithinViewport("texture_preview_format_tga", tgaBounds, fontScale)
+            assertTrue(
+                "Expected format chips (${pngBounds.top}) to stack below full-perms badge (${badgeBounds.bottom}) at fontScale=$fontScale",
+                pngBounds.top >= badgeBounds.bottom - 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun hopItineraryCardStacksActionsBelowTitleAt320dp1xAnd2x() {
+        val tourId = "tour-320dp"
+        val tourName = "Weekend Art Gallery Hop"
+        val tour = HopItinerary(
+            id = tourId,
+            name = tourName,
+            stops = listOf(
+                HopItineraryStop(id = "stop-1", title = "Gallery One", regionName = "ArtSim", status = HopStopStatus.PENDING),
+            ),
+        )
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        HopItineraryPanel(
+                            state = HopItineraryUiState(itineraries = listOf(tour)),
+                            canTeleport = true,
+                            onCreateItinerary = {},
+                            onRenameItinerary = { _, _ -> },
+                            onMoveItinerary = { _, _ -> },
+                            onDuplicateItinerary = {},
+                            onDeleteItinerary = {},
+                            onStartItinerary = {},
+                            onExitItinerary = {},
+                            onToggleStopVisited = { _, _ -> },
+                            onMoveStop = { _, _, _ -> },
+                            onRemoveStop = { _, _ -> },
+                            onTeleportToStop = { _, _ -> },
+                            onImportTour = {},
+                            onStatusMessage = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val titleBounds = composeRule.onNodeWithText(tourName)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val startBounds = composeRule.onNodeWithTag("hop_itinerary_start_$tourId")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val shareBounds = composeRule.onNodeWithTag("hop_itinerary_share_$tourId")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("hop_itinerary_more_$tourId")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertReadableWidth("hop_itinerary_title", titleBounds, 1.dp, scale)
+            assertWithinViewport("hop_itinerary_title", titleBounds, scale)
+            assertWithinViewport("hop_itinerary_start", startBounds, scale)
+            assertWithinViewport("hop_itinerary_share", shareBounds, scale)
+            assertWithinViewport("hop_itinerary_more", moreBounds, scale)
+            assertTrue(
+                "Expected Start Tour (${startBounds.top}) to stack below title (${titleBounds.bottom}) at fontScale=$scale",
+                startBounds.top >= titleBounds.bottom - 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun placesRegionTrackerHeaderAndFooterStackCleanlyAt320dp1xAnd2x() {
+        val item = TrackedRegionItem(
+            entry = TrackedRegionEntry(regionName = "Caledon Oxbridge", customLabel = "Friday Jazz Club"),
+            live = TrackedRegionLiveState(
+                status = RegionTrackerStatus.ONLINE,
+                rating = RegionRatingKind.GENERAL,
+                agents = 38,
+                updatedAtMs = 1_000L,
+            ),
+        )
+        val regionSuffix = "caledon_oxbridge"
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        PlacesRegionTrackerTabContent(
+                            state = RegionTrackerUiState(
+                                items = listOf(item),
+                                sortMode = RegionTrackerSortMode.AGENTS,
+                                isRefreshing = false,
+                                lastRefreshedAtMs = 1_000L,
+                            ),
+                            isConnected = true,
+                            canTeleport = true,
+                            onVisibilityChanged = { _, _ -> },
+                            onRefreshNow = {},
+                            onSelectSortMode = {},
+                            onAddRegion = { _, _ -> TrackRegionResult.ADDED },
+                            onEditLabel = { _, _ -> },
+                            onRemoveRegion = {},
+                            onTeleportRegion = {},
+                            onOpenOnMap = {},
+                            onStatusMessage = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val sortBounds = composeRule.onNodeWithTag("region_tracker_sort_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val refreshStatusBounds = composeRule.onNodeWithTag("region_tracker_refresh_status")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val addBounds = composeRule.onNodeWithTag("region_tracker_add_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val agentsBounds = composeRule.onNodeWithTag("region_tracker_agents_$regionSuffix")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val teleportBounds = composeRule.onNodeWithTag("region_tracker_teleport_$regionSuffix")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertReadableWidth("region_tracker_sort_button", sortBounds, 1.dp, scale)
+            assertWithinViewport("region_tracker_sort_button", sortBounds, scale)
+            assertWithinViewport("region_tracker_add_button", addBounds, scale)
+            assertTrue(
+                "Expected Add button (${addBounds.top}) to stack below refresh status (${refreshStatusBounds.bottom}) at fontScale=$scale",
+                addBounds.top >= refreshStatusBounds.bottom - 1.dp,
+            )
+            assertReadableWidth("region_tracker_agents", agentsBounds, 1.dp, scale)
+            assertWithinViewport("region_tracker_agents", agentsBounds, scale)
+            assertWithinViewport("region_tracker_teleport", teleportBounds, scale)
+            assertTrue(
+                "Expected Teleport button (${teleportBounds.top}) to stack below agents text (${agentsBounds.bottom}) at fontScale=$scale",
+                teleportBounds.top >= agentsBounds.bottom - 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun groupNotificationRulesWeekdayChipsMeet48dpMinTargetAt320dp1xAnd2x() {
+        val initialRule = GroupNotificationRule(
+            quietHours = GroupNotificationRule.DEFAULT_QUIET_HOURS,
+        )
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        GroupNotificationRulesSheetContent(
+                            groupName = "Builders Collective",
+                            initialRule = initialRule,
+                            activeSilenceRule = null,
+                            onSaveRule = {},
+                            onQuickSnooze = {},
+                            onUnmute = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            for (isoDay in 1..7) {
+                val dayBounds = composeRule.onNodeWithTag("group_notif_quiet_day_$isoDay")
+                    .performScrollTo()
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                    .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                    .getUnclippedBoundsInRoot()
+
+                assertWithinViewport("group_notif_quiet_day_$isoDay", dayBounds, scale)
+                assertTrue(
+                    "Expected weekday chip $isoDay >= 48dp x 48dp at fontScale=$scale, actual=${dayBounds.width}x${dayBounds.height}",
+                    dayBounds.width >= 48.dp && dayBounds.height >= 48.dp,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun documentAudioMiniPlayerBarStacksControlsBelowTitleAt320dp1xAnd2x() {
+        val state = DocumentAudioReaderState(
+            documentId = "nc-320dp",
+            title = "Autumn Market Event Schedule",
+            sourceKind = DocumentAudioSourceKind.NOTECARD,
+            status = DocumentAudioPlaybackStatus.PLAYING,
+            engineStatus = SpokenReadoutEngineStatus.READY,
+            paragraphs = listOf("Para 1", "Para 2", "Para 3"),
+            currentParagraphIndex = 1,
+            playbackRate = 1.0f,
+        )
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    DocumentAudioMiniPlayerBar(
+                        state = state,
+                        onPlayPause = {},
+                        onNextParagraph = {},
+                        onClose = {},
+                    )
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val titleBounds = composeRule.onNodeWithTag("document_audio_mini_title", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val playBounds = composeRule.onNodeWithTag("document_audio_mini_play_pause")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val nextBounds = composeRule.onNodeWithTag("document_audio_mini_next")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+            val closeBounds = composeRule.onNodeWithTag("document_audio_mini_close")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertReadableWidth("document_audio_mini_title", titleBounds, 1.dp, scale)
+            assertWithinViewport("document_audio_mini_title", titleBounds, scale)
+            assertWithinViewport("document_audio_mini_play_pause", playBounds, scale)
+            assertWithinViewport("document_audio_mini_next", nextBounds, scale)
+            assertWithinViewport("document_audio_mini_close", closeBounds, scale)
+            assertTrue(
+                "Expected Play/Pause (${playBounds.top}) to stack below mini-player title (${titleBounds.bottom}) at fontScale=$scale",
+                playBounds.top >= titleBounds.bottom - 1.dp,
+            )
+        }
+    }
+
+    @Test
+    fun worldGesturesSoundboardStacksNewPackChipBelowFilterStripAt320dp1xAnd2x() {
+        val gestureId = UUID.fromString("00000000-0000-4000-8000-000000009751")
+        val assetId = UUID.fromString("00000000-0000-4000-8000-000000009752")
+        val gestures = listOf(
+            ActiveGesture(
+                itemId = gestureId,
+                assetId = assetId,
+                name = "Cheer Wave",
+                trigger = "/cheer",
+            ),
+        )
+        val soundboardState = GestureSoundboardState(
+            favoriteIds = listOf(gestureId),
+            packs = listOf(GestureSoundboardPack("club", "Club Pack", listOf(gestureId))),
+        )
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                        WorldGesturesSoundboardView(
+                            activeGestures = gestures,
+                            soundboardState = soundboardState,
+                            gesturesEnabled = true,
+                            onPlayActive = {},
+                            onToggleFavorite = {},
+                            onSetGestureInPack = { _, _, _ -> },
+                            onCreatePack = {},
+                            onDeletePack = {},
+                            onSetTileStyle = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in testedFontScales) {
+            composeRule.runOnIdle { activeFontScale = scale }
+            composeRule.waitForIdle()
+
+            val filterGroupBounds = composeRule.onNodeWithTag("world_gestures_soundboard_filter_group")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val newPackBounds = composeRule.onNodeWithTag("world_gestures_soundboard_new_pack_chip")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(AdaptiveActionBarDefaults.MIN_TOUCH_TARGET)
+                .getUnclippedBoundsInRoot()
+
+            assertReadableWidth("world_gestures_soundboard_filter_group", filterGroupBounds, 200.dp, scale)
+            assertWithinViewport("world_gestures_soundboard_filter_group", filterGroupBounds, scale)
+            assertWithinViewport("world_gestures_soundboard_new_pack_chip", newPackBounds, scale)
+            assertTrue(
+                "Expected New pack chip (${newPackBounds.top}) to stack below filter strip (${filterGroupBounds.bottom}) at fontScale=$scale",
+                newPackBounds.top >= filterGroupBounds.bottom - 1.dp,
             )
         }
     }

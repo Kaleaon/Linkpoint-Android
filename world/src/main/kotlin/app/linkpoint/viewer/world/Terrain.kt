@@ -326,8 +326,17 @@ class TerrainRenderer(
     internal val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
     internal val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
 
-    /** Resident GPU byte estimate for [TerrainRenderer]-owned 4-layer PBR texture arrays. */
-    val estimatedGpuTextureBytes: Long get() = pbrArrayUploader.estimatedGpuBytes
+    /**
+     * Resident GPU byte estimate for [TerrainRenderer]-owned 4-layer PBR texture arrays and the
+     * 256x256 R8 terrain composition texture. Null-safe against `Unsafe.allocateInstance` fixtures.
+     */
+    val estimatedGpuTextureBytes: Long
+        get() {
+            val uploader: TerrainPbrArrayUploader<Texture>? = pbrArrayUploader
+            val arrayBytes = uploader?.estimatedGpuBytes ?: 0L
+            val compBytes = if (composition != null) Heightmap.SIZE.toLong() * Heightmap.SIZE.toLong() else 0L
+            return arrayBytes + compBytes
+        }
 
     /** Resident GPU geometry byte estimate for active terrain chunk buffers. */
     @Volatile var estimatedGeometryBytes: Long = 0L

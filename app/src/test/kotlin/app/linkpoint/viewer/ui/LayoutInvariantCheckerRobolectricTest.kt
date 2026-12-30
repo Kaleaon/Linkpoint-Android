@@ -1384,6 +1384,7 @@ class LayoutInvariantCheckerRobolectricTest {
         )
     }
 
+    @OptIn(ExperimentalRoborazziApi::class)
     @Test
     fun captureAndAssertSurfaceInvariantsTargetsTopmostStackedDialog() {
         composeRule.setContent {
@@ -1435,6 +1436,7 @@ class LayoutInvariantCheckerRobolectricTest {
         }
     }
 
+    @OptIn(ExperimentalRoborazziApi::class)
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun captureAndAssertSurfaceInvariantsForwardsImeBottomDpAndCheckMidWordWrap() {

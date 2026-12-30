@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -199,6 +200,7 @@ internal fun AppearanceTexturePickerDialog(
         title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, slotLabel),
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         confirmButton = {
             ThemedButton(
                 enabled = canEditTextures && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
@@ -236,7 +238,13 @@ internal fun AppearanceTexturePickerDialog(
             }
         },
     ) {
-        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+        val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (!isUnifiedScroll) Modifier.weight(1f, fill = false) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
             if (inventoryTextures.isEmpty()) {
                 LinkpointStateBlock(
                     kind = StateBlockKind.EMPTY,

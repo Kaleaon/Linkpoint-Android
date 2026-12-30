@@ -294,7 +294,7 @@ class All21ShellsRailChromeBudgetContractTest(
                 }
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
-                    baseItemHeight = 48.dp,
+                    baseItemHeight = PIPBOY_RAIL_BASE_ITEM_HEIGHT,
                     baseGap = railBaseGap,
                     verticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp) * 2,
                     baseHeaderHeight = budget.baseHeaderHeight,
