@@ -206,9 +206,14 @@ internal fun DesktopTaskbar(
         null
     }
     val barBorder = when {
-        orbitalAccentBorderColor != null -> state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
-        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand -> null
-        else -> resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
+        orbitalAccentBorderColor != null ->
+            state.look.borderStroke(orbitalAccentBorderColor, width = chromeRuleWidth)
+
+        isGloss || useFrostedGlass || showLcarsSweep || isArtDeco || isCyberpunk || isStargateCommand ->
+            null
+
+        else ->
+            resolveDesktopBarBorder(state.look, cs.outlineVariant, isSharpBevel = isSharpBevel)
     }
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = state.look.shadowPolicy,

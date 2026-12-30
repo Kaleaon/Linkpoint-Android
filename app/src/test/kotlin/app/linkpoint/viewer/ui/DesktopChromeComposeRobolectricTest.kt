@@ -10547,8 +10547,8 @@ class DesktopChromeComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            val menuNode = composeRule.onNodeWithTag("desktop_menu_bar").fetchSemanticsNode()
-            val menuGlass = menuNode
+            val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").fetchSemanticsNode()
+            val menuGlass = menuBarNode
                 .layoutInfo
                 .getModifierInfo()
                 .map { it.modifier }
@@ -10561,22 +10561,21 @@ class DesktopChromeComposeRobolectricTest {
                 .map { it.modifier }
                 .filterIsInstance<ThemedLiquidGlassElement>()
                 .single()
-
             if (pack.navChrome == NavChrome.ORBITAL_HUD) {
                 assertFalse(
-                    "${pack.key} floating capsule menu bar must suppress generic frosted rim when Orbital accent border is active",
+                    "${pack.key} floating capsule menu bar must suppress generic frosted rim when Orbital accent border is drawn",
                     menuGlass.drawRim,
                 )
                 assertFalse(
-                    "${pack.key} floating capsule taskbar must suppress generic frosted rim when Orbital accent border is active",
+                    "${pack.key} floating capsule taskbar must suppress generic frosted rim when Orbital accent border is drawn",
                     taskbarGlass.drawRim,
                 )
                 assertTrue(
-                    "${pack.key} floating capsule menu bar must render 4-sided Orbital accent border",
-                    menuNode.observedBorders().isNotEmpty(),
+                    "${pack.key} floating capsule menu bar must render its explicit Orbital BorderModifierNodeElement",
+                    menuBarNode.observedBorders().isNotEmpty(),
                 )
                 assertTrue(
-                    "${pack.key} floating capsule taskbar must render 4-sided Orbital accent border",
+                    "${pack.key} floating capsule taskbar must render its explicit Orbital BorderModifierNodeElement",
                     taskbarNode.observedBorders().isNotEmpty(),
                 )
             } else {
@@ -10596,13 +10595,14 @@ class DesktopChromeComposeRobolectricTest {
     }
 
     @Test
-    fun orbitalHudDesktopBars_renderAccentBorderAndMenuBeaconAcrossGlassAndHighContrastModes() {
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun orbitalHudDesktopBars_renderAccentBorderAndBeaconAcrossGlassAndHighContrastModes() {
         var currentPack by mutableStateOf(LayoutPacks.ORBITAL)
         var currentPaletteKey by mutableStateOf("orbital_dark")
         var glassEnabled by mutableStateOf(true)
         var highContrast by mutableStateOf(false)
-        var capturedColorScheme: ColorScheme? = null
-        var capturedLook: ResolvedLook? = null
+        var capturedColorScheme by mutableStateOf<ColorScheme?>(null)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -10613,7 +10613,7 @@ class DesktopChromeComposeRobolectricTest {
             ) {
                 capturedColorScheme = MaterialTheme.colorScheme
                 capturedLook = LocalLinkpointLook.current
-                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                Box(Modifier.size(width = 1440.dp, height = 900.dp)) {
                     LinkpointNavChromeShell(
                         navChrome = currentPack.navChrome,
                         state = makeDesktopState(
@@ -10621,11 +10621,12 @@ class DesktopChromeComposeRobolectricTest {
                             desktopChrome = DesktopChromeState(
                                 enabled = true,
                                 clockText = "14:25",
+                                floaters = defaultDesktopFloaters(),
                                 dockButtons = defaultDesktopDockButtons(),
                             ),
                         ),
                     ) {
-                        Text("Orbital Desktop Body")
+                        Box(Modifier.fillMaxSize())
                     }
                 }
             }
@@ -10636,59 +10637,22 @@ class DesktopChromeComposeRobolectricTest {
             Triple("glass-off", false, false),
             Triple("high-contrast", true, true),
         )
-        for ((modeLabel, useGlass, useHighContrast) in orbitalModes) {
-            composeRule.runOnUiThread {
+        for ((modeLabel, modeGlass, modeHighContrast) in orbitalModes) {
+            composeRule.runOnIdle {
                 currentPack = LayoutPacks.ORBITAL
                 currentPaletteKey = "orbital_dark"
-                glassEnabled = useGlass
-                highContrast = useHighContrast
+                glassEnabled = modeGlass
+                highContrast = modeHighContrast
             }
             composeRule.waitForIdle()
 
-            val cs = requireNotNull(capturedColorScheme) { "Expected captured ColorScheme in $modeLabel" }
-            val look = requireNotNull(capturedLook) { "Expected captured ResolvedLook in $modeLabel" }
-            val expectedColor = resolveOrbitalCapsuleBorderColor(cs, highContrast = useHighContrast)
+            val cs = requireNotNull(capturedColorScheme)
+            val look = requireNotNull(capturedLook)
+            val expectedColor = resolveOrbitalCapsuleBorderColor(cs, highContrast = look.highContrast)
             val expectedStroke = look.borderStroke(
-                expectedColor,
+                color = expectedColor,
                 width = resolveShellRuleWidth(LayoutPacks.ORBITAL.borderWidth),
             )
-
-            val menuNode = composeRule.onNodeWithTag("desktop_menu_bar")
-                .assertIsDisplayed()
-                .fetchSemanticsNode()
-            val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar")
-                .assertIsDisplayed()
-                .fetchSemanticsNode()
-
-            val menuBorders = menuNode.observedBorders()
-            val taskbarBorders = taskbarNode.observedBorders()
-            assertTrue(
-                "ORBITAL_HUD ($modeLabel) DesktopMenuBar must render BorderModifierNodeElement with $expectedStroke; found $menuBorders",
-                menuBorders.any { it.color == expectedColor && it.width == expectedStroke.width },
-            )
-            assertTrue(
-                "ORBITAL_HUD ($modeLabel) DesktopTaskbar must render BorderModifierNodeElement with $expectedStroke; found $taskbarBorders",
-                taskbarBorders.any { it.color == expectedColor && it.width == expectedStroke.width },
-            )
-
-            if (useGlass && !useHighContrast) {
-                val menuGlass = menuNode.layoutInfo.getModifierInfo()
-                    .map { it.modifier }
-                    .filterIsInstance<ThemedLiquidGlassElement>()
-                    .single()
-                val taskbarGlass = taskbarNode.layoutInfo.getModifierInfo()
-                    .map { it.modifier }
-                    .filterIsInstance<ThemedLiquidGlassElement>()
-                    .single()
-                assertFalse(
-                    "ORBITAL_HUD ($modeLabel) DesktopMenuBar must suppress drawRim when Orbital accent border is drawn",
-                    menuGlass.drawRim,
-                )
-                assertFalse(
-                    "ORBITAL_HUD ($modeLabel) DesktopTaskbar must suppress drawRim when Orbital accent border is drawn",
-                    taskbarGlass.drawRim,
-                )
-            }
 
             val beaconBounds = composeRule.onNodeWithTag("desktop_menu_bar_orbital_beacon")
                 .assertIsDisplayed()
@@ -10705,6 +10669,19 @@ class DesktopChromeComposeRobolectricTest {
                 beaconBounds.height.value,
                 0.5f,
             )
+
+            val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed().fetchSemanticsNode()
+            val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed().fetchSemanticsNode()
+            val menuBorder = menuBarNode.observedBorders().singleOrNull()
+            val taskbarBorder = taskbarNode.observedBorders().singleOrNull()
+
+            assertNotNull("ORBITAL_HUD ($modeLabel) menu bar must render BorderModifierNodeElement", menuBorder)
+            assertNotNull("ORBITAL_HUD ($modeLabel) taskbar must render BorderModifierNodeElement", taskbarBorder)
+            assertEquals("ORBITAL_HUD ($modeLabel) menu bar border color", expectedColor, menuBorder?.color)
+            assertEquals("ORBITAL_HUD ($modeLabel) taskbar border color", expectedColor, taskbarBorder?.color)
+            assertEquals("ORBITAL_HUD ($modeLabel) menu bar border width", expectedStroke.width, menuBorder?.width)
+            assertEquals("ORBITAL_HUD ($modeLabel) taskbar border width", expectedStroke.width, taskbarBorder?.width)
+
             val menuBounds = composeRule.onNodeWithTag("desktop_menu_bar").getUnclippedBoundsInRoot()
             val expectedMenuClearance = LookResolver.resolveCapsuleEndcapHorizontalInset(
                 barHeight = menuBounds.height,
@@ -10714,40 +10691,9 @@ class DesktopChromeComposeRobolectricTest {
                 "ORBITAL_HUD ($modeLabel) beacon (${beaconBounds.left}) must clear left semicircular endcap (${menuBounds.left} + $expectedMenuClearance)",
                 beaconBounds.left - menuBounds.left >= expectedMenuClearance - 0.5.dp,
             )
-        }
 
-        val liquidGlassModes = listOf(
-            "frosted" to true,
-            "glass-off" to false,
-        )
-        for ((modeLabel, useGlass) in liquidGlassModes) {
-            composeRule.runOnUiThread {
-                currentPack = LayoutPacks.LIQUID_GLASS
-                currentPaletteKey = "liquid_glass"
-                glassEnabled = useGlass
-                highContrast = false
-            }
-            composeRule.waitForIdle()
-
-            composeRule.onNodeWithTag("desktop_menu_bar_orbital_beacon").assertDoesNotExist()
-
-            val cs = requireNotNull(capturedColorScheme) { "Expected captured ColorScheme in LIQUID_GLASS ($modeLabel)" }
-            val orbitalColor = resolveOrbitalCapsuleBorderColor(cs, highContrast = false)
-            val menuNode = composeRule.onNodeWithTag("desktop_menu_bar").fetchSemanticsNode()
-            val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").fetchSemanticsNode()
-            val menuBorders = menuNode.observedBorders()
-            val taskbarBorders = taskbarNode.observedBorders()
-
-            if (useGlass) {
-                assertTrue(
-                    "LIQUID_GLASS (frosted) DesktopMenuBar must not render BorderModifierNodeElement; found $menuBorders",
-                    menuBorders.isEmpty(),
-                )
-                assertTrue(
-                    "LIQUID_GLASS (frosted) DesktopTaskbar must not render BorderModifierNodeElement; found $taskbarBorders",
-                    taskbarBorders.isEmpty(),
-                )
-                val menuGlass = menuNode.layoutInfo.getModifierInfo()
+            if (modeGlass && !modeHighContrast) {
+                val menuGlass = menuBarNode.layoutInfo.getModifierInfo()
                     .map { it.modifier }
                     .filterIsInstance<ThemedLiquidGlassElement>()
                     .single()
@@ -10755,15 +10701,64 @@ class DesktopChromeComposeRobolectricTest {
                     .map { it.modifier }
                     .filterIsInstance<ThemedLiquidGlassElement>()
                     .single()
-                assertTrue("LIQUID_GLASS (frosted) DesktopMenuBar must keep drawRim = true", menuGlass.drawRim)
-                assertTrue("LIQUID_GLASS (frosted) DesktopTaskbar must keep drawRim = true", taskbarGlass.drawRim)
+                assertFalse("ORBITAL_HUD ($modeLabel) menu bar must suppress generic glass rim", menuGlass.drawRim)
+                assertFalse("ORBITAL_HUD ($modeLabel) taskbar must suppress generic glass rim", taskbarGlass.drawRim)
+            }
+        }
+
+        val liquidGlassModes = listOf(
+            "frosted" to true,
+            "glass-off" to false,
+        )
+        for ((modeLabel, modeGlass) in liquidGlassModes) {
+            composeRule.runOnIdle {
+                currentPack = LayoutPacks.LIQUID_GLASS
+                currentPaletteKey = "liquid_glass"
+                glassEnabled = modeGlass
+                highContrast = false
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("desktop_menu_bar_orbital_beacon").assertDoesNotExist()
+            val cs = requireNotNull(capturedColorScheme)
+            val orbitalColor = resolveOrbitalCapsuleBorderColor(cs, highContrast = false)
+            val liquidMenuNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed().fetchSemanticsNode()
+            val liquidTaskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed().fetchSemanticsNode()
+            val menuBorders = liquidMenuNode.observedBorders()
+            val taskbarBorders = liquidTaskbarNode.observedBorders()
+
+            if (modeGlass) {
+                assertTrue(
+                    "LIQUID_GLASS (frosted) menu bar must not render Orbital BorderModifierNodeElement under frosted glass",
+                    menuBorders.isEmpty(),
+                )
+                assertTrue(
+                    "LIQUID_GLASS (frosted) taskbar must not render Orbital BorderModifierNodeElement under frosted glass",
+                    taskbarBorders.isEmpty(),
+                )
+                assertTrue(
+                    "LIQUID_GLASS (frosted) menu bar must retain generic frosted rim",
+                    liquidMenuNode.layoutInfo.getModifierInfo()
+                        .map { it.modifier }
+                        .filterIsInstance<ThemedLiquidGlassElement>()
+                        .single()
+                        .drawRim,
+                )
+                assertTrue(
+                    "LIQUID_GLASS (frosted) taskbar must retain generic frosted rim",
+                    liquidTaskbarNode.layoutInfo.getModifierInfo()
+                        .map { it.modifier }
+                        .filterIsInstance<ThemedLiquidGlassElement>()
+                        .single()
+                        .drawRim,
+                )
             } else {
                 assertFalse(
-                    "LIQUID_GLASS (glass-off) DesktopMenuBar must not use Orbital accent border color ($orbitalColor); found $menuBorders",
+                    "LIQUID_GLASS ($modeLabel) menu bar must not use Orbital accent border color ($orbitalColor); found $menuBorders",
                     menuBorders.any { it.color == orbitalColor },
                 )
                 assertFalse(
-                    "LIQUID_GLASS (glass-off) DesktopTaskbar must not use Orbital accent border color ($orbitalColor); found $taskbarBorders",
+                    "LIQUID_GLASS ($modeLabel) taskbar must not use Orbital accent border color ($orbitalColor); found $taskbarBorders",
                     taskbarBorders.any { it.color == orbitalColor },
                 )
             }
