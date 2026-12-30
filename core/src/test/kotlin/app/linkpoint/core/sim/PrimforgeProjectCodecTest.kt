@@ -36,6 +36,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -451,6 +452,7 @@ class PrimforgeProjectCodecTest {
         val creatorId = UUID.fromString("10000000-0000-4000-8000-000000000201")
         val ownerId = UUID.fromString("10000000-0000-4000-8000-000000000202")
         val groupId = UUID.fromString("10000000-0000-4000-8000-000000000203")
+        val lastOwnerId = UUID.fromString("10000000-0000-4000-8000-000000000204")
         val scriptItemId = UUID.fromString("10000000-0000-4000-8000-000000000301")
         val scriptAssetId = UUID.fromString("10000000-0000-4000-8000-000000000302")
         val overrideTexId = UUID.fromString("10000000-0000-4000-8000-000000000401")
@@ -460,7 +462,7 @@ class PrimforgeProjectCodecTest {
             creatorId = creatorId,
             ownerId = ownerId,
             groupId = groupId,
-            lastOwnerId = creatorId,
+            lastOwnerId = lastOwnerId,
             baseMask = InventoryPermissions.PERM_ALL,
             ownerMask = InventoryPermissions.PERM_ALL,
             groupMask = InventoryPermissions.PERM_COPY,
@@ -472,6 +474,7 @@ class PrimforgeProjectCodecTest {
             description = "Interactive display prim",
             touchName = "Open Menu",
             sitName = "Inspect",
+            creationDate = 1_735_689_600_123L,
         )
         val taskInventory = listOf(
             TaskInventoryItem(
@@ -490,6 +493,12 @@ class PrimforgeProjectCodecTest {
                 groupMask = InventoryPermissions.PERM_COPY,
                 everyoneMask = 0L,
                 groupId = groupId,
+                creatorId = creatorId,
+                lastOwnerId = lastOwnerId,
+                saleType = 2,
+                salePrice = 125,
+                creationDate = 1_735_689_500,
+                groupOwned = true,
             ),
         )
         val mediaEntries = listOf(
@@ -1545,6 +1554,215 @@ class PrimforgeProjectCodecTest {
         assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(anisotropyStrength = 0.75f)))
         assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(attenuationDistance = 1.0f)))
         assertFalse(PrimforgeProjectCodec.materialsEqual(base, base.copy(attenuationColor = floatArrayOf(0.9f, 0.6f, 0.9f))))
+    }
+
+    @Test
+    fun encodeDecodePrimJsonAndJournalReplayPreserveInspectCreationDateAndTaskInventoryProvenance() {
+        val objId = UUID.fromString("11000000-0000-4000-8000-000000000101")
+        val creatorId = UUID.fromString("11000000-0000-4000-8000-000000000201")
+        val ownerId = UUID.fromString("11000000-0000-4000-8000-000000000202")
+        val groupId = UUID.fromString("11000000-0000-4000-8000-000000000203")
+        val lastOwnerId = UUID.fromString("11000000-0000-4000-8000-000000000204")
+        val itemId = UUID.fromString("11000000-0000-4000-8000-000000000301")
+        val assetId = UUID.fromString("11000000-0000-4000-8000-000000000302")
+
+        val prim = LocalScenePrim(
+            localId = 404L,
+            name = "Journaled Vendor",
+            x = 128f,
+            y = 128f,
+            z = 30f,
+            sx = 1f,
+            sy = 1f,
+            sz = 2f,
+            fullId = objId,
+            inspectInfo = ObjectInspectInfo(
+                objectId = objId,
+                creatorId = creatorId,
+                ownerId = ownerId,
+                groupId = groupId,
+                lastOwnerId = lastOwnerId,
+                name = "Journaled Vendor",
+                creationDate = 1_735_700_000_987L,
+            ),
+            taskInventory = listOf(
+                TaskInventoryItem(
+                    itemId = itemId,
+                    parentId = objId,
+                    assetId = assetId,
+                    name = "Vendor.lsl",
+                    description = "Handles sales",
+                    assetType = 10,
+                    invType = 10,
+                    ownerId = ownerId,
+                    groupId = groupId,
+                    creatorId = creatorId,
+                    lastOwnerId = lastOwnerId,
+                    saleType = 3,
+                    salePrice = 499,
+                    creationDate = 1_735_699_999,
+                    groupOwned = true,
+                ),
+            ),
+        )
+
+        val encoded = PrimforgeProjectCodec.encodePrimJson(prim)
+        val decoded = PrimforgeProjectCodec.decodePrimJson(encoded)
+        assertEquals(prim, decoded)
+
+        val replayed = StudioProjectStore.replayJournalEntries(
+            project = PrimforgeProject(
+                manifest = PfsManifest(projectName = "Journal Replay"),
+                regionName = "Journal Region",
+                prims = emptyList(),
+            ),
+            entries = listOf(
+                StudioJournalEntry(
+                    sequence = 1L,
+                    localId = prim.localId,
+                    editKind = "CREATE",
+                    beforeJson = "",
+                    afterJson = encoded,
+                    sessionId = "session-1",
+                ),
+            ),
+        )
+        val replayedPrim = replayed.project?.prims?.single()
+        assertEquals(prim, replayedPrim)
+        assertEquals(1_735_700_000_987L, replayedPrim?.inspectInfo?.creationDate)
+        val replayedItem = replayedPrim?.taskInventory?.single()
+        assertEquals(creatorId, replayedItem?.creatorId)
+        assertEquals(lastOwnerId, replayedItem?.lastOwnerId)
+        assertEquals(3, replayedItem?.saleType)
+        assertEquals(499, replayedItem?.salePrice)
+        assertEquals(1_735_699_999, replayedItem?.creationDate)
+        assertEquals(true, replayedItem?.groupOwned)
+    }
+
+    @Test
+    fun legacySchemasV2ThroughV4MissingNewInspectAndTaskInventoryFieldsDefaultCleanly() {
+        val objId = "12000000-0000-4000-8000-000000000101"
+        val ownerId = "12000000-0000-4000-8000-000000000202"
+        val itemId = "12000000-0000-4000-8000-000000000301"
+        val legacyPrimJson = """
+            {
+              "localId": 77,
+              "fullId": "$objId",
+              "name": "Legacy Prim",
+              "position": { "x": 10.0, "y": 20.0, "z": 30.0 },
+              "scale": { "x": 1.0, "y": 1.0, "z": 1.0 },
+              "inspectInfo": {
+                "objectId": "$objId",
+                "ownerId": "$ownerId",
+                "name": "Legacy Prim"
+              },
+              "taskInventory": [
+                {
+                  "itemId": "$itemId",
+                  "parentId": "$objId",
+                  "name": "LegacyScript.lsl",
+                  "description": "Pre-provenance item",
+                  "assetType": 10,
+                  "invType": 10,
+                  "ownerId": "$ownerId"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        // Legacy journal payload without the new keys decodes cleanly with model defaults.
+        val decodedJournalPrim = PrimforgeProjectCodec.decodePrimJson(legacyPrimJson)
+        assertEquals(0L, decodedJournalPrim?.inspectInfo?.creationDate)
+        val decodedJournalItem = decodedJournalPrim?.taskInventory?.single()
+        assertNull(decodedJournalItem?.creatorId)
+        assertNull(decodedJournalItem?.lastOwnerId)
+        assertEquals(0, decodedJournalItem?.saleType)
+        assertEquals(0, decodedJournalItem?.salePrice)
+        assertEquals(0, decodedJournalItem?.creationDate)
+        assertEquals(false, decodedJournalItem?.groupOwned)
+
+        // Legacy v2, v3, and v4 .pfs archives without the new keys migrate/load cleanly with defaults.
+        for (version in 2..4) {
+            val manifest = """
+                {
+                  "schemaVersion": $version,
+                  "createdAtUtc": "2026-06-01T00:00:00Z",
+                  "updatedAtUtc": "2026-06-01T00:00:00Z",
+                  "generatorVersion": "Linkpoint-Android/1.0",
+                  "projectId": "12000000-0000-4000-8000-00000000000$version",
+                  "projectName": "Legacy V$version",
+                  "assetIndex": {}
+                }
+            """.trimIndent()
+            val scene = """{"regionName":"Legacy Region","prims":[$legacyPrimJson]}"""
+            val zip = buildZip(
+                PrimforgeProjectCodec.MANIFEST_ENTRY to manifest.toByteArray(Charsets.UTF_8),
+                PrimforgeProjectCodec.SCENE_ENTRY to scene.toByteArray(Charsets.UTF_8),
+            )
+            val imported = PrimforgeProjectCodec.read(ByteArrayInputStream(zip))
+            assertEquals(PrimforgeProjectCodec.CURRENT_SCHEMA_VERSION, imported.project.manifest.schemaVersion)
+            val prim = imported.project.prims.single()
+            assertEquals(0L, prim.inspectInfo?.creationDate)
+            val item = prim.taskInventory.single()
+            assertNull(item.creatorId)
+            assertNull(item.lastOwnerId)
+            assertEquals(0, item.saleType)
+            assertEquals(0, item.salePrice)
+            assertEquals(0, item.creationDate)
+            assertFalse(item.groupOwned)
+        }
+    }
+
+    @Test
+    fun invalidTaskInventoryCreatorIdAndLastOwnerIdRejectArchiveImportAndReturnNullOnPrimJsonDecode() {
+        val objId = "13000000-0000-4000-8000-000000000101"
+        val itemId = "13000000-0000-4000-8000-000000000301"
+        val manifest = """
+            {
+              "schemaVersion": 4,
+              "createdAtUtc": "2026-06-01T00:00:00Z",
+              "updatedAtUtc": "2026-06-01T00:00:00Z",
+              "generatorVersion": "Linkpoint-Android/1.0",
+              "projectId": "13000000-0000-4000-8000-000000000001",
+              "projectName": "Invalid UUID Project",
+              "assetIndex": {}
+            }
+        """.trimIndent()
+
+        for (badField in listOf("creatorId", "lastOwnerId")) {
+            val badPrimJson = """
+                {
+                  "localId": 88,
+                  "fullId": "$objId",
+                  "name": "Corrupt Task Inventory Prim",
+                  "position": { "x": 1.0, "y": 2.0, "z": 3.0 },
+                  "scale": { "x": 1.0, "y": 1.0, "z": 1.0 },
+                  "taskInventory": [
+                    {
+                      "itemId": "$itemId",
+                      "parentId": "$objId",
+                      "name": "BadScript.lsl",
+                      "assetType": 10,
+                      "invType": 10,
+                      "$badField": "not-a-valid-uuid"
+                    }
+                  ]
+                }
+            """.trimIndent()
+
+            assertNull(
+                "Expected decodePrimJson to return null for invalid $badField",
+                PrimforgeProjectCodec.decodePrimJson(badPrimJson),
+            )
+
+            val badZip = buildZip(
+                PrimforgeProjectCodec.MANIFEST_ENTRY to manifest.toByteArray(Charsets.UTF_8),
+                PrimforgeProjectCodec.SCENE_ENTRY to """{"regionName":"Bad Region","prims":[$badPrimJson]}""".toByteArray(Charsets.UTF_8),
+            )
+            assertThrowsIllegalArgument("Expected archive import to reject invalid $badField") {
+                val _ = PrimforgeProjectCodec.read(ByteArrayInputStream(badZip))
+            }
+        }
     }
 
     private fun buildZip(vararg entries: Pair<String, ByteArray>): ByteArray {

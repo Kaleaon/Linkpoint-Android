@@ -1088,6 +1088,7 @@ object PrimforgeProjectCodec {
         description = info.description,
         touchName = info.touchName,
         sitName = info.sitName,
+        creationDate = info.creationDate,
     )
 
     private fun dtoToInspectInfo(dto: PfsObjectInspectInfoDto): ObjectInspectInfo = ObjectInspectInfo(
@@ -1107,6 +1108,7 @@ object PrimforgeProjectCodec {
         description = dto.description,
         touchName = dto.touchName,
         sitName = dto.sitName,
+        creationDate = dto.creationDate,
     )
 
     private fun taskInventoryItemToDto(item: TaskInventoryItem): PfsTaskInventoryItemDto = PfsTaskInventoryItemDto(
@@ -1125,6 +1127,12 @@ object PrimforgeProjectCodec {
         groupMask = item.groupMask,
         everyoneMask = item.everyoneMask,
         groupId = item.groupId?.toString(),
+        creatorId = item.creatorId?.toString(),
+        lastOwnerId = item.lastOwnerId?.toString(),
+        saleType = item.saleType,
+        salePrice = item.salePrice,
+        creationDate = item.creationDate,
+        groupOwned = item.groupOwned,
     )
 
     private fun dtoToTaskInventoryItem(dto: PfsTaskInventoryItemDto): TaskInventoryItem = TaskInventoryItem(
@@ -1143,6 +1151,12 @@ object PrimforgeProjectCodec {
         groupMask = dto.groupMask,
         everyoneMask = dto.everyoneMask,
         groupId = dto.groupId?.let { parseUuidOrThrow(it, "prim.taskInventory.groupId") },
+        creatorId = dto.creatorId?.let { parseUuidOrThrow(it, "prim.taskInventory.creatorId") },
+        lastOwnerId = dto.lastOwnerId?.let { parseUuidOrThrow(it, "prim.taskInventory.lastOwnerId") },
+        saleType = dto.saleType,
+        salePrice = dto.salePrice,
+        creationDate = dto.creationDate,
+        groupOwned = dto.groupOwned,
     )
 
     private fun materialOverrideToDto(override: MaterialOverride): PfsMaterialOverrideDto = PfsMaterialOverrideDto(
@@ -1556,6 +1570,7 @@ internal data class PfsObjectInspectInfoDto(
     val description: String = "",
     val touchName: String = "",
     val sitName: String = "",
+    val creationDate: Long = 0L,
 )
 
 @Serializable
@@ -1575,6 +1590,12 @@ internal data class PfsTaskInventoryItemDto(
     val groupMask: Long = 0L,
     val everyoneMask: Long = 0L,
     val groupId: String? = null,
+    val creatorId: String? = null,
+    val lastOwnerId: String? = null,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+    val creationDate: Int = 0,
+    val groupOwned: Boolean = false,
 )
 
 @Serializable
