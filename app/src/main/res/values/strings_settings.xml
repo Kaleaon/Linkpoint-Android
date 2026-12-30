@@ -883,6 +883,7 @@
     <string name="settings_cache_shared_filamat_cache_label">Compiled Shader Materials</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Gesture Soundboard</string>
     <string name="settings_cache_shared_hop_itineraries_label">Hop Itineraries</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Hypergrid Passport</string>
     <string name="settings_cache_shared_inbound_shares_label">Inbound Shared Images</string>
     <string name="settings_cache_shared_inventory_item_tags_label">Inventory Item Tags</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">Inventory Smart Collections</string>

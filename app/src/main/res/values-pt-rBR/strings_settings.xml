@@ -903,6 +903,7 @@
     <string name="settings_cache_shared_filamat_cache_label">Materiais de shader compilados</string>
     <string name="settings_cache_shared_gesture_soundboard_label">Painel de gestos</string>
     <string name="settings_cache_shared_hop_itineraries_label">Itinerários de salto</string>
+    <string name="settings_cache_shared_hypergrid_passport_label">Passaporte Hypergrid</string>
     <string name="settings_cache_shared_inbound_shares_label">Imagens compartilhadas recebidas</string>
     <string name="settings_cache_shared_inventory_item_tags_label">Etiquetas de itens do inventário</string>
     <string name="settings_cache_shared_inventory_smart_collections_label">Coleções inteligentes do inventário</string>
