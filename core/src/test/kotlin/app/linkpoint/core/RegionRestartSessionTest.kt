@@ -19,11 +19,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 class RegionRestartSessionTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
     private fun scope() = liveIoTestScope()

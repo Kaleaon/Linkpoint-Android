@@ -5,6 +5,7 @@ import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
+import app.linkpoint.core.cache.ExternalStorageReclaimPolicy
 import app.linkpoint.core.cache.ExternalStorageSnapshot
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeReason
@@ -53,6 +54,7 @@ class ExternalStorageGovernanceTest {
                         contributorBytesCalls.incrementAndGet()
                         12L * AssetCacheManager.BYTES_PER_MIB
                     },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
@@ -61,6 +63,7 @@ class ExternalStorageGovernanceTest {
                         contributorBytesCalls.incrementAndGet()
                         30L * AssetCacheManager.BYTES_PER_MIB
                     },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
             ),
         )
@@ -99,6 +102,7 @@ class ExternalStorageGovernanceTest {
                             GridCacheKey.fromGrid(Grid.OSGRID) to 4L * AssetCacheManager.BYTES_PER_MIB,
                         )
                     },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
             ),
         )
@@ -125,11 +129,13 @@ class ExternalStorageGovernanceTest {
                     id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                     purgePriority = 0,
                     bytesUsedProvider = { webViewBytes.get() },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
                     purgePriority = 1,
                     bytesUsedProvider = { mlKitBytes.get() },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
             ),
         )
@@ -173,11 +179,13 @@ class ExternalStorageGovernanceTest {
                     purgePriority = 0,
                     bytesUsedProvider = { sharedWebViewOverhead.get() },
                     perGridBytesProvider = { LinkedHashMap(perGridWebView) },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
                     purgePriority = 1,
                     bytesUsedProvider = { mlKitBytes.get() },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
             ),
         )
@@ -470,6 +478,7 @@ class ExternalStorageGovernanceTest {
                     id = AssetCacheManager.CONTRIBUTOR_WEBVIEW_PROFILES,
                     purgePriority = 0,
                     snapshotProvider = { error("boom") },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
@@ -480,6 +489,7 @@ class ExternalStorageGovernanceTest {
                             perGridBytes = mapOf(agniKey to -1024L),
                         )
                     },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
             ),
         )
@@ -517,18 +527,21 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_TRANSLATION_MODELS,
                     purgePriority = 1,
                     bytesUsedProvider = { 30L * mib },
                     clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_FILAMAT_CACHE,
                     purgePriority = 2,
                     bytesUsedProvider = { 6L * mib },
                     clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_OUTFIT_LOOKBOOK,
@@ -540,12 +553,14 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_BUG_REPORTS,
                     purgePriority = 4,
                     bytesUsedProvider = { 5L * mib },
                     clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_CHAT_LOGS,
@@ -559,12 +574,14 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 ExternalStorageContributor(
                     id = AssetCacheManager.CONTRIBUTOR_APPSEARCH_INDEX,
                     purgePriority = 6,
                     bytesUsedProvider = { 3L * mib },
                     clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
             ),
         )
@@ -1179,6 +1196,7 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 // Explicit partial shared reclaimable (e.g. ML Kit: 3 packs total, 1 pack evictable).
                 ExternalStorageContributor(
@@ -1191,6 +1209,7 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 // Null sharedReclaimableBytes falls back to clearLifecycle (CLEARED_ON_ALL_GRIDS_CLEAR -> full reclaimable).
                 ExternalStorageContributor(
@@ -1203,6 +1222,7 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 // Null sharedReclaimableBytes falls back to clearLifecycle (PRESERVED_ON_MANUAL_CLEAR -> full preserved).
                 ExternalStorageContributor(
@@ -1215,6 +1235,7 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 // Explicit value exceeding sharedBytes clamps to sharedBytes (0 preserved).
                 ExternalStorageContributor(
@@ -1227,6 +1248,7 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
                 // Explicit negative value clamps to 0L (full sharedBytes preserved).
                 ExternalStorageContributor(
@@ -1239,6 +1261,7 @@ class ExternalStorageGovernanceTest {
                         )
                     },
                     clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_ALL_GRIDS_CLEAR,
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("test overview accounting"),
                 ),
             ),
         )
@@ -1259,5 +1282,61 @@ class ExternalStorageGovernanceTest {
         assertEquals(expectedAllGrids, ov.allGridsReclaimableBytes)
         assertEquals(expectedAllGrids + expectedSharedReclaimable, ov.clearAllReclaimableBytes)
         assertEquals(expectedAllGrids + expectedSharedTotal, ov.enforcedGlobalBytesUsed)
+    }
+
+    @Test
+    fun exemptReclaimPolicyRejectsBlankReasonAndSkipsTier4WhileReclaimableRuns() {
+        var blankRejected = false
+        try {
+            val _ = ExternalStorageReclaimPolicy.Exempt("   ")
+        } catch (_: IllegalArgumentException) {
+            blankRejected = true
+        }
+        assertTrue("Blank exemption reason must fail fast", blankRejected)
+
+        val reclaimableCalls = AtomicInteger(0)
+        val reclaimableBytes = AtomicLong(128L * 1024L)
+        val manager = AssetCacheManager(
+            initialRootDir = File(tempRoot, "reclaim-policy-contract"),
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialPolicy = DiskSpacePolicy(
+                minFreeDiskBytes = 10L * AssetCacheManager.BYTES_PER_MIB,
+                autoPurgeEnabled = true,
+            ),
+            freeSpaceProvider = { 1L * AssetCacheManager.BYTES_PER_MIB },
+            initialGridKey = GridCacheKey.fromGrid(Grid.AGNI),
+            externalStorageContributors = listOf(
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_SNAPSHOT_JOURNAL_INDEX,
+                    purgePriority = 1,
+                    bytesUsedProvider = { 16L * 1024L },
+                    reclaimPolicy = ExternalStorageReclaimPolicy.Exempt("metadata index only"),
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+                ExternalStorageContributor(
+                    id = AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER,
+                    purgePriority = 2,
+                    bytesUsedProvider = { reclaimableBytes.get() },
+                    reclaimer = { bytesToFree ->
+                        reclaimableCalls.incrementAndGet()
+                        val freed = minOf(reclaimableBytes.get(), bytesToFree)
+                        reclaimableBytes.addAndGet(-freed)
+                        PurgeResult(filesRemoved = if (freed > 0L) 1 else 0, bytesFreed = freed)
+                    },
+                    clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+                ),
+            ),
+        )
+
+        val registered = manager.registeredExternalStorageContributors()
+        assertEquals(2, registered.size)
+        assertTrue(registered[0].reclaimPolicy is ExternalStorageReclaimPolicy.Exempt)
+        assertTrue(registered[1].reclaimPolicy is ExternalStorageReclaimPolicy.Reclaimable)
+
+        val summary = manager.autoPurgeIfNeeded(nowMs = System.currentTimeMillis())
+        assertEquals(PurgeReason.LOW_DISK_SPACE, summary.reason)
+        assertEquals(1, reclaimableCalls.get())
+        assertEquals(128L * 1024L, summary.bytesFreed)
+        assertEquals(0L, reclaimableBytes.get())
     }
 }

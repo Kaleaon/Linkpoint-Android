@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.content.SharedPreferences
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.LoginResult
@@ -37,6 +38,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -52,6 +54,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * Live Compose UI gates are verified in [RlvaUiGatesComposeRobolectricTest].
  */
 class RlvaUiGatesTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `prefs defaults rlva owner verification to owner only and persists mode and trusted owners`() {

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
@@ -91,6 +92,8 @@ import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class PressChromeAlignmentRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1493,6 +1496,311 @@ class PressChromeAlignmentRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
         val _ = composeRule.onNodeWithTag("language_sheet_close").assertIsDisplayed()
+    }
+
+    @Test
+    fun resolveSubViewBarWidthPolicyCoversReadingAndWideScreens() {
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_CHAT, "local"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_SETTINGS, "general"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_PROFILE, "about"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_NOTICES, "notices"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_SEARCH, "all"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_MAP, "world"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_PARCEL, "general"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.FULL_WORKSPACE,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_PARCEL, "media"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.WIDE_GRID,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.WIDE_GRID,
+            resolveSubViewBarWidthPolicy(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters"),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_INVENTORY,
+                activeSubView = "all",
+                isInventoryGridMode = true,
+                hasInventoryContent = false,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_INVENTORY,
+                activeSubView = "all",
+                isInventoryGridMode = false,
+                hasInventoryContent = true,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.WIDE_GRID,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_INVENTORY,
+                activeSubView = "all",
+                isInventoryGridMode = true,
+                hasInventoryContent = true,
+            ),
+        )
+        assertEquals(
+            PanelContentWidthPolicy.READING,
+            resolveSubViewBarWidthPolicy(
+                screenKey = ScreenSubViewRegistry.SCREEN_INVENTORY,
+                activeSubView = "marketplace",
+                isInventoryGridMode = true,
+                hasInventoryContent = true,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressSubViewBarHostCentersReadingScreensAndChatTrailingActionsWithin520dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.chatNavigationState.clearAll()
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+        var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_CHAT)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                Box(Modifier.fillMaxSize()) {
+                    SubViewBarHost(
+                        host = host,
+                        screenKey = activeScreenKey,
+                        hideOnLcars = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val readingScreens = listOf(
+            ScreenSubViewRegistry.SCREEN_CHAT,
+            ScreenSubViewRegistry.SCREEN_SETTINGS,
+            ScreenSubViewRegistry.SCREEN_PROFILE,
+            ScreenSubViewRegistry.SCREEN_NOTICES,
+            ScreenSubViewRegistry.SCREEN_SEARCH,
+        )
+        for (screenKey in readingScreens) {
+            composeRule.runOnIdle { activeScreenKey = screenKey }
+            composeRule.waitForIdle()
+
+            val barBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertHorizontallyCenteredWithinMeasure(barBounds, rootBounds, "Press SubViewBarHost($screenKey)")
+
+            if (screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+                val trailingBounds = composeRule.onNodeWithTag(
+                    "themed_segmented_subview_bar_trailing",
+                    useUnmergedTree = true,
+                ).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertWithinCenteredColumn(trailingBounds, rootBounds, "Press ChatSubViewTrailingActions")
+            }
+        }
+
+        composeRule.runOnIdle {
+            activeScreenKey = ScreenSubViewRegistry.SCREEN_CHAT
+            activeLayout = nonPressPack
+        }
+        composeRule.waitForIdle()
+
+        val nonPressBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected non-Press SubViewBarHost width (${nonPressBounds.width.value} dp) to span full 1024dp viewport",
+            nonPressBounds.width.value >= rootBounds.width.value - 4f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressSubViewBarHostKeepsWideGridAndWorkspaceScreensFullWidth() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(host.session, "_inventory", seededInventoryState())
+        host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
+        host.inventoryNavigation.selectTab("all", recordHistory = false)
+
+        var activeScreenKey by mutableStateOf(ScreenSubViewRegistry.SCREEN_MAP)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                Box(Modifier.fillMaxSize()) {
+                    SubViewBarHost(
+                        host = host,
+                        screenKey = activeScreenKey,
+                        hideOnLcars = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+
+        fun assertFullWidth(label: String) {
+            val barBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Expected $label width (${barBounds.width.value} dp) to exceed 520dp and stay full width (>= ${rootBounds.width.value - 24f} dp)",
+                barBounds.width.value > 520f && barBounds.width.value >= rootBounds.width.value - 24f,
+            )
+        }
+
+        fun assertCenteredReading(label: String) {
+            val barBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertHorizontallyCenteredWithinMeasure(barBounds, rootBounds, label)
+        }
+
+        // SCREEN_MAP stays full width.
+        assertFullWidth("Press SubViewBarHost(MAP)")
+
+        // SCREEN_PARCEL: "media" is full width, "general" centers within 520dp.
+        composeRule.runOnIdle {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "media")
+            activeScreenKey = ScreenSubViewRegistry.SCREEN_PARCEL
+        }
+        composeRule.waitForIdle()
+        assertFullWidth("Press SubViewBarHost(PARCEL media)")
+
+        composeRule.runOnIdle {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "general")
+        }
+        composeRule.waitForIdle()
+        assertCenteredReading("Press SubViewBarHost(PARCEL general)")
+
+        // SCREEN_OUTFITS: "saved" and "starters" are full width, "outfits" centers within 520dp.
+        composeRule.runOnIdle {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            activeScreenKey = ScreenSubViewRegistry.SCREEN_OUTFITS
+        }
+        composeRule.waitForIdle()
+        assertFullWidth("Press SubViewBarHost(OUTFITS saved)")
+
+        composeRule.runOnIdle {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "starters")
+        }
+        composeRule.waitForIdle()
+        assertFullWidth("Press SubViewBarHost(OUTFITS starters)")
+
+        composeRule.runOnIdle {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        }
+        composeRule.waitForIdle()
+        assertCenteredReading("Press SubViewBarHost(OUTFITS outfits)")
+
+        // SCREEN_INVENTORY: non-empty non-marketplace grid mode is full width; list, empty, and marketplace center.
+        composeRule.runOnIdle {
+            activeScreenKey = ScreenSubViewRegistry.SCREEN_INVENTORY
+        }
+        composeRule.waitForIdle()
+        assertFullWidth("Press SubViewBarHost(INVENTORY grid non-empty)")
+
+        composeRule.runOnIdle {
+            host.inventoryNavigation.selectTab("marketplace", recordHistory = false)
+        }
+        composeRule.waitForIdle()
+        assertCenteredReading("Press SubViewBarHost(INVENTORY marketplace)")
+
+        composeRule.runOnIdle {
+            host.inventoryNavigation.selectTab("all", recordHistory = false)
+            host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
+        }
+        composeRule.waitForIdle()
+        assertCenteredReading("Press SubViewBarHost(INVENTORY list)")
+
+        composeRule.runOnIdle {
+            host.prefs.inventoryLayoutMode = InventoryLayoutMode.GRID.prefValue
+            setSessionFlow(host.session, "_inventory", InventoryState())
+        }
+        composeRule.waitForIdle()
+        assertCenteredReading("Press SubViewBarHost(INVENTORY grid empty)")
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressSubViewBarHostRespectsBookMaxWidthDpOuterCap() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.chatNavigationState.clearAll()
+        host.imTarget.value = null
+        host.conferenceTarget.value = null
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "local")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                Box(Modifier.fillMaxSize()) {
+                    SubViewBarHost(
+                        host = host,
+                        screenKey = ScreenSubViewRegistry.SCREEN_CHAT,
+                        hideOnLcars = false,
+                        bookMaxWidthDp = 352.dp,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val barBounds = composeRule.onNodeWithTag("themed_segmented_subview_bar", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected BOOK-clamped Press SubViewBarHost width (${barBounds.width.value} dp) <= 352 dp",
+            barBounds.width.value <= 352f + 1f,
+        )
+        assertTrue(
+            "Expected BOOK-clamped Press SubViewBarHost right edge (${barBounds.right.value} dp) <= 352 dp",
+            barBounds.right.value <= 352f + 1f,
+        )
+        val trailingBounds = composeRule.onNodeWithTag(
+            "themed_segmented_subview_bar_trailing",
+            useUnmergedTree = true,
+        ).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected BOOK-clamped ChatSubViewTrailingActions right edge (${trailingBounds.right.value} dp) <= 352 dp",
+            trailingBounds.right.value <= 352f + 1f,
+        )
     }
 
     @Test

@@ -20,11 +20,11 @@ class UiInteractionAudioAuditTest {
 
     @Test
     fun zeroRawClickableSelectableOrToggleableInUiScreens() {
-        val viewerRoot = UiInteractionAudioScanner.resolveViewerRoot()
-        val violations = UiInteractionAudioScanner.scanDirectory(viewerRoot)
+        val viewerRoots = UiInteractionAudioScanner.resolveViewerRoots()
+        val violations = UiInteractionAudioScanner.scanDirectories(viewerRoots)
 
         assertTrue(
-            "UI interaction audio violations found in app/src/main/kotlin/app/linkpoint/viewer/:\n" +
+            "UI interaction audio violations found across manifest viewer roots:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )

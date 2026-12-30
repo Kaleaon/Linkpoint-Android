@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.data
 
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
@@ -127,6 +128,7 @@ object SpatialPinCodec {
 class SpatialPinStore(
     private val rootDir: File,
     maxPinsPerAccount: Int = DEFAULT_MAX_PINS_PER_ACCOUNT,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     private val lock = Any()
     private val _revision = MutableStateFlow(0L)
@@ -137,7 +139,11 @@ class SpatialPinStore(
     @Volatile
     private var effectiveMaxPinsPerAccount: Int = maxPinsPerAccount.coerceAtLeast(1)
 
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
     val maxPinsPerAccount: Int get() = effectiveMaxPinsPerAccount
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
@@ -158,6 +164,12 @@ class SpatialPinStore(
             val cap = effectiveMaxPinsPerAccount
             val kept = if (merged.size > cap) merged.take(cap) else merged
             if (writePinsLocked(accDir, kept)) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = rootDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = accDir,
+                    allowProtectedEviction = false,
+                )
                 _revision.value += 1L
             }
         }
@@ -194,6 +206,12 @@ class SpatialPinStore(
             if (persisted.isEmpty() || !writePinsLocked(accDir, kept)) {
                 emptyList()
             } else {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = rootDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = accDir,
+                    allowProtectedEviction = false,
+                )
                 _revision.value += 1L
                 persisted
             }
@@ -291,6 +309,35 @@ class SpatialPinStore(
         AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = INDEX_FILE_NAME)
     }
 
+    /** Total bytes currently occupied by all persisted spatial pin files. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        AccountGridStorageHelper.collectAccountDirs(rootDir).sumOf { it.bytes }
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account pin files first and protecting [activeAccountScope] until inactive scopes
+     * are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val result = synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = rootDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDirectory),
+                allowProtectedFallback = true,
+            )
+        }
+        if (result.filesRemoved > 0) {
+            _revision.value += 1L
+        }
+        return result
+    }
+
     private fun readPinsLocked(accountDir: File): List<SpatialPin> {
         val file = File(accountDir, INDEX_FILE_NAME)
         if (!file.isFile) return emptyList()
@@ -332,6 +379,7 @@ class SpatialPinStore(
     companion object {
         const val INDEX_FILE_NAME = "pins.tsv"
         const val DEFAULT_MAX_PINS_PER_ACCOUNT = 500
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
 
         fun sanitizeScope(accountScope: String): String = ChatLogStore.sanitizeKey(accountScope.ifBlank { "default" })
     }

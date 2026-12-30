@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.SharedPreferences
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +32,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +71,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.hasSavedPassword
+import app.linkpoint.viewer.data.inventoryLayoutModeOverride
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.localizedLabel
 import app.linkpoint.viewer.localizedShortLabel
@@ -89,6 +93,8 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HeaderSoundState
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -106,12 +112,14 @@ import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
+import app.linkpoint.viewer.ui.components.resolvePanelReadingMeasure
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import app.linkpoint.viewer.ui.components.usesSkeuomorphTactileBevel
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 internal fun shouldCollapseHeaderActions(
     windowClass: LinkpointWindowClass,
@@ -1140,6 +1148,66 @@ internal fun rememberSubViewBarBookMaxWidthDp(
 }
 
 /**
+ * Resolves the [PanelContentWidthPolicy] for shell-hosted [SubViewBarHost] chrome so reading-mode
+ * screens align their tab strip to `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`),
+ * while wide-grid and full-workspace screens keep full-width chrome above their expanded bodies.
+ */
+internal fun resolveSubViewBarWidthPolicy(
+    screenKey: String,
+    activeSubView: String,
+    isInventoryGridMode: Boolean = false,
+    hasInventoryContent: Boolean = false,
+): PanelContentWidthPolicy = when (screenKey.uppercase(Locale.ROOT)) {
+    ScreenSubViewRegistry.SCREEN_MAP -> PanelContentWidthPolicy.FULL_WORKSPACE
+
+    ScreenSubViewRegistry.SCREEN_PARCEL -> if (activeSubView == "media") {
+        PanelContentWidthPolicy.FULL_WORKSPACE
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+
+    ScreenSubViewRegistry.SCREEN_OUTFITS -> if (activeSubView == "saved" || activeSubView == "starters") {
+        PanelContentWidthPolicy.WIDE_GRID
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+
+    ScreenSubViewRegistry.SCREEN_INVENTORY -> if (
+        activeSubView != "marketplace" &&
+        isInventoryGridMode &&
+        hasInventoryContent
+    ) {
+        PanelContentWidthPolicy.WIDE_GRID
+    } else {
+        PanelContentWidthPolicy.READING
+    }
+
+    else -> PanelContentWidthPolicy.READING
+}
+
+@Composable
+private fun rememberSubViewBarInventoryGridModeActive(host: ViewerHost): Boolean {
+    val defaultLayoutMode = rememberPackDefaultInventoryLayoutMode()
+    var persistedOverride by remember(host) { mutableStateOf(host.prefs.inventoryLayoutModeOverride) }
+    DisposableEffect(host) {
+        persistedOverride = host.prefs.inventoryLayoutModeOverride
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == Prefs.KEY_INVENTORY_LAYOUT_MODE) {
+                persistedOverride = host.prefs.inventoryLayoutModeOverride
+            }
+        }
+        host.prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            host.prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+    return InventoryLayoutMode.fromPrefValue(
+        value = persistedOverride,
+        defaultMode = defaultLayoutMode,
+    ) == InventoryLayoutMode.GRID
+}
+
+/**
  * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].
  * Only renders when [screenKey] is in [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] so screens with
  * local tabs or single-list layouts never display inert or duplicate bars.
@@ -1158,14 +1226,41 @@ internal fun SubViewBarHost(
     if (hideOnLcars && isHostedByLcarsRail) return
     val resolved = rememberResolvedSubViewState(host = host, screenKey = screenKey) ?: return
 
+    val isInventoryScreen = screenKey.equals(ScreenSubViewRegistry.SCREEN_INVENTORY, ignoreCase = true)
+    val isInventoryGridMode = if (isInventoryScreen) {
+        rememberSubViewBarInventoryGridModeActive(host = host)
+    } else {
+        false
+    }
+    val hasInventoryContent = if (isInventoryScreen) {
+        host.session.inventory.collectAsStateWithLifecycle().value.rootId != null
+    } else {
+        false
+    }
+    val widthPolicy = resolveSubViewBarWidthPolicy(
+        screenKey = screenKey,
+        activeSubView = resolved.selectedId,
+        isInventoryGridMode = isInventoryGridMode,
+        hasInventoryContent = hasInventoryContent,
+    )
+    val readingMeasureMaxWidthDp = resolvePanelReadingMeasure(
+        lookMeasure = LocalLinkpointLook.current.measure,
+        widthPolicy = widthPolicy,
+    )
     val clampedModifier = if (bookMaxWidthDp != null) {
         modifier.widthIn(max = bookMaxWidthDp)
     } else {
         modifier
     }
-    val effectiveAvailableWidth = bookMaxWidthDp
+    val outerAvailableWidth = bookMaxWidthDp
         ?: LocalCompactNavBarAvailableWidth.current
         ?: rememberWindowWidthDp()
+    val effectiveAvailableWidth = if (readingMeasureMaxWidthDp != null) {
+        minOf(outerAvailableWidth, readingMeasureMaxWidthDp)
+    } else {
+        outerAvailableWidth
+    }
+    val shouldProvideAvailableWidth = bookMaxWidthDp != null || readingMeasureMaxWidthDp != null
     val isChatThreadOpen = if (trailingContent == null && screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
         rememberIsChatThreadOpen(
             host = host,
@@ -1190,74 +1285,79 @@ internal fun SubViewBarHost(
         else -> null
     }
     val renderBar: @Composable () -> Unit = {
-        ThemedSegmentedSubViewBar(
-            entries = resolved.entries,
-            selectedId = resolved.selectedId,
-            onSelect = resolved.onSelect,
+        ResponsiveReadingChromeContainer(
             modifier = clampedModifier,
-            hideOnLcars = hideOnLcars && isHostedByLcarsRail,
-            labelProvider = { entry ->
-                entry.labelRes?.let { stringResource(it) } ?: entry.label
-            },
-            badgeCountProvider = resolved::badgeCount,
-            badgeTagProvider = { entry ->
-                when (screenKey) {
-                    ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                        "local" -> "chat_tab_local_badge"
-                        "im" -> "chat_tab_messages_badge"
-                        else -> "chat_tab_groups_badge"
+            widthPolicy = widthPolicy,
+            maxWidth = Dp.Unspecified,
+        ) {
+            ThemedSegmentedSubViewBar(
+                entries = resolved.entries,
+                selectedId = resolved.selectedId,
+                onSelect = resolved.onSelect,
+                hideOnLcars = hideOnLcars && isHostedByLcarsRail,
+                labelProvider = { entry ->
+                    entry.labelRes?.let { stringResource(it) } ?: entry.label
+                },
+                badgeCountProvider = resolved::badgeCount,
+                badgeTagProvider = { entry ->
+                    when (screenKey) {
+                        ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                            "local" -> "chat_tab_local_badge"
+                            "im" -> "chat_tab_messages_badge"
+                            else -> "chat_tab_groups_badge"
+                        }
+
+                        ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
+                            "inventory_tab_inbox_badge"
+                        } else {
+                            null
+                        }
+
+                        else -> null
                     }
+                },
+                testTagProvider = { entry ->
+                    when (screenKey) {
+                        ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
+                            "local" -> "chat_tab_local"
+                            "im" -> "chat_tab_messages"
+                            else -> "chat_tab_groups"
+                        }
 
-                    ScreenSubViewRegistry.SCREEN_INVENTORY -> if (entry.id == "inbox") {
-                        "inventory_tab_inbox_badge"
-                    } else {
-                        null
+                        ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
+
+                        ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
+                            "outfits" -> "outfits_tab_outfits"
+                            "saved" -> "outfits_tab_saved"
+                            "starters" -> "outfits_tab_starters"
+                            else -> "outfits_tab_appearance"
+                        }
+
+                        else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
                     }
-
-                    else -> null
-                }
-            },
-            testTagProvider = { entry ->
-                when (screenKey) {
-                    ScreenSubViewRegistry.SCREEN_CHAT -> when (entry.id) {
-                        "local" -> "chat_tab_local"
-                        "im" -> "chat_tab_messages"
-                        else -> "chat_tab_groups"
-                    }
-
-                    ScreenSubViewRegistry.SCREEN_PEOPLE -> "people_tab_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_CONTACTS -> "contacts_tab_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_RADAR -> "radar_tab_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_MAP -> "map_tab_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_INVENTORY -> "inventory_tab_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_MUTE_LIST -> "blocked_filter_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_PARCEL -> "parcel_tab_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_SEARCH -> "grid_search_tab_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_PROFILE -> "profile_tab_${entry.id}"
-
-                    ScreenSubViewRegistry.SCREEN_OUTFITS -> when (entry.id) {
-                        "outfits" -> "outfits_tab_outfits"
-                        "saved" -> "outfits_tab_saved"
-                        "starters" -> "outfits_tab_starters"
-                        else -> "outfits_tab_appearance"
-                    }
-
-                    else -> "subview_tab_${screenKey.lowercase()}_${entry.id}"
-                }
-            },
-            trailingContent = effectiveTrailingContent,
-        )
+                },
+                trailingContent = effectiveTrailingContent,
+            )
+        }
     }
-    if (bookMaxWidthDp != null) {
-        CompositionLocalProvider(LocalCompactNavBarAvailableWidth provides bookMaxWidthDp) {
+    if (shouldProvideAvailableWidth) {
+        CompositionLocalProvider(LocalCompactNavBarAvailableWidth provides effectiveAvailableWidth) {
             renderBar()
         }
     } else {

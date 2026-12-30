@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.data.CachedGroupNoticeEntry
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.time.Instant
@@ -67,6 +70,51 @@ object NearbyChatNamePolicy {
         candidates: List<T>,
         canShowNames: Boolean,
     ): List<T> = if (canShowNames) candidates else emptyList()
+
+    /**
+     * Resolves the display sender name for a [ChatEntry] under `@shownames=n` or Privacy Shield.
+     * Self (`entry.outgoing` or `entry.fromId == selfId`), scripted objects ([ChatKind.OBJECT_IM]),
+     * and generic system notices ([ChatKind.SYSTEM] with blank or `"System"` sender) remain visible;
+     * every other resident collapses to [localizedFallback] when [canShowNames] is `false`.
+     */
+    fun displayChatEntrySender(
+        entry: ChatEntry,
+        selfId: UUID?,
+        canShowNames: Boolean,
+        localizedFallback: String,
+        systemNoticeLabel: String = "System",
+    ): String {
+        val isObject = entry.kind == ChatKind.OBJECT_IM
+        val isSystem = entry.kind == ChatKind.SYSTEM
+        val sanitizedSenderId = if (isSystem) {
+            null
+        } else {
+            entry.fromId?.takeUnless { it == Messages.NULL_UUID }
+        }
+        val isSelf = entry.outgoing || (sanitizedSenderId != null && sanitizedSenderId == selfId)
+        val isGenericSystemSender = isSystem && (
+            entry.fromName.isBlank() ||
+                entry.fromName.equals("System", ignoreCase = true) ||
+                entry.fromName.equals(systemNoticeLabel, ignoreCase = true)
+            )
+        return displaySender(
+            name = entry.fromName,
+            senderId = if (isSelf) selfId ?: sanitizedSenderId else sanitizedSenderId,
+            selfId = if (isSelf) selfId ?: sanitizedSenderId else selfId,
+            isObject = isObject,
+            canShowNames = canShowNames || isSelf || isGenericSystemSender,
+            localizedFallback = localizedFallback,
+        )
+    }
+
+    /**
+     * Gates an inline `secondlife:///app/agent/<uuid>/...` name resolver behind [canShowNames],
+     * returning `null` when resident names are hidden so agent URIs fall back to generic labels.
+     */
+    fun agentUriNameResolver(
+        canShowNames: Boolean,
+        resolve: (UUID) -> String?,
+    ): ((UUID) -> String?)? = if (canShowNames) resolve else null
 }
 
 enum class GroupNoticeSortMode {
