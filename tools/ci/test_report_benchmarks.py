@@ -2541,7 +2541,8 @@ class ReportBenchmarksTest(unittest.TestCase):
         ):
             baseline_path = os.path.join(ci_dir, filename)
             with self.subTest(baseline=filename):
-                rc = report_benchmarks.main(["--validate-baseline", baseline_path])
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    rc = report_benchmarks.main(["--validate-baseline", baseline_path])
                 self.assertEqual(rc, 0)
 
         opensim_path = os.path.join(ci_dir, "opensim_workload_baseline.json")
