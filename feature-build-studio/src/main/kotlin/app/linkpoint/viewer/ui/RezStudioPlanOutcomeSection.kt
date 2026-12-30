@@ -20,6 +20,11 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
+/**
+ * The studio-plan rez outcome section, extracted verbatim from
+ * RezStudioPlanWizardDialog.kt so that file stays within the 2000-line
+ * file-size ceiling. Same package; callers unchanged.
+ */
 @Composable
 internal fun RezStudioPlanOutcomeSection(
     outcome: StudioPlanRezOutcome,
