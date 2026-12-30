@@ -29,6 +29,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelCategory
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
@@ -51,6 +52,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class ParcelDropdownAndErrorScaffoldsA11yComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

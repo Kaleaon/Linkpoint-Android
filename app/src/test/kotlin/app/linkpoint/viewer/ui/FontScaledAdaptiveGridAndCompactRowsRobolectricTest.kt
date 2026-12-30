@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +23,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.chat.EmojiCategory
+import app.linkpoint.core.chat.EmojiDictionary
 import app.linkpoint.core.inventory.BrokenLinkEntry
 import app.linkpoint.core.inventory.BrokenLinkReason
 import app.linkpoint.core.inventory.LinkMatch
@@ -56,6 +60,8 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w320dp-h533dp")
 class FontScaledAdaptiveGridAndCompactRowsRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -578,6 +584,252 @@ class FontScaledAdaptiveGridAndCompactRowsRobolectricTest {
         assertTrue(
             "HUD anchor cells must collapse below 3 columns at 320dp/2.0x so labels stay readable: topLeft=$topLeftBounds, top=$topCenterBounds",
             topCenterBounds.top >= topLeftBounds.bottom && topLeftBounds.width >= 200.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun compactChromeAdaptiveGridCollapsesToSingleColumnAt1_5xFontScaleOnLookbookAndSoundboardInBothModes() {
+        val items = listOf("a", "b", "c", "d")
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    for (unified in listOf(false, true)) {
+                        val mode = if (unified) "unified" else "pinned"
+                        CompositionLocalProvider(
+                            LocalCompactChromeUnifiedScroll provides unified,
+                            LocalLinkpointWindowClass provides classifyLinkpointWindowClass(
+                                widthDp = 1024f,
+                                heightDp = 768f,
+                                fontScale = 1.5f,
+                            ),
+                        ) {
+                            // 688dp lookbook drawer width with 156dp cells
+                            CompactChromeAdaptiveGrid(
+                                sections = listOf(CompactChromeAdaptiveGridSection("lookbook_$mode", items, { it })),
+                                minCellSize = 156.dp,
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 8.dp,
+                                modifier = Modifier
+                                    .width(688.dp)
+                                    .height(120.dp),
+                            ) { id ->
+                                Box(modifier = Modifier.fillMaxWidth().height(40.dp).testTag("lb_${mode}_$id"))
+                            }
+
+                            // 379dp phone soundboard width with 112dp cells and maxColumns = 3
+                            CompactChromeAdaptiveGrid(
+                                sections = listOf(CompactChromeAdaptiveGridSection("sb379_$mode", items, { it })),
+                                minCellSize = 112.dp,
+                                maxColumns = 3,
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 8.dp,
+                                modifier = Modifier
+                                    .width(379.dp)
+                                    .height(120.dp),
+                            ) { id ->
+                                Box(modifier = Modifier.fillMaxWidth().height(40.dp).testTag("sb379_${mode}_$id"))
+                            }
+
+                            // 640dp wide soundboard sheet width with 112dp cells and maxColumns = 3
+                            CompactChromeAdaptiveGrid(
+                                sections = listOf(CompactChromeAdaptiveGridSection("sb640_$mode", items, { it })),
+                                minCellSize = 112.dp,
+                                maxColumns = 3,
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 8.dp,
+                                modifier = Modifier
+                                    .width(640.dp)
+                                    .height(120.dp),
+                            ) { id ->
+                                Box(modifier = Modifier.fillMaxWidth().height(40.dp).testTag("sb640_${mode}_$id"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (mode in listOf("pinned", "unified")) {
+            for (prefix in listOf("lb", "sb379", "sb640")) {
+                val a = composeRule.onNodeWithTag("${prefix}_${mode}_a").getUnclippedBoundsInRoot()
+                val b = composeRule.onNodeWithTag("${prefix}_${mode}_b").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Expected $prefix in $mode mode to collapse to 1 column at 1.5x font scale: a=$a, b=$b",
+                    b.top >= a.bottom,
+                )
+                assertEquals(
+                    "Expected $prefix in $mode mode to align tiles vertically at 1.5x font scale",
+                    a.left.value,
+                    b.left.value,
+                    1f,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun compactChromeAdaptiveGridCapsLookbookAt4ColumnsAndSoundboardAt3ColumnsOnWideSheets() {
+        val items = (1..6).map { "i$it" }
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    for (unified in listOf(false, true)) {
+                        val mode = if (unified) "unified" else "pinned"
+                        CompositionLocalProvider(
+                            LocalCompactChromeUnifiedScroll provides unified,
+                            LocalLinkpointWindowClass provides classifyLinkpointWindowClass(
+                                widthDp = 1024f,
+                                heightDp = 768f,
+                                fontScale = 1.0f,
+                            ),
+                        ) {
+                            // Wide 900dp lookbook drawer (156dp cells would fit 5 columns without cap) -> caps at 4
+                            CompactChromeAdaptiveGrid(
+                                sections = listOf(CompactChromeAdaptiveGridSection("wide_lb_$mode", items, { it })),
+                                minCellSize = 156.dp,
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 8.dp,
+                                modifier = Modifier
+                                    .width(900.dp)
+                                    .height(140.dp),
+                            ) { id ->
+                                Box(modifier = Modifier.fillMaxWidth().height(40.dp).testTag("wide_lb_${mode}_$id"))
+                            }
+
+                            // Wide 640dp soundboard sheet (112dp cells would fit 5 columns without cap) -> caps at 3
+                            CompactChromeAdaptiveGrid(
+                                sections = listOf(CompactChromeAdaptiveGridSection("wide_sb_$mode", items, { it })),
+                                minCellSize = 112.dp,
+                                maxColumns = 3,
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 8.dp,
+                                modifier = Modifier
+                                    .width(640.dp)
+                                    .height(140.dp),
+                            ) { id ->
+                                Box(modifier = Modifier.fillMaxWidth().height(40.dp).testTag("wide_sb_${mode}_$id"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (mode in listOf("pinned", "unified")) {
+            val lb1 = composeRule.onNodeWithTag("wide_lb_${mode}_i1").getUnclippedBoundsInRoot()
+            val lb4 = composeRule.onNodeWithTag("wide_lb_${mode}_i4").getUnclippedBoundsInRoot()
+            val lb5 = composeRule.onNodeWithTag("wide_lb_${mode}_i5").getUnclippedBoundsInRoot()
+            assertEquals("Lookbook items 1 and 4 should share row 1 in $mode mode", lb1.top.value, lb4.top.value, 1f)
+            assertTrue("Lookbook item 5 should wrap to row 2 at maxColumns = 4 in $mode mode: i1=$lb1, i5=$lb5", lb5.top >= lb1.bottom)
+
+            val sb1 = composeRule.onNodeWithTag("wide_sb_${mode}_i1").getUnclippedBoundsInRoot()
+            val sb3 = composeRule.onNodeWithTag("wide_sb_${mode}_i3").getUnclippedBoundsInRoot()
+            val sb4 = composeRule.onNodeWithTag("wide_sb_${mode}_i4").getUnclippedBoundsInRoot()
+            assertEquals("Soundboard items 1 and 3 should share row 1 in $mode mode", sb1.top.value, sb3.top.value, 1f)
+            assertTrue("Soundboard item 4 should wrap to row 2 at maxColumns = 3 in $mode mode: i1=$sb1, i4=$sb4", sb4.top >= sb1.bottom)
+        }
+    }
+
+    @Test
+    fun chatEmojiPickerSheetRetainsMultiColumnIconLayoutAtLargeFontScaleOnPhone() {
+        val smileys = EmojiDictionary.entriesForCategory(EmojiCategory.SMILEYS)
+        val first = smileys[0]
+        val second = smileys[1]
+        val third = smileys[2]
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1.5f),
+                LocalLinkpointWindowClass provides classifyLinkpointWindowClass(
+                    widthDp = 320f,
+                    heightDp = 533f,
+                    fontScale = 1.5f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ChatEmojiPickerSheet(
+                        recentShortcodes = emptyList(),
+                        onSelectEmoji = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstBounds = composeRule.onNodeWithTag("chat_emoji_cell_${first.shortcode}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val secondBounds = composeRule.onNodeWithTag("chat_emoji_cell_${second.shortcode}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val thirdBounds = composeRule.onNodeWithTag("chat_emoji_cell_${third.shortcode}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "ChatEmojiPickerSheet must keep emoji icons side-by-side at 1.5x font scale",
+            firstBounds.top.value,
+            secondBounds.top.value,
+            1f,
+        )
+        assertTrue(
+            "Second emoji icon must sit to the right of the first at 1.5x font scale: first=$firstBounds, second=$secondBounds",
+            secondBounds.left > firstBounds.left,
+        )
+        assertTrue(
+            "Third emoji icon must sit to the right of the second at 1.5x font scale: second=$secondBounds, third=$thirdBounds",
+            thirdBounds.left > secondBounds.left,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun chatEmojiPickerSheetRetainsMultiColumnIconLayoutAtLargeFontScaleOnTablet() {
+        val smileys = EmojiDictionary.entriesForCategory(EmojiCategory.SMILEYS)
+        val first = smileys[0]
+        val fifth = smileys[4]
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1.5f),
+                LocalLinkpointWindowClass provides classifyLinkpointWindowClass(
+                    widthDp = 1024f,
+                    heightDp = 768f,
+                    fontScale = 1.5f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    ChatEmojiPickerSheet(
+                        recentShortcodes = emptyList(),
+                        onSelectEmoji = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val firstBounds = composeRule.onNodeWithTag("chat_emoji_cell_${first.shortcode}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val fifthBounds = composeRule.onNodeWithTag("chat_emoji_cell_${fifth.shortcode}")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "ChatEmojiPickerSheet must keep 5+ emoji icons per row on tablet at 1.5x font scale",
+            firstBounds.top.value,
+            fifthBounds.top.value,
+            1f,
+        )
+        assertTrue(
+            "Fifth emoji icon must sit to the right of the first on tablet at 1.5x font scale: first=$firstBounds, fifth=$fifthBounds",
+            fifthBounds.left > firstBounds.left,
         )
     }
 }

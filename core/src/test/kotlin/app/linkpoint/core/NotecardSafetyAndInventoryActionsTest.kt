@@ -37,6 +37,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
 import java.nio.file.Files
@@ -44,6 +45,8 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 class NotecardSafetyAndInventoryActionsTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val landmarksId = UUID.fromString("00000000-0000-4000-8000-000000000003")
@@ -2050,6 +2053,72 @@ class NotecardSafetyAndInventoryActionsTest {
             )
             assertTrue(
                 "Blocked Trash notecard creations must not send CreateInventoryItem",
+                sim.received.none { it == Msg.CreateInventoryItem },
+            )
+        } finally {
+            noticeJob.cancel()
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun createNotecardAsyncRejectsCurrentOutfitAndSubfoldersBeforeSendingUdpCreate() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val currentOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val currentOutfitSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val login = buildLogin(sim, "https://sim.test/seed").copy(
+            inventorySkeleton = listOf(
+                InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                InventoryFolder(notecardsId, rootId, "Notecards", 7, 1),
+                InventoryFolder(currentOutfitId, rootId, "Current Outfit", 46, 1),
+                InventoryFolder(currentOutfitSubfolderId, currentOutfitId, "Nested Outfit Notes", -1, 1),
+            ),
+        )
+        val session = createTestViewerSession(http = http, scope = scope)
+        val notices = mutableListOf<ViewerNotice>()
+        val noticeJob = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            session.notices.collect { notices += it }
+        }
+        try {
+            session.connect(login)
+
+            for (blockedFolder in listOf(currentOutfitId, currentOutfitSubfolderId)) {
+                try {
+                    val _ = session.createNotecardAsync(
+                        folderId = blockedFolder,
+                        name = "Blocked COF Note",
+                        bodyText = "Should fail before UDP create",
+                    )
+                    fail("Expected IllegalArgumentException for createNotecardAsync in $blockedFolder")
+                } catch (e: IllegalArgumentException) {
+                    assertTrue(
+                        "Error message should mention Current Outfit: ${e.message}",
+                        e.message.orEmpty().contains("Current Outfit", ignoreCase = true),
+                    )
+                }
+            }
+
+            assertEquals(
+                "Expected CannotCreateInCurrentOutfit notice for both Current Outfit and subfolder",
+                listOf(
+                    SessionNoticeReason.CannotCreateInCurrentOutfit,
+                    SessionNoticeReason.CannotCreateInCurrentOutfit,
+                ),
+                notices.filterIsInstance<ViewerNotice.Error>().map { it.typedReason },
+            )
+            assertTrue(
+                "Blocked Current Outfit notecard creations must not send CreateInventoryItem",
                 sim.received.none { it == Msg.CreateInventoryItem },
             )
         } finally {

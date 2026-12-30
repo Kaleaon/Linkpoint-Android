@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +82,8 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
+import app.linkpoint.viewer.ui.components.movableFocusPreserving
+import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -545,12 +548,15 @@ fun PlacesDrawer(
     }
 
     val placesTitle = stringResource(R.string.world_map_places)
-    val placesPanelContent: @Composable (
-        onCloseAction: () -> Unit,
-        panelModifier: Modifier,
-        showCollapseToggle: Boolean,
-        panelFillHeight: Boolean,
-    ) -> Unit = { onCloseAction, panelModifier, showCollapseToggle, panelFillHeight ->
+    val placesPanelFocusController = rememberMovableFocusController(embeddedInSheet)
+    val currentPlacesPanelContent = rememberUpdatedState<
+        @Composable (
+            onCloseAction: () -> Unit,
+            panelModifier: Modifier,
+            showCollapseToggle: Boolean,
+            panelFillHeight: Boolean,
+        ) -> Unit,
+        > { onCloseAction, panelModifier, showCollapseToggle, panelFillHeight ->
         val density = LocalLinkpointDensity.current
         ThemedToolPanel(
             title = placesTitle,
@@ -601,7 +607,7 @@ fun PlacesDrawer(
                 null
             },
             bodySpacingOverride = if (isCompactHeight) density.microSpacing else null,
-            modifier = panelModifier,
+            modifier = panelModifier.movableFocusPreserving(placesPanelFocusController),
         ) {
             PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
@@ -1077,6 +1083,21 @@ fun PlacesDrawer(
                     )
                 }
             }
+        }
+    }
+    val placesPanelContent = remember {
+        movableContentOf<() -> Unit, Modifier, Boolean, Boolean> {
+                onCloseAction,
+                panelModifier,
+                showCollapseToggle,
+                panelFillHeight,
+            ->
+            currentPlacesPanelContent.value(
+                onCloseAction,
+                panelModifier,
+                showCollapseToggle,
+                panelFillHeight,
+            )
         }
     }
 

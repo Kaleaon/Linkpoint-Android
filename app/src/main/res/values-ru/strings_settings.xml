@@ -1156,6 +1156,10 @@
         <item quantity="many">%1$,d сообщений</item>
         <item quantity="other">%1$,d сообщений</item>
     </plurals>
+    <string name="settings_clear_history_error_clear">Не удалось очистить историю: %1$s</string>
+    <string name="settings_clear_history_error_load">Не удалось загрузить счетчики истории: %1$s</string>
+    <string name="settings_clear_history_error_partial">Не удалось очистить %1$s; повторите попытку.</string>
+    <string name="settings_clear_history_retry">Повторить</string>
     <string name="settings_clear_history_scope_active">Активный грид (%1$s)</string>
     <string name="settings_clear_history_scope_all">Все гриды</string>
     <string name="settings_clear_history_sheet_subtitle">Кэши 3D-текстур и мешей останутся нетронутыми.</string>
@@ -1791,6 +1795,7 @@
     <string name="settings_graphics_avatar_draw_distance_label">Дальность прорисовки аватаров</string>
     <string name="settings_graphics_avatar_draw_distance_match_world">Как в мире</string>
     <string name="settings_graphics_avatar_draw_distance_summary">Ограничивает дальность отображения других аватаров и их вложений без уменьшения дальности прорисовки мира. Ваш собственный аватар всегда остаётся видимым.</string>
+    <string name="settings_graphics_avatar_draw_distance_summary_ceiling">Дальность прорисовки мира, регулятор кадров или RLVa сейчас ограничивают активную дистанцию отображения удалённых аватаров.</string>
     <string name="settings_graphics_avatar_draw_distance_tick_range">16–512 м</string>
     <string name="settings_graphics_avatar_lod_label">Детализация мешей аватаров (LOD)</string>
     <string name="settings_graphics_avatar_lod_match_world">Как в мире</string>
@@ -1829,11 +1834,15 @@
     <string name="settings_graphics_badge_filament_only">Только Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Регулятор: Сбалансированный</string>
     <string name="settings_graphics_badge_governor_conserve">Регулятор: Экономия</string>
+    <string name="settings_graphics_badge_hardware_limit">Аппаратный предел</string>
+    <string name="settings_graphics_badge_high_end_tier">Высокий уровень</string>
     <string name="settings_graphics_badge_thermal_limit">Тепловой предел</string>
     <string name="settings_graphics_badge_vulkan_below_1_2">Vulkan &lt; 1.2</string>
     <string name="settings_graphics_battery_saver_suffix">" · Энергосбережение (30 FPS)"</string>
     <string name="settings_graphics_battery_saver_summary_active" formatted="false">Вкл. — 3D-разрешение снижено (50%–72%) и частота кадров ограничена 30 FPS для экономии заряда</string>
+    <string name="settings_graphics_battery_saver_summary_game_mode">Управляется игровым режимом Android (Батарея)</string>
     <string name="settings_graphics_battery_saver_summary_off">Выкл. — снижает 3D-разрешение и ограничивает кадры до 30 FPS для экономии батареи</string>
+    <string name="settings_graphics_battery_saver_summary_os_saver">Управляется системным режимом энергосбережения</string>
     <string name="settings_graphics_bloom_strength_label">Сила свечения Bloom</string>
     <string name="settings_graphics_bloom_strength_summary_battery_saver">Приостановлено при активной экономии заряда</string>
     <string name="settings_graphics_bloom_strength_summary_constrained">Отключено на ограниченных устройствах, пока свечение ограничено</string>
@@ -1856,6 +1865,7 @@
     <string name="settings_graphics_dynamic_res_summary_thermal">Управляется тепловой защитой — масштаб 3D-рендеринга снижен для поддержания безопасной температуры устройства</string>
     <string name="settings_graphics_fog_density_label">Плотность атмосферного тумана</string>
     <string name="settings_graphics_fog_density_summary">Регулирует высотную дымку и направленное рассеяние солнечного света</string>
+    <string name="settings_graphics_fps_value">%1$d к/с</string>
     <string name="settings_graphics_game_mode_badge">Игровой режим: %1$s</string>
     <string name="settings_graphics_game_mode_battery">Батарея</string>
     <string name="settings_graphics_game_mode_custom">Пользовательский</string>
@@ -1922,6 +1932,8 @@
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">Без ограничений</string>
     <string name="settings_graphics_max_objects_label">Макс. отрисовываемых объектов</string>
     <string name="settings_graphics_max_objects_summary">Ограничивает число видимых объектов рядом с камерой для защиты от подвисаний CPU/GPU</string>
+    <string name="settings_graphics_max_texture_res_summary_constrained">Ограничено %1$dpx на устройствах с ограниченными ресурсами для защиты памяти текстур. Сохранённая настройка сохраняется.</string>
+    <string name="settings_graphics_max_texture_res_summary_hardware">Ограничено %1$dpx аппаратными пределами GPU. Сохранённая настройка сохраняется.</string>
     <string name="settings_graphics_openxr_stereo">Режим OpenXR / стерео (два глаза)</string>
     <string name="settings_graphics_openxr_stereo_summary_active">Среда: %1$s · Активно (%2$s мм IPD)</string>
     <string name="settings_graphics_openxr_stereo_summary_battery_saver">Приостановлено при активной экономии заряда для снижения двойной нагрузки на ГП</string>
@@ -2059,6 +2071,7 @@
     <string name="settings_graphics_vsync_badge_suffix_thermal">тепло</string>
     <string name="settings_graphics_vsync_badge_suffixed">%1$s %2$d Гц (%3$s)</string>
     <string name="settings_graphics_vsync_badge_thermal">Тепловой</string>
+    <string name="settings_graphics_vsync_live_target_compact">Текущая цель: %1$s (%2$s)</string>
     <string name="settings_graphics_xr_runtime_android_xr">Среда Android XR OpenXR</string>
     <string name="settings_graphics_xr_runtime_cardboard">Cardboard / стерео-IMU</string>
     <string name="settings_graphics_xr_runtime_meta">Среда Meta OpenXR</string>

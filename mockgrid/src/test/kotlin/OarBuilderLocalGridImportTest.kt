@@ -1,3 +1,4 @@
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -12,12 +13,16 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 
 class OarBuilderLocalGridImportTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @Test
     fun importingOarBuilderDefaultArchiveRestoresLinksetsShapesAndServesBundledAssetsOverViewerAsset(): Unit = runBlocking {
         val tempDir = Files.createTempDirectory("oar-builder-local-grid-").toFile()

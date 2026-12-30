@@ -81,6 +81,7 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "voice_vip_incoming_channel" -> R.string.voice_vip_incoming_channel
     "voice_vip_missed_channel" -> R.string.voice_vip_missed_channel
     "world_accordion_active_badge" -> R.string.world_accordion_active_badge
+    "world_accordion_active_count_cd" -> R.string.world_accordion_active_count_cd
     "world_action_backup_object_chip" -> R.string.world_action_backup_object_chip
     "world_action_render_override_always_render" -> R.string.world_action_render_override_always_render
     "world_action_render_override_auto" -> R.string.world_action_render_override_auto
@@ -859,6 +860,11 @@ internal fun resolveStringResChunk25(name: String): Int = when (name) {
     "world_build_studio_select_owned_only_label" -> R.string.world_build_studio_select_owned_only_label
     "world_build_studio_select_owned_only_summary" -> R.string.world_build_studio_select_owned_only_summary
     "world_build_studio_selection_filters_section_title" -> R.string.world_build_studio_selection_filters_section_title
+    "world_build_studio_display_overlays_section_title" -> R.string.world_build_studio_display_overlays_section_title
+    "world_build_studio_show_hidden_selection_label" -> R.string.world_build_studio_show_hidden_selection_label
+    "world_build_studio_show_hidden_selection_summary" -> R.string.world_build_studio_show_hidden_selection_summary
+    "world_build_studio_show_light_radius_label" -> R.string.world_build_studio_show_light_radius_label
+    "world_build_studio_show_light_radius_summary" -> R.string.world_build_studio_show_light_radius_summary
     "world_build_studio_set_sale" -> R.string.world_build_studio_set_sale
     "world_build_studio_shape_copied_status" -> R.string.world_build_studio_shape_copied_status
     "world_build_studio_shape_copy_invalid_sculpt" -> R.string.world_build_studio_shape_copy_invalid_sculpt
@@ -1436,5 +1442,12 @@ internal fun resolveStringResChunk27(name: String): Int = when (name) {
     "world_wireframe_mode_title" -> R.string.world_wireframe_mode_title
     "world_zen_mode_enter_cd" -> R.string.world_zen_mode_enter_cd
     "world_zen_mode_exit_cd" -> R.string.world_zen_mode_exit_cd
+    "shell_stargate_sector_armory" -> R.string.shell_stargate_sector_armory
+    "shell_stargate_sector_cartography" -> R.string.shell_stargate_sector_cartography
+    "shell_stargate_sector_command" -> R.string.shell_stargate_sector_command
+    "shell_stargate_sector_comms" -> R.string.shell_stargate_sector_comms
+    "shell_stargate_sector_contacts" -> R.string.shell_stargate_sector_contacts
+    "shell_stargate_sector_gate_room" -> R.string.shell_stargate_sector_gate_room
+    "shell_stargate_sector_operations" -> R.string.shell_stargate_sector_operations
     else -> 0
 }

@@ -65,6 +65,11 @@ internal fun shouldRedrawRefractionPassImpl(
     if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null || waterVisibilityChanged) {
         return true
     }
+    if (previousPose.fovYDegrees != currentPose.fovYDegrees ||
+        cameraUpDirectionDelta(previousPose, currentPose) >= FilamentRenderPolicy.REFRACTION_CAMERA_DIR_EPSILON
+    ) {
+        return true
+    }
     val dx = currentPose.eye.x - previousPose.eye.x
     val dy = currentPose.eye.y - previousPose.eye.y
     val dz = currentPose.eye.z - previousPose.eye.z
@@ -108,7 +113,7 @@ internal fun shouldRedrawSceneDepthPassImpl(
     }
     // A projection or roll change changes screen-space depth even when eye/forward are stationary.
     if (previousPose.fovYDegrees != currentPose.fovYDegrees ||
-        sceneDepthUpDirectionDelta(previousPose, currentPose) >= FilamentRenderPolicy.SCENE_DEPTH_CAMERA_DIR_EPSILON
+        cameraUpDirectionDelta(previousPose, currentPose) >= FilamentRenderPolicy.SCENE_DEPTH_CAMERA_DIR_EPSILON
     ) {
         return true
     }
@@ -169,13 +174,16 @@ internal fun isParticleDepthPoseCompatibleImpl(
     moderateLoad = false,
 )
 
-private fun sceneDepthUpDirectionDelta(previousPose: CameraPose, currentPose: CameraPose): Float {
+private fun cameraUpDirectionDelta(previousPose: CameraPose, currentPose: CameraPose): Float {
     val a = previousPose.up
     val b = currentPose.up
     val aLenSq = a.x * a.x + a.y * a.y + a.z * a.z
     val bLenSq = b.x * b.x + b.y * b.y + b.z * b.z
-    if (aLenSq <= 0f || bLenSq <= 0f) return 1f
-    val dot = (a.x * b.x + a.y * b.y + a.z * b.z) / sqrt(aLenSq * bLenSq)
+    if (!aLenSq.isFinite() || !bLenSq.isFinite() || aLenSq <= 0f || bLenSq <= 0f) return 1f
+    val denom = sqrt(aLenSq) * sqrt(bLenSq)
+    if (!denom.isFinite() || denom <= 0f) return 1f
+    val dot = (a.x * b.x + a.y * b.y + a.z * b.z) / denom
+    if (!dot.isFinite()) return 1f
     return 1f - dot.coerceIn(-1f, 1f)
 }
 
@@ -365,6 +373,11 @@ internal fun shouldRedrawPlanarMirrorPassImpl(
     ) {
         return true
     }
+    if (previousPose.fovYDegrees != currentPose.fovYDegrees ||
+        cameraUpDirectionDelta(previousPose, currentPose) >= FilamentRenderPolicy.PLANAR_MIRROR_CAMERA_DIR_EPSILON
+    ) {
+        return true
+    }
     val dx = currentPose.eye.x - previousPose.eye.x
     val dy = currentPose.eye.y - previousPose.eye.y
     val dz = currentPose.eye.z - previousPose.eye.z
@@ -457,6 +470,11 @@ internal fun shouldRedrawWaterPlanarReflectionPassImpl(
         !previousWaterHeight.isFinite() ||
         !currentWaterHeight.isFinite() ||
         abs(currentWaterHeight - previousWaterHeight) > FilamentRenderPolicy.WATER_PLANAR_REFLECTION_WATER_HEIGHT_EPSILON_METERS
+    ) {
+        return true
+    }
+    if (previousPose.fovYDegrees != currentPose.fovYDegrees ||
+        cameraUpDirectionDelta(previousPose, currentPose) >= FilamentRenderPolicy.WATER_PLANAR_REFLECTION_CAMERA_DIR_EPSILON
     ) {
         return true
     }

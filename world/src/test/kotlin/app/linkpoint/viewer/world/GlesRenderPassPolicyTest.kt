@@ -21,11 +21,13 @@ import app.linkpoint.viewer.world.gles.buildGlesGodRaysShader
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.resolveGlesAdaptiveExposureEnabled
 import app.linkpoint.viewer.world.gles.resolveGlesGodRaysDepthPlan
+import app.linkpoint.viewer.world.gles.resolveGlesGodRaysSampleCount
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenPostProgram
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.gles.shouldDrawGlesGodRays
 import app.linkpoint.viewer.world.gles.shouldRunGlesShaderWarmup
 import app.linkpoint.viewer.world.gles.shouldUseGlesGodRaysDepthOcclusion
+import app.linkpoint.viewer.world.gles.shouldUseGlesHalfResGodRays
 import app.linkpoint.viewer.world.gles.syncGlesInteriorLighting
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
@@ -675,5 +677,130 @@ class GlesRenderPassPolicyTest {
         )
         assertEquals(1.5f, staticEv, 1e-5f)
         assertEquals(0f, controller.ev, 1e-6f)
+    }
+
+    @Test
+    fun `resolveGlesGodRaysSampleCount and half-res gates scale cleanly across tiers and budgets`() {
+        assertEquals(12, resolveGlesGodRaysSampleCount(DeviceTier.HIGH_END, ThermalHeadroomTier.NORMAL, BudgetTier.FULL))
+        assertEquals(8, resolveGlesGodRaysSampleCount(DeviceTier.STANDARD, ThermalHeadroomTier.NORMAL, BudgetTier.FULL))
+        assertEquals(8, resolveGlesGodRaysSampleCount(DeviceTier.HIGH_END, ThermalHeadroomTier.PRE_THROTTLE, BudgetTier.FULL))
+        assertEquals(8, resolveGlesGodRaysSampleCount(DeviceTier.HIGH_END, ThermalHeadroomTier.NORMAL, BudgetTier.BALANCED))
+        assertEquals(6, resolveGlesGodRaysSampleCount(DeviceTier.HIGH_END, ThermalHeadroomTier.THROTTLED, BudgetTier.FULL))
+        assertEquals(6, resolveGlesGodRaysSampleCount(DeviceTier.HIGH_END, ThermalHeadroomTier.NORMAL, BudgetTier.CONSERVE))
+        assertEquals(6, resolveGlesGodRaysSampleCount(DeviceTier.CONSTRAINED, ThermalHeadroomTier.NORMAL, BudgetTier.FULL))
+
+        assertTrue(
+            shouldUseGlesHalfResGodRays(
+                isEs3 = true,
+                activeOffscreen = true,
+                fboBroken = false,
+                godRaysFboUnsupported = false,
+                deviceTier = DeviceTier.HIGH_END,
+                godRaysStrength = 0.25f,
+            ),
+        )
+        assertFalse(
+            "ES 2.0 must keep single-pass fallback without half-res FBO",
+            shouldUseGlesHalfResGodRays(
+                isEs3 = false,
+                activeOffscreen = true,
+                fboBroken = false,
+                godRaysFboUnsupported = false,
+                deviceTier = DeviceTier.HIGH_END,
+                godRaysStrength = 0.25f,
+            ),
+        )
+        assertFalse(
+            "DeviceTier.CONSTRAINED must not allocate half-res god rays FBO",
+            shouldUseGlesHalfResGodRays(
+                isEs3 = true,
+                activeOffscreen = true,
+                fboBroken = false,
+                godRaysFboUnsupported = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                godRaysStrength = 0.25f,
+            ),
+        )
+        assertFalse(
+            "Inactive god rays strength <= 0.005f must not allocate half-res FBO",
+            shouldUseGlesHalfResGodRays(
+                isEs3 = true,
+                activeOffscreen = true,
+                fboBroken = false,
+                godRaysFboUnsupported = false,
+                deviceTier = DeviceTier.STANDARD,
+                godRaysStrength = 0.005f,
+            ),
+        )
+
+        assertEquals(1200 to 540, resolveGodRaysHalfResSize(2400, 1080))
+        assertEquals(0 to 0, resolveGodRaysHalfResSize(0, 1080))
+        assertTrue(
+            shouldRunFilamentHalfResGodRays(
+                hasActiveGodRays = true,
+                godRaysStrength = 0.3f,
+                deviceTier = DeviceTier.STANDARD,
+                postProcessingSupported = true,
+                hasViewportSize = true,
+            ),
+        )
+        assertFalse(
+            shouldRunFilamentHalfResGodRays(
+                hasActiveGodRays = true,
+                godRaysStrength = 0.3f,
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+                hasViewportSize = true,
+            ),
+        )
+        assertFalse(
+            shouldRunFilamentHalfResGodRays(
+                hasActiveGodRays = true,
+                godRaysStrength = 0.005f,
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                hasViewportSize = true,
+            ),
+        )
+
+        // Half-res god-rays color target contributes exactly halfW * halfH * bpp bytes when allocated.
+        val baseBytes = GlesPostBloomPass.computeAllocatedTargetBytes(
+            fboWidth = 2400,
+            fboHeight = 1080,
+            hasSceneColor = true,
+            colorBytesPerPixel = 4,
+            hasSceneDepth = true,
+            sceneDepthBytesPerPixel = 4,
+        )
+        val withGodRaysBytes = GlesPostBloomPass.computeAllocatedTargetBytes(
+            fboWidth = 2400,
+            fboHeight = 1080,
+            hasSceneColor = true,
+            colorBytesPerPixel = 4,
+            hasSceneDepth = true,
+            sceneDepthBytesPerPixel = 4,
+            godRaysWidth = 1200,
+            godRaysHeight = 540,
+            hasGodRaysColor = true,
+        )
+        assertEquals(1200L * 540L * 4L, withGodRaysBytes - baseBytes)
+    }
+
+    @Test
+    fun `buildGlesGodRaysShader enforces early cutoff, adaptive uSampleCount, jitter, and ES 3_0 composite mode`() {
+        val es3Fs = buildGlesGodRaysShader(isEs3 = true).fragmentSource
+        assertTrue("ES 3.0 shader must declare uSampleCount", "uniform int uSampleCount;" in es3Fs)
+        assertTrue("ES 3.0 shader must declare uCompositeMode", "uniform float uCompositeMode;" in es3Fs)
+        assertTrue("ES 3.0 shader must declare uGodRaysMap", "uniform sampler2D uGodRaysMap;" in es3Fs)
+        assertTrue("ES 3.0 shader must keep interleavedGradientNoise jitter", "interleavedGradientNoise" in es3Fs)
+        assertTrue("ES 3.0 shader must bound loop to MAX_SAMPLES = 16", "const int MAX_SAMPLES = 16;" in es3Fs)
+        val cutoffIdx = es3Fs.indexOf("if (verticalMask <= 0.001 || dist >= MAX_RADIAL_DIST)")
+        val loopIdx = es3Fs.indexOf("for (int i = 0; i < MAX_SAMPLES; i++)")
+        assertTrue("ES 3.0 shader must discard before raymarch loop on radial cutoff / verticalMask", cutoffIdx >= 0 && loopIdx > cutoffIdx)
+
+        val es2Fs = buildGlesGodRaysShader(isEs3 = false).fragmentSource
+        assertTrue("ES 2.0 shader must keep early radial cutoff", "if (verticalMask <= 0.001 || dist >= MAX_RADIAL_DIST)" in es2Fs)
+        assertFalse("ES 2.0 shader must not sample uSceneDepthMap", "uSceneDepthMap" in es2Fs)
+        assertFalse("ES 2.0 shader must not declare uCompositeMode", "uCompositeMode" in es2Fs)
     }
 }

@@ -15,6 +15,7 @@ import androidx.glance.ExperimentalGlanceApi
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.liveIoTestDispatcher
 import app.linkpoint.viewer.calendar.EventReminderStore
@@ -45,6 +46,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -84,6 +86,8 @@ class LazyTrackingLinkpointApp : LinkpointApp() {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = LazyTrackingLinkpointApp::class)
 class LazyViewerHostAndBootReceiverRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private lateinit var app: LazyTrackingLinkpointApp
 

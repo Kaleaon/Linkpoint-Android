@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -200,6 +201,22 @@ private fun favoriteAssetTypeSortRank(assetType: Int): Int = when {
     else -> 3
 }
 
+/**
+ * Formats an [OutfitActionResult] for [FavoriteWearablesTab] through
+ * [InventoryActionLogic.formatOutfitActionResult] so typed errors (`MandatoryBodyPart`,
+ * `NotConnected`, `NotWorn`, `UnsupportedItem`, etc.) display specific localized feedback.
+ */
+internal fun formatFavoriteWearableOutfitResult(
+    context: Context,
+    result: OutfitActionResult,
+    successText: String,
+): OutfitStatusMessage = OutfitStatusMessage(
+    text = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
+        ok.detail?.takeIf { it.isNotBlank() } ?: successText
+    },
+    isError = !result.isSuccess,
+)
+
 @Composable
 internal fun FavoriteWearablesTab(
     host: ViewerHost,
@@ -299,38 +316,18 @@ internal fun FavoriteWearablesTab(
         result: OutfitActionResult,
         successText: String,
     ) {
-        when (result) {
-            is OutfitActionResult.Success -> {
-                statusMessage = result.detail?.takeIf { it.isNotBlank() } ?: successText
-                statusIsError = false
-            }
-
-            is OutfitActionResult.BlockedByRlva -> {
-                statusMessage = result.reason?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(R.string.world_rlva_inventory_locked_message)
-                statusIsError = true
-            }
-
-            is OutfitActionResult.AttachmentLimitReached -> {
-                statusMessage = result.toUserMessage()
-                statusIsError = true
-            }
-
-            is OutfitActionResult.Failed -> {
-                statusMessage = result.reason.ifBlank { ctx.getString(R.string.inventory_favorite_wearable_failed) }
-                statusIsError = true
-            }
-
-            is OutfitActionResult.MandatoryBodyPart,
-            OutfitActionResult.NotConnected,
-            is OutfitActionResult.NotWorn,
-            is OutfitActionResult.UnsupportedItem,
-            -> {
-                statusMessage = ctx.getString(R.string.inventory_favorite_wearable_failed)
-                statusIsError = true
-            }
-        }
+        val formatted = formatFavoriteWearableOutfitResult(ctx, result, successText)
+        statusMessage = formatted.text
+        statusIsError = formatted.isError
     }
+
+    val attachConflictCoordinator = rememberAttachmentConflictCoordinator(
+        host = host,
+        onStatus = { msg ->
+            statusMessage = msg.text
+            statusIsError = msg.isError
+        },
+    )
 
     val subfolderListState = rememberLazyListState()
 
@@ -655,10 +652,10 @@ internal fun FavoriteWearablesTab(
                             },
                             onAttach = { add ->
                                 val target = entry.resolvedItem ?: entry.linkItem
-                                val res = host.session.attachInventoryItemResult(target, attachmentPt = 0, add = add)
-                                handleOutfitResult(
-                                    res,
-                                    ctx.getString(R.string.outfits_item_wearing, entry.displayName),
+                                attachConflictCoordinator.attachItem(
+                                    item = target,
+                                    add = add,
+                                    displayName = entry.displayName,
                                 )
                             },
                             onDetach = {
@@ -722,6 +719,17 @@ internal fun FavoriteWearablesTab(
             }
         }
     }
+
+    AttachmentConflictCoordinatorHost(
+        host = host,
+        coordinator = attachConflictCoordinator,
+        isConnected = isConnected,
+        isOutfitMutationBusy = isOutfitMutationBusy,
+        onStatus = { msg ->
+            statusMessage = msg.text
+            statusIsError = msg.isError
+        },
+    )
 
     if (showCreateFolderDialog) {
         ThemedDialog(
@@ -1061,7 +1069,9 @@ private fun FavoriteWearableCard(
                                             menuExpanded = false
                                             onAttach(false)
                                         },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("outfits_favorites_wear_replace_${entry.linkItem.id}"),
                                     )
                                 }
                                 ThemedDropdownMenuItem(

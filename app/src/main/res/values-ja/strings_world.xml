@@ -1296,6 +1296,10 @@
     <string name="world_a11y_role_resident">住人</string>
     <string name="world_a11y_target_label">%1$s、%2$s、%3$s</string>
     <string name="world_accordion_active_badge">有効</string>
+    <string name="world_accordion_active_count_cd">%1$d件が有効</string>
+    <plurals name="world_accordion_item_count_cd">
+        <item quantity="other">%1$d項目</item>
+    </plurals>
     <string name="world_action_accordion_collapsed">折りたたみ</string>
     <string name="world_action_accordion_expanded">展開中</string>
     <plurals name="world_action_arc_label">
@@ -2206,6 +2210,7 @@
     <string name="world_build_studio_delink">デリンク</string>
     <string name="world_build_studio_description">説明:</string>
     <string name="world_build_studio_discard_body">保存されていないオブジェクトの変更があります。変更を破棄してスタジオを閉じますか？</string>
+    <string name="world_build_studio_display_overlays_section_title">表示オーバーレイ</string>
     <string name="world_build_studio_edit">編集する</string>
     <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_edit_permissions">権限の編集</string>
@@ -2759,6 +2764,10 @@
     <string name="world_build_studio_shininess_low">低</string>
     <string name="world_build_studio_shininess_medium">中</string>
     <string name="world_build_studio_shininess_none">なし</string>
+    <string name="world_build_studio_show_hidden_selection_label">隠れた選択を表示</string>
+    <string name="world_build_studio_show_hidden_selection_summary">選択したオブジェクトの輪郭を壁やジオメトリ越しに描画します</string>
+    <string name="world_build_studio_show_light_radius_label">選択中のライト半径を表示</string>
+    <string name="world_build_studio_show_light_radius_summary">選択したポイントライトの3D到達範囲をプレビューします</string>
     <string name="world_build_studio_size_copied">サイズをコピーしました</string>
     <string name="world_build_studio_size_lock_ratio_cd">サイズの縦横比をロック</string>
     <string name="world_build_studio_size_lock_ratio_state_off">ロック解除</string>
@@ -5465,6 +5474,15 @@
     <string name="world_tool_dock_detent_peek">ヘッダーのみ表示</string>
     <string name="world_tool_dock_drag_handle_cd">ドックされたツールパネルのサイズを変更</string>
     <string name="world_tool_dock_expand">ツールパネルの拡大</string>
+    <plurals name="world_tools_accordion_active_tools_cd">
+        <item quantity="other">有効なツール%1$d件</item>
+    </plurals>
+    <plurals name="world_tools_accordion_more_links_cd">
+        <item quantity="other">移動先%1$d件</item>
+    </plurals>
+    <plurals name="world_tools_accordion_total_tools_cd">
+        <item quantity="other">ツール%1$d件</item>
+    </plurals>
     <string name="world_tools_animation_explorer">アニメーション一覧</string>
     <string name="world_tools_avatar_health">アバター状態</string>
     <string name="world_tools_cache_assets">キャッシュとアセット</string>
