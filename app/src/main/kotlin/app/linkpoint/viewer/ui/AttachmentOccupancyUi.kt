@@ -1100,9 +1100,10 @@ internal fun AttachmentConflictResolverSheet(
                     maxCount = preview.maxAttachments,
                 )
 
+                val retryBlockReason = if (preview.add) addStackBlockReason else replaceBlockReason
                 ThemedButton(
                     onClick = onRetryAttach,
-                    enabled = canMutate && nowUnderCap && addStackBlockReason == null,
+                    enabled = canMutate && nowUnderCap && retryBlockReason == null,
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1110,6 +1111,13 @@ internal fun AttachmentConflictResolverSheet(
                         .testTag("conflict_action_retry_attach"),
                 ) {
                     Text(stringResource(R.string.conflict_resolver_action_retry_attach, preview.item.name))
+                }
+                if (retryBlockReason != null) {
+                    ThemedInlineStatusBanner(
+                        message = retryBlockReason,
+                        tone = StatusBadgeTone.ERROR,
+                        modifier = Modifier.testTag("conflict_action_retry_attach_block_reason"),
+                    )
                 }
 
                 val wornPairs = remember(currentSnapshot) {

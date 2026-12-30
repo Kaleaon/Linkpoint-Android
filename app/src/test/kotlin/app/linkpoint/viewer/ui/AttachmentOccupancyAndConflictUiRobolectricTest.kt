@@ -790,6 +790,138 @@ class AttachmentOccupancyAndConflictUiRobolectricTest {
     }
 
     @Test
+    fun conflictResolverCapModeReplaceRetryUsesReplaceBlockReasonAndAssertiveBanner() {
+        val wornId = UUID.fromString("10000000-0000-4000-8000-000000000032")
+        val wornEntry = OccupiedAttachmentEntry(
+            itemId = wornId,
+            name = "Locked Collar",
+        )
+        var currentSnapshot by mutableStateOf(
+            buildSnapshot(
+                mapOf(AttachmentPoint.HUD_TOP_RIGHT to listOf(wornEntry)),
+                totalWornOverride = 38,
+            ),
+        )
+        var replaceBlockReason by mutableStateOf<String?>("Blocked by RLVa (@detach)")
+        val preview = AttachConflictPreview(
+            item = sampleItem(),
+            resolvedTargetId = sampleItem().id,
+            targetPointId = RIGHT_HAND_ID,
+            targetPointName = "Right Hand",
+            add = false,
+            currentWornCount = 38,
+            projectedWornCount = 39,
+            alreadyWorn = false,
+            displacedItems = emptyList(),
+            exceedsAttachmentCap = true,
+        )
+
+        var retried = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentConflictResolverSheet(
+                    preview = preview,
+                    currentSnapshot = currentSnapshot,
+                    canMutate = true,
+                    addStackBlockReason = null,
+                    replaceBlockReason = replaceBlockReason,
+                    onDismiss = {},
+                    onAddStack = {},
+                    onPickFreeSlot = {},
+                    onConfirmReplace = {},
+                    onDetachWornItem = { _, _ ->
+                        currentSnapshot = buildSnapshot(emptyMap(), totalWornOverride = 37)
+                    },
+                    onRetryAttach = { retried = true },
+                )
+            }
+        }
+
+        // At 38/38 with replaceBlockReason active, banner is shown immediately with Assertive live region
+        composeRule.onNodeWithTag("conflict_action_retry_attach").assertIsNotEnabled()
+        val retryBanner = composeRule.onNodeWithTag("conflict_action_retry_attach_block_reason")
+            .assertIsDisplayed()
+            .assertTextContains("Blocked by RLVa (@detach)", substring = true)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            retryBanner.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        // Detaching drops count to 37/38, but Retry Attach remains disabled while replaceBlockReason is non-null
+        composeRule.onNodeWithTag("conflict_cap_detach_$wornId").performClick()
+        composeRule.onNodeWithTag("conflict_action_retry_attach").assertIsNotEnabled()
+        composeRule.onNodeWithTag("conflict_action_retry_attach_block_reason").assertIsDisplayed()
+
+        // Once replaceBlockReason clears, banner disappears and Retry Attach becomes enabled
+        composeRule.runOnIdle { replaceBlockReason = null }
+        composeRule.onNodeWithTag("conflict_action_retry_attach_block_reason").assertDoesNotExist()
+        composeRule.onNodeWithTag("conflict_action_retry_attach")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(retried)
+    }
+
+    @Test
+    fun conflictResolverCapModeAddRetryUsesAddStackBlockReasonAndIgnoresReplaceBlockReason() {
+        val currentSnapshot = buildSnapshot(emptyMap(), totalWornOverride = 37)
+        var addStackBlockReason by mutableStateOf<String?>("Blocked by RLVa (@addattach)")
+        val replaceBlockReason = "Blocked by RLVa (@detach)"
+        val preview = AttachConflictPreview(
+            item = sampleItem(),
+            resolvedTargetId = sampleItem().id,
+            targetPointId = RIGHT_HAND_ID,
+            targetPointName = "Right Hand",
+            add = true,
+            currentWornCount = 38,
+            projectedWornCount = 39,
+            alreadyWorn = false,
+            displacedItems = emptyList(),
+            exceedsAttachmentCap = true,
+        )
+
+        var retried = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentConflictResolverSheet(
+                    preview = preview,
+                    currentSnapshot = currentSnapshot,
+                    canMutate = true,
+                    addStackBlockReason = addStackBlockReason,
+                    replaceBlockReason = replaceBlockReason,
+                    onDismiss = {},
+                    onAddStack = {},
+                    onPickFreeSlot = {},
+                    onConfirmReplace = {},
+                    onDetachWornItem = { _, _ -> },
+                    onRetryAttach = { retried = true },
+                )
+            }
+        }
+
+        // With preview.add = true and addStackBlockReason active, Retry Attach is disabled and banner shows addStackBlockReason
+        composeRule.onNodeWithTag("conflict_action_retry_attach").assertIsNotEnabled()
+        val addBanner = composeRule.onNodeWithTag("conflict_action_retry_attach_block_reason")
+            .assertIsDisplayed()
+            .assertTextContains("Blocked by RLVa (@addattach)", substring = true)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            addBanner.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        // Clearing addStackBlockReason ignores replaceBlockReason, hides banner, and enables Retry Attach
+        composeRule.runOnIdle { addStackBlockReason = null }
+        composeRule.onNodeWithTag("conflict_action_retry_attach_block_reason").assertDoesNotExist()
+        composeRule.onNodeWithTag("conflict_action_retry_attach")
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(retried)
+    }
+
+    @Test
     fun terminalStandardSlotsAndBudgetMeterUsePrimaryBordersAndTwoLayerHudFraming() {
         assertTerminalOccupancyBordersAndFraming(highContrast = false)
     }
