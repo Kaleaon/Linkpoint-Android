@@ -3,6 +3,8 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kImage
+import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.LLWearable
@@ -708,6 +710,113 @@ object AlphaMaskRasterizer {
         return pot
     }
 
+    /** Resolve the upload encoding dimension for [channel] given [size]. */
+    fun encodeDimensionForChannel(
+        channel: AlphaMaskChannel,
+        size: Int = DEFAULT_UPLOAD_SIZE,
+    ): Int = if (channel.isFullChannelOnly) MIN_MASK_SIZE else resolvePowerOfTwoSize(size)
+
+    /**
+     * Normalize an uncompressed RGBA8 [TextureData] mip chain to a top-row-first
+     * `targetSize x targetSize` RGBA8 buffer matching [rasterizeChannelToRgbaTopDown] orientation.
+     *
+     * Returns `null` if [data] is compressed, malformed, or contains no valid mip level.
+     */
+    fun normalizeTextureDataToRgbaTopDown(
+        data: TextureData,
+        targetSize: Int = DEFAULT_UPLOAD_SIZE,
+    ): ByteArray? {
+        if (data.pixelFormat != TexturePixelFormat.RGBA8) return null
+        if (data.levels.isEmpty() || data.width <= 0 || data.height <= 0 || targetSize <= 0) return null
+
+        var firstValidLevel = -1
+        var coveringLevel = -1
+        for (levelIndex in data.levels.indices) {
+            val raw = data.levels[levelIndex]
+            val lw = data.levelWidth(levelIndex)
+            val lh = data.levelHeight(levelIndex)
+            val requiredBytes = lw.toLong() * lh.toLong() * 4L
+            if (raw.isEmpty() || requiredBytes <= 0L || raw.size.toLong() < requiredBytes) continue
+            if (firstValidLevel < 0) firstValidLevel = levelIndex
+            if (lw >= targetSize && lh >= targetSize) {
+                coveringLevel = levelIndex
+            }
+        }
+        val selectedLevel = if (coveringLevel >= 0) coveringLevel else firstValidLevel
+        if (selectedLevel < 0) return null
+
+        val raw = data.levels[selectedLevel]
+        val lw = data.levelWidth(selectedLevel)
+        val lh = data.levelHeight(selectedLevel)
+        val rowBytes = targetSize * 4
+        val totalBytes = rowBytes * targetSize
+
+        if (lw == targetSize && lh == targetSize) {
+            if (data.isTopDown) {
+                return if (raw.size == totalBytes) raw.copyOf() else raw.copyOf(totalBytes)
+            }
+            val flipped = ByteArray(totalBytes)
+            for (y in 0 until targetSize) {
+                val srcOffset = (targetSize - 1 - y) * rowBytes
+                val _ = raw.copyInto(
+                    destination = flipped,
+                    destinationOffset = y * rowBytes,
+                    startIndex = srcOffset,
+                    endIndex = srcOffset + rowBytes,
+                )
+            }
+            return flipped
+        }
+
+        val normalized = ByteArray(totalBytes)
+        for (y in 0 until targetSize) {
+            val topDownSy = (y * lh) / targetSize
+            val srcY = if (data.isTopDown) topDownSy else (lh - 1 - topDownSy)
+            val srcRowBase = srcY * lw
+            val dstRowBase = y * targetSize
+            for (x in 0 until targetSize) {
+                val srcX = (x * lw) / targetSize
+                val sOff = (srcRowBase + srcX) * 4
+                val dOff = (dstRowBase + x) * 4
+                normalized[dOff] = raw[sOff]
+                normalized[dOff + 1] = raw[sOff + 1]
+                normalized[dOff + 2] = raw[sOff + 2]
+                normalized[dOff + 3] = raw[sOff + 3]
+            }
+        }
+        return normalized
+    }
+
+    /**
+     * Multiply [existingRgbaTopDown] and [newRgbaTopDown] alpha planes using
+     * `((existingAlpha * newAlpha + 127) / 255)` to match `AvatarLayerCompositor`, returning a
+     * top-row-first grayscale RGBA8 alpha mask buffer.
+     */
+    fun multiplyAlphaMasksTopDown(
+        existingRgbaTopDown: ByteArray,
+        newRgbaTopDown: ByteArray,
+    ): ByteArray {
+        require(existingRgbaTopDown.size == newRgbaTopDown.size) {
+            "Alpha mask buffers must have identical byte sizes (${existingRgbaTopDown.size} != ${newRgbaTopDown.size})"
+        }
+        require(newRgbaTopDown.size % 4 == 0) {
+            "Alpha mask buffer size must be a multiple of 4 (got ${newRgbaTopDown.size})"
+        }
+        val combined = ByteArray(newRgbaTopDown.size)
+        var off = 0
+        while (off < newRgbaTopDown.size) {
+            val existingAlpha = existingRgbaTopDown[off + 3].toInt() and 0xFF
+            val newAlpha = newRgbaTopDown[off + 3].toInt() and 0xFF
+            val outAlpha = ((existingAlpha * newAlpha + 127) / 255).coerceIn(0, 255).toByte()
+            combined[off] = outAlpha
+            combined[off + 1] = outAlpha
+            combined[off + 2] = outAlpha
+            combined[off + 3] = outAlpha
+            off += 4
+        }
+        return combined
+    }
+
     /**
      * Rasterize [channel] into a top-row-first `size x size` 4-component RGBA buffer.
      *
@@ -790,25 +899,38 @@ object AlphaMaskRasterizer {
      * Encode only the modified channels in [state] (optionally restricted to [channels]) to
      * ISO 15444-1 `.j2c` JPEG2000 codestreams keyed by [AlphaMaskChannel]. Unmodified channels
      * are omitted to minimize upload fees.
+     *
+     * When [existingChannelRgbaByChannel] supplies a normalized top-row-first RGBA8 buffer at the
+     * channel's encode dimension, its alpha plane is multiplied with the newly rasterized mask via
+     * [multiplyAlphaMasksTopDown] before encoding.
      */
     fun encodeModifiedMasksToJ2k(
         state: AlphaBodyMapState,
         size: Int = DEFAULT_UPLOAD_SIZE,
         channels: Set<AlphaMaskChannel> = state.modifiedChannels(),
+        existingChannelRgbaByChannel: Map<AlphaMaskChannel, ByteArray> = emptyMap(),
     ): Map<AlphaMaskChannel, ByteArray> {
-        val dim = resolvePowerOfTwoSize(size)
         val modified = state.modifiedChannels().filterTo(LinkedHashSet()) { it in channels }
         if (modified.isEmpty()) return emptyMap()
         val result = LinkedHashMap<AlphaMaskChannel, ByteArray>(modified.size)
         for (channel in modified) {
-            val encodeDim = if (channel.isFullChannelOnly) MIN_MASK_SIZE else dim
-            val rgba = rasterizeChannelToRgbaTopDown(
+            val encodeDim = encodeDimensionForChannel(channel, size)
+            val newRgba = rasterizeChannelToRgbaTopDown(
                 channel = channel,
                 hiddenZones = state.hiddenZones,
                 hiddenFullChannels = state.hiddenFullChannels,
                 size = encodeDim,
                 featherPx = state.featherPx,
             )
+            val existingRgba = existingChannelRgbaByChannel[channel]
+            val rgba = if (existingRgba != null) {
+                multiplyAlphaMasksTopDown(
+                    existingRgbaTopDown = existingRgba,
+                    newRgbaTopDown = newRgba,
+                )
+            } else {
+                newRgba
+            }
             result[channel] = J2kEncoder.encode(
                 width = encodeDim,
                 height = encodeDim,

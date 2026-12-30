@@ -106,3 +106,11 @@ internal fun resolveMoreSectionAppliesSurfaceTreatment(
     navChrome: NavChrome,
     hubChrome: MoreHubChromeConfig,
 ): Boolean = !isFrosted && navChrome != NavChrome.SKEUOMORPH && !hubChrome.useAeroTileGloss
+
+internal fun resolveMoreHubTileArtDecoSurfaceBackground(
+    tileSurfaceColor: Color,
+    sectionSurfaceColor: Color,
+    fallbackBackground: Color,
+): Color = tileSurfaceColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+    ?: sectionSurfaceColor.takeIf { it != Color.Unspecified && it.alpha > 0f }
+    ?: fallbackBackground

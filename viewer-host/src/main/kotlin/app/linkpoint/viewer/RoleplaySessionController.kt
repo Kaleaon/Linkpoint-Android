@@ -34,6 +34,7 @@ class RoleplaySessionController(
     private val resolveAvatarId: () -> UUID?,
     private val resolveGridScope: () -> String,
     private val syncChatOutboundOptions: () -> Unit,
+    canOpenInventory: () -> Boolean = { true },
 ) {
     private var scopeRevision = 0L
     private val _accountScope = MutableStateFlow<RoleplayPersonaSessionScope?>(null)
@@ -79,6 +80,7 @@ class RoleplaySessionController(
             _roleplaySwitchStatus.value = summary
             onSwitchOutcomePublished(outcome, summary)
         },
+        canOpenInventory = canOpenInventory,
     )
 
     fun setOocMode(enabled: Boolean) {

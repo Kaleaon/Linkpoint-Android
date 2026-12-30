@@ -222,7 +222,7 @@ class BuildLogicPluginAdoptionGuardrailTest {
         const val KOTLIN_COMPILE_LIMITER_PLUGIN_ID = "linkpoint.kotlin-compile-limiter"
 
         val ANDROID_LIBRARY_CONVENTION_PLUGIN_REGEX =
-            Regex("""\bid\s*\(\s*"linkpoint\.android-library"\s*\)""")
+            Regex("""\bid\s*\(\s*"linkpoint\.android-(?:compose-)?library(?:-robolectric)?"\s*\)""")
 
         val REQUIRED_ANDROID_PLUGINS =
             listOf(

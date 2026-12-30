@@ -220,4 +220,55 @@ class RoleplaySessionControllerTest {
         assertNull("Switch status must reset on reconnect load", controller.roleplaySwitchStatus.value)
         assertEquals(syncCallsBeforeLoad + 1, syncCalls)
     }
+
+    @Test
+    fun activatePersonaForwardsCanOpenInventoryLockToSwitchCoordinator() = runTest {
+        val outfitId = UUID.fromString("44444444-5555-6666-7777-888888888888")
+        val avatarId = UUID.fromString("55555555-6666-7777-8888-999999999999")
+        val persona = RoleplayPersona(
+            id = "rp-locked",
+            displayName = "Locked Persona",
+            outfitFolderId = outfitId,
+            outfitFolderName = "Evening Gown",
+            aoSetId = "ao-1",
+            aoSetName = "Walk",
+            titlerChannel = 7,
+            titlerCommand = "title Locked",
+        )
+        var wearCalled = false
+        val published = mutableListOf<PersonaSwitchOutcome>()
+
+        val controller = RoleplaySessionController(
+            scope = this,
+            isConnected = { true },
+            canOpenInventory = { false },
+            wearOutfitFolder = { _, _ ->
+                wearCalled = true
+                OutfitActionResult.Success(itemCount = 1)
+            },
+            selectAoSet = { true },
+            sendTitlerCommand = { _, _ -> },
+            formatOutfitOutcome = { FormattedOutfitActionOutcome("ok", isError = false) },
+            formatSwitchOutcomeSummary = { "Switched with ${it.failures.size} failure(s)" },
+            onSwitchOutcomePublished = { outcome, _ -> published += outcome },
+            loadPersonas = { _, _ ->
+                RoleplayPersonaStoreState(activePersonaId = null, personas = listOf(persona))
+            },
+            savePersonas = { _, _, _ -> },
+            resolveAvatarId = { avatarId },
+            resolveGridScope = { "agni" },
+            syncChatOutboundOptions = {},
+        )
+
+        controller.loadPersonasForAvatar(avatarId)
+        val _ = controller.activatePersona(persona)
+        advanceUntilIdle()
+
+        assertFalse("wearOutfitFolder must not run when canOpenInventory returns false", wearCalled)
+        assertEquals(1, published.size)
+        assertEquals(listOf(PersonaSwitchFailure.OutfitInventoryLocked), published.single().failures)
+        assertFalse(published.single().outfitEquipped)
+        assertTrue(published.single().aoSelected)
+        assertTrue(published.single().titlerSent)
+    }
 }
