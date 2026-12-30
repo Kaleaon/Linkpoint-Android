@@ -1376,6 +1376,17 @@ private suspend fun ViewerSession.saveCurrentOutfitResultLocked(outfitName: Stri
     )
     val linkRequests = plan.linkRequests
 
+    if (parentId !in _inventory.value.loaded && !_capabilities.value["InventoryAPIv3"].isNullOrBlank()) {
+        try {
+            fetchInventoryFolder(parentId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Best-effort pre-load: if fetch fails, parentId remains unloaded so AISv3
+            // fault reconciliation fails closed rather than diffing an incomplete snapshot.
+        }
+    }
+
     val newFolderId = try {
         createInventoryFolderAsync(parentId, cleanName, folderType = 47)
     } catch (e: CancellationException) {
