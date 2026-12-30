@@ -9,6 +9,10 @@ import java.io.File
  * 2. A non-null `onClickLabel = ...` parameter.
  * 3. A non-null `onLongClickLabel = ...` parameter whenever `onLongClick = ...` is provided and
  *    is not literally `null`.
+ * 4. Whenever `onLongClick = ...` is non-null, `keypadLongClickShortcutEnabled` remains enabled
+ *    (omitted or literally `true`) unless the call site declares an explicit focusable companion
+ *    control with a `// keypad-companion-control: <description>` comment on or immediately before
+ *    the `.audioCombinedClickable(` line.
  */
 object ClickableSemanticsScanner {
 
@@ -30,6 +34,8 @@ object ClickableSemanticsScanner {
     private val ON_CLICK_LABEL_ARG_REGEX = Regex("""\bonClickLabel\s*=\s*([^\n,]+)""")
     private val ON_LONG_CLICK_ARG_REGEX = Regex("""\bonLongClick\s*=\s*([^\n,]+)""")
     private val ON_LONG_CLICK_LABEL_ARG_REGEX = Regex("""\bonLongClickLabel\s*=\s*([^\n,]+)""")
+    private val KEYPAD_SHORTCUT_ENABLED_ARG_REGEX = Regex("""\bkeypadLongClickShortcutEnabled\s*=\s*([^\n,]+)""")
+    private val KEYPAD_COMPANION_CONTROL_COMMENT_REGEX = Regex("""//\s*keypad-companion-control:\s*\S+""")
 
     fun resolveUiRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
 
@@ -117,9 +123,36 @@ object ClickableSemanticsScanner {
                         line = rawLine,
                     )
                 }
+
+                val keypadShortcutMatch = KEYPAD_SHORTCUT_ENABLED_ARG_REGEX.find(argsSlice)
+                val keypadShortcutDisabledOrConditional =
+                    keypadShortcutMatch != null && keypadShortcutMatch.groupValues[1].trim() != "true"
+                if (keypadShortcutDisabledOrConditional && !hasCompanionControlDeclaration(rawLines, lineNumber)) {
+                    violations += Violation(
+                        filePath = normalizedPath,
+                        lineNumber = lineNumber,
+                        reason = "audioCombinedClickable with non-null onLongClick and keypadLongClickShortcutEnabled != true " +
+                            "must declare an explicit focusable companion control via `// keypad-companion-control: <description>`",
+                        line = rawLine,
+                    )
+                }
             }
         }
         return violations
+    }
+
+    private fun hasCompanionControlDeclaration(
+        rawLines: List<String>,
+        callLineNumber: Int,
+    ): Boolean {
+        val startIdx = (callLineNumber - 4).coerceAtLeast(0)
+        val endIdx = (callLineNumber - 1).coerceAtMost(rawLines.lastIndex)
+        for (idx in startIdx..endIdx) {
+            if (KEYPAD_COMPANION_CONTROL_COMMENT_REGEX.containsMatchIn(rawLines[idx])) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun extractBalancedParentheses(

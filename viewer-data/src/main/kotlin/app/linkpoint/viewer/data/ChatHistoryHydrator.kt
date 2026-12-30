@@ -8,6 +8,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.ServerDmMessage
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import java.util.UUID
 
 /** Bounded historical transcripts ready to hydrate into [app.linkpoint.core.ViewerSession]. */
@@ -40,6 +41,7 @@ object ChatHistoryHydrator {
         friends: List<Friend> = emptyList(),
         serverDmByPeer: Map<UUID, List<ServerDmMessage>> = emptyMap(),
         liveEntries: List<ChatEntry> = emptyList(),
+        residentFallback: String = ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT.fallbackText,
     ): HydratedChatHistory {
         val nonImChatEntries = ArrayList<ChatEntry>()
         val localImEntries = ArrayList<ChatEntry>()
@@ -57,7 +59,7 @@ object ChatHistoryHydrator {
                                 id = id,
                                 kind = ChatKind.LOCAL,
                                 fromId = if (record.outgoing) selfId else null,
-                                fromName = record.senderName.ifBlank { "Resident" },
+                                fromName = record.senderName.ifBlank { residentFallback },
                                 text = record.message,
                                 chatType = 1,
                                 sessionId = null,
@@ -86,7 +88,7 @@ object ChatHistoryHydrator {
                                 id = id,
                                 kind = ChatKind.IM,
                                 fromId = peerId,
-                                fromName = record.senderName.ifBlank { resolvedPeerName ?: "Resident" },
+                                fromName = record.senderName.ifBlank { resolvedPeerName ?: residentFallback },
                                 text = record.message,
                                 chatType = 1,
                                 sessionId = sessionUuid,
@@ -109,7 +111,7 @@ object ChatHistoryHydrator {
                                 id = id,
                                 groupId = groupId,
                                 fromId = if (record.outgoing) selfId else null,
-                                fromName = record.senderName.ifBlank { "Resident" },
+                                fromName = record.senderName.ifBlank { residentFallback },
                                 text = record.message,
                                 outgoing = record.outgoing,
                                 timestampMs = record.timestampMs,
@@ -144,7 +146,7 @@ object ChatHistoryHydrator {
                         id = id,
                         kind = ChatKind.IM,
                         fromId = peerId,
-                        fromName = msg.fromName.ifBlank { resolvedPeerName ?: "Resident" },
+                        fromName = msg.fromName.ifBlank { resolvedPeerName ?: residentFallback },
                         text = msg.message,
                         chatType = 1,
                         sessionId = sessionUuid,
@@ -188,6 +190,7 @@ object ChatHistoryHydrator {
         knownNames: Map<UUID, String> = emptyMap(),
         friends: List<Friend> = emptyList(),
         groups: List<GroupInfo> = emptyList(),
+        residentFallback: String = ViewerHostStringKey.NOTIF_FALLBACK_RESIDENT.fallbackText,
     ): ChatLogNavigationTarget? {
         val key = record.channelKey
         return when {
@@ -203,7 +206,7 @@ object ChatHistoryHydrator {
                     records = listOf(record),
                     knownNames = knownNames,
                     friends = friends,
-                ) ?: "Resident"
+                ) ?: residentFallback
                 ChatLogNavigationTarget.Im(peerId = peerId, peerName = peerName)
             }
 

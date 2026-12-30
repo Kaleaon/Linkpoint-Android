@@ -49,7 +49,7 @@ internal fun WearRadarScreen(
                 Text(
                     text = stringResource(R.string.wear_radar_title),
                     color = palette.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -72,16 +72,16 @@ internal fun WearRadarScreen(
                     stringResource(R.string.wear_radar_distance_m, meters.roundToInt())
                 } ?: stringResource(R.string.wear_region_unknown)
 
-                WearAudioButton(
-                    onClick = {},
-                    enabled = false,
-                    colors = ButtonDefaults.filledTonalButtonColors(),
+                WearReadOnlyRow(
+                    containerColor = palette.chipSurface,
+                    contentColor = palette.textPrimary,
+                    secondaryContentColor = palette.textSecondary,
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
                             text = avatar.displayName,
                             color = palette.textPrimary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -89,7 +89,7 @@ internal fun WearRadarScreen(
                         Text(
                             text = distanceLabel,
                             color = palette.textSecondary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
@@ -110,7 +110,7 @@ internal fun WearRadarScreen(
                 label = {
                     Text(
                         text = stringResource(R.string.wear_action_back),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 },

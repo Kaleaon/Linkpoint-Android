@@ -625,9 +625,13 @@
     <string name="hud_visibility_voice_captions_summary">Live on-screen speech captions during voice sessions</string>
     <string name="hud_visibility_voice_captions_title">Voice Live Captions</string>
     <string name="land_watchdog_action_calendar">Calendar</string>
+    <string name="land_watchdog_action_calendar_cd">Export %1$s to calendar</string>
     <string name="land_watchdog_action_delete">Delete</string>
+    <string name="land_watchdog_action_delete_cd">Delete %1$s</string>
     <string name="land_watchdog_action_edit">Edit</string>
+    <string name="land_watchdog_action_edit_cd">Edit %1$s</string>
     <string name="land_watchdog_action_teleport">Teleport</string>
+    <string name="land_watchdog_action_teleport_cd">Teleport to %1$s</string>
     <string name="land_watchdog_add_lease">Add Lease</string>
     <string name="land_watchdog_add_lease_title">Add Rent Lease</string>
     <string name="land_watchdog_confirm_subtitle">Track this rent box with 48h, 24h, and 2h offline renewal reminders.</string>
@@ -665,6 +669,7 @@
     <string name="land_watchdog_stage_48h">48h before</string>
     <string name="land_watchdog_stages_summary">Schedules 48h, 24h, and 2h expiry reminders automatically.</string>
     <string name="land_watchdog_track_lease">Track Lease</string>
+    <string name="land_watchdog_urgent_badge">Urgent</string>
     <string name="my_land_action_map">Map</string>
     <string name="my_land_action_refresh">Refresh</string>
     <string name="my_land_action_retry">Retry</string>
@@ -691,6 +696,9 @@
     <string name="my_land_tier_percent_used">%1$s%% used</string>
     <string name="my_land_tier_used_of_total">%1$s of %2$s m² used</string>
     <string name="offline_build_asset_picker_textures_only">Offline browsing supports local textures only.</string>
+    <string name="offline_build_sub_object_unsupported_foliage">Foliage objects cannot be converted to editable meshes.</string>
+    <string name="offline_build_sub_object_unsupported_geometry">Unsupported mesh geometry</string>
+    <string name="offline_build_sub_object_unsupported_loading">Mesh or sculpt geometry must finish loading before converting to an editable mesh.</string>
     <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
@@ -795,6 +803,8 @@
     <string name="phototools_scene_preset_empty">Save a scene to recall Sky, Look, Quality, and Camera in one tap.</string>
     <string name="phototools_scene_preset_menu_cd">Options for %1$s</string>
     <string name="phototools_scene_preset_name_placeholder">Preset name</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps">Applied %1$s · Capped: %2$s</string>
+    <string name="phototools_scene_preset_notice_applied_with_clamps_and_skips">Applied %1$s · Capped: %2$s · Skipped: %3$s</string>
     <string name="phototools_scene_preset_notice_applied_with_skips">Applied %1$s · Skipped: %2$s</string>
     <string name="phototools_scene_preset_notice_only_skips">Skipped for %1$s: %2$s</string>
     <string name="phototools_scene_preset_overwrite">Overwrite with current</string>
@@ -805,11 +815,14 @@
     <string name="phototools_scene_preset_selective_apply">Selective apply…</string>
     <string name="phototools_scene_preset_skip_battery">Battery Saver</string>
     <string name="phototools_scene_preset_skip_camera_unavailable">Camera unavailable</string>
+    <string name="phototools_scene_preset_skip_constrained_tier">Constrained device</string>
+    <string name="phototools_scene_preset_skip_gles">GLES limit</string>
     <string name="phototools_scene_preset_skip_gles2">GLES 2 limit</string>
     <string name="phototools_scene_preset_skip_inventory">EEP asset unavailable</string>
     <string name="phototools_scene_preset_skip_not_saved">Not saved</string>
     <string name="phototools_scene_preset_skip_rlva">RLVa locked</string>
     <string name="phototools_scene_preset_skip_thermal">Thermal throttling</string>
+    <string name="phototools_scene_preset_skip_thermal_pre_throttle">Thermal pre-throttle</string>
     <string name="phototools_split_compare">Split</string>
     <string name="phototools_split_compare_cd">Toggle live split-screen compare</string>
     <string name="phototools_split_fallback_battery">Live split-wipe paused in Battery Saver; press and hold Compare to preview.</string>
@@ -1331,7 +1344,7 @@
     <string name="world_a11y_role_resident">Resident</string>
     <string name="world_a11y_target_label">%1$s, %2$s, %3$s</string>
     <string name="world_accordion_active_badge">Active</string>
-    <string name="world_accordion_active_count_cd">%1$d active</string>
+    <string name="world_accordion_active_count_cd">Active (%1$d)</string>
     <plurals name="world_accordion_item_count_cd">
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
@@ -1639,12 +1652,15 @@
     <string name="world_area_search_empty_selection">No object selected yet. Choose an object from Nearby or inspect the closest object.</string>
     <string name="world_area_search_filter_all">All</string>
     <string name="world_area_search_filter_click_action_any">Any</string>
+    <string name="world_area_search_filter_conflict_cleared_status">%1$s cleared %2$s.</string>
     <string name="world_area_search_filter_creator_placeholder">Creator name or UUID…</string>
     <string name="world_area_search_filter_description_placeholder">Contains description text…</string>
     <string name="world_area_search_filter_display_header">Display &amp; Range</string>
     <string name="world_area_search_filter_distance_header">Distance (m)</string>
+    <string name="world_area_search_filter_exclude_flag_cd">Exclude %1$s</string>
     <string name="world_area_search_filter_exclude_header">Exclude</string>
     <string name="world_area_search_filter_group_placeholder">Group name or UUID…</string>
+    <string name="world_area_search_filter_include_flag_cd">Include %1$s</string>
     <string name="world_area_search_filter_max_distance">Max (m)</string>
     <string name="world_area_search_filter_min_distance">Min (m)</string>
     <string name="world_area_search_filter_mine">Mine</string>
@@ -1652,7 +1668,9 @@
     <string name="world_area_search_filter_object_flags_header">Object Flags</string>
     <string name="world_area_search_filter_owner_placeholder">Owner name or UUID…</string>
     <string name="world_area_search_filter_permissions_header">Permissions</string>
+    <string name="world_area_search_filter_range_header">Range</string>
     <string name="world_area_search_filter_reset">Reset Filters</string>
+    <string name="world_area_search_filter_sort_header">Sort Order</string>
     <string name="world_area_search_filter_temp">Temp</string>
     <string name="world_area_search_filters_subtitle">Filter by flags, click action, distance, metadata, and sale</string>
     <string name="world_area_search_filters_title">Area Search Filters</string>
@@ -1867,7 +1885,6 @@
     <string name="world_build_array_param_count">Count</string>
     <string name="world_build_array_param_grid_x">Columns (X)</string>
     <string name="world_build_array_param_grid_y">Rows (Y)</string>
-    <string name="world_build_array_param_grid_z">Layers (Z)</string>
     <string name="world_build_array_param_offset_x">Offset X</string>
     <string name="world_build_array_param_offset_y">Offset Y</string>
     <string name="world_build_array_param_offset_z">Offset Z</string>
@@ -1876,7 +1893,6 @@
     <string name="world_build_array_param_rot_step_z">Rotation Step Z</string>
     <string name="world_build_array_param_spacing_x">Spacing X</string>
     <string name="world_build_array_param_spacing_y">Spacing Y</string>
-    <string name="world_build_array_param_spacing_z">Spacing Z</string>
     <string name="world_build_array_param_span_angle">Span Angle</string>
     <string name="world_build_array_param_steps">Steps</string>
     <string name="world_build_array_param_total_sweep">Total Sweep</string>
@@ -1906,6 +1922,7 @@
         <item quantity="one">Deleted %1$d partial prim.</item>
         <item quantity="other">Deleted %1$d partial prims.</item>
     </plurals>
+    <string name="world_build_array_status_commit_failed">Failed to commit generated array.</string>
     <string name="world_build_array_status_failed">Array generation failed.</string>
     <plurals name="world_build_array_status_generated">
         <item quantity="one">Generated %1$d prim.</item>
@@ -1956,12 +1973,39 @@
     <string name="world_build_edit_kind_transform">Transform</string>
     <string name="world_build_foliage_grass">Grass</string>
     <string name="world_build_foliage_grass_catalog_hint">6 grass species or Random</string>
+    <string name="world_build_foliage_grass_species_0">Grass 0</string>
+    <string name="world_build_foliage_grass_species_1">Grass 1</string>
+    <string name="world_build_foliage_grass_species_2">Grass 2</string>
+    <string name="world_build_foliage_grass_species_3">Grass 3</string>
+    <string name="world_build_foliage_grass_species_4">Grass 4</string>
+    <string name="world_build_foliage_grass_species_5">Undergrowth 1</string>
     <string name="world_build_foliage_rez_grass">Rez Grass (%1$s)</string>
     <string name="world_build_foliage_rez_tree">Rez Tree (%1$s)</string>
     <string name="world_build_foliage_species_label">Species</string>
     <string name="world_build_foliage_species_random">Random</string>
     <string name="world_build_foliage_tree">Tree</string>
     <string name="world_build_foliage_tree_catalog_hint">21 tree species or Random</string>
+    <string name="world_build_foliage_tree_species_0">Pine 1</string>
+    <string name="world_build_foliage_tree_species_1">Oak</string>
+    <string name="world_build_foliage_tree_species_10">Plumeria</string>
+    <string name="world_build_foliage_tree_species_11">Winter Pine 1</string>
+    <string name="world_build_foliage_tree_species_12">Winter Aspen</string>
+    <string name="world_build_foliage_tree_species_13">Winter Pine 2</string>
+    <string name="world_build_foliage_tree_species_14">Eucalyptus</string>
+    <string name="world_build_foliage_tree_species_15">Fern</string>
+    <string name="world_build_foliage_tree_species_16">Eelgrass</string>
+    <string name="world_build_foliage_tree_species_17">Sea Sword</string>
+    <string name="world_build_foliage_tree_species_18">Kelp 1</string>
+    <string name="world_build_foliage_tree_species_19">Beach Grass 1</string>
+    <string name="world_build_foliage_tree_species_2">Tropical Bush 1</string>
+    <string name="world_build_foliage_tree_species_20">Kelp 2</string>
+    <string name="world_build_foliage_tree_species_3">Palm 1</string>
+    <string name="world_build_foliage_tree_species_4">Dogwood</string>
+    <string name="world_build_foliage_tree_species_5">Tropical Bush 2</string>
+    <string name="world_build_foliage_tree_species_6">Palm 2</string>
+    <string name="world_build_foliage_tree_species_7">Cypress 1</string>
+    <string name="world_build_foliage_tree_species_8">Cypress 2</string>
+    <string name="world_build_foliage_tree_species_9">Pine 2</string>
     <string name="world_build_import_oxp_linkset">Import Linkset (.oxp)</string>
     <string name="world_build_move_to_inventory_cd">Move item to inventory</string>
     <string name="world_build_redo_kind_applied">Redid %1$s edit</string>
@@ -1971,7 +2015,7 @@
     <string name="world_build_rez_studio_plan_advisory_li_label">Advisory est. Land Impact: ~%1$d LI</string>
     <string name="world_build_rez_studio_plan_advisory_li_note">Advisory estimate only; simulator GetObjectCost is authoritative when connected.</string>
     <string name="world_build_rez_studio_plan_advisory_weights_label">Advisory weights — Download: %1$s · Physics: %2$s · Server: %3$s</string>
-    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve L$%1$d upload fee</string>
+    <string name="world_build_rez_studio_plan_approve_upload_fee_toggle">Approve upload fee (L$%1$d)</string>
     <string name="world_build_rez_studio_plan_approve_upload_fee_toggle_summary">Confirm spending L$%1$d to upload local textures and PBR materials before rezzing.</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle">Reconcile against matching local build</string>
     <string name="world_build_rez_studio_plan_bind_external_manifest_toggle_summary">Bind this imported file to existing build \"%1$s\" on this region instead of rezzing a new copy.</string>
@@ -1988,7 +2032,7 @@
     <string name="world_build_rez_studio_plan_blocker_no_anchor">Waiting for your position in the region before rezzing.</string>
     <string name="world_build_rez_studio_plan_blocker_no_parcel">Waiting for active parcel details from the simulator.</string>
     <string name="world_build_rez_studio_plan_blocker_rlva">Rezzing objects is currently restricted by RLVa.</string>
-    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Approve the L$%1$d upload fee before rezzing.</string>
+    <string name="world_build_rez_studio_plan_blocker_upload_fee_approval">Before rezzing, approve the upload fee (L$%1$d).</string>
     <plurals name="world_build_rez_studio_plan_blocker_upload_fee_quote">
         <item quantity="one">Quote upload fees for %1$d local asset before rezzing.</item>
         <item quantity="other">Quote upload fees for %1$d local assets before rezzing.</item>
@@ -1996,6 +2040,10 @@
     <string name="world_build_rez_studio_plan_budget_label">Target budget: %1$d LI (remaining: %2$d LI)</string>
     <string name="world_build_rez_studio_plan_budget_over_warning">Advisory estimate (~%1$d LI) exceeds target budget (%2$d LI) by %3$d LI.</string>
     <string name="world_build_rez_studio_plan_cancel_button">Cancel</string>
+    <plurals name="world_build_rez_studio_plan_cancelled_resumable_summary">
+        <item quantity="one">Rezzing canceled. %1$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Rezzing canceled. %1$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_cancelled_summary">
         <item quantity="one">Rezzing canceled. %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Rezzing canceled. %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -2077,6 +2125,10 @@
         <item quantity="other">Rez stopped before any upload or prim: %1$d referenced bundled asset payloads are missing. Re-export the plan with its assets, or turn off bundled-asset upload.</item>
     </plurals>
     <string name="world_build_rez_studio_plan_failed_object_update_timeout">Timed out waiting for simulator ObjectUpdate for \"%1$s\".</string>
+    <plurals name="world_build_rez_studio_plan_failed_resumable_summary">
+        <item quantity="one">Rez failed (%2$s). %1$d prim saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Rez failed (%2$s). %1$d prims saved. Tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_failed_summary">
         <item quantity="one">Rez failed (%2$s). %1$d prim was already rezzed in-world.</item>
         <item quantity="other">Rez failed (%2$s). %1$d prims were already rezzed in-world.</item>
@@ -2096,6 +2148,10 @@
     <string name="world_build_rez_studio_plan_interrupted_before_material_upload">Disconnected before PBR material upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_before_texture_upload">Disconnected before texture upload %1$d of %2$d.</string>
     <string name="world_build_rez_studio_plan_interrupted_connection_lost">Connection lost during rez.</string>
+    <plurals name="world_build_rez_studio_plan_interrupted_resumable_summary">
+        <item quantity="one">Connection lost (%2$s). %1$d prim saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.</item>
+        <item quantity="other">Connection lost (%2$s). %1$d prims saved. Reconnect and tap Resume Rez to continue without duplicating prims or upload fees.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_interrupted_summary">
         <item quantity="one">Connection lost (%2$s). %1$d prim was already rezzed in-world. Delete any partial prims in-world before retrying.</item>
         <item quantity="other">Connection lost (%2$s). %1$d prims were already rezzed in-world. Delete any partial prims in-world before retrying.</item>
@@ -2154,6 +2210,7 @@
         <item quantity="one">%1$d prim was removed from this plan since the last sync.</item>
         <item quantity="other">%1$d prims were removed from this plan since the last sync.</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_resume_button">Resume Rez</string>
     <string name="world_build_rez_studio_plan_rez_button">Rez Plan</string>
     <string name="world_build_rez_studio_plan_section_external_import">Imported Project Identity</string>
     <string name="world_build_rez_studio_plan_section_plan">Selected Plan</string>
@@ -2538,7 +2595,7 @@
     <string name="world_build_studio_mapping_planar">Planar</string>
     <string name="world_build_studio_marquee_none_found">No eligible objects in selection box</string>
     <string name="world_build_studio_marquee_pill_drag">Drag to box-select</string>
-    <string name="world_build_studio_marquee_pill_drag_count">Drag to box-select · %1$d selected</string>
+    <string name="world_build_studio_marquee_pill_drag_count">Drag to box-select · Selected (%1$d)</string>
     <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
@@ -4219,7 +4276,6 @@
     <string name="world_map_landmarks_resolving">Resolving coordinates…</string>
     <string name="world_map_landmarks_teleport">Teleport</string>
     <string name="world_map_landmarks_unresolved">Coordinates pending — tap Teleport to use landmark</string>
-    <string name="world_map_legend_button_cd">Map legend and layers</string>
     <string name="world_map_legend_layer_adult_events">Adult Events</string>
     <string name="world_map_legend_layer_general_events">General Events</string>
     <string name="world_map_legend_layer_infohubs">Infohubs &amp; Telehubs</string>
@@ -4229,16 +4285,12 @@
     <string name="world_map_legend_layer_photo_memories">Photo Memories</string>
     <string name="world_map_legend_reset">Reset</string>
     <string name="world_map_legend_title">Map Legend &amp; Layers</string>
-    <string name="world_map_mini_bookmark">Bookmark</string>
-    <string name="world_map_mini_home">Teleport Home</string>
     <string name="world_map_mini_north">N</string>
-    <string name="world_map_mini_recenter">Recenter</string>
     <plurals name="world_map_mini_status">
         <item quantity="one">Minimap · North up · %1$d resident nearby</item>
         <item quantity="other">Minimap · North up · %1$d residents nearby</item>
     </plurals>
     <string name="world_map_mini_status_north_up">Minimap · north up</string>
-    <string name="world_map_mini_title">Mini Map · %1$s</string>
     <string name="world_map_navigation_mode_active_state">%1$s · Navigation active</string>
     <string name="world_map_no_regions_found">No online regions found matching \"%1$s\".</string>
     <string name="world_map_offline_water">Offline / Water</string>
@@ -4717,6 +4769,7 @@
     <string name="world_perf_overlay_asset_cache">Cache: RAM %1$s · Disk %2$s · Miss %3$s · Join %4$s · Err %5$s (%6$s act)</string>
     <string name="world_perf_overlay_asset_decode">Decode: tex %1$s · mesh %2$s · mat %3$s</string>
     <string name="world_perf_overlay_asset_http">HTTP: tex %1$s · mesh %2$s · mat %3$s · sculpt %4$s</string>
+    <string name="world_perf_overlay_asset_pbo" translatable="false">PBO: %1$s MB · %2$s up · %3$s CPU fallback</string>
     <string name="world_perf_overlay_asset_rates" translatable="false">J2K: %1$s MP/s · %2$s MB/s · HTTP err: %3$s</string>
     <string name="world_perf_overlay_asset_sculpt_evictions" translatable="false">Sculpt: %1$s · VRAM evict: %2$s (%3$sMB)</string>
     <string name="world_perf_overlay_asset_streamer">Stream: %1$s q · %2$s act · %3$s GPU (%4$sMB) · %5$s fail</string>
@@ -4797,7 +4850,6 @@
     <string name="world_phototools_dof_rack_set_b">Set B</string>
     <string name="world_phototools_dof_rack_set_b_value">Set B · %1$.1f m</string>
     <string name="world_phototools_dof_rack_title">Rack Focus Pull</string>
-    <string name="world_phototools_dof_reticle_cd">Focus reticle at %1$.1f meters</string>
     <string name="world_phototools_dof_tap_focus">Tap Focus</string>
     <string name="world_phototools_dof_tap_focus_prompt">Tap subject to focus</string>
     <string name="world_phototools_dof_tap_focus_prompt_a">Tap subject for Point A</string>
@@ -4873,9 +4925,7 @@
     <string name="world_phototools_studio_light_orbit_pad_cd">2D studio light orbit pad</string>
     <string name="world_phototools_studio_light_orbit_readout">Azimuth %1$d° · Elevation %2$d°</string>
     <string name="world_phototools_studio_light_placement_fill">Fill</string>
-    <string name="world_phototools_studio_light_placement_front">Front</string>
     <string name="world_phototools_studio_light_placement_key">Key</string>
-    <string name="world_phototools_studio_light_placement_overhead">Overhead</string>
     <string name="world_phototools_studio_light_preset_butterfly">Butterfly</string>
     <string name="world_phototools_studio_light_preset_neon_rim">Neon Rim</string>
     <string name="world_phototools_studio_light_preset_rembrandt">Rembrandt</string>
@@ -5365,7 +5415,7 @@
     <string name="world_script_debug_chat_type_whisper">Whisper</string>
     <string name="world_script_debug_clear_on_close">Clear on close</string>
     <string name="world_script_debug_command_input_cd">LSL channel command input</string>
-    <string name="world_script_debug_command_placeholder">Command on ch %1$d...</string>
+    <string name="world_script_debug_command_placeholder">Command on ch %1$d…</string>
     <string name="world_script_debug_coords">(%1$d, %2$d, %3$d)</string>
     <string name="world_script_debug_copied_feedback">Copied to clipboard</string>
     <string name="world_script_debug_copy_entry_cd">Copy %1$s from %2$s at %3$s</string>
@@ -5406,6 +5456,8 @@
     <string name="world_script_debug_tag_owner_say">[OwnerSay]</string>
     <string name="world_script_debug_tag_runtime_error">[Runtime Error]</string>
     <string name="world_script_debug_title">Script Debug</string>
+
+
     <plurals name="world_script_dialog_byte_count">
         <item quantity="one">%1$d / %2$d byte</item>
         <item quantity="other">%1$d / %2$d bytes</item>
@@ -5479,14 +5531,12 @@
     <string name="world_soft_key_move">Move</string>
     <string name="world_sound_3d_ambient_summary">Distance rolloff + constant-power stereo panning; hybrid engine plays both short effects and 10–30s ambient loops.</string>
     <string name="world_sound_3d_volume_label">3D object and ambient sound volume</string>
-    <string name="world_sound_bookmark_delete_cd">Delete %1$s</string>
     <string name="world_sound_bookmark_dialog_add_title">Bookmark Stream</string>
     <string name="world_sound_bookmark_dialog_rename_title">Rename Bookmark</string>
     <string name="world_sound_bookmark_label_field">Bookmark name</string>
     <string name="world_sound_bookmark_label_placeholder">Club Neon DJ Radio</string>
     <string name="world_sound_bookmark_more_cd">More actions for %1$s</string>
     <string name="world_sound_bookmark_play_cd">Play %1$s</string>
-    <string name="world_sound_bookmark_rename_cd">Rename %1$s</string>
     <string name="world_sound_bookmark_save_action">Save</string>
     <string name="world_sound_bookmark_stream">Bookmark Stream</string>
     <string name="world_sound_bookmarks_empty">No bookmarked streams yet. Save the active parcel stream or a custom URL to replay it anytime.</string>
@@ -5633,9 +5683,7 @@
     <string name="world_sound_track_copy_cd">Copy %1$s</string>
     <string name="world_sound_track_more_cd">More actions for %1$s</string>
     <string name="world_sound_track_search">Search Track</string>
-    <string name="world_sound_track_search_cd">Search %1$s</string>
     <string name="world_sound_track_share">Share Track</string>
-    <string name="world_sound_track_share_cd">Share %1$s</string>
     <string name="world_sound_track_share_chooser">Share track</string>
     <string name="world_sound_underwater_rolloff_factor">Underwater rolloff</string>
     <string name="world_sound_unmute_world_audio">Unmute world audio</string>
@@ -5783,7 +5831,6 @@
     <string name="world_tools_snapshot">Snapshot</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
-    <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_terrain_sculpt">Terrain Sculpt</string>
     <string name="world_tools_visual_comfort">Visual Comfort</string>
     <string name="world_tools_visual_comfort_active">Visual Comfort · %1$s</string>
