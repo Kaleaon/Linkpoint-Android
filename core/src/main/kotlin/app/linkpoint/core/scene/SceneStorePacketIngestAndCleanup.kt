@@ -88,6 +88,9 @@ internal fun SceneStore.processPacketHelper(rx: Received): List<Long> {
                     baseIncoming
                 }
                 objects[incoming.localId] = incoming
+                if (captureObjectUpdateBlips) {
+                    recordObjectUpdateBlipForObject(incoming, ObjectUpdateBlipKind.FULL, now)
+                }
                 recordMotionStateHelper(prev, incoming, now)
                 onObjectReplaced(prev, incoming)
                 if (!selfAttachmentChanged && (affectsSelfBefore || isSelfAvatarOrDescendant(incoming, selfId, currentSelfLocalId(selfId)))) {
@@ -173,6 +176,9 @@ internal fun SceneStore.processPacketHelper(rx: Received): List<Long> {
                     updated
                 }
                 if (updatedObj != null) {
+                    if (captureObjectUpdateBlips) {
+                        recordObjectUpdateBlipForObject(updatedObj, ObjectUpdateBlipKind.TERSE, now)
+                    }
                     val prev = prevObj
                     val attachPointChanged = prev != null && !prev.isAvatar && prev.attachmentPoint != updatedObj.attachmentPoint
                     if (attachPointChanged) {
@@ -223,6 +229,10 @@ internal fun SceneStore.processPacketHelper(rx: Received): List<Long> {
                 activeMovingIds.remove(c.localId)
                 overrides.remove(c.localId)
                 if (removed != null) {
+                    if (captureObjectUpdateBlips) {
+                        val killPos = rootWorldTransform?.first ?: removed.position
+                        recordObjectUpdateBlip(killPos.x, killPos.y, killPos.z, ObjectUpdateBlipKind.KILL, now)
+                    }
                     structuralChanged = true
                     mediaChanged = true
                     if (killedAffectsSelf) selfAttachmentChanged = true
@@ -257,12 +267,19 @@ internal fun SceneStore.processPacketHelper(rx: Received): List<Long> {
                     val existing = objects[entry.localId]
                     if (existing == null || existing.crc != entry.crc) {
                         addNeed(entry.localId)
+                        if (existing != null && captureObjectUpdateBlips) {
+                            recordObjectUpdateBlipForObject(existing, ObjectUpdateBlipKind.FULL, now)
+                        }
                     } else if (existing.updateFlags != entry.updateFlags) {
                         // Official probeCache semantics: CRC alone decides a
                         // cache hit; the probe's UpdateFlags are the object's
                         // current flags and are adopted, never compared -- a
                         // flag-only change must not request a full update.
-                        objects[entry.localId] = existing.copy(updateFlags = entry.updateFlags)
+                        val updated = existing.copy(updateFlags = entry.updateFlags)
+                        objects[entry.localId] = updated
+                        if (captureObjectUpdateBlips) {
+                            recordObjectUpdateBlipForObject(updated, ObjectUpdateBlipKind.FULL, now)
+                        }
                         structuralChanged = true
                         if (!selfAttachmentChanged && isSelfAvatarOrDescendant(existing, selfId, currentSelfLocalId(selfId))) {
                             selfAttachmentChanged = true

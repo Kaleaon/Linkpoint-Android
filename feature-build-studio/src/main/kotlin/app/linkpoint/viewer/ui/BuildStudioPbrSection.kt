@@ -39,6 +39,8 @@ import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.resolveEditorState
+import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -63,14 +65,12 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
-import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 @Composable
 private fun BuildStudioPbrCapabilityBanner(message: String) {
@@ -381,8 +381,6 @@ fun BuildStudioPbrSection(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.medium,
-        borderColor = cs.outlineVariant,
         modifier = Modifier.fillMaxWidth().testTag("build_pbr_base_card"),
     ) {
         Column(
@@ -405,11 +403,10 @@ fun BuildStudioPbrSection(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = if (isActiveBadge) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
-                    shape = MaterialTheme.shapes.extraSmall,
                     borderColor = if (isActiveBadge) {
                         cs.themedBorderTint(cs.primaryContainer, alpha = 0.5f)
                     } else {
-                        cs.outlineVariant
+                        null
                     },
                     modifier = Modifier.testTag("build_pbr_face_state"),
                 ) {
@@ -644,8 +641,7 @@ fun BuildStudioPbrSection(
         ThemedSurface(
             role = ThemedSurfaceRole.TILE,
             containerColor = cs.surfaceContainerLow,
-            shape = MaterialTheme.shapes.medium,
-            borderColor = cs.outlineVariant,
+            shape = LocalLinkpointLook.current.cardShape,
             modifier = Modifier.fillMaxWidth().testTag("build_pbr_disabled_prompt"),
         ) {
             Text(
@@ -923,8 +919,7 @@ private fun PbrTextureSlotRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.small,
-        borderColor = cs.outlineVariant,
+        shape = LocalLinkpointLook.current.tileShape,
         modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
     ) {
         Column(

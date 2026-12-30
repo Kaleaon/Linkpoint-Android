@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.group.GroupMemberInactivityFilter
 import app.linkpoint.core.group.GroupMemberSortMode
 import app.linkpoint.core.model.GroupBanEntry
@@ -43,6 +44,9 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class GroupOfficerTriageComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     @get:Rule
     val composeRule = createComposeRule()
 

@@ -204,6 +204,122 @@ class ThemedAccordionAeroContrastContractTest {
     }
 
     @Test
+    fun accordionBadgesDisableNestedGlossAndPassContrastFloorsAcrossAll64Palettes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        val glossPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.GLOSS
+        }
+        assertTrue("Expected at least one GLOSS layout pack", glossPacks.isNotEmpty())
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (pack in glossPacks) {
+            for (palette in Palettes.ALL) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val minRatio = if (highContrast) {
+                        ColorContrast.WCAG_HIGH_CONTRAST_TEXT
+                    } else {
+                        ColorContrast.WCAG_AA_TEXT
+                    }
+                    val mode = if (highContrast) "hc" else "std"
+
+                    for (isDanger in listOf(false, true)) {
+                        val activeColors = resolveThemedAccordionActiveBadgeColors(
+                            look = look,
+                            colorScheme = cs,
+                            isDanger = isDanger,
+                        )
+                        val countColors = resolveThemedAccordionCountBadgeColors(
+                            look = look,
+                            colorScheme = cs,
+                            isDanger = isDanger,
+                        )
+
+                        val expectedActiveContainer = if (isDanger) cs.errorContainer else cs.primaryContainer
+                        val expectedCountContainer = if (isDanger) cs.errorContainer else cs.surfaceContainerHighest
+                        val tag = "${palette.key}×${pack.key}($mode,danger=$isDanger)"
+                        assertEquals(
+                            "$tag activeBadge must keep exact semantic container token",
+                            expectedActiveContainer,
+                            activeColors.containerColor,
+                        )
+                        assertEquals(
+                            "$tag countBadge must keep exact semantic container token",
+                            expectedCountContainer,
+                            countColors.containerColor,
+                        )
+
+                        for ((badgeName, badgeColors) in listOf(
+                            "activeBadge" to activeColors,
+                            "countBadge" to countColors,
+                        )) {
+                            val badgeTag = "$tag $badgeName"
+                            val (style, policy) = resolveThemedSurfacePolicy(
+                                look = look,
+                                colorScheme = cs,
+                                glassEnabled = true,
+                                role = ThemedSurfaceRole.BADGE,
+                                shape = look.badgeShape,
+                                containerColor = badgeColors.containerColor,
+                                contentColor = badgeColors.contentColor,
+                                allowSurfaceTreatment = false,
+                            )
+                            assertFalse(
+                                "$badgeTag must disable nested shader backdrop under Frutiger Aero",
+                                policy.useShaderBackdrop,
+                            )
+                            assertNull(
+                                "$badgeTag must not populate glossRimBorderColor when surface treatment is disabled",
+                                policy.glossRimBorderColor,
+                            )
+                            assertEquals(
+                                "$badgeTag surface container must remain opaque",
+                                1f,
+                                policy.surfaceColor.alpha,
+                                0.0001f,
+                            )
+                            if (highContrast) {
+                                assertNotNull(
+                                    "$badgeTag high-contrast must keep solid surfaceBorder",
+                                    policy.surfaceBorder,
+                                )
+                                assertTrue(
+                                    "$badgeTag high-contrast border width must be >= 2.dp",
+                                    (policy.surfaceBorder?.width ?: 0.dp) >= 2.dp,
+                                )
+                            }
+
+                            val helperRatio = ColorContrast.contrastRatio(
+                                badgeColors.contentColor,
+                                badgeColors.containerColor.copy(alpha = 1f),
+                            )
+                            if (helperRatio < minRatio - epsilon) {
+                                failures += "$badgeTag helper contrast ${"%.2f".format(helperRatio)}:1 < $minRatio:1"
+                            }
+                            val surfaceRatio = ColorContrast.contrastRatio(
+                                style.contentColor,
+                                policy.surfaceColor,
+                            )
+                            if (surfaceRatio < minRatio - epsilon) {
+                                failures += "$badgeTag surface contrast ${"%.2f".format(surfaceRatio)}:1 < $minRatio:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Accordion badge Aero gloss & high-contrast contract failures (${failures.size}):\n" +
+                failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun glossBackdropPolicyRoutesSolidCallerBorderToRimAndPreservesNonGlossBorders() {
         val aeroPalette = Palettes.ALL.first { it.key == "aero" }
         val aeroCs = buildLinkpointColorScheme(aeroPalette, LayoutPacks.FRUTIGER_AERO)

@@ -5,8 +5,10 @@ import android.opengl.GLES30
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.RegionWorldStore
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TerrainInfo
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.CategoryBeacon
@@ -14,6 +16,7 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.ParticleSprite
@@ -21,13 +24,17 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.core.terrain.TerrainRebuildThrottle
+import app.linkpoint.viewer.world.AdjacentTerrainHeights
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.TerrainEdgeStitcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.reconcileTerrainPbrLayers
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
 import app.linkpoint.viewer.world.releaseUnusedSecondaryTerrainPbrArrays
 import app.linkpoint.viewer.world.resampleRgba8Slice
 import app.linkpoint.viewer.world.resolveTerrainSrgbUseFlag
+import app.linkpoint.viewer.world.shared.MultiRegionRenderPolicy
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -242,6 +249,224 @@ internal fun GlesEnvironmentPasses.resetTerrainForRegionChangeImpl() {
     resetTerrainPbrCaches()
     resetEs2TerrainDetailSlots(touchTextures = true)
     releaseWaterTerrainHeightTexture()
+    destroyNeighborTerrains()
+}
+
+internal class GlesNeighborTerrain(
+    val updater: GlesTerrainChunkUpdater<GlesMeshBuffer>,
+    var compTex: Int = 0,
+    var compTexSize: Int = 0,
+    var compUploadBuffer: ByteBuffer? = null,
+) {
+    fun destroy() {
+        updater.destroy()
+        if (compTex != 0) {
+            GLES20.glDeleteTextures(1, intArrayOf(compTex), 0)
+            compTex = 0
+        }
+        compTexSize = 0
+        compUploadBuffer = null
+    }
+
+    fun handleContextLost() {
+        updater.handleContextLost()
+        compTex = 0
+        compTexSize = 0
+        compUploadBuffer = null
+    }
+}
+
+internal fun GlesEnvironmentPasses.destroyNeighborTerrains() {
+    for (nt in neighborTerrains.values) {
+        nt.destroy()
+    }
+    neighborTerrains.clear()
+}
+
+internal fun GlesEnvironmentPasses.createNeighborTerrain(): GlesNeighborTerrain {
+    var holder: GlesNeighborTerrain? = null
+    val sink = object : GlesTerrainChunkSink<GlesMeshBuffer> {
+        override fun chunkVertexCount(chunk: GlesMeshBuffer): Int = chunk.vertexCount
+
+        override fun chunkIndexCount(chunk: GlesMeshBuffer): Int = chunk.indexCount
+
+        override fun updateChunkVertices(chunk: GlesMeshBuffer, face: MeshFace): Boolean = GlesGeometryBuilder.updateStaticVertices(
+            chunk,
+            face,
+            scratchPool = terrainUploadPool,
+        )
+
+        override fun uploadChunk(face: MeshFace): GlesMeshBuffer? = GlesGeometryBuilder.uploadStatic(
+            face,
+            dynamicUsage = true,
+            isEs3 = isEs3,
+            scratchPool = terrainUploadPool,
+        )
+
+        override fun destroyChunk(chunk: GlesMeshBuffer) {
+            chunk.destroy()
+        }
+
+        override fun uploadComposition(
+            size: Int,
+            bytes: ByteArray,
+            rect: TerrainComposition.DirtyRect,
+            fullUpload: Boolean,
+        ): Boolean {
+            val nt = holder ?: return false
+            return uploadNeighborTerrainComposition(nt, size, bytes)
+        }
+    }
+    val updater = GlesTerrainChunkUpdater(
+        sink = sink,
+        throttle = TerrainRebuildThrottle(),
+        defaultStep = TerrainLodPolicy.STEP_MEDIUM,
+    )
+    return GlesNeighborTerrain(updater = updater).also { holder = it }
+}
+
+private fun GlesEnvironmentPasses.uploadNeighborTerrainComposition(
+    nt: GlesNeighborTerrain,
+    size: Int,
+    bytes: ByteArray,
+): Boolean {
+    if (size <= 0 || bytes.size < size * size) return false
+    val rgbaBytes = size * size * 4
+    val buf = nt.compUploadBuffer?.takeIf { it.capacity() >= rgbaBytes }
+        ?: ByteBuffer.allocateDirect(rgbaBytes).order(ByteOrder.nativeOrder()).also { nt.compUploadBuffer = it }
+    val _ = buf.clear()
+    for (j in size - 1 downTo 0) {
+        val row = j * size
+        for (i in 0 until size) {
+            val v = bytes[row + i]
+            val _ = buf.put(v)
+            val _ = buf.put(v)
+            val _ = buf.put(v)
+            val _ = buf.put(0xFF.toByte())
+        }
+    }
+    val _ = buf.flip()
+    if (nt.compTex == 0) {
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        nt.compTex = ids[0]
+        if (nt.compTex == 0) return false
+    }
+    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, nt.compTex)
+    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+    GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
+    if (nt.compTexSize != size) {
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D,
+            0,
+            GLES20.GL_RGBA,
+            size,
+            size,
+            0,
+            GLES20.GL_RGBA,
+            GLES20.GL_UNSIGNED_BYTE,
+            buf,
+        )
+        nt.compTexSize = size
+    } else {
+        GLES20.glTexSubImage2D(
+            GLES20.GL_TEXTURE_2D,
+            0,
+            0,
+            0,
+            size,
+            size,
+            GLES20.GL_RGBA,
+            GLES20.GL_UNSIGNED_BYTE,
+            buf,
+        )
+    }
+    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+    return true
+}
+
+internal fun GlesEnvironmentPasses.updateNeighborTerrainsImpl(
+    rootRegion: RegionInfo,
+    rootHeightmap: Heightmap,
+    worldRegions: RegionWorldStore,
+    nowNanos: Long,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    drawDistanceMeters: Float,
+    effectiveLodFactor: Float,
+    budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
+    maxChunksPerFrame: Int,
+) {
+    val caps = MultiRegionRenderPolicy.resolveCaps(currentDeviceTier, budgetTier = budgetTier)
+    val entries = worldRegions.neighborEntries(excludeHandle = rootRegion.handle)
+    val snapshots = TerrainEdgeStitcher.buildRegionSnapshots(
+        rootHandle = rootRegion.handle,
+        rootRegion = rootRegion,
+        rootHeightmap = rootHeightmap,
+        neighbors = entries,
+    )
+    val activeHandles = HashSet<Long>(8)
+    val neighborBudget = (maxChunksPerFrame / 2).coerceAtLeast(1)
+    for (entry in entries) {
+        if (activeHandles.size >= caps.maxNeighborRegions) break
+        if (entry.heightmap.patchCount == 0) continue
+        val offset = RegionWorldStore.computeOffsetMeters(rootRegion.handle, entry.handle)
+        if (!MultiRegionRenderPolicy.isNeighborRegionWithinDrawDistance(
+                offsetX = offset.dx,
+                offsetY = offset.dy,
+                sizeX = entry.regionSizeX,
+                sizeY = entry.regionSizeY,
+                camX = camX,
+                camY = camY,
+                drawDistanceMeters = drawDistanceMeters,
+            )
+        ) {
+            continue
+        }
+        activeHandles += entry.handle
+        val nt = neighborTerrains.getOrPut(entry.handle) { createNeighborTerrain() }
+        val stitched = TerrainEdgeStitcher.resolveAdjacentHeights(
+            targetHandle = entry.handle,
+            targetSizeX = entry.regionSizeX,
+            targetSizeY = entry.regionSizeY,
+            candidates = snapshots,
+        )
+        val scaleX = (entry.regionSizeX.coerceAtLeast(256f)) / 256f
+        val scaleY = (entry.regionSizeY.coerceAtLeast(256f)) / 256f
+        val _ = nt.updater.update(
+            h = entry.heightmap,
+            info = entry.terrainInfo,
+            gridX = entry.gridX,
+            gridY = entry.gridY,
+            nowNanos = nowNanos,
+            step = TerrainLodPolicy.STEP_MEDIUM,
+            maxChunksPerFrame = neighborBudget,
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            effectiveLodFactor = effectiveLodFactor,
+            budgetTier = budgetTier,
+            minStep = TerrainLodPolicy.STEP_MEDIUM,
+            offsetX = offset.dx,
+            offsetY = offset.dy,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            neighbors = stitched,
+        )
+    }
+    val it = neighborTerrains.entries.iterator()
+    while (it.hasNext()) {
+        val e = it.next()
+        if (e.key !in activeHandles) {
+            e.value.destroy()
+            it.remove()
+        }
+    }
 }
 
 internal fun GlesEnvironmentPasses.ensureDefaultTerrainArrays() {
@@ -396,6 +621,11 @@ internal fun GlesEnvironmentPasses.updateTerrainImpl(
     triplanarFadeStartMeters: Float = terrainTriplanarFadeStartMeters,
     triplanarFadeEndMeters: Float = terrainTriplanarFadeEndMeters,
     rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null,
+    offsetX: Float = 0f,
+    offsetY: Float = 0f,
+    scaleX: Float = 1f,
+    scaleY: Float = 1f,
+    neighbors: AdjacentTerrainHeights? = null,
 ) {
     terrainTriplanarEnabled = useTerrainPbrArrays && useTriplanar
     val (effectiveFadeStart, effectiveFadeEnd) = app.linkpoint.viewer.world.sanitizeTerrainTriplanarFade(
@@ -525,6 +755,11 @@ internal fun GlesEnvironmentPasses.updateTerrainImpl(
             effectiveLodFactor = effectiveLodFactor,
             budgetTier = budgetTier,
             minStep = minStep,
+            offsetX = offsetX,
+            offsetY = offsetY,
+            scaleX = scaleX,
+            scaleY = scaleY,
+            neighbors = neighbors,
         )
     if (uploadedChunks > 0 || (hadTerrain && !terrainChunkUpdater.isReady)) {
         shadowCacheValid = false
@@ -775,6 +1010,28 @@ internal fun GlesEnvironmentPasses.drawTerrainImpl(
             counters?.recordIndexedTriangles(chunk.indexCount)
         }
     }
+    if (neighborTerrains.isNotEmpty()) {
+        for (nt in neighborTerrains.values) {
+            if (!nt.updater.isReady) continue
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (nt.compTex != 0) nt.compTex else textures.whiteTextureId)
+            nt.updater.forEachChunk { chunk ->
+                if (isGlesTerrainChunkVisible(
+                        boundsCenter = chunk.boundsCenter,
+                        boundsHalfExtents = chunk.boundsHalfExtents,
+                        cameraX = camX,
+                        cameraY = camY,
+                        cameraZ = camZ,
+                        frustumCuller = frustumCuller,
+                        maxDrawDistance = maxDrawDistance,
+                    )
+                ) {
+                    GlesGeometryBuilder.drawMesh(program, chunk)
+                    counters?.recordIndexedTriangles(chunk.indexCount)
+                }
+            }
+        }
+    }
     GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
 }
 
@@ -911,6 +1168,25 @@ internal fun GlesEnvironmentPasses.createParticleDrawSink(): GlesParticleDrawSin
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
         activeParticleCounters?.recordIndexedTriangles(indexCount)
     }
+
+    override fun drawObjectUpdateBlips(
+        indexCount: Int,
+        indexByteOffset: Int,
+    ) {
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
+        GLES20.glUniform1f(activeParticleTexFlipYLoc, 0f)
+        if (activeParticleUseSceneDepthLoc >= 0) {
+            GLES20.glUniform1f(activeParticleUseSceneDepthLoc, GlesEnvironmentPasses.PARTICLE_SOFT_FADE_DISABLED)
+        }
+        if (activeParticleFogModeLoc >= 0) {
+            GLES20.glUniform1f(activeParticleFogModeLoc, GlesEnvironmentPasses.PARTICLE_FOG_MODE_DISABLED)
+        }
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthFunc(GLES20.GL_ALWAYS)
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
+        GLES20.glDepthFunc(GLES20.GL_LESS)
+        activeParticleCounters?.recordIndexedTriangles(indexCount)
+    }
 }
 
 internal fun GlesEnvironmentPasses.drawParticlesAndBeaconImpl(
@@ -995,10 +1271,12 @@ internal fun GlesEnvironmentPasses.drawParticlesAndBeaconImpl(
     cameraFar: Float = 512f,
     sceneDepthTexId: Int = 0,
     softFadeDistance: Float = app.linkpoint.viewer.world.ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS,
+    objectUpdateBlips: List<app.linkpoint.core.scene.ObjectUpdateBlip> = emptyList(),
+    nowNanos: Long = 0L,
 ) {
     if (program == null) return
     val hasParticles = particleBatches.hasAnySprites() && maxSpritesTotal > 0
-    if (!hasParticles && beacon == null && categoryBeacons.isEmpty()) return
+    if (!hasParticles && beacon == null && categoryBeacons.isEmpty() && objectUpdateBlips.isEmpty()) return
 
     // Pre-upload particle textures outside the VBO/attribute draw state before glDrawElements.
     if (hasParticles) {
@@ -1067,6 +1345,8 @@ internal fun GlesEnvironmentPasses.drawParticlesAndBeaconImpl(
             camY = camY,
             camZ = camZ,
             shouldRenderTexture = shouldRenderParticleTexture,
+            objectUpdateBlips = objectUpdateBlips,
+            nowNanos = nowNanos,
         )
     if (totalQuads <= 0) return
 

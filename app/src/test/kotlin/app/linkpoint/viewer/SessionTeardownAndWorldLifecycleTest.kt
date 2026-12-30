@@ -1,12 +1,36 @@
 package app.linkpoint.viewer
 
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.NotificationCategory
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.savePasswordEnabled
+import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.ui.ActiveWorldTool
 import app.linkpoint.viewer.ui.WorldHudOverlayState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 /**
  * Unit and source-contract tests verifying:
@@ -20,6 +44,8 @@ import org.junit.Test
  *   manual dismiss `IconButton` on `TopCenterBannerKind.CAPTURE_STATUS`.
  */
 class SessionTeardownAndWorldLifecycleTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
@@ -99,26 +125,8 @@ class SessionTeardownAndWorldLifecycleTest {
             )
         }
 
-        assertTrue(
-            "logoutImpl must delegate to performLogoutImpl(includeCompanions = false)",
-            hostSrc.contains("internal fun ViewerHost.logoutImpl() = performLogoutImpl(includeCompanions = false)"),
-        )
-        val logoutBody = KotlinPackageSourceLookup.readDeclarationBlock(
-            "viewer-host",
-            "app.linkpoint.viewer",
-            "performLogoutImpl",
-        )
-        assertTrue(
-            "logout() must invoke clearSessionTransientStateImpl(userInitiated = true)",
-            logoutBody.contains("clearSessionTransientStateImpl(userInitiated = true)"),
-        )
-
         // switchToSavedAccount() delegates to the switchToSavedAccountImpl
         // extension, which clears transient state via the bridge.
-        assertTrue(
-            "ViewerHost.switchToSavedAccount must delegate to switchToSavedAccountImpl(profile)",
-            hostSrc.contains("fun switchToSavedAccount(profile: SavedAccountProfile) = switchToSavedAccountImpl(profile)"),
-        )
         val switchBody = KotlinPackageSourceLookup.readDeclarationBlock(
             "viewer-host",
             "app.linkpoint.viewer",
@@ -328,37 +336,8 @@ class SessionTeardownAndWorldLifecycleTest {
     }
 
     @Test
-    fun enterWorldSynchronizesGridCacheWithoutTouchingSecondLifeSessionState() {
+    fun switchActiveGridCacheSerializesThroughMutexAndResetsGridCaches() {
         val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
-
-        val enterWorldBody = sliceBetween(
-            hostSrc,
-            "override fun enterWorld(grid: Grid, displayName: String)",
-            "override fun leaveWorld()",
-        )
-
-        for (requiredWorldTeardown in listOf(
-            "session.clearRetainedChat()",
-            "clearSessionTransientState(userInitiated = false, clearTransientUserStores = true)",
-            "switchActiveGridCache(grid, updateLindenSession = false)",
-        )) {
-            assertTrue(
-                "enterWorld must execute `$requiredWorldTeardown`",
-                enterWorldBody.contains(requiredWorldTeardown),
-            )
-        }
-        for (forbiddenSlTouch in listOf(
-            "session.setActiveGrid",
-            "session.connect",
-            "savedAccounts",
-            "savePassword",
-            "loginUi",
-        )) {
-            assertFalse(
-                "enterWorld must preserve Worlds TPV isolation and not touch `$forbiddenSlTouch`",
-                enterWorldBody.contains(forbiddenSlTouch),
-            )
-        }
 
         // The mutex stays on the public switchActiveGridCache wrapper; the
         // synchronization body moved to the switchActiveGridCacheLocked
@@ -456,5 +435,110 @@ class SessionTeardownAndWorldLifecycleTest {
             "ViewerHost.selectActiveGrid() must be public for centralized grid activation",
             java.lang.reflect.Modifier.isPublic(selectMethod.modifiers),
         )
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class SessionTeardownAndWorldLifecycleBehaviorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    private fun createHost(name: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("session_teardown_${name}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        return ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedRetainedChat(host: ViewerHost) {
+        val chatFlow = host.session.chat as MutableStateFlow<List<ChatEntry>>
+        chatFlow.value = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.LOCAL,
+                fromId = UUID.randomUUID(),
+                fromName = "Alice",
+                text = "Retained local message",
+                timestampMs = 1_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun logoutDelegatesToPerformLogoutImplAndClearsTransientState() {
+        val host = createHost("logout_impl")
+        try {
+            host.loginUi.value = LoginUi.Failed("Stale error")
+            host.imTarget.value = UUID.randomUUID() to "Bob"
+            host.placesDrawerOpen.value = true
+            host.pendingMapRegionQuery.value = "Ahern"
+            host.notificationPresentation.onLiveNotification(
+                NotificationRecord(
+                    id = "logout-toast-${UUID.randomUUID()}",
+                    kind = NotificationKind.SIMULATOR_ALERT,
+                    category = NotificationCategory.ALERTS,
+                    title = "Alert",
+                    body = "Before logout",
+                    timestampMs = 1_000L,
+                    status = NotificationStatus.UNREAD,
+                ),
+            )
+
+            host.logout()
+
+            assertEquals(LoginUi.Idle, host.loginUi.value)
+            assertNull("logout must clear imTarget via clearSessionTransientStateImpl", host.imTarget.value)
+            assertFalse("logout must close placesDrawerOpen", host.placesDrawerOpen.value)
+            assertNull("logout must clear pendingMapRegionQuery", host.pendingMapRegionQuery.value)
+            assertTrue(
+                "logout must reset notificationPresentation",
+                host.notificationPresentation.activeAlertToasts.value.isEmpty(),
+            )
+            assertTrue(
+                "logout must clear outboundChatQueue",
+                host.outboundChatQueue.pendingMessages.value.isEmpty(),
+            )
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun enterWorldClearsRetainedChatAndTransientStateWithoutTouchingSecondLifeLoginState() {
+        val host = createHost("enter_world")
+        try {
+            val savedProfile = SavedAccountProfile(
+                gridKey = Grid.AGNI.key,
+                gridLabel = Grid.AGNI.label,
+                residentName = "Alice Resident",
+            )
+            host.prefs.savePasswordEnabled = true
+            val _ = host.prefs.upsertSavedAccount(savedProfile)
+            val savedBefore = host.prefs.loadSavedAccounts()
+            host.loginUi.value = LoginUi.Failed("In-flight SL login error")
+
+            seedRetainedChat(host)
+            assertTrue(host.session.chat.value.isNotEmpty())
+            host.imTarget.value = UUID.randomUUID() to "Bob"
+            host.placesDrawerOpen.value = true
+            host.pendingMapRegionQuery.value = "Ahern"
+
+            host.enterWorld(Grid.MY_WORLD, "Explorer")
+
+            assertNotNull("enterWorld must start a LocalWorldSession", host.worldSession.value)
+            assertTrue("enterWorld must clear retained chat", host.session.chat.value.isEmpty())
+            assertNull("enterWorld must clear transient imTarget", host.imTarget.value)
+            assertFalse("enterWorld must clear transient placesDrawerOpen", host.placesDrawerOpen.value)
+            assertNull("enterWorld must clear transient pendingMapRegionQuery", host.pendingMapRegionQuery.value)
+
+            // Worlds TPV isolation: enterWorld aborts in-flight SL login to Idle without wiping saved credentials/accounts.
+            assertEquals("enterWorld must abort in-flight SL login back to Idle", LoginUi.Idle, host.loginUi.value)
+            assertTrue("enterWorld must not alter savePasswordEnabled", host.prefs.savePasswordEnabled)
+            assertEquals("enterWorld must not alter savedAccounts", savedBefore, host.prefs.loadSavedAccounts())
+        } finally {
+            host.leaveWorld()
+            host.close()
+        }
     }
 }

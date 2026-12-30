@@ -87,6 +87,9 @@ data class RenderDebugFilter(
     val highlightTransparent: Boolean = false,
     val showWireframe: Boolean = false,
     val showPhysicsShapes: Boolean = false,
+    val showLightRadius: Boolean = false,
+    val showHiddenSelection: Boolean = false,
+    val showObjectUpdates: Boolean = false,
     /** Bitmask of active [RenderMetadataOverlay] flags (0 = all Render Metadata overlays disabled). */
     val renderMetadataMask: Int = 0,
     val renderMetadataRangeMeters: Float = DEFAULT_RENDER_METADATA_RANGE_METERS,
@@ -158,6 +161,9 @@ data class RenderDebugFilter(
             highlightTransparent ||
             showWireframe ||
             showPhysicsShapes ||
+            showLightRadius ||
+            showHiddenSelection ||
+            showObjectUpdates ||
             hasActiveRenderMetadataOverlays
 
     fun isBeaconCategoryEnabled(category: BeaconCategory): Boolean = when (category) {
@@ -188,6 +194,9 @@ data class RenderDebugFilter(
         highlightTransparent = false,
         showWireframe = false,
         showPhysicsShapes = false,
+        showLightRadius = false,
+        showHiddenSelection = false,
+        showObjectUpdates = false,
         renderMetadataMask = 0,
         showReflectionProbes = false,
     )
@@ -219,6 +228,9 @@ data class RenderDebugFilter(
             highlightTransparent ||
             showWireframe ||
             showPhysicsShapes ||
+            showLightRadius ||
+            showHiddenSelection ||
+            showObjectUpdates ||
             hasActiveRenderMetadataOverlays
 
     companion object {

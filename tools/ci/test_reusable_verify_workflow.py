@@ -3448,7 +3448,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "CCACHE_NOHASHDIR=1",
             "CCACHE_COMPILERCHECK=content",
             "CCACHE_BASEDIR=",
-            "CCACHE_PATH=",
+            "LINKPOINT_CCACHE_BIN=",
         ):
             self.assertIn(env_var, install_run)
 

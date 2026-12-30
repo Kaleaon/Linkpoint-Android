@@ -33,10 +33,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
 class RlvaSharedFolderParityAndHardeningTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private fun decodeChatFromViewer(body: ByteArray): Pair<Int, String> {
         val r = WireReader(body)
@@ -182,7 +185,7 @@ class RlvaSharedFolderParityAndHardeningTest {
         val effects = rlva.processCommand(
             objId,
             "Relay",
-            "@setgroup:12345=force,setdebug_secretkey:1=force,unknowncmd=n,getdebug_secretkey=99",
+            "@setgroup:12345=bogus,setdebug_secretkey:1=force,unknowncmd=n,getdebug_secretkey=99",
         )
         assertTrue(effects.isEmpty())
         assertTrue("Unsupported commands must add zero keys to restriction store", rlva.activeRestrictions().isEmpty())

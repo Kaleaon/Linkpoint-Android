@@ -268,12 +268,10 @@ fun WorldChatBar(
     }
     var activeToasts by remember(host.session) { mutableStateOf<List<NearbyChatToastItem>>(emptyList()) }
     val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
-    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyPolicy = LocalDisplayPrivacyPolicy.current
     val localTypingPeers by host.session.localTypingPeers.collectAsStateWithLifecycle()
-    val hideNearbyNames = remember(rlvaEnabled, rlvaRestrictions) {
-        rlvaEnabled && !host.session.rlva.canShowNames()
-    }
+    val hideNearbyNames = privacyPolicy.hideNames
+    val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
 
     fun openMiniFeed() {
         setShowFeed(true)
@@ -311,12 +309,21 @@ fun WorldChatBar(
         }
     }
 
-    LaunchedEffect(allChat, mutedIds, suppressChatSpeech) {
+    LaunchedEffect(allChat, mutedIds, suppressChatSpeech, hideNearbyNames, anonymousResidentLabel) {
         if (
             coalescer.ingest(
                 entries = allChat,
                 mutedIds = mutedIds,
                 suppress = suppressChatSpeech,
+                senderDisplay = { entry ->
+                    NearbyChatNamePolicy.displayChatEntrySender(
+                        entry = entry,
+                        selfId = host.session.selfId,
+                        canShowNames = !hideNearbyNames,
+                        localizedFallback = anonymousResidentLabel,
+                        systemNoticeLabel = chatAnnounceLabels.systemNotice,
+                    )
+                },
                 entryFilter = { isWorldChatLocalKind(it.kind) },
             )
         ) {
@@ -604,6 +611,8 @@ fun WorldChatBar(
                     openMiniFeed()
                 },
                 chatFontSize = chatFontSize,
+                hideNames = hideNearbyNames,
+                selfId = host.session.selfId,
             )
         }
 
@@ -634,6 +643,8 @@ fun WorldChatBar(
                 chatFontSize = chatFontSize,
                 chatTextColors = chatTextColors,
                 friendIds = friendIds,
+                hideNames = hideNearbyNames,
+                selfId = host.session.selfId,
             )
         }
 
@@ -669,7 +680,7 @@ fun WorldChatBar(
 
             val localTypingText = rememberLocalTypingText(
                 typingPeers = localTypingPeers,
-                redactNames = hideNearbyNames || privacyShield.isActive,
+                redactNames = hideNearbyNames,
             )
             if (localTypingText != null) {
                 LocalTypingIndicatorRow(
@@ -984,7 +995,6 @@ fun WorldChatBar(
                             if (!isCompact && showChannelBadge) {
                                 ThemedSurface(
                                     role = ThemedSurfaceRole.BADGE,
-                                    shape = MaterialTheme.shapes.extraSmall,
                                     containerColor = resolveWorldChatChannelBadgeContainerColor(cs),
                                     contentColor = cs.onSurfaceVariant,
                                     applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
@@ -1011,8 +1021,8 @@ fun WorldChatBar(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET)
-                                    .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well")
-                                    .linkpointFocusRing(interactionSource = chatInputInteractionSource),
+                                    .linkpointFocusRing(interactionSource = chatInputInteractionSource)
+                                    .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well"),
                                 contentAlignment = Alignment.CenterStart,
                             ) {
                                 BasicTextField(
@@ -1238,7 +1248,7 @@ fun WorldChatBar(
                                             Box(
                                                 modifier = Modifier
                                                     .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
-                                                    .clip(MaterialTheme.shapes.small)
+                                                    .clip(LocalLinkpointLook.current.tileShape)
                                                     .audioClickable(role = Role.Button) {
                                                         performHaptic(HapticEffect.CHIP_TAP)
                                                         host.setLocalChatRange(range.next())
@@ -1355,7 +1365,7 @@ fun WorldChatBar(
                                     Box(
                                         modifier = Modifier
                                             .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
-                                            .clip(MaterialTheme.shapes.small)
+                                            .clip(LocalLinkpointLook.current.tileShape)
                                             .audioClickable(role = Role.Button) {
                                                 performHaptic(HapticEffect.CHIP_TAP)
                                                 host.setLocalChatRange(range.next())
@@ -1367,7 +1377,7 @@ fun WorldChatBar(
                                     ) {
                                         ThemedSurface(
                                             role = ThemedSurfaceRole.BADGE,
-                                            shape = MaterialTheme.shapes.small,
+                                            shape = LocalLinkpointLook.current.tileShape,
                                             containerColor = rangeAccent,
                                             contentColor = rangeOnAccent,
                                             applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,
@@ -1449,7 +1459,7 @@ fun WorldChatBar(
                                 Box(
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = resolvedTargetSize, minHeight = resolvedTargetSize)
-                                        .clip(MaterialTheme.shapes.small)
+                                        .clip(LocalLinkpointLook.current.tileShape)
                                         .audioClickable(role = Role.Button) {
                                             performHaptic(HapticEffect.CHIP_TAP)
                                             host.setLocalChatRange(range.next())
@@ -1463,7 +1473,6 @@ fun WorldChatBar(
                                 ) {
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
-                                        shape = MaterialTheme.shapes.extraSmall,
                                         containerColor = rangeAccent,
                                         contentColor = rangeOnAccent,
                                         applySurfaceTreatment = WORLD_CHAT_NESTED_BADGE_APPLY_SURFACE_TREATMENT,

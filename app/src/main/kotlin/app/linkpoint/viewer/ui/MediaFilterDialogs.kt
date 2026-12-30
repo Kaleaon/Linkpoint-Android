@@ -82,7 +82,7 @@ fun MediaFilterConsentDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing / 2),
                 modifier = Modifier
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(LocalLinkpointLook.current.tileShape)
                     .background(cs.surfaceContainerHighest)
                     .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
                     .testTag("media_filter_source_badge"),
@@ -103,7 +103,7 @@ fun MediaFilterConsentDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.medium)
+                    .clip(LocalLinkpointLook.current.cardShape)
                     .background(cs.surfaceContainerLowest)
                     .padding(densityTokens.cardContentPadding)
                     .testTag("media_filter_domain_card"),
@@ -334,7 +334,7 @@ fun ManageMediaSitesDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.small)
+                                .clip(LocalLinkpointLook.current.tileShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 4.dp, bottom = 4.dp)
                                 .testTag("media_filter_row_$domain"),

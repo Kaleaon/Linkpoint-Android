@@ -109,12 +109,15 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     hopItineraryController.evictAccountInMemory(removedScope)
     hypergridPassportController.evictAccountInMemory(removedScope)
     shoppingWishlistController.evictAccountInMemory(removedScope)
+    inventoryOrganizationController.evictAccountInMemory(removedScope)
     studioBuildSyncManifestStore.clearAccount(removedScope)
     cancelPendingInventorySnapshotWritesForAccount(removedScope)
     offlineInventorySnapshotStore.clearAccount(removedScope)
     cancelPendingGroupNoticeDigestWritesForAccount(removedScope)
     val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
     clearInMemoryGroupNoticeDigestIfAccountMatches(removedScope)
+    cancelScheduledGroupNoticesForAccount(removedScope)
+    val _ = groupNoticeComposerStore.clearAccount(removedScope)
     scheduleAppSearchClearAccount(removedScope)
     prefs.clearRecentPeople(removedScope)
     savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
@@ -126,6 +129,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
         hopItineraryController.clearAccountAndAwait(removedScope)
         hypergridPassportController.clearAccountAndAwait(removedScope)
         shoppingWishlistController.clearAccountAndAwait(removedScope)
+        inventoryOrganizationController.clearAccountAndAwait(removedScope)
         chatLogStore.clear(removedScope, legacyAccountKey)
         val _ = runCatching { publishCacheOverview(caches.overview()) }
     }
@@ -143,6 +147,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
             aoController.reset()
             aoRuntime.value = AoRuntimeState()
         }
+        danceDeckController.reset()
         assetBlacklistStore.loadPermanent(
             entries = emptyList(),
             clearTemporary = false,
@@ -707,6 +712,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(profile: SavedAccountProfile) {
         activeWorldGrid = null
     }
     clearSessionTransientStateBridge(userInitiated = true)
+    ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()
     if (session.state.value == ConnectionState.DISCONNECTED) {
         retainedGrid = null

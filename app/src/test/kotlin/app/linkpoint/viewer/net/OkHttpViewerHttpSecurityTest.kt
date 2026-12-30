@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.HttpAisTransport
 import app.linkpoint.core.liveIoTestDispatcher
@@ -24,6 +25,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
@@ -45,6 +47,8 @@ import javax.net.ssl.SSLHandshakeException
 import javax.xml.parsers.DocumentBuilderFactory
 
 class OkHttpViewerHttpSecurityTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private data class ParsedNetworkSecurityConfig(
         val baseCleartextPermitted: Boolean?,

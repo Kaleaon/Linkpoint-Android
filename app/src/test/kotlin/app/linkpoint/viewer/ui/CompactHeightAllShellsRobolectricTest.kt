@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPack
@@ -56,6 +57,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w1024dp-h768dp-land")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CompactHeightAllShellsRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

@@ -15,6 +15,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.StringRes
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -56,6 +58,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -84,11 +87,11 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.resolveTabletModalBounds
+import app.linkpoint.viewer.ui.components.themedInteractiveState
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import java.io.ByteArrayInputStream
 import java.net.URI
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 enum class GridSplashTab(val label: String, @param:StringRes val labelRes: Int) {
     SPLASH("Splash", labelRes = ViewerResourceBridge.stringResByName("enum_grid_splash_tab_splash", "Splash")),
@@ -326,7 +329,6 @@ fun GridSplashPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -372,7 +374,6 @@ fun GridSplashPanel(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -557,7 +558,6 @@ fun GridInfoDetails(
         }
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            borderColor = cs.outlineVariant,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
@@ -736,12 +736,22 @@ fun InfoLinkRow(
     val safeUrl = LoginClient.sanitizeOptionalHttpUrl(url)
     if (safeUrl.isEmpty()) return
     val uriHandler = LocalUriHandler.current
+    val rowInteractionSource = remember { MutableInteractionSource() }
+    val rowShape = LocalLinkpointLook.current.tileShape
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.small)
-            .audioClickable(role = Role.Button) {
+            .clip(rowShape)
+            .themedInteractiveState(
+                interactionSource = rowInteractionSource,
+                shape = rowShape,
+            )
+            .audioClickable(
+                interactionSource = rowInteractionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+            ) {
                 val _ = runCatching { uriHandler.openUri(safeUrl) }
             }
             .padding(vertical = 6.dp),
@@ -773,14 +783,13 @@ fun InfoLinkRow(
 @Stable
 class SlurlWebViewController {
     var canGoBack by mutableStateOf(false)
-        internal set
     var isLoading by mutableStateOf(false)
         internal set
     var loadProgress by mutableIntStateOf(0)
         internal set
 
-    internal var onGoBack: (() -> Unit)? = null
-    internal var onReload: (() -> Unit)? = null
+    var onGoBack: (() -> Unit)? = null
+    var onReload: (() -> Unit)? = null
 
     fun goBack() {
         if (canGoBack) {
@@ -792,13 +801,13 @@ class SlurlWebViewController {
         onReload?.invoke()
     }
 
-    internal fun onPageStarted(canGoBack: Boolean) {
+    fun onPageStarted(canGoBack: Boolean) {
         this.isLoading = true
         this.loadProgress = 0
         this.canGoBack = canGoBack
     }
 
-    internal fun onProgressChanged(newProgress: Int, canGoBack: Boolean) {
+    fun onProgressChanged(newProgress: Int, canGoBack: Boolean) {
         val clamped = newProgress.coerceIn(0, 100)
         this.loadProgress = clamped
         this.canGoBack = canGoBack
@@ -807,19 +816,19 @@ class SlurlWebViewController {
         }
     }
 
-    internal fun onPageFinished(canGoBack: Boolean) {
+    fun onPageFinished(canGoBack: Boolean) {
         this.isLoading = false
         this.loadProgress = 100
         this.canGoBack = canGoBack
     }
 
-    internal fun onError() {
+    fun onError() {
         this.isLoading = false
         this.loadProgress = 0
         this.canGoBack = false
     }
 
-    internal fun reset() {
+    fun reset() {
         this.canGoBack = false
         this.isLoading = false
         this.loadProgress = 0
@@ -844,7 +853,6 @@ fun SlurlWebViewErrorFallback(
     ThemedSurface(
         modifier = modifier,
         role = ThemedSurfaceRole.PANEL,
-        borderColor = MaterialTheme.colorScheme.outlineVariant,
     ) {
         Column(
             modifier = Modifier

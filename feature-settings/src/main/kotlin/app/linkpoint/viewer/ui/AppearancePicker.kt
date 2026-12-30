@@ -34,6 +34,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.reduceMotionEnabled
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -43,8 +44,8 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
-import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -58,13 +59,12 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
@@ -497,6 +497,10 @@ fun AppearanceBottomSheet(
                                 isLightPalette = isLightPaletteDraft,
                             )
                         }
+                        val latestCustomizeContent by rememberUpdatedState(customizeContent)
+                        val movableCustomizeContent = remember {
+                            movableContentOf { latestCustomizeContent() }
+                        }
                         if (unifiedScroll) {
                             Column(
                                 modifier = Modifier
@@ -504,7 +508,7 @@ fun AppearanceBottomSheet(
                                     .padding(sheetPad),
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
-                                customizeContent()
+                                movableCustomizeContent()
                             }
                         } else {
                             LazyColumn(
@@ -515,7 +519,7 @@ fun AppearanceBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
                                 item(key = "custom_theme_studio_body") {
-                                    customizeContent()
+                                    movableCustomizeContent()
                                 }
                             }
                         }
@@ -1021,6 +1025,7 @@ fun AppearanceStudioLauncherCard(
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val highContrast = LocalHighContrastEnabled.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val crtPaused = crtPausedByPowerPolicy || (crtEffectsEnabled && (highContrast || reducedMotion))
     val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
@@ -1033,7 +1038,7 @@ fun AppearanceStudioLauncherCard(
     val crtLabel = if (isPipBoy) {
         stringResource(
             when {
-                crtPausedByPowerPolicy -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
+                crtPaused -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
                 effectiveCrtEnabled -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
                 else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
             },
@@ -1089,7 +1094,7 @@ fun AppearanceStudioLauncherCard(
                         SettingsAccentBadge(
                             text = crtLabel,
                             accent = when {
-                                crtPausedByPowerPolicy -> lp.warn
+                                crtPaused -> lp.warn
                                 effectiveCrtEnabled -> lp.ok
                                 else -> cs.onSurfaceVariant
                             },

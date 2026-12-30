@@ -63,9 +63,8 @@ internal fun GroupActiveRoleCard(
                 if (roleCount > 0) {
                     ThemedSurface(
                         role = ThemedSurfaceRole.BADGE,
-                        shape = MaterialTheme.shapes.small,
+                        shape = LocalLinkpointLook.current.tileShape,
                         containerColor = cs.surfaceContainerHigh,
-                        borderColor = cs.outlineVariant,
                     ) {
                         Text(
                             text = pluralStringResource(R.plurals.group_role_count_badge, roleCount, roleCount),

@@ -42,6 +42,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
     selfLocalId: Long?,
     canGpuSkin: Boolean,
     maxBonesSupported: Int,
+    forceJellyDoll: Boolean = false,
 ): GlesDrawnObject? {
     val isEs3 = useEs3Pipeline
     val supportsUintIndices = glContext.supportsUintIndices
@@ -51,7 +52,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
     val retainWireframe = renderDebugFilter.showWireframe
     if (o.isAvatar) {
         val isSelfAv = o.localId == selfLocalId
-        val isJellyAv = !isSelfAv && avatarTracker.isJellyDolled(o.localId)
+        val isJellyAv = forceJellyDoll || (!isSelfAv && avatarTracker.isJellyDolled(o.localId))
         if (isJellyAv) {
             val silhouetteBufs = DeferredSharedBufferRetirement.resolveOrUpload(
                 current = jellyDollSilhouetteBufs,
@@ -1124,6 +1125,8 @@ internal fun GlesWorldRenderer.stepDynamicGeometry(
     dt: Float,
     nowNanos: Long,
     skinDistances: WorldRenderOptimization.AvatarSkinDistances = resolveAvatarSkinDistances(),
+    maxAvatarDistanceMeters: Float? = null,
+    isolatedLocalId: Long? = null,
 ) {
     val effectsBudget = resolveEffectsBudget()
     val drawCacheInvalidated =
@@ -1171,6 +1174,8 @@ internal fun GlesWorldRenderer.stepDynamicGeometry(
                     scratchPool = sharedPool.geometryScratchPool,
                 )
             },
+            maxAvatarDistanceMeters = maxAvatarDistanceMeters,
+            isolatedLocalId = isolatedLocalId,
         )
     if (drawCacheInvalidated) retainedDrawCache.invalidate()
 }

@@ -130,6 +130,20 @@ internal fun resolveEepCameraExposureBoundsImpl(
     )
 }
 
+internal fun resolveAdaptiveExposureEnabledImpl(
+    requestedEnabled: Boolean,
+    es3Supported: Boolean,
+    batterySaverEnabled: Boolean,
+    thermalThrottling: Boolean,
+    capOptionalPostFx: Boolean,
+    allowOptionalPostFx: Boolean,
+): Boolean = requestedEnabled &&
+    es3Supported &&
+    !batterySaverEnabled &&
+    !thermalThrottling &&
+    !capOptionalPostFx &&
+    allowOptionalPostFx
+
 internal fun resolveCameraExposureImpl(
     adaptiveExposureEnabled: Boolean,
     adaptiveExposureEv: Float,
@@ -319,6 +333,9 @@ internal fun resolveVignetteImpl(
     midPoint: Float,
     roundness: Float,
     feather: Float,
+    deviceTier: DeviceTier,
+    capOptionalPostFx: Boolean,
+    powerPolicy: FilamentPowerLoadPolicy,
 ): FilamentVignettePlan {
     val safeMidPoint = if (midPoint.isFinite()) {
         midPoint.coerceIn(FilamentRenderPolicy.MIN_VIGNETTE_MID_POINT, FilamentRenderPolicy.MAX_VIGNETTE_MID_POINT)
@@ -335,8 +352,14 @@ internal fun resolveVignetteImpl(
     } else {
         FilamentRenderPolicy.DEFAULT_VIGNETTE_FEATHER
     }
+    val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+    val disabled = !enabled ||
+        deviceTier == DeviceTier.CONSTRAINED ||
+        capOptionalPostFx ||
+        tierPolicy.capOptionalPostFx ||
+        !powerPolicy.allowOptionalPostFx
     return FilamentVignettePlan(
-        enabled = enabled,
+        enabled = !disabled,
         midPoint = safeMidPoint,
         roundness = safeRoundness,
         feather = safeFeather,

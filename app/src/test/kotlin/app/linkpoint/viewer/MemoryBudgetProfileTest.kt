@@ -1,8 +1,13 @@
 package app.linkpoint.viewer
 
+import android.app.Application
+import android.content.Context
 import android.content.ContextWrapper
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
-import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.BackgroundAssetCacheEngine
 import app.linkpoint.core.env.SettingsAssetFetcher
@@ -21,6 +26,7 @@ import app.linkpoint.core.scene.MeshFetcher
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.viewer.audio.AndroidSoundBackend
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.Materials
@@ -34,15 +40,24 @@ import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
 import app.linkpoint.viewer.world.shared.SplitTransmissionThicknessPackCache
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
+import coil3.ColorImage
+import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.nio.file.Files
 import java.util.UUID
 
 class MemoryBudgetProfileTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private companion object {
         const val MIB: Long = 1024L * 1024L
@@ -1105,22 +1120,81 @@ class MemoryBudgetProfileTest {
             previousSettingsBytes = profile.settingsAssetCacheBytes
         }
     }
+}
+
+@RunWith(RobolectricTestRunner::class)
+class MemoryBudgetViewerHostTrimWiringTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedIdlePcmEntries(host: ViewerHost, count: Int, floatsPerEntry: Int = 1024): MutableMap<UUID, FloatArray> {
+        val backendField = host.soundController.javaClass.getDeclaredField("backend").apply { isAccessible = true }
+        val backend = checkNotNull(backendField.get(host.soundController))
+        val lockField = backend.javaClass.getDeclaredField("lock").apply { isAccessible = true }
+        val lock = checkNotNull(lockField.get(backend))
+        val pcmCacheField = backend.javaClass.getDeclaredField("pcmCache").apply { isAccessible = true }
+        val pcmCacheBytesField = backend.javaClass.getDeclaredField("pcmCacheBytes").apply { isAccessible = true }
+        val pcmCache = checkNotNull(pcmCacheField.get(backend)) as MutableMap<UUID, FloatArray>
+        synchronized(lock) {
+            pcmCache.clear()
+            var totalBytes = 0L
+            repeat(count) {
+                val buf = FloatArray(floatsPerEntry)
+                pcmCache[UUID.randomUUID()] = buf
+                totalBytes += buf.size * 4L
+            }
+            pcmCacheBytesField.setLong(backend, totalBytes)
+        }
+        return pcmCache
+    }
 
     @Test
     fun `ViewerHost trimMemory wires StreamingCacheController clearMemoryCache and SoundController trimMemory`() {
-        val host = KotlinPackageSourceLookup.readPackageSource("viewer-host", "app.linkpoint.viewer", symbolName = "ViewerHost")
-        val trimIdx = host.indexOf("fun trimMemory(tier: MemoryTrimTier)")
-        assertTrue("ViewerHost must define trimMemory(tier: MemoryTrimTier)", trimIdx >= 0)
-        val trimBody = host.substring(trimIdx, (trimIdx + 1200).coerceAtMost(host.length))
-        assertTrue(
-            "ViewerHost.trimMemory must clear Coil memory cache via streamingCache.clearMemoryCache()",
-            trimBody.contains("streamingCache.clearMemoryCache()"),
-        )
-        assertTrue(
-            "ViewerHost.trimMemory must trim audio PCM cache via soundController.trimMemory(aggressive)",
-            trimBody.contains("soundController.trimMemory(aggressive)"),
-        )
-    }
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences("memory_budget_trim_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.STANDARD))
+        try {
+            val imageLoader = SingletonImageLoader.get(app)
+            val memoryCache = checkNotNull(imageLoader.memoryCache) {
+                "SingletonImageLoader must expose a Coil memory cache"
+            }
+            val keyNormal = MemoryCache.Key("trim_normal_${UUID.randomUUID()}")
+            memoryCache[keyNormal] = MemoryCache.Value(ColorImage(color = 0xFF00AA00.toInt(), width = 4, height = 4))
+            assertNotNull("Seeded Coil memory cache entry must be present before trim", memoryCache[keyNormal])
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+            val pcmCache = seedIdlePcmEntries(host, count = 4)
+            assertEquals(4, pcmCache.size)
+
+            // NORMAL trim clears Coil memory cache and evicts idle audio PCM entries down toward 50%.
+            host.trimMemory(MemoryTrimTier.NORMAL)
+            assertNull(
+                "ViewerHost.trimMemory(NORMAL) must clear Coil memory cache via streamingCache.trimMemory -> clearMemoryCache",
+                memoryCache[keyNormal],
+            )
+            assertTrue(
+                "ViewerHost.trimMemory(NORMAL) must trim idle audio PCM cache entries (had 4, remaining=${pcmCache.size})",
+                pcmCache.size in 1..2,
+            )
+
+            // AGGRESSIVE trim clears Coil memory cache again and evicts all idle audio PCM entries.
+            val keyAggressive = MemoryCache.Key("trim_aggressive_${UUID.randomUUID()}")
+            memoryCache[keyAggressive] = MemoryCache.Value(ColorImage(color = 0xFFAA0000.toInt(), width = 4, height = 4))
+            assertNotNull(memoryCache[keyAggressive])
+
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertNull(
+                "ViewerHost.trimMemory(AGGRESSIVE) must clear Coil memory cache",
+                memoryCache[keyAggressive],
+            )
+            assertEquals(
+                "ViewerHost.trimMemory(AGGRESSIVE) must evict all idle audio PCM cache entries via soundController.trimMemory(true)",
+                0,
+                pcmCache.size,
+            )
+        } finally {
+            host.close()
+        }
+    }
 }

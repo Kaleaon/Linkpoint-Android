@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LayoutPackStateController
@@ -124,6 +125,8 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1280dp-h800dp-land")
 class FloaterWindowFrameChromeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -2962,7 +2965,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                     FloaterWindowFrame(
                         panelId = "narrow_aqua",
                         title = "Inventory",
-                        rect = LpRect(40, 40, 260, 280),
+                        rect = LpRect(40, 40, 236, 280),
                         viewport = LpViewport(1280, 800),
                         stackIndex = 1,
                         isFocused = true,
@@ -2994,6 +2997,19 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         val chrome = requireNotNull(capturedChrome)
         assertTrue(
             "Expected narrow Mac Aqua floater with extra action to collapse caption actions",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 236.dp,
+                chrome = chrome,
+                minTouchTarget = 48.dp,
+                elbowBadgeHorizontalPadding = 0.dp,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 48.dp,
+            ),
+        )
+        assertFalse(
+            "Expected 260dp Mac Aqua floater with compact 48dp extra action to keep inline controls with compact orb cluster",
             shouldCollapseFloaterCaptionActions(
                 floaterWidthDp = 260.dp,
                 chrome = chrome,
@@ -3107,7 +3123,8 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             ),
         )
 
-        // Mac Aqua traffic-light floaters stay uncollapsed without extraAction, and collapse at 346dp with extraAction.
+        // Mac Aqua compact traffic-light cluster fits inline at 346dp even with 112dp extraAction,
+        // and collapses at 300dp with 112dp extraAction to preserve >= 64dp title.
         val aquaLayout = LayoutPacks.MAC_AQUA
         val aquaLook = LookResolver.resolve(
             layout = aquaLayout,
@@ -3127,9 +3144,21 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 extraActionWidth = 0.dp,
             ),
         )
-        assertTrue(
+        assertFalse(
             shouldCollapseFloaterCaptionActions(
                 floaterWidthDp = 346.dp,
+                chrome = aquaChrome,
+                minTouchTarget = aquaLook.densityTokens.minTouchTarget,
+                elbowBadgeHorizontalPadding = aquaLook.lcars.headerHorizontalPadding,
+                useTrafficLightControls = true,
+                canMinimise = true,
+                canClose = true,
+                extraActionWidth = 112.dp,
+            ),
+        )
+        assertTrue(
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = 300.dp,
                 chrome = aquaChrome,
                 minTouchTarget = aquaLook.densityTokens.minTouchTarget,
                 elbowBadgeHorizontalPadding = aquaLook.lcars.headerHorizontalPadding,
@@ -3204,7 +3233,12 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             )
             val _ = composeRule.onNodeWithTag("floater_inventory_new_window").performClick()
 
-            for (tag in listOf("floater_overflow_inventory", "floater_close_inventory")) {
+            val expectedTags = if (layoutPack == LayoutPacks.MAC_AQUA) {
+                listOf("floater_close_inventory", "floater_minimise_inventory", "floater_shade_inventory", "floater_geometry_inventory")
+            } else {
+                listOf("floater_overflow_inventory", "floater_close_inventory")
+            }
+            for (tag in expectedTags) {
                 val btnBounds = composeRule.onNodeWithTag(tag)
                     .assertIsDisplayed()
                     .getUnclippedBoundsInRoot()

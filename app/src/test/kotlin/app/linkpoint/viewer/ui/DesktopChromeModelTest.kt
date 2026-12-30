@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -48,12 +49,15 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import kotlin.math.sqrt
 
 class DesktopChromeModelTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun menuGroupsMatchSixCanonicalFmenuEntriesAndTwentyViewFloaters() {
@@ -434,6 +438,22 @@ class DesktopChromeModelTest {
             canRedo = true,
         )
         assertEquals(editWithSelectionMoved, rehoveredEdit)
+
+        // Hover-switching onto WORLD while disconnected skips disabled world_teleport_home.
+        val switchedToOfflineWorld = DesktopMenuNavigationReducer.onHeaderHover(
+            state = openFile,
+            menuIndex = DesktopMenuId.WORLD.ordinal,
+            floaters = floaters,
+            isConnected = false,
+        )
+        assertEquals(DesktopMenuId.WORLD, switchedToOfflineWorld.openMenu)
+        assertEquals(DesktopMenuId.WORLD.ordinal, switchedToOfflineWorld.focusedMenuIndex)
+        val offlineWorldItems = buildDesktopMenuItems(
+            DesktopMenuId.WORLD,
+            floaters,
+            isConnected = false,
+        )
+        assertEquals("world_map", offlineWorldItems[switchedToOfflineWorld.activeItemIndex].id)
 
         // onItemHover updates activeItemIndex for interactive items only.
         val fileItems = buildDesktopMenuItems(DesktopMenuId.FILE, floaters)
@@ -1119,6 +1139,90 @@ class DesktopChromeModelTest {
         // Null or minimized focusedFloaterId falls back to highest stackIndex ("chat", stackIndex 3)
         assertEquals("inventory", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = false))
         assertEquals("radar", resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "friends", reverse = true))
+    }
+
+    @Test
+    fun resolveNextDesktopFloaterToFocusMatchesCanonicalFocusOnDefaultStateStackIndexTie() {
+        val defaultState = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+
+        // Default-open floaters (radar, chat, friends) all start at stackIndex = 0;
+        // canonical focus resolves to the last tied floater ("friends").
+        assertEquals("friends", resolveFocusedDesktopFloaterId(defaultState))
+
+        // Forward cycling wraps from friends -> radar; reverse cycling steps friends -> chat.
+        assertEquals(
+            "radar",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = null, reverse = false),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = null, reverse = true),
+        )
+
+        // Closed or unknown focusedFloaterId falls back to the same canonical focus ("friends").
+        assertEquals(
+            "radar",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "inventory", reverse = false),
+        )
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "unknown", reverse = true),
+        )
+
+        // Explicit open non-minimized focusedFloaterId still cycles relative to that ID.
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "radar", reverse = false),
+        )
+        assertEquals(
+            "friends",
+            resolveNextDesktopFloaterToFocus(defaultState, focusedFloaterId = "radar", reverse = true),
+        )
+    }
+
+    @Test
+    fun resolveNextDesktopFloaterToFocusBreaksSecondaryInventoryStackIndexTiesForLastVisibleFloater() {
+        val base = LpLayoutModel.defaultState(
+            packKey = "polished",
+            viewport = LpViewport(widthDp = 1440, heightDp = 900),
+        )
+        val closed = base.panels.mapValues { (id, panel) ->
+            if (id == "world_3d") panel else panel.copy(open = false, minimised = false, stackIndex = 0)
+        }
+        val baseInv = closed.getValue("inventory")
+        // Secondary inventory floaters share the highest stackIndex = 4; inventory#4 is last in
+        // resolveDesktopFloaterDefinitions order (chat, inventory, inventory#2, inventory#4),
+        // while minimized inventory#3 at stackIndex = 4 is ignored.
+        val state = base.copy(
+            panels = closed +
+                ("chat" to closed.getValue("chat").copy(open = true, minimised = false, stackIndex = 1)) +
+                ("inventory" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#4" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#2" to baseInv.copy(open = true, minimised = false, stackIndex = 4)) +
+                ("inventory#3" to baseInv.copy(open = true, minimised = true, stackIndex = 4)),
+        )
+
+        assertEquals("inventory#4", resolveFocusedDesktopFloaterId(state))
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = false),
+        )
+        assertEquals(
+            "inventory#2",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = null, reverse = true),
+        )
+        // Minimized focusedFloaterId also falls back to inventory#4.
+        assertEquals(
+            "chat",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = false),
+        )
+        assertEquals(
+            "inventory#2",
+            resolveNextDesktopFloaterToFocus(state, focusedFloaterId = "inventory#3", reverse = true),
+        )
     }
 
     @Test
@@ -3506,6 +3610,45 @@ class DesktopChromeModelTest {
         assertEquals("/gth abc", controller.draft)
         assertEquals("Usage: /gth <altitude>", controller.errorAnnouncement)
         assertEquals("Usage: /gth <altitude>", feedback.last())
+    }
+
+    @Test
+    fun desktopTaskbarChatControllerSurfacesOfflineFeedbackAndPreservesDraftOnDisconnectRace() {
+        var connected = false
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.Ignored
+        val feedback = mutableListOf<String>()
+        var savedDraft = ""
+        val offlineMessage = "Offline — reconnect to send."
+        val controller = DesktopTaskbarChatController(
+            initialDraft = "",
+            onDraftChanged = { savedDraft = it },
+            onDispatch = { nextResult },
+            validateError = { raw ->
+                validateSlashCommandError(
+                    raw = raw,
+                    range = LocalChatRange.SAY,
+                    commandLineEnabled = true,
+                )
+            },
+            onSurfaceFeedback = { feedback += it },
+            isConnected = { connected },
+            offlineMessage = offlineMessage,
+        )
+
+        controller.updateDraft("Hello while disconnecting")
+        controller.submit()
+        assertEquals("Hello while disconnecting", controller.draft)
+        assertEquals("Hello while disconnecting", savedDraft)
+        assertEquals(offlineMessage, controller.errorAnnouncement)
+        assertEquals(listOf(offlineMessage), feedback)
+
+        // After reconnecting, the preserved draft submits and clears both input and error announcement.
+        connected = true
+        nextResult = SlashCommandDispatchResult.ChatSent
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("", controller.errorAnnouncement)
     }
 
     @Test

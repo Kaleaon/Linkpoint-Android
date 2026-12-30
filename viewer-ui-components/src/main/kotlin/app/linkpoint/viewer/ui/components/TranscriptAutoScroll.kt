@@ -128,7 +128,7 @@ class TranscriptAutoScrollState(
     internal var lastSeenNewestId: Any? = null
         private set
 
-    internal var lastHandledItemCount: Int = 0
+    var lastHandledItemCount: Int = 0
         private set
 
     internal var isProgrammaticScrollInProgress: Boolean = false
@@ -418,7 +418,10 @@ fun TranscriptJumpToBottomPill(
     val reducedMotion = rememberReducedMotionEnabled()
 
     val pillContentDescription = if (unreadBelowCount > 0) {
-        viewerPluralStringResource("chat_jump_to_bottom_unread_cd", "%1\$d new message below. Jump to latest.", "%1\$d new messages below. Jump to latest.",
+        viewerPluralStringResource(
+            "chat_jump_to_bottom_unread_cd",
+            "%1\$d new message below. Jump to latest.",
+            "%1\$d new messages below. Jump to latest.",
             unreadBelowCount,
             unreadBelowCount,
         )
@@ -472,7 +475,10 @@ fun TranscriptJumpToBottomPill(
                     )
                 } else {
                     Text(
-                        text = viewerPluralStringResource("chat_jump_to_bottom_new_messages", "%1\$d new message", "%1\$d new messages",
+                        text = viewerPluralStringResource(
+                            "chat_jump_to_bottom_new_messages",
+                            "%1\$d new message",
+                            "%1\$d new messages",
                             unreadBelowCount,
                             unreadBelowCount,
                         ),

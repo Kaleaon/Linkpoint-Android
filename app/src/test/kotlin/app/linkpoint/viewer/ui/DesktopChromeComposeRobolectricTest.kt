@@ -104,6 +104,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -142,6 +143,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
+import app.linkpoint.viewer.ui.components.DESKTOP_MIN_TARGET_SIZE
 import app.linkpoint.viewer.ui.components.DesktopInlineChatInput
 import app.linkpoint.viewer.ui.components.DesktopMenuBarTrigger
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
@@ -186,6 +188,8 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w1024dp-h768dp-land")
 class DesktopChromeComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -9426,6 +9430,273 @@ class DesktopChromeComposeRobolectricTest {
         return scrollRange!!.value()
     }
 
+    private fun assertRetroOsOverflowChevronChrome(
+        testTag: String,
+        expectedSunken: Boolean = false,
+    ) {
+        val node = composeRule.onNodeWithTag(testTag).assertIsDisplayed()
+        val bounds = node.getUnclippedBoundsInRoot()
+        assertTrue(
+            "$testTag width (${bounds.width}) must be at least $DESKTOP_MIN_TARGET_SIZE",
+            bounds.width >= DESKTOP_MIN_TARGET_SIZE,
+        )
+        val semanticsNode = node.fetchSemanticsNode()
+        assertEquals(
+            Role.Button,
+            semanticsNode.config.getOrNull(SemanticsProperties.Role),
+        )
+        val modifiers = semanticsNode.layoutInfo.getModifierInfo().map { it.modifier }
+        val backgroundElement = modifiers.firstOrNull { it.javaClass.simpleName == "BackgroundElement" }
+        assertNotNull(
+            "$testTag must paint an opaque BackgroundElement under LayoutPacks.RETRO_OS, got ${modifiers.map { it.javaClass.simpleName }}",
+            backgroundElement,
+        )
+        val colorField = backgroundElement!!.javaClass.declaredFields.firstOrNull { it.name == "color" }
+        if (colorField != null) {
+            colorField.isAccessible = true
+            val rawColor = colorField.get(backgroundElement)
+            val resolvedColor = when (rawColor) {
+                is Color -> rawColor
+                is Long -> Color(rawColor.toULong())
+                else -> null
+            }
+            assertNotNull("$testTag BackgroundElement must expose a Color value", resolvedColor)
+            assertEquals(
+                "$testTag BackgroundElement must be opaque under LayoutPacks.RETRO_OS",
+                1f,
+                resolvedColor!!.alpha,
+                0.001f,
+            )
+        }
+        val bevels = modifiers.filterIsInstance<Bevel3DFrameElement>()
+        assertEquals(
+            "$testTag must install exactly one Bevel3DFrameElement under LayoutPacks.RETRO_OS",
+            1,
+            bevels.size,
+        )
+        assertEquals("$testTag Win95 bevel thickness must be 2dp", 2.dp, bevels.single().strokeWidth)
+        assertTrue("$testTag Win95 bevel must use doubleBevel", bevels.single().doubleBevel)
+        assertEquals(
+            "$testTag Win95 bevel sunken state mismatch",
+            expectedSunken,
+            bevels.single().sunken,
+        )
+        val clickableModifier = modifiers.firstOrNull { it.javaClass.simpleName == "ClickableElement" }
+        assertNotNull(
+            "$testTag must install a ClickableElement modifier",
+            clickableModifier,
+        )
+        val indicationField = clickableModifier!!.javaClass.declaredFields.firstOrNull {
+            it.name == "indicationNodeFactory"
+        }
+        assertNotNull(
+            "$testTag ClickableElement must expose indicationNodeFactory",
+            indicationField,
+        )
+        indicationField!!.isAccessible = true
+        assertNull(
+            "$testTag must pass indication = null (no Material ripple) under LayoutPacks.RETRO_OS",
+            indicationField.get(clickableModifier),
+        )
+    }
+
+    private fun assertRetroOsStripSkipsFadeMaskAndFlatDividers(stripTag: String) {
+        val stripNode = composeRule.onNodeWithTag(stripTag).fetchSemanticsNode()
+        val stripModifiers = stripNode.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "RETRO_OS $stripTag must skip offscreen fade mask (BlockGraphicsLayer + DrawWithContent), got ${stripModifiers.map { it.javaClass.simpleName }}",
+            stripModifiers.none {
+                it.javaClass.name.contains("BlockGraphicsLayer") || it.javaClass.name.contains("DrawWithContent")
+            },
+        )
+        val containerModifiers = stripNode.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "RETRO_OS $stripTag container must not attach flat wireframe edge divider DrawWithContent",
+            containerModifiers.none { it.javaClass.name.contains("DrawWithContent") },
+        )
+    }
+
+    @Test
+    fun desktopMenuButtonsRow_retroOsOverflowChevrons_render48dpBevelSkipFadeAndScrollInLtrAndRtl() {
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("win95"),
+                    layout = LayoutPacks.RETRO_OS,
+                ) {
+                    Box(Modifier.size(width = 520.dp, height = 160.dp)) {
+                        DesktopMenuBar(
+                            state = makeDesktopState(
+                                isWide = true,
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val menuRowBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Win95 menu row height (${menuRowBounds.height}) must remain bounded below container height",
+            menuRowBounds.height < 120.dp,
+        )
+
+        assertRetroOsStripSkipsFadeMaskAndFlatDividers("desktop_menu_buttons_row")
+        assertRetroOsOverflowChevronChrome("desktop_menu_overflow_end", expectedSunken = false)
+
+        // Press polarity: raised at rest -> sunken while pressed -> raised on cancel.
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end").performTouchInput { down(center) }
+        composeRule.waitForIdle()
+        assertRetroOsOverflowChevronChrome("desktop_menu_overflow_end", expectedSunken = true)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end").performTouchInput { cancel() }
+        composeRule.waitForIdle()
+        assertRetroOsOverflowChevronChrome("desktop_menu_overflow_end", expectedSunken = false)
+
+        // LTR click scrolling forward and back.
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end").performClick()
+        composeRule.waitForIdle()
+        val afterEndClick = horizontalScrollValue("desktop_menu_buttons_row")
+        assertTrue("Win95 menu end chevron click must scroll forward (got $afterEndClick)", afterEndClick > 0f)
+
+        assertRetroOsOverflowChevronChrome("desktop_menu_overflow_start", expectedSunken = false)
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_start").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "Win95 menu start chevron click must scroll back to 0",
+            0f,
+            horizontalScrollValue("desktop_menu_buttons_row"),
+            0.5f,
+        )
+        composeRule.onNodeWithTag("desktop_menu_overflow_start").assertDoesNotExist()
+
+        // RTL click scrolling and skipped fade mask.
+        composeRule.runOnIdle { layoutDirection = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        assertRetroOsStripSkipsFadeMaskAndFlatDividers("desktop_menu_buttons_row")
+        assertRetroOsOverflowChevronChrome("desktop_menu_overflow_end", expectedSunken = false)
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_end").performClick()
+        composeRule.waitForIdle()
+        val afterRtlEndClick = horizontalScrollValue("desktop_menu_buttons_row")
+        assertTrue("Win95 RTL menu end chevron click must scroll forward (got $afterRtlEndClick)", afterRtlEndClick > 0f)
+
+        assertRetroOsOverflowChevronChrome("desktop_menu_overflow_start", expectedSunken = false)
+        val _ = composeRule.onNodeWithTag("desktop_menu_overflow_start").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Win95 RTL menu start chevron click must decrease scroll offset",
+            horizontalScrollValue("desktop_menu_buttons_row") < afterRtlEndClick,
+        )
+    }
+
+    @Test
+    fun desktopTaskbarOverflowStrips_retroOsOverflowChevrons_render48dpBevelSkipFadeAndScrollInLtrAndRtl() {
+        val openFloaters = defaultDesktopFloaters().mapIndexed { index, floater ->
+            floater.copy(isOpen = true, isFocused = index == 0)
+        }
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("win95"),
+                    layout = LayoutPacks.RETRO_OS,
+                ) {
+                    Box(Modifier.size(width = 720.dp, height = 160.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = openFloaters,
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val strips = listOf(
+            Triple(
+                "desktop_taskbar_floater_pills",
+                "desktop_taskbar_floater_pills_overflow_start",
+                "desktop_taskbar_floater_pills_overflow_end",
+            ),
+            Triple(
+                "desktop_taskbar_dock_buttons",
+                "desktop_taskbar_dock_overflow_start",
+                "desktop_taskbar_dock_overflow_end",
+            ),
+        )
+
+        for ((stripTag, startTag, endTag) in strips) {
+            val stripBounds = composeRule.onNodeWithTag(stripTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(
+                "Win95 $stripTag height (${stripBounds.height}) must stay bounded to taskbar height",
+                stripBounds.height < 100.dp,
+            )
+
+            assertRetroOsStripSkipsFadeMaskAndFlatDividers(stripTag)
+            assertRetroOsOverflowChevronChrome(endTag, expectedSunken = false)
+
+            val _ = composeRule.onNodeWithTag(endTag).performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            assertRetroOsOverflowChevronChrome(endTag, expectedSunken = true)
+
+            val _ = composeRule.onNodeWithTag(endTag).performTouchInput { cancel() }
+            composeRule.waitForIdle()
+            assertRetroOsOverflowChevronChrome(endTag, expectedSunken = false)
+
+            val _ = composeRule.onNodeWithTag(endTag).performClick()
+            composeRule.waitForIdle()
+            val afterEndClick = horizontalScrollValue(stripTag)
+            assertTrue("Win95 $stripTag end chevron click must scroll forward (got $afterEndClick)", afterEndClick > 0f)
+
+            assertRetroOsOverflowChevronChrome(startTag, expectedSunken = false)
+            val _ = composeRule.onNodeWithTag(startTag).performClick()
+            composeRule.waitForIdle()
+            assertEquals("Win95 $stripTag start chevron click must return to 0", 0f, horizontalScrollValue(stripTag), 0.5f)
+        }
+
+        // RTL: dock and floater strips keep 48dp beveled chevrons, skip fade masks, and scroll on click.
+        composeRule.runOnIdle { layoutDirection = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        for ((stripTag, startTag, endTag) in strips) {
+            assertRetroOsStripSkipsFadeMaskAndFlatDividers(stripTag)
+            assertRetroOsOverflowChevronChrome(endTag, expectedSunken = false)
+
+            val _ = composeRule.onNodeWithTag(endTag).performClick()
+            composeRule.waitForIdle()
+            val afterRtlEndClick = horizontalScrollValue(stripTag)
+            assertTrue("Win95 RTL $stripTag end chevron click must scroll forward (got $afterRtlEndClick)", afterRtlEndClick > 0f)
+
+            assertRetroOsOverflowChevronChrome(startTag, expectedSunken = false)
+            val _ = composeRule.onNodeWithTag(startTag).performClick()
+            composeRule.waitForIdle()
+            assertTrue(
+                "Win95 RTL $stripTag start chevron click must decrease scroll offset",
+                horizontalScrollValue(stripTag) < afterRtlEndClick,
+            )
+        }
+    }
+
     @Test
     fun desktopTaskbar_rendersUnreadBadgesOnOpenAndMinimizedCommunicationPills() {
         val floaters = defaultDesktopFloaters().map { floater ->
@@ -9546,6 +9817,8 @@ class DesktopChromeComposeRobolectricTest {
         for (disabledId in listOf("home", "fly", "sit")) {
             val _ = composeRule.onNodeWithTag("desktop_dock_btn_$disabledId").assertIsNotEnabled()
         }
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_input").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_chat_say").assertIsNotEnabled()
         for (enabledId in listOf("snap", "mini", "inv", "ao", "sun")) {
             val _ = composeRule.onNodeWithTag("desktop_dock_btn_$enabledId").assertIsEnabled()
         }
@@ -9713,6 +9986,155 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = input.assertIsNotFocused()
         assertEquals(1, viewportFocusReturns)
+    }
+
+    @Test
+    fun desktopInlineChatInput_disabledOfflineBlocksTypingSubmitAndAudioWhileShowingOfflinePlaceholder() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        var submissions = 0
+        var valueChanges = 0
+        var viewportFocusReturns = 0
+        var inputFocused = false
+        var enabled by mutableStateOf(false)
+        var draft by mutableStateOf("")
+        val expectedOfflinePlaceholder = ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getString(R.string.quick_reply_error_offline)
+
+        fun rawKeyEvent(
+            action: Int,
+            keyCode: Int,
+        ): KeyEvent = KeyEvent(android.view.KeyEvent(0L, 0L, action, keyCode, 0, 0))
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { sounds += it }) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT,
+                ) {
+                    DesktopInlineChatInput(
+                        value = draft,
+                        onValueChange = {
+                            valueChanges++
+                            draft = it
+                        },
+                        onSubmit = { submissions++ },
+                        minWidth = 180.dp,
+                        maxWidth = 320.dp,
+                        height = 48.dp,
+                        enabled = enabled,
+                        onFocusChanged = { inputFocused = it },
+                        onReturnFocusToViewport = { viewportFocusReturns++ },
+                        submitSound = UiInteractionSound.BUTTON_TAP,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("desktop_taskbar_chat_input")
+        val sayButton = composeRule.onNodeWithTag("desktop_taskbar_chat_say")
+
+        val _ = input.assertIsNotEnabled()
+        val _ = sayButton.assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(expectedOfflinePlaceholder, useUnmergedTree = true).assertIsDisplayed()
+
+        // Clicking disabled SAY button must not submit or play submitSound.
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(0, submissions)
+        assertTrue("Disabled SAY button must not play submitSound", sounds.isEmpty())
+
+        // Pressing Enter on disabled input must not submit or play submitSound.
+        val _ = input.performKeyPress(
+            rawKeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, submissions)
+        assertTrue("Enter on disabled input must not play submitSound", sounds.isEmpty())
+        assertEquals(0, valueChanges)
+
+        // Enable, type a draft while focused, then disconnect: draft is preserved and Escape still returns focus.
+        composeRule.runOnUiThread { enabled = true }
+        composeRule.waitForIdle()
+        val _ = input.assertIsEnabled()
+        val _ = sayButton.assertIsEnabled()
+        val _ = input.performSemanticsAction(SemanticsActions.RequestFocus)
+        input.performTextInput("Unsent draft")
+        composeRule.waitForIdle()
+        assertEquals("Unsent draft", draft)
+
+        composeRule.runOnUiThread { enabled = false }
+        composeRule.waitForIdle()
+        val _ = input.assertIsNotEnabled()
+        assertFalse("Disabling Quick Chat input must release focus", inputFocused)
+        val _ = sayButton.assertIsNotEnabled()
+        assertEquals("Unsent draft", draft)
+        assertEquals(
+            "Disabling a focused Quick Chat input must return focus to the viewport",
+            1,
+            viewportFocusReturns,
+        )
+        val _ = sayButton.performClick()
+        val _ = input.performKeyPress(
+            rawKeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER),
+        )
+        composeRule.waitForIdle()
+        assertEquals(0, submissions)
+        assertTrue("Offline submit attempts must not play submitSound", sounds.isEmpty())
+
+        // Reconnect: preserved draft can now be submitted normally with submitSound.
+        composeRule.runOnUiThread { enabled = true }
+        composeRule.waitForIdle()
+        assertEquals("Unsent draft", draft)
+        val _ = sayButton.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, submissions)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), sounds)
+    }
+
+    @Test
+    fun artDecoDesktopBars_renderGildedRuleDividersOnlyForRuleRailPack() {
+        var currentPack by mutableStateOf(LayoutPacks.RULE_RAIL)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("deco"),
+                layout = currentPack,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = currentPack.navChrome,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                                dockButtons = defaultDesktopDockButtons(),
+                            ),
+                        ),
+                    ) {
+                        Text("Art Deco Desktop Body")
+                    }
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertIsDisplayed()
+
+        val nonArtDecoPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LCARS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LIQUID_GLASS,
+        )
+        for (pack in nonArtDecoPacks) {
+            composeRule.runOnUiThread { currentPack = pack }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("desktop_menu_bar_art_deco_divider").assertDoesNotExist()
+            composeRule.onNodeWithTag("desktop_taskbar_art_deco_divider").assertDoesNotExist()
+        }
     }
 
     private fun readTextStyle(

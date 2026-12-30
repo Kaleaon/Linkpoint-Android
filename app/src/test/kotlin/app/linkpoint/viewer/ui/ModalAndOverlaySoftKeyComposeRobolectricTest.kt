@@ -7,11 +7,17 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -32,20 +39,26 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.lens.NormalizedCropRect
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.DpadCaptureCoordinator
@@ -82,6 +95,8 @@ import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class ModalAndOverlaySoftKeyComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1902,5 +1917,305 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         assertEquals(1, webViewGoBackCount)
         assertEquals(0, parentCloseCount)
         assertEquals("Close", softKeyHost.activeEntry.value?.right?.label)
+    }
+
+    @Test
+    fun softKeyBarClampsToBookLeadingPaneAcrossShellNonShellAndZenInLtrRtlFlatAndTabletop() {
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val softKeyHost = SoftKeyHost()
+        var hostMode by mutableStateOf("shell_no_rail")
+        var activePosture by mutableStateOf(WindowPostureState.FLAT)
+        var activeDirection by mutableStateOf(LayoutDirection.Ltr)
+        var densityScale = 1f
+
+        composeRule.setContent {
+            densityScale = LocalDensity.current.density
+            CompositionLocalProvider(
+                LocalWindowPosture provides activePosture,
+                LocalLayoutDirection provides activeDirection,
+            ) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Back") {},
+                    )
+                    when (hostMode) {
+                        "shell_no_rail", "shell_with_rail" -> {
+                            val useStartRail = hostMode == "shell_with_rail"
+                            val state = ShellChromeState(
+                                title = "Welcome Hub",
+                                subtitle = "128, 128, 25",
+                                balance = "L$1,000",
+                                isWide = useStartRail,
+                                isCompactHeight = false,
+                                viewportWidthDp = 840.dp,
+                                splitMode = SplitCockpitMode.BOOK,
+                                snack = SnackbarHostState(),
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.WORLD,
+                                onSelectDestination = {},
+                                layout = LocalLinkpointLayout.current,
+                                look = LocalLinkpointLook.current,
+                                packGeometry = LpLayoutModel.geometryFor(LayoutPacks.DEFAULT.key),
+                            )
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                if (useStartRail) {
+                                    Box(modifier = Modifier.width(84.dp).fillMaxHeight())
+                                }
+                                ShellScaffoldFrame(
+                                    state = state,
+                                    modifier = Modifier.weight(1f),
+                                    consumeStartInsetForRail = useStartRail,
+                                ) {
+                                    Text("Shell Body")
+                                }
+                            }
+                        }
+
+                        "non_shell" -> {
+                            NonShellSoftKeyBarHost {
+                                Text("Login Screen")
+                            }
+                        }
+
+                        "zen" -> {
+                            Scaffold(
+                                bottomBar = { SoftKeyBar() },
+                                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            ) { _ ->
+                                Text("Zen World")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(
+                left = (410f * densityScale).toInt(),
+                top = 0,
+                right = (430f * densityScale).toInt(),
+                bottom = (900f * densityScale).toInt(),
+            ),
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(
+                left = 0,
+                top = (440f * densityScale).toInt(),
+                right = (840f * densityScale).toInt(),
+                bottom = (460f * densityScale).toInt(),
+            ),
+        )
+
+        for (mode in listOf("shell_no_rail", "non_shell", "zen")) {
+            composeRule.runOnUiThread {
+                hostMode = mode
+                activePosture = bookPosture
+                activeDirection = LayoutDirection.Ltr
+            }
+            composeRule.waitForIdle()
+            val ltrBar = composeRule.onNodeWithTag("soft_key_bar").getUnclippedBoundsInRoot()
+            val ltrCenter = composeRule.onNodeWithTag("soft_key_center").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$mode BOOK LTR soft_key_bar ($ltrBar) must stay in [0..410dp]",
+                ltrBar.left.value >= -1.5f && ltrBar.right.value <= 411.5f,
+            )
+            assertTrue(
+                "$mode BOOK LTR soft_key_center ($ltrCenter) must not cross hinge [410..430dp]",
+                ltrCenter.right.value <= 411.5f,
+            )
+
+            composeRule.runOnUiThread {
+                activeDirection = LayoutDirection.Rtl
+            }
+            composeRule.waitForIdle()
+            val rtlBar = composeRule.onNodeWithTag("soft_key_bar").getUnclippedBoundsInRoot()
+            val rtlCenter = composeRule.onNodeWithTag("soft_key_center").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$mode BOOK RTL soft_key_bar ($rtlBar) must mirror to [430..840dp]",
+                rtlBar.left.value >= 428.5f && rtlBar.right.value <= 841.5f,
+            )
+            assertTrue(
+                "$mode BOOK RTL soft_key_center ($rtlCenter) must not cross hinge [410..430dp]",
+                rtlCenter.left.value >= 428.5f,
+            )
+
+            composeRule.runOnUiThread {
+                activePosture = WindowPostureState.FLAT
+                activeDirection = LayoutDirection.Ltr
+            }
+            composeRule.waitForIdle()
+            val flatBar = composeRule.onNodeWithTag("soft_key_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$mode FLAT soft_key_bar ($flatBar) must remain full-width",
+                flatBar.width.value >= 800f,
+            )
+
+            composeRule.runOnUiThread {
+                activePosture = tabletopPosture
+                activeDirection = LayoutDirection.Ltr
+            }
+            composeRule.waitForIdle()
+            val tabletopBar = composeRule.onNodeWithTag("soft_key_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$mode TABLETOP soft_key_bar ($tabletopBar) must remain full-width and below hinge",
+                tabletopBar.width.value >= 800f && tabletopBar.top.value >= 458.5f,
+            )
+        }
+
+        // Wide-BOOK shell with 84dp docked start rail subtracts rail offset in LTR and RTL.
+        composeRule.runOnUiThread {
+            hostMode = "shell_with_rail"
+            activePosture = bookPosture
+            activeDirection = LayoutDirection.Ltr
+        }
+        composeRule.waitForIdle()
+        val railLtrBar = composeRule.onNodeWithTag("soft_key_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "shell_with_rail BOOK LTR soft_key_bar ($railLtrBar) must stay in [84..410dp]",
+            railLtrBar.left.value >= 82.5f && railLtrBar.right.value <= 411.5f,
+        )
+
+        composeRule.runOnUiThread {
+            activeDirection = LayoutDirection.Rtl
+        }
+        composeRule.waitForIdle()
+        val railRtlBar = composeRule.onNodeWithTag("soft_key_bar").getUnclippedBoundsInRoot()
+        assertTrue(
+            "shell_with_rail BOOK RTL soft_key_bar ($railRtlBar) must stay in [430..756dp]",
+            railRtlBar.left.value >= 428.5f && railRtlBar.right.value <= 757.5f,
+        )
+    }
+
+    @Test
+    fun modalSoftKeyBarStaysInsideHingeSafePaneForAccessibleOverlayAndThemedDialogInBookFlatAndTabletop() {
+        RuntimeEnvironment.setQualifiers("w840dp-h900dp-port")
+        val softKeyHost = SoftKeyHost()
+        var modalHostMode by mutableStateOf("accessible_overlay")
+        var activePosture by mutableStateOf(WindowPostureState.FLAT)
+        var activeDirection by mutableStateOf(LayoutDirection.Ltr)
+        var densityScale = 1f
+
+        composeRule.setContent {
+            densityScale = LocalDensity.current.density
+            CompositionLocalProvider(
+                LocalWindowPosture provides activePosture,
+                LocalLayoutDirection provides activeDirection,
+            ) {
+                KeypadTestShell(softKeyHost = softKeyHost) {
+                    when (modalHostMode) {
+                        "accessible_overlay" -> {
+                            AccessibleModalOverlayHost(
+                                paneTitle = "BOOK Overlay",
+                                overlayTestTag = "book_accessible_overlay",
+                                onDismiss = {},
+                            ) { headerFocusRequester, _ ->
+                                Text(
+                                    text = "Overlay Content",
+                                    modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
+                                )
+                            }
+                        }
+
+                        "themed_modal_dialog" -> {
+                            ThemedModalDialog(
+                                onDismissRequest = {},
+                                paneTitle = "BOOK Dialog",
+                            ) { _ ->
+                                Text("Dialog Body")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(
+                left = (410f * densityScale).toInt(),
+                top = 0,
+                right = (430f * densityScale).toInt(),
+                bottom = (900f * densityScale).toInt(),
+            ),
+        )
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(
+                left = 0,
+                top = (440f * densityScale).toInt(),
+                right = (840f * densityScale).toInt(),
+                bottom = (460f * densityScale).toInt(),
+            ),
+        )
+
+        for (mode in listOf("accessible_overlay", "themed_modal_dialog")) {
+            // BOOK LTR: modal sits in trailing (physical right) pane [430..840dp].
+            composeRule.runOnUiThread {
+                modalHostMode = mode
+                activePosture = bookPosture
+                activeDirection = LayoutDirection.Ltr
+            }
+            composeRule.waitForIdle()
+            val bookLtrBounds = composeRule.onNodeWithTag("modal_soft_key_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$mode BOOK LTR modal_soft_key_bar ($bookLtrBounds) must stay in trailing pane [430..840dp]",
+                bookLtrBounds.left.value >= 428.5f && bookLtrBounds.right.value <= 841.5f,
+            )
+
+            // BOOK RTL: modal sits in trailing (physical left) pane [0..410dp].
+            composeRule.runOnUiThread {
+                activeDirection = LayoutDirection.Rtl
+            }
+            composeRule.waitForIdle()
+            val bookRtlBounds = composeRule.onNodeWithTag("modal_soft_key_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$mode BOOK RTL modal_soft_key_bar ($bookRtlBounds) must stay in trailing pane [0..410dp]",
+                bookRtlBounds.left.value >= -1.5f && bookRtlBounds.right.value <= 411.5f,
+            )
+
+            // TABLETOP: modal sits in lower pane below horizontal hinge [460..900dp].
+            composeRule.runOnUiThread {
+                activePosture = tabletopPosture
+                activeDirection = LayoutDirection.Ltr
+            }
+            composeRule.waitForIdle()
+            val tabletopBounds = composeRule.onNodeWithTag("modal_soft_key_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$mode TABLETOP modal_soft_key_bar ($tabletopBounds) must stay below hinge [440..460dp]",
+                tabletopBounds.top.value >= 458.5f,
+            )
+
+            // FLAT: renders cleanly with no hinge clipping.
+            composeRule.runOnUiThread {
+                activePosture = WindowPostureState.FLAT
+                activeDirection = LayoutDirection.Ltr
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        }
     }
 }

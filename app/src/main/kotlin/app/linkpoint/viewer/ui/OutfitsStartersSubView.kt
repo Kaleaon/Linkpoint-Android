@@ -897,7 +897,7 @@ private fun StarterAvatarThumbnailBox(
     val look = LocalLinkpointLook.current
     Box(
         modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .background(cs.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {

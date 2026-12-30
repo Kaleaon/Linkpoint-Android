@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
@@ -69,6 +71,8 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 class SwissGridShellComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1019,18 +1023,19 @@ class SwissGridShellComposeRobolectricTest {
         composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertDoesNotExist()
 
-        // Art Deco (RULE_RAIL) shares CardStyle.RULE with Swiss but preserves no footer divider and 0.22f surfaceDim tint.
+        // Art Deco (RULE_RAIL) shares CardStyle.RULE with Swiss but uses its own gilded Art Deco footer rule over a transparent footer.
         includeButtons = true
         activePack = LayoutPacks.RULE_RAIL
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(THEMED_DIALOG_SWISS_FOOTER_DIVIDER_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
         composeRule.onNodeWithTag(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag(THEMED_DIALOG_ART_DECO_FOOTER_DIVIDER_TAG).assertIsDisplayed()
         val artDecoFooterNode = composeRule.onNodeWithTag(THEMED_DIALOG_FOOTER_ACTION_ROW_TAG).assertIsDisplayed().fetchSemanticsNode()
         val artDecoFooterBackgrounds = extractSwissNodeBackgroundColors(artDecoFooterNode.layoutInfo)
         assertTrue(
-            "Art Deco dialog footer must preserve 0.22f surfaceDim tint, got $artDecoFooterBackgrounds",
-            artDecoFooterBackgrounds.any { kotlin.math.abs(it.alpha - 0.22f) < 0.02f },
+            "Art Deco dialog footer must be transparent with zero surfaceDim tint, got $artDecoFooterBackgrounds",
+            artDecoFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
         )
     }
 
