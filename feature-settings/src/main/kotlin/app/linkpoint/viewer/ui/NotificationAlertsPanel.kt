@@ -48,6 +48,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SafReadGrantOwnership
@@ -55,7 +57,6 @@ import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.appUpdatesToneUri
 import app.linkpoint.viewer.data.dndOverrideLostChannelIds
 import app.linkpoint.viewer.data.friendPresenceLocalChat
-import app.linkpoint.viewer.data.friendPresenceSound
 import app.linkpoint.viewer.data.friendPresenceToast
 import app.linkpoint.viewer.data.incomingVoiceCallChannelRevision
 import app.linkpoint.viewer.data.incomingVoiceCallRingtoneUri
@@ -645,8 +646,18 @@ fun NotificationAlertsAndTonesPanel(
     val notifyAppUpdates by host.notifyAppUpdates.collectAsStateWithLifecycle()
     val friendPresenceToast by host.friendPresenceToast.collectAsStateWithLifecycle()
     val friendPresenceLocalChat by host.friendPresenceLocalChat.collectAsStateWithLifecycle()
-    val friendPresenceSound by host.friendPresenceSound.collectAsStateWithLifecycle()
+    val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
+    val friendOnlineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_ONLINE,
+        settings = audioSettings,
+        notificationToneUris = toneUris,
+    )
+    val friendOfflineState = UiSoundRowEffectiveState.resolve(
+        effect = UiSoundEffect.FRIEND_OFFLINE,
+        settings = audioSettings,
+        notificationToneUris = toneUris,
+    )
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
     val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
@@ -1269,11 +1280,12 @@ fun NotificationAlertsAndTonesPanel(
         FriendPresenceAlertsSubsection(
             toastEnabled = friendPresenceToast,
             localChatEnabled = friendPresenceLocalChat,
-            soundEnabled = friendPresenceSound,
+            soundEnabled = friendOnlineState.perEventEnabled || friendOfflineState.perEventEnabled,
             onToastChange = host::setFriendPresenceToast,
             onLocalChatChange = host::setFriendPresenceLocalChat,
             onSoundChange = host::setFriendPresenceSound,
             testTagPrefix = "sound_notif_friend_presence",
+            soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
         )
     }
 

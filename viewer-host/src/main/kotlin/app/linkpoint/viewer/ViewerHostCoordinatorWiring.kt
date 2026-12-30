@@ -174,7 +174,7 @@ internal fun createViewerHostForegroundAlertRouter(runtime: ViewerHostRuntime, d
             radarPresenceEvents = session.radarPresenceEvents,
             shouldPlayRadarPresenceSound = { event ->
                 with(runtime.host) {
-                    radarAlertSound.value && !RadarAlertFormatter.shouldSuppress(
+                    !RadarAlertFormatter.shouldSuppress(
                         event = event,
                         mutedIds = session.mutedIds.value,
                         chatRangeEnabled = radarAlertChatRange.value,
