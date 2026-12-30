@@ -30,6 +30,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
@@ -786,6 +787,231 @@ class SwissGridShellComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(NavDestination.CHAT, lastSelected)
         val _ = composeRule.onNodeWithTag(chatTabTag).assertIsSelected()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun compactBarAt320dpScrollableModeShowsFullWidthIndicatorAndCollapsesHeader() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var lastSelected = NavDestination.MAP
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("bauhaus"),
+                layout = LayoutPacks.SWISS,
+            ) {
+                var selected by remember { mutableStateOf(NavDestination.MAP) }
+                val state = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Ahern · 128,128",
+                    balance = "L$ 0",
+                    isWide = false,
+                    isUltraCompactWidth = true,
+                    viewportWidthDp = 320.dp,
+                    snack = SnackbarHostState(),
+                    host = app.host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = selected,
+                    onSelectDestination = { dest ->
+                        selected = dest
+                        lastSelected = dest
+                    },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    packGeometry = LpLayoutModel.geometryFor("swiss"),
+                )
+                Box(Modifier.size(width = 320.dp, height = 533.dp)) {
+                    SwissGridShell(state = state) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell_swiss_root").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_swiss_bar").assertIsDisplayed()
+
+        // Ultra-compact 320dp width collapses header to single line (subtitle hidden).
+        composeRule.onNodeWithText("Ahern").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern · 128,128").assertDoesNotExist()
+
+        // Short tab label ("Map") keeps >= 48.dp touch target and full-width 3.dp top indicator.
+        val mapTabBounds = composeRule.onNodeWithTag("nav_tab_${NavDestination.MAP.testTagKey}").getUnclippedBoundsInRoot()
+        val mapIndicatorBounds = composeRule
+            .onNodeWithTag("nav_tab_indicator_${NavDestination.MAP.testTagKey}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "320dp scrollable Map tab width (${mapTabBounds.width}) must be >= 48.dp",
+            mapTabBounds.width >= 47.dp,
+        )
+        assertEquals(
+            "320dp scrollable Map indicator width (${mapIndicatorBounds.width}) must match tab width (${mapTabBounds.width})",
+            mapTabBounds.width.value,
+            mapIndicatorBounds.width.value,
+            1f,
+        )
+        assertEquals(
+            "320dp scrollable Map indicator height must be 3.dp",
+            3f,
+            mapIndicatorBounds.height.value,
+            0.5f,
+        )
+        composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        // Switching selection moves the indicator tag and preserves full indicator width on "Chat".
+        val chatTabTag = "nav_tab_${NavDestination.CHAT.testTagKey}"
+        composeRule.onNodeWithTag(chatTabTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(NavDestination.CHAT, lastSelected)
+        composeRule.onNodeWithTag(chatTabTag).assertIsSelected()
+
+        val chatTabBounds = composeRule.onNodeWithTag(chatTabTag).getUnclippedBoundsInRoot()
+        val chatIndicatorBounds = composeRule
+            .onNodeWithTag("nav_tab_indicator_${NavDestination.CHAT.testTagKey}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "320dp scrollable Chat tab width (${chatTabBounds.width}) must be >= 48.dp",
+            chatTabBounds.width >= 47.dp,
+        )
+        assertEquals(
+            "320dp scrollable Chat indicator width (${chatIndicatorBounds.width}) must match tab width (${chatTabBounds.width})",
+            chatTabBounds.width.value,
+            chatIndicatorBounds.width.value,
+            1f,
+        )
+        composeRule.onNodeWithTag("nav_tab_indicator_${NavDestination.MAP.testTagKey}", useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun compactBarAt150PercentFontScaleShowsFullWidthIndicatorAndCollapsesHeader() {
+        assertScrollableCompactIndicatorAndCollapsedHeaderAtFontScale(
+            fontScale = 1.5f,
+            initialDestination = NavDestination.WORLD,
+            nextDestination = NavDestination.CHAT,
+        )
+    }
+
+    @Test
+    fun compactBarAt200PercentFontScaleShowsFullWidthIndicatorAndCollapsesHeader() {
+        assertScrollableCompactIndicatorAndCollapsedHeaderAtFontScale(
+            fontScale = 2.0f,
+            initialDestination = NavDestination.MORE,
+            nextDestination = NavDestination.WORLD,
+        )
+    }
+
+    private fun assertScrollableCompactIndicatorAndCollapsedHeaderAtFontScale(
+        fontScale: Float,
+        initialDestination: NavDestination,
+        nextDestination: NavDestination,
+    ) {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var lastSelected = initialDestination
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("bauhaus"),
+                    layout = LayoutPacks.SWISS,
+                ) {
+                    var selected by remember { mutableStateOf(initialDestination) }
+                    val state = ShellChromeState(
+                        title = "Settings",
+                        subtitle = "Ahern · 128,128",
+                        balance = "L$ 0",
+                        isWide = false,
+                        isUltraCompactWidth = false,
+                        viewportWidthDp = 360.dp,
+                        snack = SnackbarHostState(),
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = selected,
+                        onSelectDestination = { dest ->
+                            selected = dest
+                            lastSelected = dest
+                        },
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("swiss"),
+                    )
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        SwissGridShell(state = state) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("shell_swiss_root").assertIsDisplayed()
+        composeRule.onNodeWithTag("shell_swiss_bar").assertIsDisplayed()
+
+        // Font scale >= 1.5x collapses header to single line (subtitle hidden).
+        composeRule.onNodeWithText("Settings").assertIsDisplayed()
+        composeRule.onNodeWithText("Ahern · 128,128").assertDoesNotExist()
+
+        val initialTabBounds = composeRule
+            .onNodeWithTag("nav_tab_${initialDestination.testTagKey}")
+            .getUnclippedBoundsInRoot()
+        val initialIndicatorBounds = composeRule
+            .onNodeWithTag("nav_tab_indicator_${initialDestination.testTagKey}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Font scale ${fontScale}x active indicator width (${initialIndicatorBounds.width}) must be >= 48.dp",
+            initialIndicatorBounds.width >= 47.dp,
+        )
+        assertEquals(
+            "Font scale ${fontScale}x active indicator width (${initialIndicatorBounds.width}) must match tab width (${initialTabBounds.width})",
+            initialTabBounds.width.value,
+            initialIndicatorBounds.width.value,
+            1f,
+        )
+        assertEquals(
+            "Font scale ${fontScale}x active indicator height must be 3.dp",
+            3f,
+            initialIndicatorBounds.height.value,
+            0.5f,
+        )
+        composeRule.onNodeWithTag("nav_tab_indicator_${nextDestination.testTagKey}", useUnmergedTree = true)
+            .assertDoesNotExist()
+
+        val nextTabTag = "nav_tab_${nextDestination.testTagKey}"
+        composeRule.onNodeWithTag(nextTabTag).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(nextDestination, lastSelected)
+        composeRule.onNodeWithTag(nextTabTag).assertIsSelected()
+
+        val nextTabBounds = composeRule.onNodeWithTag(nextTabTag).getUnclippedBoundsInRoot()
+        val nextIndicatorBounds = composeRule
+            .onNodeWithTag("nav_tab_indicator_${nextDestination.testTagKey}", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Font scale ${fontScale}x newly selected indicator width (${nextIndicatorBounds.width}) must be >= 48.dp",
+            nextIndicatorBounds.width >= 47.dp,
+        )
+        assertEquals(
+            "Font scale ${fontScale}x newly selected indicator width (${nextIndicatorBounds.width}) must match tab width (${nextTabBounds.width})",
+            nextTabBounds.width.value,
+            nextIndicatorBounds.width.value,
+            1f,
+        )
+        composeRule.onNodeWithTag("nav_tab_indicator_${initialDestination.testTagKey}", useUnmergedTree = true)
+            .assertDoesNotExist()
     }
 
     private fun assertChatBadgeAboveLabel(
