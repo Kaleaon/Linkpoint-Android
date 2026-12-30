@@ -48,7 +48,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CoroutineDispatcher
@@ -170,7 +170,7 @@ internal fun LinkManagerItemPickerSheet(
                 }
             }
 
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = query,
                 onValueChange = { query = it },
                 label = { Text(stringResource(R.string.link_manager_picker_search_hint)) },

@@ -58,11 +58,11 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
 
 /**
@@ -341,7 +341,7 @@ fun HudToolbarToyboxSheetBody(
                 fillMaxWidth = true,
             )
 
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 singleLine = true,

@@ -5629,6 +5629,77 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         # StaleClean.kt has 0 hits, must fail with stale entry message.
         self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
 
+    def test_unconfigured_search_text_field_invariant(self) -> None:
+        from check_kotlin_source_invariants import find_unconfigured_search_text_field_violations
+
+        unconfigured_search = """
+        ThemedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            singleLine = true,
+            placeholder = { Text("Search items") },
+            modifier = Modifier.testTag("items_search_input"),
+        )
+        """
+        hits = find_unconfigured_search_text_field_violations(unconfigured_search, "app/src/main/kotlin/Sample.kt")
+        self.assertEqual(len(hits), 1, msg=f"Expected 1 violation, got: {hits}")
+        self.assertIn("ThemedSearchTextField", hits[0])
+
+        configured_search = """
+        ThemedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { runSearch() }),
+            modifier = Modifier.testTag("items_search_input"),
+        )
+        """
+        self.assertEqual(
+            find_unconfigured_search_text_field_violations(configured_search, "app/src/main/kotlin/Sample.kt"),
+            [],
+        )
+
+        migrated_preset = """
+        ThemedSearchTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search items") },
+            modifier = Modifier.testTag("items_search_input"),
+        )
+        """
+        self.assertEqual(
+            find_unconfigured_search_text_field_violations(migrated_preset, "app/src/main/kotlin/Sample.kt"),
+            [],
+        )
+
+        excluded_fields = """
+        ThemedTextField(
+            value = selectedLabel,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            modifier = Modifier.testTag("area_filter_click_action"),
+        )
+        ThemedTextField(
+            value = replaceQuery,
+            onValueChange = onReplaceQueryChange,
+            singleLine = true,
+            modifier = Modifier.testTag("lsl_replace_input"),
+        )
+        ThemedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text(stringResource(R.string.shell_more_block_sound_name_optional)) },
+            singleLine = true,
+            modifier = Modifier.testTag("block_name_input"),
+        )
+        """
+        self.assertEqual(
+            find_unconfigured_search_text_field_violations(excluded_fields, "app/src/main/kotlin/Sample.kt"),
+            [],
+        )
+
     def test_motion_token_bypass_scanner_flags_bypasses_and_accepts_tokenized_patterns(self) -> None:
         from ui_semantic_token_invariants import find_motion_token_bypass_violations
 

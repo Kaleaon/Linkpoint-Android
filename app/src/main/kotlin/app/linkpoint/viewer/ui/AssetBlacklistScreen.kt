@@ -55,7 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -297,7 +297,7 @@ internal fun AssetBlacklistScreen(
                                 )
                             }
                         }
-                        ThemedTextField(
+                        ThemedSearchTextField(
                             value = search,
                             onValueChange = { search = it },
                             label = { Text(stringResource(R.string.blacklist_search_label)) },

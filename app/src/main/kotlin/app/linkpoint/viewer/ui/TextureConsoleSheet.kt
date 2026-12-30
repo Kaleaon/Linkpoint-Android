@@ -88,11 +88,11 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -372,7 +372,7 @@ fun TextureConsoleSheet(
             val fontScale = currentEffectiveFontScale()
             val searchFocusController = remember { MovableFocusController(null) }
             val searchField = rememberMovableSlot(focusController = searchFocusController) { searchModifier ->
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = uuidQuery,
                     onValueChange = { uuidQuery = it },
                     accessibilityLabel = stringResource(R.string.texture_console_search_placeholder),
