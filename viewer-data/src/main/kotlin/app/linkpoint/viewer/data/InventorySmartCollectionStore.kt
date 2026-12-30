@@ -2,6 +2,7 @@ package app.linkpoint.viewer.data
 
 import android.content.Context
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -115,8 +116,14 @@ sealed interface AddSmartCollectionResult {
  */
 open class InventorySmartCollectionStore(
     private val storageDir: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
     constructor(context: Context) : this(File(context.filesDir, DIRECTORY_NAME))
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val lock = Any()
 
@@ -145,11 +152,19 @@ open class InventorySmartCollectionStore(
                 return
             }
             val encoded = encode(sanitized).toByteArray(Charsets.UTF_8)
-            val _ = AccountGridStorageHelper.writeAtomically(
+            val wrote = AccountGridStorageHelper.writeAtomically(
                 target = target,
                 bytes = encoded,
                 fallbackToDirectWrite = true,
             )
+            if (wrote) {
+                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
+                    rootDir = storageDir,
+                    maxTotalBytes = effectiveMaxTotalBytes,
+                    protectedDir = target.parentFile,
+                    allowProtectedEviction = false,
+                )
+            }
         }
     }
 
@@ -310,6 +325,26 @@ open class InventorySmartCollectionStore(
         perGridBytesOnDiskLocked().values.sum() + sharedLegacyBytesOnDiskLocked()
     }
 
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
+     * inactive account smart-collection files first and protecting [activeAccountScope] until
+     * inactive scopes are exhausted.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        activeAccountScope: String? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        return synchronized(lock) {
+            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
+                rootDir = storageDir,
+                bytesToFree = bytesToFree,
+                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let { fileForAccount(it)?.parentFile },
+                allowProtectedFallback = true,
+            )
+        }
+    }
+
     internal fun fileForAccount(accountScope: String): File? = AccountGridStorageHelper.resolveAccountKey(storageDir, accountScope)?.let {
         File(it.dir, PRESETS_FILENAME)
     }
@@ -324,6 +359,7 @@ open class InventorySmartCollectionStore(
     companion object {
         const val DIRECTORY_NAME = "inventory_smart_collections"
         const val PRESETS_FILENAME = "smart_collections.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
         const val MAX_USER_PRESETS = 25
         const val MAX_PRESET_NAME_LENGTH = 48
 

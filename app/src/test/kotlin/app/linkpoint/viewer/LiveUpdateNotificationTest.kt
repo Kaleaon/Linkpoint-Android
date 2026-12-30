@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionRestartAlertParser
@@ -33,6 +34,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -47,6 +49,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  * short critical text length limits, discrete teleport stages, and manifest declaration.
  */
 class LiveUpdateNotificationTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun `AndroidManifest declares POST_PROMOTED_NOTIFICATIONS permission`() {
@@ -731,6 +735,8 @@ class LiveUpdateNotificationTest {
 
 @RunWith(RobolectricTestRunner::class)
 class LiveUpdateNotificationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class CapturingViewerService(
         private val fakeSdkInt: Int,
