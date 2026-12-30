@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.OfflineOutboxItem
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
@@ -83,6 +84,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
@@ -103,9 +106,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
-import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 
 /**
  * Interactive foreground modal wizard that streams a local `.pfs` PrimForge Studio plan directly

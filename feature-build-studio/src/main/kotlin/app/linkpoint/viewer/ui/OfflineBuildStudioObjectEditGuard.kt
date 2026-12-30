@@ -28,11 +28,11 @@ import app.linkpoint.core.scene.SculptKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.min
-import app.linkpoint.viewer.ui.components.viewerStringResource
 
 private const val DIRTY_FLOAT_EPSILON = 1e-4f
 private const val DIRTY_DEGREE_EPSILON = 1e-2f
