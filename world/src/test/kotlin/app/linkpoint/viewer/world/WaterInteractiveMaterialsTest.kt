@@ -184,12 +184,14 @@ class WaterInteractiveMaterialsTest {
         )
 
         val variantFilterRegex = Regex("""variantFilter\s*:\s*\[([^\]]*)\]""")
+        val featureLevel2Regex = Regex("""featureLevel\s*:\s*2\b""")
         for (file in litOrSubsurfaceMaterials) {
             val expanded = expandedMat(file.name)
+            val maxUserSamplers = if (featureLevel2Regex.containsMatchIn(expanded)) 11 else 9
             val samplerCount = Regex("\\{\\s*type\\s*:\\s*sampler").findAll(expanded).count()
             assertTrue(
-                "${file.name} must stay within <= 9 user samplers, found $samplerCount",
-                samplerCount <= 9,
+                "${file.name} must stay within <= $maxUserSamplers user samplers, found $samplerCount",
+                samplerCount <= maxUserSamplers,
             )
             assertTrue(
                 "${file.name} must inherit uUnderwaterCausticsStrength",
