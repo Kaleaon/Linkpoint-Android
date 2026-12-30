@@ -108,7 +108,6 @@ fun MyEnvironmentsPickerSheet(
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val cs = MaterialTheme.colorScheme
 
     var loadingItemId by remember { mutableStateOf<java.util.UUID?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
@@ -120,6 +119,7 @@ fun MyEnvironmentsPickerSheet(
         modifier = Modifier.testTag("my_environments_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         val hostUnifiedScroll = LocalCompactChromeUnifiedScroll.current
         val localCompactScroll = !hostUnifiedScroll && rememberImeVisible()
         val unifiedScroll = hostUnifiedScroll || localCompactScroll
@@ -146,7 +146,7 @@ fun MyEnvironmentsPickerSheet(
                 Text(
                     text = stringResource(R.string.my_environments_subtitle),
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -154,7 +154,7 @@ fun MyEnvironmentsPickerSheet(
                 Text(
                     text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.tertiary,
+                    color = contentCs.tertiary,
                     modifier = Modifier.testTag("my_environments_rlva_locked"),
                 )
             }
@@ -446,6 +446,7 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
                             shape = LocalLinkpointLook.current.tileShape,
                             containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                         ) {
+                            val contentCs = MaterialTheme.colorScheme
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -454,13 +455,13 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Confirm,
                                     contentDescription = null,
-                                    tint = cs.primary,
+                                    tint = contentCs.primary,
                                     modifier = Modifier.size(14.dp),
                                 )
                                 Text(
                                     text = stringResource(R.string.my_environments_active_badge),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.primary,
+                                    color = contentCs.primary,
                                 )
                             }
                         }

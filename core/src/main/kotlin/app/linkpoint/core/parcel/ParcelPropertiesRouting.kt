@@ -202,6 +202,7 @@ internal fun parseParcelPropertiesEvent(
         else -> 0L
     }
     fun floatVal(k: String): Float = (d[k] as? Number)?.toFloat() ?: 0f
+    fun floatValOrNull(k: String): Float? = (d[k] as? Number)?.toFloat()?.takeIf { it.isFinite() }
     fun mediaBool(k: String): Boolean = when (val raw = mediaData?.get(k) ?: d[k]) {
         is Boolean -> raw
         is Number -> raw.toInt() != 0
@@ -261,6 +262,9 @@ internal fun parseParcelPropertiesEvent(
         seeAvatars = seeAvatars,
         haveNewParcelLimitData = haveNewParcelLimitData,
         budgetFootprint = ParcelBudgetFootprint.fromBitmap(d["Bitmap"] as? ByteArray),
+        simWideMaxPrims = intVal("SimWideMaxPrims"),
+        simWideTotalPrims = intVal("SimWideTotalPrims"),
+        parcelPrimBonus = floatValOrNull("ParcelPrimBonus"),
     )
     return ParsedParcelProperties(
         sequenceId = ParcelPropertiesProtocol.extractSequenceId(eventBody, d),

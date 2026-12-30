@@ -500,6 +500,7 @@ private fun BuildStudioMediaSummaryCard(
             .fillMaxWidth()
             .testTag("build_media_summary_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -516,13 +517,13 @@ private fun BuildStudioMediaSummaryCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(LocalLinkpointLook.current.tileShape)
-                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
-                        .themedBorder(color = cs.themedBorderTint(cs.primaryContainer, alpha = 0.45f), shape = LocalLinkpointLook.current.tileShape),
+                        .background(contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
+                        .themedBorder(color = contentCs.themedBorderTint(contentCs.primaryContainer, alpha = 0.45f), shape = LocalLinkpointLook.current.tileShape),
                 ) {
                     Icon(
                         imageVector = LinkpointIcons.World.PublicGlobe,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -549,7 +550,7 @@ private fun BuildStudioMediaSummaryCard(
                     Text(
                         text = summaryTitle,
                         style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("build_media_summary_title"),
@@ -557,7 +558,7 @@ private fun BuildStudioMediaSummaryCard(
                     Text(
                         text = summarySubtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("build_media_summary_subtitle"),
@@ -592,7 +593,7 @@ private fun BuildStudioMediaSummaryCard(
                 ThemedButton(
                     enabled = authoringEnabled && hasActiveMedia,
                     variant = ThemedButtonVariant.OUTLINED,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
                     onClick = onRequestRemove,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -656,6 +657,7 @@ private fun BuildStudioMediaGeneralControls(
             .semantics(mergeDescendants = true) {}
             .testTag("build_media_current_url"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -665,12 +667,12 @@ private fun BuildStudioMediaGeneralControls(
             Text(
                 text = viewerStringResource("world_build_studio_media_current_url", "Current URL"),
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             Text(
                 text = currentUrl?.takeIf { it.isNotBlank() } ?: "—",
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -818,6 +820,7 @@ private fun BuildStudioMediaPermissionsAccordion(
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             val headerInteractionSource = remember { MutableInteractionSource() }
             val headerShape = if (expanded) RectangleShape else MaterialTheme.shapes.medium
@@ -853,13 +856,13 @@ private fun BuildStudioMediaPermissionsAccordion(
                         interactSummaryLabel,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -945,6 +948,7 @@ private fun BuildStudioMediaWhitelistAccordion(
         containerColor = cs.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             val headerInteractionSource = remember { MutableInteractionSource() }
             val headerShape = if (expanded) RectangleShape else MaterialTheme.shapes.medium
@@ -975,13 +979,13 @@ private fun BuildStudioMediaWhitelistAccordion(
                 Text(
                     text = headerText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                 )
             }
 
@@ -1037,7 +1041,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                         Text(
                             text = viewerStringResource("world_build_studio_media_whitelist_empty", "No whitelist URL patterns added."),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("build_media_whitelist_empty"),
                         )
                     } else {
@@ -1052,7 +1056,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                                 Text(
                                     text = pattern,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurface,
+                                    color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -1065,7 +1069,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                                     entityName = pattern,
                                     onClick = { onRemovePattern(idx) },
                                     enabled = authoringEnabled,
-                                    tint = cs.error,
+                                    tint = contentCs.error,
                                     modifier = Modifier.testTag("build_media_whitelist_remove_$idx"),
                                 )
                             }
@@ -1084,7 +1088,6 @@ private fun BuildStudioMediaRemoveConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     ThemedDialog(
         title = viewerStringResource("world_build_studio_media_remove_confirm_title", "Remove Shared Media?"),
         onDismissRequest = onDismiss,
@@ -1112,10 +1115,11 @@ private fun BuildStudioMediaRemoveConfirmDialog(
             }
         },
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Text(
             text = viewerStringResource("world_build_studio_media_remove_confirm_body", "Remove Shared Media from %1\$s and restore a normal texture face?", targetFaceLabel),
             style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurfaceVariant,
+            color = contentCs.onSurfaceVariant,
         )
     }
 }

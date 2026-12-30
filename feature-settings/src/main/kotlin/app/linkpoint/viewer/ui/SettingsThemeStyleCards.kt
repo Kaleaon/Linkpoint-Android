@@ -99,7 +99,9 @@ fun SettingsHeroBanner(
                 )
                 Text(
                     text =
-                    viewerStringResource("settings_settings_theme_style_v", "%1\$s · v%2\$s",
+                    viewerStringResource(
+                        "settings_settings_theme_style_v",
+                        "%1\$s · v%2\$s",
                         ViewerIdentity.CHANNEL,
                         appVersion.versionName,
                     ),
@@ -116,7 +118,9 @@ fun SettingsHeroBanner(
                     )
                     SettingsAccentBadge(text = layoutName, accent = cs.secondary)
                     SettingsAccentBadge(
-                        text = viewerStringResource("settings_settings_theme_style_graphics_badge", "Graphics: %1\$s",
+                        text = viewerStringResource(
+                            "settings_settings_theme_style_graphics_badge",
+                            "Graphics: %1\$s",
                             activeGraphicsLabel,
                         ),
                         accent = lp.ok,

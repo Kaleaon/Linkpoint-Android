@@ -245,6 +245,30 @@ object PrimforgeProjectCodec {
         }.getOrNull()
     }
 
+    /** Serializes [PfsWorkspaceSettings] to JSON for companion journal entries. */
+    fun encodeWorkspaceSettingsJson(settings: PfsWorkspaceSettings): String = json.encodeToString(workspaceSettingsToDto(settings))
+
+    /** Deserializes a [PfsWorkspaceSettings] JSON payload written by [encodeWorkspaceSettingsJson], or returns `null`. */
+    fun decodeWorkspaceSettingsJson(rawJson: String): PfsWorkspaceSettings? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            dtoToWorkspaceSettings(json.decodeFromString<PfsWorkspaceSettingsDto>(trimmed))
+        }.getOrNull()
+    }
+
+    /** Serializes a staged task text asset payload (LSL script or notecard) to a JSON string literal. */
+    fun encodeTaskTextJson(text: String): String = json.encodeToString(text)
+
+    /** Deserializes a staged task text asset JSON string literal written by [encodeTaskTextJson], or returns `null`. */
+    fun decodeTaskTextJson(rawJson: String): String? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            json.decodeFromString<String>(trimmed)
+        }.getOrNull()
+    }
+
     private val DRIVE_PREFIX_REGEX = Regex("^[A-Za-z]:")
     private val SAFE_EXT_REGEX = Regex("[^A-Za-z0-9_-]")
 
@@ -420,7 +444,7 @@ object PrimforgeProjectCodec {
             )
             indexedPaths += indexEntry.path
             if (kind == PfsAssetKind.GLTF_MATERIAL || ext.equals("gltf", ignoreCase = true)) {
-                pbrMaterials[assetId] = GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
+                tryParseGltfMaterial(ext, bytes)?.let { pbrMaterials[assetId] = it }
             }
         }
 
@@ -442,7 +466,7 @@ object PrimforgeProjectCodec {
                 kind = kind,
             )
             if (kind == PfsAssetKind.GLTF_MATERIAL && assetId !in pbrMaterials) {
-                pbrMaterials[assetId] = GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
+                tryParseGltfMaterial(ext, bytes)?.let { pbrMaterials[assetId] = it }
             }
         }
 
@@ -566,14 +590,27 @@ object PrimforgeProjectCodec {
     }
 
     private fun kindFromExtension(ext: String): PfsAssetKind = when (ext.lowercase(Locale.ROOT)) {
-        "gltf", "glb" -> PfsAssetKind.GLTF_MATERIAL
+        "gltf" -> PfsAssetKind.GLTF_MATERIAL
         "j2k", "jp2", "png", "jpg", "jpeg", "webp", "tga" -> PfsAssetKind.TEXTURE
         "sculpt" -> PfsAssetKind.SCULPT
-        "llmesh", "mesh", "dae" -> PfsAssetKind.MESH
+        "llmesh", "mesh", "dae", "glb" -> PfsAssetKind.MESH
         "lsl", "slua" -> PfsAssetKind.SCRIPT
         "txt", "notecard" -> PfsAssetKind.NOTECARD
         else -> PfsAssetKind.BINARY
     }
+
+    private fun tryParseGltfMaterial(ext: String, bytes: ByteArray): GltfMaterial? {
+        if (ext.equals("glb", ignoreCase = true) || hasGlbMagicHeader(bytes)) return null
+        return runCatching {
+            GltfMaterial.parseGltf(String(bytes, Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    private fun hasGlbMagicHeader(bytes: ByteArray): Boolean = bytes.size >= 4 &&
+        bytes[0] == 0x67.toByte() &&
+        bytes[1] == 0x6C.toByte() &&
+        bytes[2] == 0x54.toByte() &&
+        bytes[3] == 0x46.toByte()
 
     /**
      * Builds UTF-8 [PfsBundledAsset] entries for staged script and notecard items referenced by

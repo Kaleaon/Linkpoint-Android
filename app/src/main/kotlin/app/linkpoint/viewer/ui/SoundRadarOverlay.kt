@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +65,7 @@ import app.linkpoint.viewer.audio.SoundRadarBlip
 import app.linkpoint.viewer.audio.SoundRadarBlipKind
 import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.FrutigerAeroAccessibilityPolicy
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -223,6 +226,7 @@ internal fun SoundRadarOverlayContent(
     val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
+    val minMetadataDp = remember(pack.key) { LpLayoutModel.geometryFor(pack.key).minMetadataDp }
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
@@ -291,23 +295,16 @@ internal fun SoundRadarOverlayContent(
     }
     val textMeasurer = rememberTextMeasurer(cacheSize = 24)
     val typography = MaterialTheme.typography
-    val speakerStyle = remember(typography, clampedScale) {
-        typography.labelSmall.copy(
-            fontWeight = FontWeight.SemiBold,
-            fontSize = typography.labelSmall.fontSize * clampedScale,
+    val captionTextStyles = remember(typography, clampedScale, minMetadataDp) {
+        resolveSoundRadarCaptionTextStyles(
+            typography = typography,
+            scale = clampedScale,
+            minMetadataDp = minMetadataDp,
         )
     }
-    val distanceStyle = remember(typography, clampedScale) {
-        typography.labelSmall.copy(
-            fontFeatureSettings = "tnum",
-            fontSize = typography.labelSmall.fontSize * clampedScale,
-        )
-    }
-    val captionStyle = remember(typography, clampedScale) {
-        typography.bodySmall.copy(
-            fontSize = typography.bodySmall.fontSize * clampedScale,
-        )
-    }
+    val speakerStyle = captionTextStyles.speaker
+    val distanceStyle = captionTextStyles.distance
+    val captionStyle = captionTextStyles.caption
     val chevronPath = remember { Path() }
     val pillPath = remember { Path() }
     val interactiveBlipsEnabled = !editPreviewMode &&
@@ -874,4 +871,32 @@ internal fun ScopedSoundScreenAudioEffects(host: ViewerHost) {
             host.uiSounds.stop()
         }
     }
+}
+
+internal data class SoundRadarCaptionTextStyles(
+    val speaker: TextStyle,
+    val distance: TextStyle,
+    val caption: TextStyle,
+)
+
+/**
+ * Resolves the scaled Sound Radar voice caption pill text styles, enforcing [minMetadataDp]
+ * on both `sp` font sizes and proportional `sp` line heights via [TextStyle.scaledForHudOverlay].
+ */
+internal fun resolveSoundRadarCaptionTextStyles(
+    typography: Typography,
+    scale: Float,
+    minMetadataDp: Int,
+): SoundRadarCaptionTextStyles {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    return SoundRadarCaptionTextStyles(
+        speaker = typography.labelSmall
+            .copy(fontWeight = FontWeight.SemiBold)
+            .scaledForHudOverlay(scale = clampedScale, minMetadataDp = minMetadataDp),
+        distance = typography.labelSmall
+            .copy(fontFeatureSettings = "tnum")
+            .scaledForHudOverlay(scale = clampedScale, minMetadataDp = minMetadataDp),
+        caption = typography.bodySmall
+            .scaledForHudOverlay(scale = clampedScale, minMetadataDp = minMetadataDp),
+    )
 }

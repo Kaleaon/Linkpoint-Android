@@ -179,7 +179,7 @@ internal fun MaterialStudioPreviewCard(
                     Text(
                         text = stringResource(R.string.material_editor_badge_preview),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                     )
                 }
@@ -209,7 +209,7 @@ internal fun MaterialStudioPreviewCard(
                         shape = look.badgeShape,
                         containerColor = cs.hudOverlaySurface(look, baseColor = cs.primaryContainer),
                         contentColor = cs.onPrimaryContainer,
-                        borderColor = cs.primary,
+                        borderColor = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(density.cardPadding)
@@ -256,7 +256,7 @@ internal fun MaterialSurfacePropertiesCard(
             Text(
                 text = stringResource(R.string.material_editor_surface_properties),
                 style = MaterialTheme.typography.titleSmall,
-                color = cs.onSurface,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             ThemedLabeledSlider(
                 label = stringResource(R.string.material_editor_metallic),
@@ -350,17 +350,18 @@ internal fun MaterialColorSwatchButton(
                 modifier = Modifier.size(24.dp),
             ) {}
             Column(modifier = Modifier.weight(1f)) {
+                val contentCs = MaterialTheme.colorScheme
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (enabled) cs.onSurface else cs.onSurfaceVariant,
+                    color = if (enabled) contentCs.onSurface else contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = hex,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -395,7 +396,7 @@ internal fun MaterialAlphaRenderingCard(
             Text(
                 text = stringResource(R.string.material_editor_alpha_rendering),
                 style = MaterialTheme.typography.titleSmall,
-                color = cs.onSurface,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -461,6 +462,7 @@ internal fun MaterialTexturesCard(
             .fillMaxWidth()
             .testTag("material_editor_textures_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -470,7 +472,7 @@ internal fun MaterialTexturesCard(
             Text(
                 text = stringResource(R.string.material_editor_pbr_textures),
                 style = MaterialTheme.typography.titleSmall,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             MaterialEditorTextureSlot.entries.forEachIndexed { index, entry ->
                 if (index > 0) {
@@ -492,7 +494,7 @@ internal fun MaterialTexturesCard(
                         ThemedSurface(
                             role = ThemedSurfaceRole.TILE,
                             shape = look.tileShape,
-                            containerColor = if (assetId != null) cs.primaryContainer else cs.surfaceContainerLowest,
+                            containerColor = if (assetId != null) contentCs.primaryContainer else contentCs.surfaceContainerLowest,
                             modifier = Modifier.size(44.dp),
                         ) {
                             Box(
@@ -502,7 +504,7 @@ internal fun MaterialTexturesCard(
                                 Icon(
                                     imageVector = LinkpointIcons.Inventory.Texture,
                                     contentDescription = null,
-                                    tint = if (assetId != null) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                    tint = if (assetId != null) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                                 )
                             }
                         }
@@ -511,14 +513,14 @@ internal fun MaterialTexturesCard(
                         Text(
                             text = stringResource(entry.labelRes()),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = displayName,
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("material_editor_texture_name_${entry.tagKey}"),
@@ -596,6 +598,7 @@ internal fun MaterialUvTransformsCard(
             .fillMaxWidth()
             .testTag("material_editor_uv_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -610,12 +613,12 @@ internal fun MaterialUvTransformsCard(
                 Text(
                     text = stringResource(R.string.material_editor_uv_transforms),
                     style = MaterialTheme.typography.titleSmall,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                 )
                 Icon(
                     imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
                     contentDescription = null,
-                    tint = cs.onSurfaceVariant,
+                    tint = contentCs.onSurfaceVariant,
                 )
             }
             if (expanded) {
@@ -742,7 +745,7 @@ internal fun MaterialUvTransformsCard(
                             Text(
                                 text = stringResource(R.string.material_editor_uv_deg_suffix),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = contentCs.onSurfaceVariant,
                                 modifier = Modifier.padding(end = density.itemSpacing),
                             )
                         },

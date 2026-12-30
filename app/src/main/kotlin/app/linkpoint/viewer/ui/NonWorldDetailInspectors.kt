@@ -176,7 +176,6 @@ internal fun DetailEmptySummaryCard(
     metrics: List<Pair<String, String>>,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = modifier
@@ -186,6 +185,7 @@ internal fun DetailEmptySummaryCard(
         verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
     ) {
         ThemedCard(modifier = Modifier.fillMaxWidth()) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
@@ -193,7 +193,7 @@ internal fun DetailEmptySummaryCard(
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
                 if (metrics.isNotEmpty()) {
                     ThemedHorizontalDivider()

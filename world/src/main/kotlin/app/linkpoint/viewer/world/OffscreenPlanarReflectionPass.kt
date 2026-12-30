@@ -78,14 +78,15 @@ internal class OffscreenPlanarReflectionPass(
             FilamentRenderPolicy.BASELINE_CAMERA_SHUTTER_SPEED_SECONDS,
             FilamentRenderPolicy.BASELINE_CAMERA_SENSITIVITY_ISO,
         )
-        // Render default world geometry and non-shadow-casting effects/sky, optionally including
-        // WATER_LAYER (enabled for mirrors, disabled for water self-reflection), while always
-        // excluding MIRROR_LAYER (prevent mirror feedback loops) and SCREEN_OVERLAY_LAYER (keep
-        // mono screen-space overlays out of reflections).
+        // Render default world geometry, non-shadow-casting effects/sky, and mouselook-hidden self
+        // geometry, optionally including WATER_LAYER (enabled for mirrors, disabled for water
+        // self-reflection), while always excluding MIRROR_LAYER (prevent mirror feedback loops) and
+        // SCREEN_OVERLAY_LAYER (keep mono screen-space overlays out of reflections).
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, renderWaterLayer)
         view.setLayerEnabled(WaterRenderLayers.MIRROR_LAYER, false)
         view.setLayerEnabled(WaterRenderLayers.NON_CASTER_LAYER, true)
         view.setLayerEnabled(WaterRenderLayers.SCREEN_OVERLAY_LAYER, false)
+        view.setLayerEnabled(WaterRenderLayers.MOUSELOOK_SELF_HIDDEN_LAYER, true)
         view.isPostProcessingEnabled = false
         if (shadowType != null) {
             view.shadowType = shadowType

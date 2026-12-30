@@ -62,6 +62,9 @@ internal class GpuMemoryBreakdown {
             sceneDepthTargetBytes: Long = 0L,
             projectorGoboAtlasTargetBytes: Long = 0L,
             pboStagingBytes: Long = 0L,
+            arrayGhostOverlayGeometryBytes: Long = 0L,
+            debugMarkerGeometryBytes: Long = 0L,
+            uniformBufferBytes: Long = 0L,
         ): GpuMemoryBreakdown = out.update(
             textureBytes =
             cachedTextureBytes.coerceAtLeast(0L) +
@@ -81,6 +84,8 @@ internal class GpuMemoryBreakdown {
                 parcelOverlayGeometryBytes.coerceAtLeast(0L) +
                 physicsOverlayGeometryBytes.coerceAtLeast(0L) +
                 renderMetadataOverlayGeometryBytes.coerceAtLeast(0L) +
+                arrayGhostOverlayGeometryBytes.coerceAtLeast(0L) +
+                debugMarkerGeometryBytes.coerceAtLeast(0L) +
                 hudGeometryBytes.coerceAtLeast(0L) +
                 postPassGeometryBytes.coerceAtLeast(0L) +
                 morphTargetGeometryBytes.coerceAtLeast(0L),
@@ -92,7 +97,8 @@ internal class GpuMemoryBreakdown {
                 planarMirrorTargetBytes.coerceAtLeast(0L) +
                 refractionTargetBytes.coerceAtLeast(0L) +
                 sceneDepthTargetBytes.coerceAtLeast(0L) +
-                projectorGoboAtlasTargetBytes.coerceAtLeast(0L),
+                projectorGoboAtlasTargetBytes.coerceAtLeast(0L) +
+                uniformBufferBytes.coerceAtLeast(0L),
         )
     }
 }

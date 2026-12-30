@@ -6999,6 +6999,123 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotIn("::warning title=Promotion readiness (", res_all_locked.stdout)
         self.assertNotIn("Promotion readiness warning (", summary_file.read_text(encoding="utf-8"))
 
+    def test_renderer_trace_catalog_guardrail_flags_partial_core_baseline_and_clears_at_full_catalog(
+        self,
+    ) -> None:
+        import perfetto_trace_catalog
+
+        core_count = len(perfetto_trace_catalog.CORE_VIEWPORT_RENDERER_TRACE_METRICS)
+        subsystem_count = len(perfetto_trace_catalog.SUBSYSTEM_VIEWPORT_RENDERER_TRACE_METRICS)
+        total_count = len(perfetto_trace_catalog.ALL_VIEWPORT_RENDERER_TRACE_METRICS)
+        self.assertGreaterEqual(total_count, 18)
+        self.assertGreaterEqual(subsystem_count, 15)
+
+        fixture = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        summary_file = fixture / "step_summary.md"
+        emu_path = fixture / "tools/ci/macrobenchmark_baseline.json"
+        phys_path = fixture / "tools/ci/macrobenchmark_baseline_physical.json"
+
+        def _add_trace_metrics(path: Path, metrics: tuple[str, ...], workflow_name: str) -> None:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            benchmarks = data["benchmarks"]
+            viewport_cases: list[tuple[str, str, str]] = []
+            seen: set[tuple[str, str]] = set()
+            for key, entry in list(benchmarks.items()):
+                suite = str(entry.get("suite") or key.split("::", 1)[0])
+                metric = str(entry.get("metric") or key.split("::", 1)[1])
+                case_name = metric.split(".", 1)[0]
+                if case_name.startswith("viewport") and (suite, case_name) not in seen:
+                    seen.add((suite, case_name))
+                    viewport_cases.append((suite, case_name, str(entry.get("tier") or "pr")))
+            for suite, case_name, tier in viewport_cases:
+                for trace_metric in metrics:
+                    for pct, median_val in (("P50", 10.0), ("P95", 13.0), ("P99", 15.0)):
+                        k = f"{suite}::{case_name}.{trace_metric}.{pct}"
+                        benchmarks[k] = {
+                            "suite": suite,
+                            "metric": f"{case_name}.{trace_metric}.{pct}",
+                            "unit": "ms",
+                            "direction": "lower_is_better",
+                            "sampleCount": 5,
+                            "median": median_val,
+                            "p95": median_val * 1.15,
+                            "tier": tier,
+                        }
+            data["commit"] = {
+                "sha": "b" * 40,
+                "ref": "refs/heads/main",
+                "workflow": workflow_name,
+                "runId": "987654322",
+                "benchmarksSha256": report_benchmarks.compute_benchmarks_digest(benchmarks),
+            }
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+        # 1) Partial core-only baseline (omitting all subsystem traces) must still be flagged
+        #    under both STRICT=0 (Promotion readiness) and STRICT=1 (Renderer trace coverage).
+        _add_trace_metrics(
+            emu_path,
+            perfetto_trace_catalog.CORE_VIEWPORT_RENDERER_TRACE_METRICS,
+            "Macrobenchmark Baseline Refresh",
+        )
+        summary_file.write_text("", encoding="utf-8")
+        res_partial_unlocked = self._run_guardrails(
+            fixture,
+            env_overrides={"GITHUB_STEP_SUMMARY": str(summary_file)},
+        )
+        self.assertEqual(res_partial_unlocked.returncode, 0, msg=res_partial_unlocked.stderr)
+        self.assertIn(
+            f"::warning title=Promotion readiness (emulator-macrobenchmark)::tools/ci/macrobenchmark_baseline.json covers {core_count}/{total_count} cataloged 3D renderer trace metric(s) (missing 0/{core_count} core, {subsystem_count}/{subsystem_count} subsystem:",
+            res_partial_unlocked.stdout,
+        )
+        self.assertIn(
+            f"Promotion readiness warning (`emulator-macrobenchmark`): `tools/ci/macrobenchmark_baseline.json` covers {core_count}/{total_count} cataloged 3D renderer trace metrics (missing 0 core, {subsystem_count} subsystem; `EMULATOR_MACROBENCHMARK_STRICT=0`).",
+            summary_file.read_text(encoding="utf-8"),
+        )
+
+        summary_file.write_text("", encoding="utf-8")
+        res_partial_locked = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "EMULATOR_MACROBENCHMARK_STRICT": "1",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            },
+        )
+        self.assertEqual(res_partial_locked.returncode, 0, msg=res_partial_locked.stderr)
+        self.assertIn(
+            f"::warning title=Renderer trace coverage (emulator-macrobenchmark)::tools/ci/macrobenchmark_baseline.json covers {core_count}/{total_count} cataloged 3D renderer trace metric(s) (missing 0/{core_count} core, {subsystem_count}/{subsystem_count} subsystem:",
+            res_partial_locked.stdout,
+        )
+        self.assertIn(
+            f"Renderer trace coverage warning (`emulator-macrobenchmark`): `tools/ci/macrobenchmark_baseline.json` covers {core_count}/{total_count} cataloged 3D renderer trace metrics (missing 0 core, {subsystem_count} subsystem).",
+            summary_file.read_text(encoding="utf-8"),
+        )
+
+        # 2) Full-catalog calibration clears both Promotion readiness and Renderer trace coverage warnings.
+        _add_trace_metrics(
+            emu_path,
+            perfetto_trace_catalog.ALL_VIEWPORT_RENDERER_TRACE_METRICS,
+            "Macrobenchmark Baseline Refresh",
+        )
+        _add_trace_metrics(
+            phys_path,
+            perfetto_trace_catalog.ALL_VIEWPORT_RENDERER_TRACE_METRICS,
+            "Physical Device Lab",
+        )
+        summary_file.write_text("", encoding="utf-8")
+        res_full = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "EMULATOR_MACROBENCHMARK_STRICT": "1",
+                "PHYSICAL_MACROBENCHMARK_STRICT": "1",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            },
+        )
+        self.assertEqual(res_full.returncode, 0, msg=res_full.stderr)
+        self.assertNotIn("Promotion readiness (emulator-macrobenchmark)", res_full.stdout)
+        self.assertNotIn("Promotion readiness (physical-macrobenchmark)", res_full.stdout)
+        self.assertNotIn("Renderer trace coverage (emulator-macrobenchmark)", res_full.stdout)
+        self.assertNotIn("Renderer trace coverage (physical-macrobenchmark)", res_full.stdout)
+
     def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
         cases = (
             ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),

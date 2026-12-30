@@ -10,6 +10,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -246,7 +247,15 @@ internal fun WorldMapCanvasPanel(
         } else {
             Modifier
                 .clip(mapLook.tileShape)
-                .themedBorder(color = if (isPipBoyMap) pipBoyMapAccent else cs.outlineVariant, shape = mapLook.tileShape)
+                .themedBorder(
+                    color = resolveWorldMapCanvasBorderColor(
+                        look = mapLook,
+                        colorScheme = cs,
+                        isPipBoy = isPipBoyMap,
+                        pipBoyAccent = pipBoyMapAccent,
+                    ),
+                    shape = mapLook.tileShape,
+                )
                 .pipBoyTacticalPanelFrame(enabled = isPipBoyMap, color = pipBoyMapAccent)
         }
 
@@ -517,10 +526,11 @@ internal fun WorldMapCanvasPanel(
                         containerColor = cs.surfaceContainerHigh,
                         borderColor = cs.primary,
                     ) {
+                        val contentCs = MaterialTheme.colorScheme
                         Text(
                             text = target.regionName,
                             style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
@@ -572,7 +582,6 @@ internal fun WorldMapCanvasPanel(
                     modifier = chipModifier.testTag("map_grid_hud"),
                     shape = mapLook.cardShape,
                     containerColor = cs.hudOverlaySurface(mapLook),
-                    borderColor = cs.outlineVariant,
                 ) {
                     val innerCs = MaterialTheme.colorScheme
                     Row(
@@ -1024,7 +1033,6 @@ internal fun WorldMapFloatingSearchBar(
     ThemedViewportOverlay(
         shape = look.panelShape,
         containerColor = cs.hudOverlaySurface(look),
-        borderColor = cs.outlineVariant,
         modifier = modifier
             .fillMaxWidth()
             .testTag("map_floating_search_bar"),
@@ -1109,7 +1117,6 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
                 modifier = modifier
                     .fillMaxWidth()
                     .testTag("map_search_results_list"),
@@ -1154,7 +1161,6 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
                 modifier = modifier
                     .fillMaxWidth()
                     .testTag("map_search_loading"),
@@ -1201,7 +1207,6 @@ internal fun WorldMapFloatingSearchResultsOverlay(
             ThemedViewportOverlay(
                 shape = look.cardShape,
                 containerColor = cs.hudOverlaySurface(look),
-                borderColor = cs.outlineVariant,
                 modifier = modifier.fillMaxWidth(),
             ) {
                 val innerCs = MaterialTheme.colorScheme
@@ -1282,7 +1287,6 @@ internal fun WorldMapAdaptiveZoomStack(
         modifier = modifier.testTag("map_zoom_stack"),
         shape = look.panelShape,
         containerColor = cs.hudOverlaySurface(look),
-        borderColor = cs.outlineVariant,
     ) {
         when (layout) {
             MapScreenAccessibility.MapZoomStackLayout.VERTICAL -> {
@@ -1336,7 +1340,6 @@ internal fun WorldMapControlsSheet(
     onPanEast: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ThemedBottomSheet(
@@ -1345,6 +1348,7 @@ internal fun WorldMapControlsSheet(
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         paneTitleText = stringResource(R.string.world_map_controls_title),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1356,7 +1360,7 @@ internal fun WorldMapControlsSheet(
             Text(
                 text = stringResource(R.string.world_map_controls_title),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -1414,7 +1418,7 @@ internal fun WorldMapControlsSheet(
             Text(
                 text = stringResource(R.string.enum_movement_control_style_dpad),
                 style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             WorldMapDirectionalPanBar(
                 onPanWest = onPanWest,
@@ -1440,7 +1444,6 @@ internal fun WorldMapDirectionalPanBar(
         modifier = modifier.testTag("map_pan_bar"),
         shape = look.tileShape,
         containerColor = cs.hudOverlaySurface(look),
-        borderColor = cs.outlineVariant,
     ) {
         FlowRow(
             horizontalArrangement = Arrangement.Center,
@@ -1858,7 +1861,11 @@ internal fun WorldMapTile(
             .offset { IntOffset(spec.topLeftX, spec.topLeftY) }
             .size(tileDp)
             .themedBorder(
-                color = if (isCurrent) cs.primary else cs.outlineVariant,
+                color = resolveWorldMapTileBorderColor(
+                    look = look,
+                    colorScheme = cs,
+                    isCurrent = isCurrent,
+                ),
                 width = resolveWorldMapTileBorderWidth(look = look, isCurrent = isCurrent),
                 shape = RectangleShape,
             )

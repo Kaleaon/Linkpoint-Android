@@ -130,7 +130,6 @@ internal fun LandmarkCard(
     mapServerUrl: String? = null,
     mapTileLoader: MapTileLoader? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val maturityKind = remember(regionBlock) { landmarkMaturityRatingKind(regionBlock) }
     val maturityLabel = maturityKind?.let { localizedRegionRatingLabel(it) }
@@ -156,6 +155,7 @@ internal fun LandmarkCard(
             .fillMaxWidth()
             .testTag("chat_landmark_card"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Layout(
             modifier = Modifier.fillMaxWidth(),
             content = {
@@ -353,6 +353,7 @@ internal fun LureCard(
             .testTag("chat_lure_card_${lure.id}"),
         accentBarColor = accentBarColor,
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -386,7 +387,7 @@ internal fun LureCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -420,7 +421,7 @@ internal fun LureCard(
                     Text(
                         text = "\"${lure.text.trim()}\"",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = contentCs.onSurface,
                         modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                     )
                 }
@@ -454,7 +455,7 @@ internal fun LureCard(
                     Text(
                         text = stringResource(R.string.social_chat_lure_offline_hint),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()

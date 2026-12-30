@@ -3,6 +3,8 @@
     <string name="app_functions_error_cancelled">Выполнение AppFunction было отменено.</string>
     <string name="app_functions_error_disabled">Локальные AppFunctions отключены в Центре управления агентами Linkpoint.</string>
     <string name="app_functions_error_disallowed_routine_tool">Заблокировано: быстрая процедура «%1$s» содержит инструмент «%2$s», запрещённый через AppFunctions.</string>
+    <string name="app_functions_error_external_routine_timeout">Выполнение процедуры превысило время ожидания широковещательной передачи и продолжается в фоновом режиме.</string>
+    <string name="app_functions_error_external_routine_unexpected">Непредвиденная ошибка при обработке широковещательной передачи внешней процедуры.</string>
     <string name="app_functions_error_kill_switch_engaged">Заблокировано: включён аварийный выключатель Linkpoint.</string>
     <string name="app_functions_error_missing_routine_selector">Укажите \'routineId\' или \'routineName\'. Доступные процедуры: %1$s</string>
     <string name="app_functions_error_routine_already_running">Другая быстрая процедура («%1$s») уже выполняется.</string>
@@ -22,8 +24,8 @@
     <string name="automation_routine_copy_name">%1$s (копия)</string>
     <string name="avatar_render_settings_add_resident">+ Добавить резидента</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Добавить исключение отрисовки аватара</string>
-    <string name="avatar_render_settings_always_show_friends_summary">Отрисовывать друзей полностью даже выше лимита ARC %1$s</string>
-    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Отрисовывать друзей полностью даже при активном глобальном лимите ARC</string>
+    <string name="avatar_render_settings_always_show_friends_summary">Приоритетно отрисовывать друзей в полной детализации выше лимита ARC %1$s в пределах активных ограничений устройства по числу аватаров и безопасности</string>
+    <string name="avatar_render_settings_always_show_friends_summary_unlimited">Приоритетно отрисовывать друзей в полной детализации при активном глобальном лимите ARC в пределах активных ограничений устройства по числу аватаров и безопасности</string>
     <string name="avatar_render_settings_always_show_friends_title">Всегда показывать друзей обычно</string>
     <string name="avatar_render_settings_clear_all">Очистить все</string>
     <string name="avatar_render_settings_clear_all_confirm">Очистить все</string>

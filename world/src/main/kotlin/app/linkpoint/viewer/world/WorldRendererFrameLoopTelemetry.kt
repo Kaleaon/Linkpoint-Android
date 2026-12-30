@@ -5,22 +5,121 @@ import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import com.google.android.filament.*
 
+internal inline fun <T> accumulateDrawnCollectionLoad(
+    entries: Iterable<T>,
+    faceCountOf: (T) -> Int,
+    faceIndexCountAt: (T, Int) -> Int,
+    appliedHiddenOf: (T) -> BooleanArray,
+    onVisibleFace: (triangles: Int) -> Unit,
+) {
+    for (entry in entries) {
+        val count = faceCountOf(entry)
+        val hidden = appliedHiddenOf(entry)
+        for (i in 0 until count) {
+            if (i < hidden.size && hidden[i]) continue
+            onVisibleFace(faceIndexCountAt(entry, i) / 3)
+        }
+    }
+}
+
 internal fun WorldRendererFrameLoopDelegate.recomputeDrawnLoadMetricsImpl() {
     with(host) {
         var calls = staticInstancePool.totalDrawCalls
         var tris = staticInstancePool.totalTriangleCount
-        for (d in drawn.values) {
-            val faces = d.faces
-            val hidden = d.appliedHidden
-            for (i in faces.indices) {
-                if (i < hidden.size && hidden[i]) continue
-                calls++
-                tris += faces[i].indexCount / 3
-            }
+        accumulateDrawnCollectionLoad(
+            entries = drawn.values,
+            faceCountOf = { it.faces.size },
+            faceIndexCountAt = { d, i -> d.faces[i].indexCount },
+            appliedHiddenOf = { it.appliedHidden },
+        ) { faceTris ->
+            calls++
+            tris += faceTris
+        }
+        accumulateDrawnCollectionLoad(
+            entries = neighborDrawn.values,
+            faceCountOf = { it.faces.size },
+            faceIndexCountAt = { d, i -> d.faces[i].indexCount },
+            appliedHiddenOf = { it.appliedHidden },
+        ) { faceTris ->
+            calls++
+            tris += faceTris
         }
         cachedDrawnDrawCalls = calls
         cachedDrawnTriangleCount = tris
     }
+}
+
+internal fun populateFilamentFrameDrawLoad(
+    out: FilamentDrawLoadAccumulator,
+    primAndAvatarDrawCalls: Int,
+    primAndAvatarTriangles: Int,
+    rootTerrainDrawCalls: Int,
+    rootTerrainTriangles: Int,
+    neighborTerrainDrawCalls: Int,
+    neighborTerrainTriangles: Int,
+    skyAndWaterDrawCalls: Int,
+    skyAndWaterTriangles: Int,
+    particleDrawCalls: Int,
+    particleTriangles: Int,
+    hudDrawCalls: Int,
+    hudTriangles: Int,
+    parcelOverlayFaceCount: Int,
+    parcelOverlayTriangles: Int,
+    physicsOverlayDrawCalls: Int,
+    physicsOverlayTriangles: Int,
+    arrayGhostOverlayDrawCalls: Int,
+    arrayGhostOverlayTriangles: Int,
+    renderMetadataOverlayDrawCalls: Int,
+    beaconAddedToScene: Boolean,
+    beaconEntity: Int,
+    beaconFaceIndexCount: Int,
+    categoryBeaconInScene: List<Boolean>,
+    objectUpdateBlipInScene: List<Boolean>,
+    objectUpdateBlipFaceIndexCount: Int,
+): FilamentDrawLoadAccumulator {
+    var overlayCalls =
+        parcelOverlayFaceCount.coerceAtLeast(0) +
+            physicsOverlayDrawCalls.coerceAtLeast(0) +
+            arrayGhostOverlayDrawCalls.coerceAtLeast(0) +
+            renderMetadataOverlayDrawCalls.coerceAtLeast(0)
+    var overlayTris =
+        parcelOverlayTriangles.coerceAtLeast(0) +
+            physicsOverlayTriangles.coerceAtLeast(0) +
+            arrayGhostOverlayTriangles.coerceAtLeast(0)
+
+    val beaconFaceTris = beaconFaceIndexCount.coerceAtLeast(0) / 3
+    if (beaconAddedToScene && beaconEntity != 0) {
+        overlayCalls++
+        overlayTris += beaconFaceTris
+    }
+    for (i in 0 until categoryBeaconInScene.size) {
+        if (categoryBeaconInScene[i]) {
+            overlayCalls++
+            overlayTris += beaconFaceTris
+        }
+    }
+    val blipFaceTris = objectUpdateBlipFaceIndexCount.coerceAtLeast(0) / 3
+    for (i in 0 until objectUpdateBlipInScene.size) {
+        if (objectUpdateBlipInScene[i]) {
+            overlayCalls++
+            overlayTris += blipFaceTris
+        }
+    }
+
+    return out.populate(
+        primAndAvatarDrawCalls = primAndAvatarDrawCalls,
+        primAndAvatarTriangles = primAndAvatarTriangles,
+        terrainDrawCalls = rootTerrainDrawCalls.coerceAtLeast(0) + neighborTerrainDrawCalls.coerceAtLeast(0),
+        terrainTriangles = rootTerrainTriangles.coerceAtLeast(0) + neighborTerrainTriangles.coerceAtLeast(0),
+        skyAndWaterDrawCalls = skyAndWaterDrawCalls,
+        skyAndWaterTriangles = skyAndWaterTriangles,
+        particleDrawCalls = particleDrawCalls,
+        particleTriangles = particleTriangles,
+        hudDrawCalls = hudDrawCalls,
+        hudTriangles = hudTriangles,
+        overlayDrawCalls = overlayCalls,
+        overlayTriangles = overlayTris,
+    )
 }
 
 internal fun WorldRendererFrameLoopDelegate.computeTotalFrameDrawLoad(out: FilamentDrawLoadAccumulator = host.frameDrawLoad): FilamentDrawLoadAccumulator {
@@ -32,17 +131,43 @@ internal fun WorldRendererFrameLoopDelegate.computeTotalFrameDrawLoad(out: Filam
             particleCalls += batch.activeDrawCalls
             particleTris += batch.activeTriangleCount
         }
-        return out.populate(
+        var neighborTerrainCalls = 0
+        var neighborTerrainTris = 0
+        for (neighborTerrain in neighborTerrains.values) {
+            neighborTerrainCalls += neighborTerrain.activeDrawCalls
+            neighborTerrainTris += neighborTerrain.activeTriangleCount
+        }
+        var parcelOverlayTris = 0
+        for (i in 0 until parcelOverlayFaces.size) {
+            parcelOverlayTris += parcelOverlayFaces[i].indexCount / 3
+        }
+        return populateFilamentFrameDrawLoad(
+            out = out,
             primAndAvatarDrawCalls = cachedDrawnDrawCalls,
             primAndAvatarTriangles = cachedDrawnTriangleCount,
-            terrainDrawCalls = terrain.activeDrawCalls,
-            terrainTriangles = terrain.activeTriangleCount,
+            rootTerrainDrawCalls = terrain.activeDrawCalls,
+            rootTerrainTriangles = terrain.activeTriangleCount,
+            neighborTerrainDrawCalls = neighborTerrainCalls,
+            neighborTerrainTriangles = neighborTerrainTris,
             skyAndWaterDrawCalls = environmentRenderer.activeDrawCalls + waterPrimRenderer.activeDrawCalls,
             skyAndWaterTriangles = environmentRenderer.activeTriangleCount + waterPrimRenderer.activeTriangleCount,
             particleDrawCalls = particleCalls,
             particleTriangles = particleTris,
             hudDrawCalls = hudRenderer.activeDrawCalls,
             hudTriangles = hudRenderer.activeTriangleCount,
+            parcelOverlayFaceCount = parcelOverlayFaces.size,
+            parcelOverlayTriangles = parcelOverlayTris,
+            physicsOverlayDrawCalls = physicsOverlayRenderer.activeDrawCalls,
+            physicsOverlayTriangles = physicsOverlayRenderer.activeTriangleCount,
+            arrayGhostOverlayDrawCalls = arrayGhostOverlayRenderer.activeDrawCalls,
+            arrayGhostOverlayTriangles = arrayGhostOverlayRenderer.activeTriangleCount,
+            renderMetadataOverlayDrawCalls = renderMetadataOverlayRenderer.activeDrawCalls,
+            beaconAddedToScene = beaconAddedToScene,
+            beaconEntity = beaconEntity,
+            beaconFaceIndexCount = beaconFace?.indexCount ?: 0,
+            categoryBeaconInScene = categoryBeaconInScene,
+            objectUpdateBlipInScene = objectUpdateBlipInScene,
+            objectUpdateBlipFaceIndexCount = objectUpdateBlipFace?.indexCount ?: 0,
         )
     }
 }

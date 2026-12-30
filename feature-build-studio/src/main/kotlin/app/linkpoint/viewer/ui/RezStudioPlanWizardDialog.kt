@@ -1148,9 +1148,9 @@ private fun RezStudioPlanPickerSection(
     onPickPlan: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_plan", "Selected Plan"))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1159,14 +1159,14 @@ private fun RezStudioPlanPickerSection(
                 Text(
                     text = viewerStringResource("world_build_rez_studio_plan_empty_hint", "Select a saved PrimForge Studio (.pfs) file to inspect parcel eligibility and upload fees before rezzing."),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                 )
             } else {
                 Text(
                     text = project.manifest.projectName.ifBlank { project.regionName },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.testTag("rez_studio_plan_name"),
                 )
                 Text(
@@ -1178,7 +1178,7 @@ private fun RezStudioPlanPickerSection(
                         project.prims.size,
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("rez_studio_plan_prim_count"),
                 )
                 if (project.pbrMaterials.isNotEmpty()) {
@@ -1191,7 +1191,7 @@ private fun RezStudioPlanPickerSection(
                             project.pbrMaterials.size,
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.testTag("rez_studio_plan_pbr_count"),
                     )
                 }
@@ -1242,9 +1242,9 @@ private fun RezStudioPlanPreflightSection(
     preflight: StudioPlanPreflightResult,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_preflight", "Parcel Preflight"))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1253,7 +1253,7 @@ private fun RezStudioPlanPreflightSection(
             Text(
                 text = viewerStringResource("world_build_rez_studio_plan_parcel_label", "Parcel: %1\$s", parcelDisplay),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_parcel_name"),
             )
             Text(
@@ -1265,7 +1265,7 @@ private fun RezStudioPlanPreflightSection(
                     },
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (preflight.canCreateObjects) cs.primary else cs.error,
+                color = if (preflight.canCreateObjects) contentCs.primary else contentCs.error,
                 modifier = Modifier.testTag("rez_studio_plan_permission_status"),
             )
             Text(
@@ -1284,7 +1284,7 @@ private fun RezStudioPlanPreflightSection(
                     )
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_capacity_status"),
             )
             Text(
@@ -1295,7 +1295,7 @@ private fun RezStudioPlanPreflightSection(
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = if (preflight.hasAdvisoryLandImpactWarning) cs.error else cs.onSurface,
+                color = if (preflight.hasAdvisoryLandImpactWarning) contentCs.error else contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li"),
             )
             Text(
@@ -1307,7 +1307,7 @@ private fun RezStudioPlanPreflightSection(
                     LocaleFormatters.formatDecimal(preflight.advisoryLandImpact.serverWeight, decimals = 1),
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_weights"),
             )
             preflight.offlineBudgetEvaluation?.let { budget ->
@@ -1319,14 +1319,14 @@ private fun RezStudioPlanPreflightSection(
                         budget.remainingBudget,
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (budget.isOverBudget) cs.error else cs.onSurfaceVariant,
+                    color = if (budget.isOverBudget) contentCs.error else contentCs.onSurfaceVariant,
                     modifier = Modifier.testTag("rez_studio_plan_budget_status"),
                 )
             }
             Text(
                 text = viewerStringResource("world_build_rez_studio_plan_advisory_li_note", "Advisory estimate only; simulator GetObjectCost is authoritative when connected."),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_advisory_li_note"),
             )
         }
@@ -1452,13 +1452,13 @@ private fun RezStudioPlanExternalImportSection(
     onBindToExistingChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_external_import", "Imported Project Identity"))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rez_studio_plan_external_manifest_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1466,7 +1466,7 @@ private fun RezStudioPlanExternalImportSection(
             Text(
                 text = viewerStringResource("world_build_rez_studio_plan_external_import_isolated_notice", "Imported .pfs files default to rezzing a fresh copy so existing live builds are not overwritten."),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_external_manifest_notice"),
             )
             ThemedSwitchRow(
@@ -1491,13 +1491,13 @@ private fun RezStudioPlanUpdateInPlaceSection(
     onConfirmedChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_update_in_place", "Live Object Updates"))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rez_studio_plan_update_in_place_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1511,7 +1511,7 @@ private fun RezStudioPlanUpdateInPlaceSection(
                     updateCount,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_update_in_place_count"),
             )
             ThemedSwitchRow(
@@ -1532,13 +1532,13 @@ private fun RezStudioPlanRemovedPrimsSection(
     onDeleteRemoteEnabledChange: (Boolean) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_removed_prims", "Removed Prims"))
     ThemedCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("rez_studio_plan_removed_prims_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1552,7 +1552,7 @@ private fun RezStudioPlanRemovedPrimsSection(
                     removedCount,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
                 modifier = Modifier.testTag("rez_studio_plan_removed_prims_count"),
             )
             ThemedSwitchRow(
@@ -1580,9 +1580,9 @@ private fun RezStudioPlanTexturesSection(
     onRequestQuote: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val cs = MaterialTheme.colorScheme
     ThemedSectionTitle(viewerStringResource("world_build_rez_studio_plan_section_textures", "Local Textures"))
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1596,7 +1596,7 @@ private fun RezStudioPlanTexturesSection(
                     referencedCount,
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurface,
+                color = contentCs.onSurface,
             )
             ThemedSwitchRow(
                 title = viewerStringResource("world_build_rez_studio_plan_upload_toggle", "Upload referenced local textures"),
@@ -1629,7 +1629,7 @@ private fun RezStudioPlanTexturesSection(
                         Text(
                             text = viewerStringResource("world_build_rez_studio_plan_quoting", "Quoting texture upload fees…"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                         )
                     } else if (quoteSummary != null) {
                         Text(
@@ -1640,7 +1640,7 @@ private fun RezStudioPlanTexturesSection(
                             ),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
-                            color = cs.primary,
+                            color = contentCs.primary,
                             modifier = Modifier.testTag("rez_studio_plan_quote_total"),
                         )
                     }
@@ -1686,7 +1686,6 @@ fun RezStudioPlanProgressSection(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val look = LocalLinkpointLook.current
-    val cs = MaterialTheme.colorScheme
     val fraction = if (progress.totalSteps > 0) {
         (progress.currentStep.toFloat() / progress.totalSteps.toFloat()).coerceIn(0f, 1f)
     } else {
@@ -1745,6 +1744,7 @@ fun RezStudioPlanProgressSection(
             .fillMaxWidth()
             .testTag("rez_studio_plan_progress_card"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -1761,7 +1761,7 @@ fun RezStudioPlanProgressSection(
                     text = phaseText,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
-                    color = cs.onSurface,
+                    color = contentCs.onSurface,
                     modifier = Modifier.testTag("rez_studio_plan_phase_text"),
                 )
             }
@@ -1770,7 +1770,7 @@ fun RezStudioPlanProgressSection(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(look.tileShape)
-                    .background(cs.surfaceVariant)
+                    .background(contentCs.surfaceVariant)
                     .testTag("rez_studio_plan_progress_bar")
                     .semantics(mergeDescendants = true) {
                         progressBarRangeInfo =
@@ -1782,7 +1782,7 @@ fun RezStudioPlanProgressSection(
                         .fillMaxWidth(fraction)
                         .height(8.dp)
                         .clip(look.tileShape)
-                        .background(cs.primary),
+                        .background(contentCs.primary),
                 )
             }
             Text(
@@ -1793,7 +1793,7 @@ fun RezStudioPlanProgressSection(
                     progress.totalSteps.coerceAtLeast(1),
                 ),
                 style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
                 modifier = Modifier.testTag("rez_studio_plan_progress_step_text"),
             )
         }

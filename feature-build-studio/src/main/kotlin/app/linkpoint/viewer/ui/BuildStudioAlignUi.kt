@@ -144,6 +144,7 @@ fun BuildStudioAlignTab(
                 containerColor = cs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth().testTag("build_align_single_guidance"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
@@ -152,12 +153,12 @@ fun BuildStudioAlignTab(
                     Icon(
                         imageVector = LinkpointIcons.Status.Info,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = contentCs.primary,
                     )
                     Text(
                         text = viewerStringResource("world_build_align_select_two_hint", "Select 2 or more prims to align or stack."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -168,6 +169,7 @@ fun BuildStudioAlignTab(
                 containerColor = cs.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth().testTag("build_align_distribute_hint"),
             ) {
+                val frostedCs = MaterialTheme.colorScheme
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
                     verticalAlignment = Alignment.CenterVertically,
@@ -176,12 +178,12 @@ fun BuildStudioAlignTab(
                     Icon(
                         imageVector = LinkpointIcons.Status.Info,
                         contentDescription = null,
-                        tint = cs.primary,
+                        tint = frostedCs.primary,
                     )
                     Text(
                         text = viewerStringResource("world_build_align_select_three_hint", "Select 3 or more linksets to distribute evenly."),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = frostedCs.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                 }

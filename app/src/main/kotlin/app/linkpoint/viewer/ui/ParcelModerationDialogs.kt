@@ -42,18 +42,19 @@ internal fun ParcelFreezeConfirmDialog(
         showCloseButton = false,
         modifier = Modifier.testTag("${testTagPrefix}_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             Text(
                 text = stringResource(R.string.parcel_freeze_confirm_message),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             ThemedButton(
                 enabled = isConnected,
                 onClick = onFreeze,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.errorContainer,
-                    contentColor = cs.onErrorContainer,
+                    containerColor = contentCs.errorContainer,
+                    contentColor = contentCs.onErrorContainer,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -66,7 +67,7 @@ internal fun ParcelFreezeConfirmDialog(
                 enabled = isConnected,
                 onClick = onUnfreeze,
                 variant = ThemedButtonVariant.OUTLINED,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -111,18 +112,19 @@ internal fun ParcelEjectConfirmDialog(
         showCloseButton = false,
         modifier = Modifier.testTag("${testTagPrefix}_dialog"),
     ) {
+        val contentCs = MaterialTheme.colorScheme
         Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
             Text(
                 text = stringResource(R.string.parcel_eject_confirm_message),
                 style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
+                color = contentCs.onSurfaceVariant,
             )
             ThemedButton(
                 enabled = isConnected,
                 onClick = onEjectAndBan,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.errorContainer,
-                    contentColor = cs.onErrorContainer,
+                    containerColor = contentCs.errorContainer,
+                    contentColor = contentCs.onErrorContainer,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -135,7 +137,7 @@ internal fun ParcelEjectConfirmDialog(
                 enabled = isConnected,
                 onClick = onEjectOnly,
                 variant = ThemedButtonVariant.OUTLINED,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = contentCs.error),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)

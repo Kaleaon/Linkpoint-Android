@@ -218,6 +218,7 @@ fun NotificationCenterDrawer(
                     .accessibleOverlayPane(drawerTitle)
                     .testTag("notification_center_drawer"),
             ) {
+                val contentCs = MaterialTheme.colorScheme
                 CompositionLocalProvider(
                     LocalPanelHeaderFocusRequester provides headerFocusRequester,
                     LocalSnackbarHostState provides snack,
@@ -225,7 +226,7 @@ fun NotificationCenterDrawer(
                     val hasHeaderActions = onOpenFullScreen != null || onOpenNotificationSettings != null
                     ThemedToolPanel(
                         title = drawerTitle,
-                        accentColor = cs.primary,
+                        accentColor = contentCs.primary,
                         onClose = dismissOverlay,
                         closeTestTag = "notification_drawer_close",
                         closeContentDescription = stringResource(R.string.social_notifications_close_cd),
@@ -309,6 +310,7 @@ internal fun NotificationHubSummaryBanner(
                 .fillMaxWidth()
                 .testTag("notices_summary_banner"),
         ) {
+            val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -327,7 +329,7 @@ internal fun NotificationHubSummaryBanner(
                             text = stringResource(R.string.shell_notification_hub_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
+                            color = contentCs.onSurface,
                             modifier = Modifier.linkpointHeading(),
                         )
                     }
@@ -339,8 +341,8 @@ internal fun NotificationHubSummaryBanner(
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
-                            containerColor = if (unreadCount > 0) cs.primaryContainer else cs.surfaceContainerHighest,
-                            contentColor = if (unreadCount > 0) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                            containerColor = if (unreadCount > 0) contentCs.primaryContainer else contentCs.surfaceContainerHighest,
+                            contentColor = if (unreadCount > 0) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                             useDefaultBorder = false,
                         ) {
                             Text(
@@ -355,7 +357,7 @@ internal fun NotificationHubSummaryBanner(
                         Text(
                             text = totalText,
                             style = MaterialTheme.typography.labelMedium,
-                            color = cs.onSurfaceVariant,
+                            color = contentCs.onSurfaceVariant,
                             modifier = Modifier.testTag("notices_total_count"),
                         )
                     }
@@ -373,10 +375,10 @@ internal fun NotificationHubSummaryBanner(
                         onClick = onMarkAllRead,
                         enabled = unreadCount > 0,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f, highContrast = LocalLinkpointLook.current.highContrast),
-                            contentColor = cs.primary,
+                            containerColor = contentCs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f, highContrast = LocalLinkpointLook.current.highContrast),
+                            contentColor = contentCs.primary,
                         ),
-                        border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary else cs.outlineVariant),
+                        border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) contentCs.primary else contentCs.outlineVariant),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notification_mark_all_read"),
@@ -400,7 +402,7 @@ internal fun NotificationHubSummaryBanner(
                         Text(
                             text = stringResource(R.string.shell_notification_center_clear_read),
                             color = if (hasClearableNotifications) {
-                                cs.onSurfaceVariant
+                                contentCs.onSurfaceVariant
                             } else {
                                 clearReadStateTokens.listRowDisabledTitleColor
                             },
@@ -429,6 +431,7 @@ internal fun NotificationHubSummaryBanner(
                 )
                 .testTag("notification_dnd_row"),
         ) {
+            val frostedCs = MaterialTheme.colorScheme
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -444,13 +447,13 @@ internal fun NotificationHubSummaryBanner(
                     Icon(
                         imageVector = LinkpointIcons.Status.DoNotDisturb,
                         contentDescription = null,
-                        tint = if (doNotDisturb) cs.primary else cs.onSurfaceVariant,
+                        tint = if (doNotDisturb) frostedCs.primary else frostedCs.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = stringResource(R.string.shell_notification_center_do_not_disturb),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
+                        color = frostedCs.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                 }
