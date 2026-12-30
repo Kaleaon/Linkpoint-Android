@@ -254,7 +254,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         desktop_chrome_adaptive_height_files=(
             "DesktopCameraHud.kt",
             "DesktopChrome.kt",
+            "DesktopMenuBar.kt",
             "DesktopOverflowStrip.kt",
+            "DesktopTaskbar.kt",
             "LcarsSplitFrameSections.kt",
             "RootLcarsShell.kt",
             "ShellBookBottomDockChrome.kt",
@@ -368,6 +370,8 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "ClassicWin95Shell.kt",
                 "ClassicWinampShell.kt",
                 "DesktopChrome.kt",
+                "DesktopMenuBar.kt",
+                "DesktopTaskbar.kt",
                 "components/DesktopChromeControls.kt",
                 "components/ParcelAudioBar.kt",
                 "components/ThemedToolChrome.kt",
