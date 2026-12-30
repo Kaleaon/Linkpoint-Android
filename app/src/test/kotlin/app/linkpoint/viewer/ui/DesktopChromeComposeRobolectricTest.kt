@@ -5311,6 +5311,83 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
     }
 
+    @Test
+    fun win95DesktopModeWithRetroOsPaintsMenuBarAndTaskbarWithPrimarySurface() {
+        var resolvedSurface = Color.Unspecified
+        var resolvedSurfaceContainer = Color.Unspecified
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("retro_os"),
+                layout = LayoutPacks.WIN95,
+            ) {
+                resolvedSurface = MaterialTheme.colorScheme.surface
+                resolvedSurfaceContainer = MaterialTheme.colorScheme.surfaceContainer
+                rootView = LocalView.current
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeDesktopState(
+                            isWide = true,
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                clockText = "14:25",
+                            ),
+                        ),
+                    ) {
+                        Text("Retro OS Win95 Desktop Body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertNotEquals(
+            "retro_os must distinguish primary surface (#C3C7CB) from surfaceContainer (#D6D3CE)",
+            resolvedSurface,
+            resolvedSurfaceContainer,
+        )
+
+        val menuBarNode = composeRule.onNodeWithTag("desktop_menu_bar").assertIsDisplayed()
+        val taskbarNode = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
+        val menuButtonsBounds = composeRule.onNodeWithTag("desktop_menu_buttons_row").getUnclippedBoundsInRoot()
+        val telemetryBounds = composeRule.onNodeWithTag("desktop_menu_status_strip").getUnclippedBoundsInRoot()
+        val menuBarBounds = menuBarNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected unoccupied gap between menu buttons (${menuButtonsBounds.right}) and telemetry strip (${telemetryBounds.left})",
+            telemetryBounds.left - menuButtonsBounds.right >= 16.dp,
+        )
+
+        val menuBarBitmap = captureNodeBitmap(rootView, "desktop_menu_bar")
+        val gapFraction = ((menuButtonsBounds.right + telemetryBounds.left) / 2f - menuBarBounds.left) / menuBarBounds.width
+        val sampleX = (menuBarBitmap.width * gapFraction).roundToInt().coerceIn(4, menuBarBitmap.width - 5)
+        val sampleY = (menuBarBitmap.height / 2).coerceIn(4, menuBarBitmap.height - 5)
+        val menuBarBackdropColor = Color(menuBarBitmap.getPixel(sampleX, sampleY))
+        assertEquals(
+            "Retro OS Win95 DesktopMenuBar backdrop must paint cs.surface (#C3C7CB) instead of cs.surfaceContainer (#D6D3CE)",
+            resolvedSurface.toArgb(),
+            menuBarBackdropColor.toArgb(),
+        )
+        assertNotEquals(
+            "Retro OS Win95 DesktopMenuBar backdrop must not fall back to cs.surfaceContainer",
+            resolvedSurfaceContainer.toArgb(),
+            menuBarBackdropColor.toArgb(),
+        )
+
+        val taskbarBitmap = captureNodeBitmap(rootView, "desktop_taskbar")
+        val taskbarBounds = taskbarNode.getUnclippedBoundsInRoot()
+        assertTrue("Expected taskbar bitmap width > 0 (bounds=$taskbarBounds)", taskbarBitmap.width > 16)
+        val taskbarSampleX = (taskbarBitmap.width / 2).coerceIn(4, taskbarBitmap.width - 5)
+        val taskbarSampleY = (taskbarBitmap.height - 6).coerceIn(4, taskbarBitmap.height - 5)
+        val taskbarBackdropColor = Color(taskbarBitmap.getPixel(taskbarSampleX, taskbarSampleY))
+        assertEquals(
+            "Retro OS Win95 DesktopTaskbar backdrop must paint cs.surface (#C3C7CB)",
+            resolvedSurface.toArgb(),
+            taskbarBackdropColor.toArgb(),
+        )
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     @GraphicsMode(GraphicsMode.Mode.LEGACY)
