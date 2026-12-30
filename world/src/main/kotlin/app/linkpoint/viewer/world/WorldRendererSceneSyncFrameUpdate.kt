@@ -16,6 +16,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.CAMERA_NEAR
 import app.linkpoint.viewer.world.WorldRenderer.Companion.PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS
 import app.linkpoint.viewer.world.WorldRenderer.Companion.SUN_INTENSITY
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.OcclusionCullingConfig
 import app.linkpoint.viewer.world.shared.OcclusionViewProj
@@ -626,6 +627,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         }
         val labelsStartNs = System.nanoTime()
         val labelAvatarQuality = resolveAvatarQualityPolicy()
+        val labelVisibilityFilter = AvatarVisibilityFilter(
+            renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+            friendAvatarIds = friendAvatarIds,
+            maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
+            isolatedLocalId = renderDebugFilter.isolatedLocalId,
+            selfLocalId = ownLocalId,
+            ownAvatarId = session.selfId,
+        )
         CoreTrace.section("Linkpoint.ProjectedLabels") {
             projectedLabels.update(
                 session = session,
@@ -659,6 +668,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
                 maxAvatarDistanceMeters = labelAvatarQuality.effectiveAvatarDrawDistanceMeters,
                 isolatedLocalId = renderDebugFilter.isolatedLocalId,
+                avatarVisibilityFilter = labelVisibilityFilter,
             )
             gizmoController.updateFrame(
                 pose = pose,

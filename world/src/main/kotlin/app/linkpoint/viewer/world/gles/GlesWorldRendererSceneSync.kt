@@ -39,6 +39,7 @@ import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.resolveGlesTerrainTriplanarEnabled
 import app.linkpoint.viewer.world.resolveTerrainPbrEnabled
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.AvatarVisibilityFilter
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
@@ -543,6 +544,14 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
 
     val frameAvatarQuality = resolveAvatarQualityPolicy()
     val frameIsolatedLocalId = renderDebugFilter.isolatedLocalId
+    val frameAvatarVisibilityFilter = AvatarVisibilityFilter(
+        renderFriendsOnly = renderDebugFilter.renderFriendsOnly,
+        friendAvatarIds = friendAvatarIds,
+        maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
+        isolatedLocalId = frameIsolatedLocalId,
+        selfLocalId = selfAv?.localId,
+        ownAvatarId = selfId,
+    )
     val frameSkinDistances = if (!frozen) resolveAvatarSkinDistances() else null
     if (frameSkinDistances != null) {
         val avatarPoseStartNs = System.nanoTime()
@@ -593,6 +602,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             deviceTier = deviceTier,
             maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
             isolatedLocalId = frameIsolatedLocalId,
+            avatarVisibilityFilter = frameAvatarVisibilityFilter,
         )
         frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
     }
@@ -744,6 +754,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             riggedHalfExtentsProvider = pickingSupport::riggedHalfExtentsForObject,
             maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
             isolatedLocalId = frameIsolatedLocalId,
+            avatarVisibilityFilter = frameAvatarVisibilityFilter,
         )
         gizmoController.updateFrame(
             pose = pose,
