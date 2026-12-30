@@ -192,7 +192,7 @@ data class TrackedFriendLocation(
     }
 }
 
-/** A nearby avatar from the simulator's coarse location list. Positions are region metres; z is quantised to 4 m. */
+/** A nearby avatar from the simulator's coarse location list. Positions are region metres relative to the active region; z is quantised to 4 m. */
 data class NearbyAvatar(
     val id: UUID,
     val name: String?,
@@ -200,6 +200,7 @@ data class NearbyAvatar(
     val y: Int,
     val z: Int,
     val distance: Double?,
+    val regionHandle: Long = 0L,
 )
 
 data class RegionInfo(

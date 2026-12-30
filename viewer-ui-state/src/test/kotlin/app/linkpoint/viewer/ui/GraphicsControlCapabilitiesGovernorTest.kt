@@ -7,7 +7,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.WorldStats
-import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.BudgetTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -43,15 +43,15 @@ class GraphicsControlCapabilitiesGovernorTest {
         assertNull(resolveActiveGovernorBudgetTier(worldStatsWithTier("")))
         assertNull(resolveActiveGovernorBudgetTier(worldStatsWithTier("unknown")))
         assertEquals(
-            AdaptiveFrameGovernor.BudgetTier.FULL,
+            BudgetTier.FULL,
             resolveActiveGovernorBudgetTier(worldStatsWithTier("FULL")),
         )
         assertEquals(
-            AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            BudgetTier.BALANCED,
             resolveActiveGovernorBudgetTier(worldStatsWithTier("balanced")),
         )
         assertEquals(
-            AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            BudgetTier.CONSERVE,
             resolveActiveGovernorBudgetTier(worldStatsWithTier(" CONSERVE ")),
         )
     }
@@ -63,9 +63,9 @@ class GraphicsControlCapabilitiesGovernorTest {
             deviceTier = DeviceTier.STANDARD,
             batterySaverEnabled = false,
             thermalProtectionActive = false,
-            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            governorBudgetTier = BudgetTier.FULL,
         )
-        assertEquals(AdaptiveFrameGovernor.BudgetTier.FULL, fullCap.governorBudgetTier)
+        assertEquals(BudgetTier.FULL, fullCap.governorBudgetTier)
         assertNull(fullCap.governorBadgeKey)
         assertNull(fullCap.sliderGovernorBadgeKey(isScaledDown = true))
 
@@ -74,9 +74,9 @@ class GraphicsControlCapabilitiesGovernorTest {
             deviceTier = DeviceTier.STANDARD,
             batterySaverEnabled = false,
             thermalProtectionActive = false,
-            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            governorBudgetTier = BudgetTier.BALANCED,
         )
-        assertEquals(AdaptiveFrameGovernor.BudgetTier.BALANCED, balancedCap.governorBudgetTier)
+        assertEquals(BudgetTier.BALANCED, balancedCap.governorBudgetTier)
         assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED, balancedCap.governorBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED, balancedCap.sliderGovernorBadgeKey(isScaledDown = true))
         assertNull(balancedCap.sliderGovernorBadgeKey(isScaledDown = false))
@@ -86,9 +86,9 @@ class GraphicsControlCapabilitiesGovernorTest {
             deviceTier = DeviceTier.STANDARD,
             batterySaverEnabled = false,
             thermalProtectionActive = false,
-            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            governorBudgetTier = BudgetTier.CONSERVE,
         )
-        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, conserveCap.governorBudgetTier)
+        assertEquals(BudgetTier.CONSERVE, conserveCap.governorBudgetTier)
         assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, conserveCap.governorBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE, conserveCap.sliderGovernorBadgeKey(isScaledDown = true))
 
@@ -97,9 +97,9 @@ class GraphicsControlCapabilitiesGovernorTest {
             deviceTier = DeviceTier.STANDARD,
             batterySaverEnabled = false,
             thermalProtectionActive = true,
-            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            governorBudgetTier = BudgetTier.FULL,
         )
-        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, thermalCap.governorBudgetTier)
+        assertEquals(BudgetTier.CONSERVE, thermalCap.governorBudgetTier)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalCap.governorBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.THERMAL_THROTTLING, thermalCap.sliderGovernorBadgeKey(isScaledDown = true))
 
@@ -108,9 +108,9 @@ class GraphicsControlCapabilitiesGovernorTest {
             deviceTier = DeviceTier.STANDARD,
             batterySaverEnabled = true,
             thermalProtectionActive = true,
-            governorBudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            governorBudgetTier = BudgetTier.FULL,
         )
-        assertEquals(AdaptiveFrameGovernor.BudgetTier.CONSERVE, batteryCap.governorBudgetTier)
+        assertEquals(BudgetTier.CONSERVE, batteryCap.governorBudgetTier)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryCap.governorBadgeKey)
         assertEquals(GraphicsCapabilityBadgeKey.BATTERY_SAVER, batteryCap.sliderGovernorBadgeKey(isScaledDown = true))
     }

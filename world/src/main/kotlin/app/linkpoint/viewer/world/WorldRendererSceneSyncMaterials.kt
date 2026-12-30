@@ -601,6 +601,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
     allowSecondaryMaps: Boolean = true,
     resolvedBase: ResolvedAvatarTexture? = null,
     canonicalUntinted: Boolean = false,
+    allowExtendedPbrPasses: Boolean = host.resolveExtendedPbrPassesAllowed(o, hud),
 ): Pair<MaterialInstance, String> {
     with(host) {
         if (o.isAvatar) {
@@ -692,7 +693,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
         )
         val allowLitBlend = isLitBlendAllowed()
-        val allowLitRefraction = isLitRefractionAllowed()
+        val allowLitRefraction = isLitRefractionAllowed() && allowExtendedPbrPasses
         val shader = WorldRenderOptimization.selectFilamentFaceShader(
             resolvedAlpha = resolvedAlpha,
             fullbright = app.fullbright,
@@ -701,9 +702,9 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             allowLitBlend = allowLitBlend,
             allowLit = litMaterialSupported,
             isUnlit = resolved?.unlit == true,
-            transmissionFactor = resolved?.transmissionFactor ?: 0f,
+            transmissionFactor = if (allowExtendedPbrPasses) resolved?.transmissionFactor ?: 0f else 0f,
             allowLitRefraction = allowLitRefraction,
-            thicknessFactor = resolved?.thicknessFactor ?: 0f,
+            thicknessFactor = if (allowExtendedPbrPasses) resolved?.thicknessFactor ?: 0f else 0f,
         )
         // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
         // or fall back to FaceAppearance legacy shininess / matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR
@@ -715,6 +716,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             isGpuSkinned = f.isGpuSkinned,
             hud = hud,
             shininess = app.shininess,
+            allowExtendedPbrPasses = allowExtendedPbrPasses,
         )
         val emissiveMask = resolveDiffuseAlphaEmissiveMask(
             pbr = resolved,
@@ -784,7 +786,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
         val specularTextureRequiresShaderSrgbDecode =
             specularRequiresSrgbOverride ?: (specularTex?.requiresShaderSrgbDecode == true)
         val doubleSided = resolveFaceDoubleSided(hud, effectivePbr.doubleSided)
-        val extPbr = if (effectivePbr.legacySpecular == null) extendedPbrTextures else null
+        val extPbr = if (allowExtendedPbrPasses && effectivePbr.legacySpecular == null) extendedPbrTextures else null
         val hasExtPbrTextures = extPbr?.hasAnyTexture == true
         val extClearcoatTex = extPbr?.clearcoatTex?.texture
         val extClearcoatKhr = extPbr?.clearcoatKhr
@@ -810,6 +812,7 @@ internal fun WorldRendererSceneSyncDelegate.instanceForWithLabelImpl(
             pbr = resolved,
             hud = hud,
             fullbright = app.fullbright,
+            allowExtendedPbrPasses = allowExtendedPbrPasses,
         )
         val useSubsurface = useBomSkinSubsurface || usePbrDiffuseTransmissionSubsurface
         return when (shader) {

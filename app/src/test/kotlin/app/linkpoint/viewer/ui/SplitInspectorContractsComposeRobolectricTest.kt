@@ -25,7 +25,6 @@ import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.net.Circuit
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AreaSearchItem
@@ -78,7 +77,6 @@ class SplitInspectorContractsComposeRobolectricTest {
         val circuit = Circuit(
             scope = scope,
             remote = InetSocketAddress("127.0.0.1", 12035),
-            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
         )
         setSessionField(session, "agentIdBacking", UUID.randomUUID())
         setSessionField(session, "sessionIdBacking", UUID.randomUUID())
@@ -298,21 +296,19 @@ class SplitInspectorContractsComposeRobolectricTest {
                 maxResponseBytes: Int,
             ): HttpResponse {
                 val parsed = Llsd.parseXml(body.toString(Charsets.UTF_8)) as? Map<*, *>
-                val foldersReq = parsed?.get("folders") as? List<*> ?: emptyList<Any?>()
-                val responseEntries = foldersReq.mapNotNull { entry ->
+                val foldersReq = (parsed?.get("folders") as? List<*>).orEmpty()
+                val responseFolders = foldersReq.mapNotNull { entry ->
                     val folderId = (entry as? Map<*, *>)?.get("folder_id") as? UUID ?: return@mapNotNull null
                     fetchCounts.getOrPut(folderId) { AtomicInteger(0) }.incrementAndGet()
-                    """
-                        <map>
-                          <key>folder_id</key><uuid>$folderId</uuid>
-                          <key>version</key><integer>1</integer>
-                          <key>descendents</key><integer>0</integer>
-                          <key>categories</key><array/>
-                          <key>items</key><array/>
-                        </map>
-                    """.trimIndent()
-                }.joinToString("")
-                val xml = "<llsd><map><key>folders</key><array>$responseEntries</array></map></llsd>"
+                    mapOf(
+                        "folder_id" to folderId,
+                        "version" to 1,
+                        "descendents" to 0,
+                        "categories" to emptyList<Any>(),
+                        "items" to emptyList<Any>(),
+                    )
+                }
+                val xml = Llsd.toXml(mapOf("folders" to responseFolders))
                     .toByteArray(Charsets.UTF_8)
                 return HttpResponse(200, xml, mapOf("Content-Type" to "application/llsd+xml"))
             }

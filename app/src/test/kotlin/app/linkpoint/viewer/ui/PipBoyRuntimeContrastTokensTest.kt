@@ -10,6 +10,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.PIP_BOY_CHAT_RING_ALPHA
@@ -987,6 +988,163 @@ class PipBoyRuntimeContrastTokensTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun worldChatMiniFeedPipBoyColorsMeetContrastFloorsOverWorstCase3DBackdrops() {
+        val canonicalKeys = listOf("pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white", "pipboy_manual")
+        val customColorsToCheck = listOf(
+            "low_contrast_slate" to 0xFF6B7280L,
+            "dim_phosphor" to 0xFF2D5E32L,
+            "amber" to 0xFFFBBF24L,
+            "pale_blue" to 0xFF93C5FDL,
+            "dark_ink" to 0xFF1E293BL,
+        )
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = highContrast)
+                val textFloor = ColorContrast.textFloor(highContrast)
+                val chromeFloor = ColorContrast.chromeFloor(highContrast)
+
+                val containerCandidates = listOf(
+                    "panelSurface" to look.panelSurface,
+                    "translucent_095" to cs.surfaceContainer.copy(alpha = 0.95f),
+                    "translucent_085" to cs.surfaceContainer.copy(alpha = 0.85f),
+                )
+                val headerSurface = cs.hudOverlaySurface(look, glassEnabled = true)
+
+                for ((surfaceLabel, containerColor) in containerCandidates) {
+                    val colors = resolveWorldChatMiniFeedPipBoyColors(
+                        colorScheme = cs,
+                        isLight = lp.isLight,
+                        trackOutline = lp.trackOutline,
+                        containerColor = containerColor,
+                        headerSurface = headerSurface,
+                        highContrast = highContrast,
+                    )
+                    val worstCaseDrawerBackdrops = listOf(
+                        "black" to ColorContrast.compositeOver(colors.containerColor, ColorContrast.BLACK),
+                        "white" to ColorContrast.compositeOver(colors.containerColor, ColorContrast.WHITE),
+                        "surface" to ColorContrast.compositeOver(colors.containerColor, cs.surface.copy(alpha = 1f)),
+                    )
+                    val worstCaseHeaderBackdrops = listOf(
+                        "black" to ColorContrast.compositeOver(colors.headerSurface, ColorContrast.BLACK),
+                        "white" to ColorContrast.compositeOver(colors.headerSurface, ColorContrast.WHITE),
+                        "surface" to ColorContrast.compositeOver(colors.headerSurface, cs.surface.copy(alpha = 1f)),
+                    )
+
+                    for ((bgLabel, bg) in worstCaseDrawerBackdrops) {
+                        val bracketRatio = ColorContrast.contrastRatio(colors.bracketColor, bg)
+                        assertTrue(
+                            "${palette.key}/$surfaceLabel (hc=$highContrast) bracketColor contrast $bracketRatio < $chromeFloor over $bgLabel",
+                            bracketRatio >= chromeFloor,
+                        )
+                        val dividerRatio = ColorContrast.contrastRatio(colors.sectionDivider, bg)
+                        assertTrue(
+                            "${palette.key}/$surfaceLabel (hc=$highContrast) sectionDivider contrast $dividerRatio < $chromeFloor over $bgLabel",
+                            dividerRatio >= chromeFloor,
+                        )
+                        for ((role, fg) in listOf(
+                            "emptyStateTextColor" to colors.emptyStateTextColor,
+                            "outgoingSenderColor" to colors.outgoingSenderColor,
+                            "incomingSenderColor" to colors.incomingSenderColor,
+                            "bodyTextColor" to colors.bodyTextColor,
+                            "translationCaptionColor" to colors.translationCaptionColor,
+                        )) {
+                            val ratio = ColorContrast.contrastRatio(fg, bg)
+                            assertTrue(
+                                "${palette.key}/$surfaceLabel (hc=$highContrast) $role contrast $ratio < $textFloor over $bgLabel",
+                                ratio >= textFloor,
+                            )
+                        }
+                        for ((customLabel, argb) in customColorsToCheck) {
+                            val resolved = resolveWorldChatMiniFeedPipBoyCustomTextColor(
+                                colorArgb = argb,
+                                backdropEnvelope = colors.drawerBackdropEnvelope,
+                                highContrast = highContrast,
+                            )
+                            assertNotNull("Expected valid custom color for $customLabel", resolved)
+                            val ratio = ColorContrast.contrastRatio(requireNotNull(resolved), bg)
+                            assertTrue(
+                                "${palette.key}/$surfaceLabel (hc=$highContrast) custom $customLabel contrast $ratio < $textFloor over $bgLabel",
+                                ratio >= textFloor,
+                            )
+                        }
+                    }
+
+                    for ((bgLabel, bg) in worstCaseHeaderBackdrops) {
+                        val headerRatio = ColorContrast.contrastRatio(colors.headerTextColor, bg)
+                        assertTrue(
+                            "${palette.key}/$surfaceLabel (hc=$highContrast) headerTextColor contrast $headerRatio < $textFloor over $bgLabel",
+                            headerRatio >= textFloor,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Preserve dark phosphor identity when raw palette colors already meet the contrast floor.
+        for (key in canonicalKeys) {
+            val palette = requireNotNull(Palettes.byKey(key)) { "Missing canonical palette $key" }
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = false)
+            val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, highContrast = false)
+            val look = LookResolver.resolve(LayoutPacks.PIP_BOY, cs, lp, highContrast = false)
+            val tokens = resolvePipBoyRuntimeContrastTokens(
+                colorScheme = cs,
+                isLight = lp.isLight,
+                trackOutline = lp.trackOutline,
+                highContrast = false,
+            )
+            val opaqueColors = resolveWorldChatMiniFeedPipBoyColors(
+                colorScheme = cs,
+                isLight = lp.isLight,
+                trackOutline = lp.trackOutline,
+                containerColor = cs.surface.copy(alpha = 1f),
+                headerSurface = cs.surface.copy(alpha = 1f),
+                highContrast = false,
+            )
+            assertEquals(
+                "$key opaque mini-feed sectionDivider must match PipBoyRuntimeContrastTokens.sectionDivider",
+                tokens.sectionDivider,
+                opaqueColors.sectionDivider,
+            )
+            val opaquePrimary = cs.primary.copy(alpha = 1f)
+            if (ColorContrast.contrastRatio(opaquePrimary, cs.surface.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT) {
+                assertEquals(
+                    "$key headerTextColor must preserve raw primary when already >= 4.5:1",
+                    opaquePrimary,
+                    opaqueColors.headerTextColor,
+                )
+            }
+            val envelope = resolveWorldChatMiniFeedBackdropEnvelope(
+                surfaceColor = cs.surfaceContainer.copy(alpha = 0.90f),
+                fallbackSurface = cs.surface,
+            )
+            assertEquals("Translucent backdrop envelope must contain 3 composited surfaces", 3, envelope.size)
+            assertEquals(
+                ColorContrast.compositeOver(cs.surfaceContainer.copy(alpha = 0.90f), ColorContrast.BLACK),
+                envelope[0],
+            )
+            assertEquals(
+                ColorContrast.compositeOver(cs.surfaceContainer.copy(alpha = 0.90f), ColorContrast.WHITE),
+                envelope[1],
+            )
+            assertEquals(
+                ColorContrast.compositeOver(cs.surfaceContainer.copy(alpha = 0.90f), cs.surface.copy(alpha = 1f)),
+                envelope[2],
+            )
+            assertEquals(
+                "Opaque surface envelope must contain single opaque surface",
+                listOf(look.panelSurface.copy(alpha = 1f)),
+                resolveWorldChatMiniFeedBackdropEnvelope(
+                    surfaceColor = look.panelSurface.copy(alpha = 1f),
+                    fallbackSurface = cs.surface,
+                ),
+            )
         }
     }
 }

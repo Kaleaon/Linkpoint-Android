@@ -531,9 +531,7 @@ private fun EstateTopObjectCard(
     val itemTagPrefix = "estate_top_object_${entry.taskLocalId}"
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainer,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(itemTagPrefix),

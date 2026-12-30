@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -52,6 +53,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.DpadCaptureActiveKey
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1310,5 +1313,74 @@ class AlphaBodyMapSheetComposeRobolectricTest {
         flowField.isAccessible = true
         val flow = flowField.get(store) as MutableStateFlow<Map<WearableType, List<WornWearable>>>
         flow.value = value
+    }
+
+    @Test
+    fun viewToggleAndMirrorRowEmitAudioAndDisableWhileSaving() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setSessionState(app.host.session, ConnectionState.CONNECTED)
+        setWornWearables(app.host.session, emptyMap())
+
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        val uploadGate = CompletableDeferred<UploadedAssetResult>()
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { sound -> capturedSounds += sound }) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        AlphaBodyMapSheet(
+                            host = app.host,
+                            onDismiss = {},
+                            previewDispatcher = Dispatchers.Unconfined,
+                            onPushAlphaPreviewMasks = {},
+                            onClearAlphaPreviewMasks = {},
+                            requestUploadQuoteAction = { testUploadQuote(10) },
+                            uploadTextureAction = { _, _ -> uploadGate.await() },
+                            saveWearableInPlaceAction = { _, _ -> UUID.randomUUID() },
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // View toggle emits SELECTION_TICK via themedAudioSelectable.
+            capturedSounds.clear()
+            composeRule.onNodeWithTag("alpha_body_map_view_back").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(UiInteractionSound.SELECTION_TICK), capturedSounds)
+
+            // Mirror L/R row emits TOGGLE_OFF then TOGGLE_ON via themedAudioToggleable.
+            capturedSounds.clear()
+            composeRule.onNodeWithTag("alpha_body_map_mirror_toggle").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), capturedSounds)
+
+            capturedSounds.clear()
+            composeRule.onNodeWithTag("alpha_body_map_mirror_toggle").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), capturedSounds)
+
+            // Start a save so `saving = true` while uploadGate is suspended -> tabs and mirror toggle disable.
+            composeRule.onNodeWithTag("alpha_body_map_preset_hide_feet").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("alpha_body_map_save_wear").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("alpha_body_map_confirm_upload").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("alpha_body_map_view_front").assertIsNotEnabled()
+            composeRule.onNodeWithTag("alpha_body_map_view_back").assertIsNotEnabled()
+            composeRule.onNodeWithTag("alpha_body_map_mirror_toggle").assertIsNotEnabled()
+        } finally {
+            val _ = uploadGate.complete(
+                UploadedAssetResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = UUID(0L, 0L),
+                ),
+            )
+            setSessionState(app.host.session, ConnectionState.DISCONNECTED)
+            setWornWearables(app.host.session, emptyMap())
+        }
     }
 }

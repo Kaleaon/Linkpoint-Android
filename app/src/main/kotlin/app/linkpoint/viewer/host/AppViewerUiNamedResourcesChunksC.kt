@@ -511,8 +511,12 @@ internal fun resolveStringResChunk16(name: String): Int = when (name) {
     "settings_show_chat_timestamp_seconds_title" -> R.string.settings_show_chat_timestamp_seconds_title
     "settings_show_chat_timestamps_summary" -> R.string.settings_show_chat_timestamps_summary
     "settings_show_chat_timestamps_title" -> R.string.settings_show_chat_timestamps_title
+    "settings_show_group_chat_in_local_chat_summary" -> R.string.settings_show_group_chat_in_local_chat_summary
+    "settings_show_group_chat_in_local_chat_title" -> R.string.settings_show_group_chat_in_local_chat_title
     "settings_show_huds_in_mouselook_summary" -> R.string.settings_show_huds_in_mouselook_summary
     "settings_show_huds_in_mouselook_title" -> R.string.settings_show_huds_in_mouselook_title
+    "settings_show_ims_in_local_chat_summary" -> R.string.settings_show_ims_in_local_chat_summary
+    "settings_show_ims_in_local_chat_title" -> R.string.settings_show_ims_in_local_chat_title
     "settings_tactile_haptic_feedback" -> R.string.settings_tactile_haptic_feedback
     "settings_tactile_haptics_disabled_summary" -> R.string.settings_tactile_haptics_disabled_summary
     "settings_tactile_haptics_enabled_summary" -> R.string.settings_tactile_haptics_enabled_summary

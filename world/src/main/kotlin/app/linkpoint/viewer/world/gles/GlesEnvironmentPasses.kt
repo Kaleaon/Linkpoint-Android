@@ -26,6 +26,7 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
+import app.linkpoint.viewer.world.AdjacentTerrainHeights
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.TerrainLodPolicy
@@ -135,6 +136,7 @@ class GlesEnvironmentPasses(
             throttle = TerrainRebuildThrottle(),
             defaultStep = if (useTerrainPbrArrays) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
         )
+    internal val neighborTerrains = HashMap<Long, GlesNeighborTerrain>()
     internal val detailGlIds = IntArray(4)
     internal val detailApplied = BooleanArray(4)
     internal val detailIds = arrayOfNulls<UUID>(4)
@@ -507,7 +509,7 @@ class GlesEnvironmentPasses(
         lighting = lighting,
     )
 
-    fun updateTerrain(
+    internal fun updateTerrain(
         h: Heightmap,
         info: TerrainInfo?,
         gridX: Int,
@@ -531,6 +533,11 @@ class GlesEnvironmentPasses(
         triplanarFadeStartMeters: Float = terrainTriplanarFadeStartMeters,
         triplanarFadeEndMeters: Float = terrainTriplanarFadeEndMeters,
         rlvaCameraTextureOverride: app.linkpoint.core.tools.RlvaCameraTextureOverride? = null,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        scaleX: Float = 1f,
+        scaleY: Float = 1f,
+        neighbors: AdjacentTerrainHeights? = null,
     ) = updateTerrainImpl(
         h = h,
         info = info,
@@ -554,6 +561,37 @@ class GlesEnvironmentPasses(
         triplanarFadeStartMeters = triplanarFadeStartMeters,
         triplanarFadeEndMeters = triplanarFadeEndMeters,
         rlvaCameraTextureOverride = rlvaCameraTextureOverride,
+        offsetX = offsetX,
+        offsetY = offsetY,
+        scaleX = scaleX,
+        scaleY = scaleY,
+        neighbors = neighbors,
+    )
+
+    internal fun updateNeighborTerrains(
+        rootRegion: app.linkpoint.core.model.RegionInfo,
+        rootHeightmap: Heightmap,
+        worldRegions: app.linkpoint.core.RegionWorldStore,
+        nowNanos: Long,
+        camX: Float,
+        camY: Float,
+        camZ: Float,
+        drawDistanceMeters: Float,
+        effectiveLodFactor: Float,
+        budgetTier: app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier,
+        maxChunksPerFrame: Int,
+    ) = updateNeighborTerrainsImpl(
+        rootRegion = rootRegion,
+        rootHeightmap = rootHeightmap,
+        worldRegions = worldRegions,
+        nowNanos = nowNanos,
+        camX = camX,
+        camY = camY,
+        camZ = camZ,
+        drawDistanceMeters = drawDistanceMeters,
+        effectiveLodFactor = effectiveLodFactor,
+        budgetTier = budgetTier,
+        maxChunksPerFrame = maxChunksPerFrame,
     )
 
     fun drawSky(
@@ -962,6 +1000,10 @@ class GlesEnvironmentPasses(
     /** Drop stale texture UUID and GL handle state after `EGL_CONTEXT_LOST` without issuing GL delete calls. */
     fun handleContextLost() {
         terrainChunkUpdater.handleContextLost()
+        for (nt in neighborTerrains.values) {
+            nt.handleContextLost()
+        }
+        neighborTerrains.clear()
         terrainCompTex = 0
         terrainCompTexSize = 0
         terrainCompUploadBuffer = null
@@ -1015,6 +1057,7 @@ class GlesEnvironmentPasses(
         destroyShadowResources()
         projectorShadowPass.destroyResources()
         terrainChunkUpdater.destroy()
+        destroyNeighborTerrains()
         if (terrainCompTex != 0) {
             GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0)
             terrainCompTex = 0

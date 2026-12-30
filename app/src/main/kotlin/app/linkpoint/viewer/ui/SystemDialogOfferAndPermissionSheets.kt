@@ -164,7 +164,7 @@ internal fun OfferSheetContent(
                             .linkpointHeading(),
                     )
                     ThemedSurface(
-                        shape = MaterialTheme.shapes.extraSmall,
+                        shape = LocalLinkpointLook.current.badgeShape,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     ) {
                         Text(
@@ -195,7 +195,7 @@ internal fun OfferSheetContent(
                 )
                 val paid = offer.membershipFee > 0
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = if (paid) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
                     contentColor = if (paid) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
                     modifier = Modifier.testTag("group_invite_fee_badge"),

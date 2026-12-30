@@ -147,7 +147,7 @@ fun computeSoundRadarObstacleAwareLayout(
         if (obs.left < centerBandRight && obs.right > centerBandLeft) {
             if (obs.top <= 8f && obs.bottom < overlayHeightDp * 0.55f) {
                 ringTopInset = maxOf(ringTopInset, (obs.bottom + 4f).coerceAtMost(overlayHeightDp))
-            } else if (obs.bottom >= overlayHeightDp - 8f && obs.top > overlayHeightDp * 0.45f) {
+            } else if (obs.top > overlayHeightDp * 0.45f) {
                 ringBottomInset = maxOf(ringBottomInset, (overlayHeightDp - obs.top + 4f).coerceAtMost(overlayHeightDp))
             }
         }

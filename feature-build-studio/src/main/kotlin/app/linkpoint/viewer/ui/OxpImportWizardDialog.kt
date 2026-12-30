@@ -647,9 +647,7 @@ private fun OxpImportArchiveSummarySection(
 
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    shape = MaterialTheme.shapes.small,
                     containerColor = cs.surfaceContainerLowest,
-                    border = look.borderStroke(cs.outlineVariant, 1.dp),
                     useDefaultBorder = false,
                     applySurfaceTreatment = false,
                     modifier = Modifier

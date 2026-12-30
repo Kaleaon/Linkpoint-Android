@@ -2719,11 +2719,11 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
-        // 107. InventoryShoppingToolsUi.kt#NotecardEditorDialog
+        // 107. NotecardEditorDialog.kt#NotecardEditorDialog
         ConcreteOverlayEntry(
             surfaceId = "notecard_editor_dialog",
             displayName = "Notecard Editor Dialog",
-            relativeFilePath = "InventoryShoppingToolsUi.kt",
+            relativeFilePath = "NotecardEditorDialog.kt",
             composableSymbol = "NotecardEditorDialog",
             archetype = OverlayArchetype.CREATIVE_STUDIO_SHEET,
             rendersAsDialog = true,

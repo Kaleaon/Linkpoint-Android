@@ -590,6 +590,9 @@ fun sharedContributorLabel(contributorId: String): String = when (contributorId)
     AssetCacheManager.CONTRIBUTOR_INVENTORY_SNAPSHOTS ->
         viewerStringResource("settings_cache_shared_inventory_snapshots_label", "Offline inventory snapshots")
 
+    AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_COMPOSER ->
+        viewerStringResource("settings_cache_shared_group_notice_composer_label", "Group Notice Drafts & Scheduled")
+
     AssetCacheManager.CONTRIBUTOR_GROUP_NOTICE_DIGEST ->
         viewerStringResource("settings_cache_shared_group_notice_digest_label", "Group notice digest")
 
