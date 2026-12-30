@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ThemedNavigationRailItem
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -296,6 +297,10 @@ private fun AdaptiveRailOverflowButton(
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 48.dp)
             .linkpointFocusRingIndicator(
+                interactionSource = interactionSource,
+                shape = look.navIndicatorShape,
+            )
+            .themedInteractiveState(
                 interactionSource = interactionSource,
                 shape = look.navIndicatorShape,
             )

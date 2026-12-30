@@ -45,7 +45,6 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CoroutineScope
@@ -127,7 +126,13 @@ internal fun GroupNoticeCard(
                 )
             }
 
-            val senderDisplay = notice.senderName.ifBlank { "—" }
+            val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
+            val anonymousResidentLabel = stringResource(R.string.system_dialog_anonymous_resident)
+            val senderDisplay = resolveGroupNoticeDisplaySender(
+                rawSender = notice.senderName,
+                hideNames = hideNames,
+                anonymousResidentLabel = anonymousResidentLabel,
+            )
             val metaLine = if (showGroupName) {
                 stringResource(
                     R.string.social_group_notice_meta_group_and_from,
@@ -147,7 +152,7 @@ internal fun GroupNoticeCard(
             )
 
             if (notice.body.isNotBlank()) {
-                val sourceLabel = notice.groupName.ifBlank { notice.senderName }.ifBlank { fallbackNoticeTitle }
+                val sourceLabel = notice.groupName.ifBlank { senderDisplay }.ifBlank { fallbackNoticeTitle }
                 val dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
                 val bodyStyle = if (dyslexiaReadingModeEnabled) {
                     app.linkpoint.viewer.theme.LayoutPacks.applyDyslexiaReadingStyle(MaterialTheme.typography.bodyMedium)
@@ -159,8 +164,12 @@ internal fun GroupNoticeCard(
                     rawText = notice.body,
                     onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
                     style = bodyStyle,
-                    resolveAgentName = { host.session.knownName(it) },
+                    resolveAgentName = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = !hideNames) {
+                        host.session.knownName(it)
+                    },
                     resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                    avatarNames = if (hideNames) emptyMap() else null,
+                    onRequestAgentNames = if (hideNames) ({}) else null,
                 )
             }
 
@@ -168,7 +177,7 @@ internal fun GroupNoticeCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     useDefaultBorder = false,
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.fillMaxWidth(),
@@ -317,28 +326,14 @@ internal fun GroupNoticeCard(
                 } else {
                     stringResource(R.string.document_audio_paused_status, paragraphNum, readerState.paragraphCount)
                 }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("notice_audio_status_${notice.id}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Media.VolumeOn,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .weight(1f)
-                            .linkpointPoliteStatus(),
-                    )
-                }
+                ThemedInlineStatusBanner(
+                    message = statusText,
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = LinkpointIcons.Media.VolumeOn,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("notice_audio_status_${notice.id}"),
+                )
             }
             if (isThisNoticeActive || (readerState.documentId == noticeDocId && readerState.status == DocumentAudioPlaybackStatus.ERROR)) {
                 DocumentAudioDegradedEngineNotice(

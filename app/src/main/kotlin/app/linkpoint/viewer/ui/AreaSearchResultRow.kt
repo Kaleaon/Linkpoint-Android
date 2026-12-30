@@ -98,9 +98,8 @@ internal fun AreaSearchBulkActionBar(
             .fillMaxWidth()
             .shellOverlayBottomPadding()
             .testTag("area_search_bulk_action_bar"),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = cs.surfaceContainerHigh,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
     ) {
         LazyRow(
             modifier = Modifier
@@ -854,19 +853,17 @@ internal fun AreaSearchResultRow(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("area_search_row_${item.localId}"),
-        shape = MaterialTheme.shapes.small,
+        shape = LocalLinkpointLook.current.tileShape,
         containerColor = when {
             isSelected -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             isBeaconActive -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
             else -> cs.surfaceContainerLow
         },
-        border = LocalLinkpointLook.current.borderStroke(
-            color = when {
-                isSelected -> cs.secondary
-                isBeaconActive -> cs.primary
-                else -> cs.outlineVariant
-            },
-        ),
+        borderColor = when {
+            isSelected -> cs.secondary
+            isBeaconActive -> cs.primary
+            else -> null
+        },
     ) {
         Column(
             modifier = Modifier

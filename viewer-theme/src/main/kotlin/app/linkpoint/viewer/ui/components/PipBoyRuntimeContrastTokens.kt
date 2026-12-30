@@ -76,6 +76,9 @@ data class PipBoyRuntimeContrastTokens(
     val sectionDivider: Color,
     val telemetryIdleBar: Color,
     val badgeBorder: Color,
+    val invertedBadgeFill: Color,
+    val invertedBadgeContent: Color,
+    val invertedBadgeBorder: Color,
 )
 
 private fun resolvePipBoyRowFill(
@@ -267,6 +270,18 @@ fun resolvePipBoyRuntimeContrastTokens(
         backgrounds = chromeSurfaces,
         minRatio = chromeFloor,
     )
+    val invertedBadgeFill = primaryContainer
+    val invertedBadgeContent = ColorContrast.bestOnColor(
+        container = invertedBadgeFill,
+        preferred = colorScheme.onPrimaryContainer.copy(alpha = 1f),
+        alternate = onSurface,
+        minRatio = textFloor,
+    )
+    val invertedBadgeBorder = ColorContrast.ensureMinContrast(
+        fg = colorScheme.onPrimary.copy(alpha = 1f),
+        bg = primary,
+        minRatio = chromeFloor,
+    )
 
     return PipBoyRuntimeContrastTokens(
         incomingRowBorder = incomingRowBorder,
@@ -289,6 +304,9 @@ fun resolvePipBoyRuntimeContrastTokens(
         sectionDivider = sectionDivider,
         telemetryIdleBar = telemetryIdleBar,
         badgeBorder = badgeBorder,
+        invertedBadgeFill = invertedBadgeFill,
+        invertedBadgeContent = invertedBadgeContent,
+        invertedBadgeBorder = invertedBadgeBorder,
     )
 }
 

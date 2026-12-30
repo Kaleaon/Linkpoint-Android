@@ -39,10 +39,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.NavigationLayoutPreset
@@ -67,6 +70,8 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsNavigationLayoutPanelComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -1237,6 +1242,252 @@ class SettingsNavigationLayoutPanelComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("settings_nav_layout_move_up_groups").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_groups").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("settings_nav_layout_row_groups").assertIsFocused()
+    }
+
+    @Test
+    fun focusedResetHandsOffFocusToDefaultPresetChipWhenResetDisables() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+        host.applyNavigationLayoutPreset(NavigationLayoutPreset.SOCIAL)
+
+        setPanelContent(host)
+
+        val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
+        val _ = resetButton.performScrollTo()
+        val _ = resetButton.assertIsEnabled()
+        val _ = resetButton.requestFocus().assertIsFocused()
+
+        val _ = resetButton.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(NavigationLayoutSettings.DEFAULT, host.navigationLayoutSettings.value)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_reset").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_preset_default").assertIsFocused()
+    }
+
+    @Test
+    fun unfocusedTouchTapOnResetDoesNotStealFocus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+        host.applyNavigationLayoutPreset(NavigationLayoutPreset.SOCIAL)
+
+        setPanelContent(host)
+
+        val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
+        val _ = resetButton.performScrollTo()
+        val _ = resetButton.assertIsEnabled()
+        val _ = resetButton.assertIsNotFocused()
+
+        val _ = resetButton.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(NavigationLayoutSettings.DEFAULT, host.navigationLayoutSettings.value)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_reset").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_preset_default").assertIsNotFocused()
+        val firstKey = NavigationLayoutSettings.DEFAULT.destinationOrder.first()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_move_down_$firstKey").assertIsNotFocused()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_swap_$firstKey").assertIsNotFocused()
+    }
+
+    @Test
+    fun focusedResetWhenButtonStaysEnabledDoesNotStealFocus() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        NavigationLayoutEditorContent(
+                            settings = NavigationLayoutPreset.SOCIAL.toSettings(),
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            onSwap = { _, _ -> },
+                            onToggleHidden = {},
+                            onSelectCompactSlots = {},
+                            onSelectPreset = {},
+                            onReset = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
+        val _ = resetButton.performScrollTo()
+        val _ = resetButton.assertIsEnabled()
+        val _ = resetButton.requestFocus().assertIsFocused()
+
+        val _ = resetButton.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_reset").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_preset_default").assertIsNotFocused()
+    }
+
+    @Test
+    fun focusedResetWithNullSnackbarHostHandsOffFocusSafely() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.resetNavigationLayoutSettings()
+        host.applyNavigationLayoutPreset(NavigationLayoutPreset.EXPLORER)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        SettingsNavigationLayoutPanel(
+                            host = host,
+                            accentColor = Color(0xFF3399FF),
+                            collapsible = true,
+                            expanded = true,
+                            onToggleExpanded = {},
+                            collapseToggleTestTag = "settings_nav_layout_header",
+                            chromeMode = RenderedNavChromeMode.COMPACT_BAR,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val resetButton = composeRule.onNodeWithTag("settings_nav_layout_reset")
+        val _ = resetButton.performScrollTo()
+        val _ = resetButton.assertIsEnabled()
+        val _ = resetButton.requestFocus().assertIsFocused()
+
+        val _ = resetButton.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(NavigationLayoutSettings.DEFAULT, host.navigationLayoutSettings.value)
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_reset").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("settings_nav_layout_preset_default").assertIsFocused()
+    }
+
+    @Test
+    fun highFontScaleCompactDestinationRowWrapsTextWithoutClipping48dpActions() {
+        var fontScale by mutableStateOf(1.75f)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val scaledDensity = Density(density = baseDensity.density, fontScale = fontScale)
+            CompositionLocalProvider(LocalDensity provides scaledDensity) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        NavigationLayoutDestinationRow(
+                            key = NavigationLayoutSettings.KEY_GROUPS,
+                            index = 1,
+                            totalCount = 4,
+                            destination = NavDestination.GROUPS,
+                            destinationLabel = "Groups & Communities Directory",
+                            isHidden = false,
+                            isProtected = false,
+                            chromeMode = RenderedNavChromeMode.COMPACT_BAR,
+                            isInActivePreview = true,
+                            isInWideRail = true,
+                            isSwapSource = true,
+                            pendingSwapSourceLabel = null,
+                            inlineFeedback = null,
+                            onMoveUp = {},
+                            onMoveDown = {},
+                            onSwapClick = {},
+                            onToggleHidden = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.75f, 2.0f)) {
+            fontScale = scale
+            composeRule.waitForIdle()
+
+            val titleLayouts = mutableListOf<TextLayoutResult>()
+            val _ = composeRule.onNodeWithText("2. Groups & Communities Directory")
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                    val _ = action(titleLayouts)
+                }
+            assertTrue(
+                "Title must produce a TextLayoutResult at fontScale=$scale",
+                titleLayouts.isNotEmpty(),
+            )
+            val titleLayout = titleLayouts.first()
+            assertEquals(
+                "Title must allow 2 lines at fontScale=$scale",
+                2,
+                titleLayout.layoutInput.maxLines,
+            )
+            assertTrue(
+                "Title must enable softWrap at fontScale=$scale",
+                titleLayout.layoutInput.softWrap,
+            )
+            assertEquals(
+                "Title must use ellipsis overflow at fontScale=$scale",
+                TextOverflow.Ellipsis,
+                titleLayout.layoutInput.overflow,
+            )
+
+            val statusNode = composeRule.onNodeWithTag("settings_nav_layout_status_groups")
+            val statusLayouts = mutableListOf<TextLayoutResult>()
+            val _ = statusNode.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                val _ = action(statusLayouts)
+            }
+            assertTrue(
+                "Status text must produce a TextLayoutResult at fontScale=$scale",
+                statusLayouts.isNotEmpty(),
+            )
+            val statusLayout = statusLayouts.first()
+            assertEquals(
+                "Status text must allow 2 lines at fontScale=$scale",
+                2,
+                statusLayout.layoutInput.maxLines,
+            )
+            assertTrue(
+                "Status text must enable softWrap at fontScale=$scale",
+                statusLayout.layoutInput.softWrap,
+            )
+            assertEquals(
+                "Status text must use ellipsis overflow at fontScale=$scale",
+                TextOverflow.Ellipsis,
+                statusLayout.layoutInput.overflow,
+            )
+
+            val rowBounds = composeRule.onNodeWithTag("settings_nav_layout_row_groups")
+                .fetchSemanticsNode()
+                .boundsInRoot
+            val statusBounds = statusNode.fetchSemanticsNode().boundsInRoot
+
+            val actionTags = listOf(
+                "settings_nav_layout_move_up_groups",
+                "settings_nav_layout_move_down_groups",
+                "settings_nav_layout_swap_groups",
+                "settings_nav_layout_visibility_groups",
+            )
+            for (tag in actionTags) {
+                val button = composeRule.onNodeWithTag(tag)
+                val _ = button.assertIsDisplayed()
+                val _ = button.assertWidthIsAtLeast(48.dp)
+                val _ = button.assertHeightIsAtLeast(48.dp)
+                val buttonBounds = button.fetchSemanticsNode().boundsInRoot
+                assertTrue(
+                    "Action $tag must sit below wrapped status text at fontScale=$scale (buttonTop=${buttonBounds.top}, statusBottom=${statusBounds.bottom})",
+                    buttonBounds.top >= statusBounds.bottom - 1f,
+                )
+                assertTrue(
+                    "Action $tag must not be clipped by row bounds at fontScale=$scale (button=$buttonBounds, row=$rowBounds)",
+                    buttonBounds.left >= rowBounds.left - 1f &&
+                        buttonBounds.right <= rowBounds.right + 1f &&
+                        buttonBounds.bottom <= rowBounds.bottom + 1f,
+                )
+            }
+        }
     }
 
     private fun setPanelContent(

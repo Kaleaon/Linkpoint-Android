@@ -302,7 +302,7 @@ object ParcelBudgetAggregator {
                 ?: inspectInfo?.name?.takeIf { it.isNotBlank() }
                 ?: scriptEntry?.name?.takeIf { it.isNotBlank() }
                 ?: obj.text?.lineSequence()?.firstOrNull()?.take(48)?.takeIf { it.isNotBlank() }
-                ?: "Object #${obj.localId}"
+                ?: ""
 
             val costData = obj.costData
             val landImpact = costData?.landImpact

@@ -58,6 +58,11 @@ object FilamentRenderPolicy {
 
     /** Conservative cap on additive crepuscular god-ray intensity in Filament so it cannot wash out the screen. */
     const val MAX_FILAMENT_GOD_RAYS_STRENGTH: Float = 0.45f
+    const val MIN_GOD_RAYS_SAMPLE_COUNT: Int = 4
+    const val MAX_GOD_RAYS_SAMPLE_COUNT: Int = 16
+    const val GOD_RAYS_SAMPLES_HIGH: Int = 12
+    const val GOD_RAYS_SAMPLES_MEDIUM: Int = 8
+    const val GOD_RAYS_SAMPLES_LOW: Int = 6
 
     /** Standard / thermally-throttled DoF gather ring count (3 rings = 5x5 mobile kernel). */
     const val DOF_STANDARD_RING_COUNT: Int = 3
@@ -215,6 +220,32 @@ object FilamentRenderPolicy {
     ): EepCameraExposureBounds = resolveEepCameraExposureBounds(sky, CinematicLook.hasPhototoolsExposureOverride(look))
 
     /**
+     * Resolve whether dynamic Adaptive Exposure is permitted for the active user preference,
+     * backend ES 3.0+ capability, power/thermal guards, [RenderTierPolicy.capOptionalPostFx]
+     * ceiling, and adaptive frame governor optional post-FX allowance.
+     *
+     * Shared across `GraphicsControlCapabilities`, Filament (`WorldRendererEnvironmentDelegate`),
+     * and OpenGL ES (`GlesWorldRendererSceneSync`, `GlesWorldRendererFramePass`) so UI controls
+     * and both render backends never drift under Battery Saver, thermal throttling, constrained
+     * device tiers, ES 2.0-only contexts, or governor pressure.
+     */
+    fun resolveAdaptiveExposureEnabled(
+        requestedEnabled: Boolean = true,
+        es3Supported: Boolean = true,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        capOptionalPostFx: Boolean = false,
+        allowOptionalPostFx: Boolean = true,
+    ): Boolean = resolveAdaptiveExposureEnabledImpl(
+        requestedEnabled = requestedEnabled,
+        es3Supported = es3Supported,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        capOptionalPostFx = capOptionalPostFx,
+        allowOptionalPostFx = allowOptionalPostFx,
+    )
+
+    /**
      * Resolve Filament `Camera.setExposure(aperture, shutterSpeed, sensitivity)` parameters for
      * dynamic adaptive exposure and optional EEP v2 exposure bounds without mutating
      * [ResolvedCinematicGrade].
@@ -304,18 +335,25 @@ object FilamentRenderPolicy {
 
     /**
      * Resolve Filament 1.81 `View.VignetteOptions` with finite clamped [midPoint], [roundness],
-     * and [feather] (`>= 0.05f` to prevent hard-edge artifacts) and opaque black border color.
+     * and [feather] (`>= 0.05f` to prevent hard-edge artifacts) and opaque black border color,
+     * gated by [deviceTier], [capOptionalPostFx], and [powerPolicy].
      */
     fun resolveVignette(
         enabled: Boolean,
         midPoint: Float = DEFAULT_VIGNETTE_MID_POINT,
         roundness: Float = DEFAULT_VIGNETTE_ROUNDNESS,
         feather: Float = DEFAULT_VIGNETTE_FEATHER,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        capOptionalPostFx: Boolean = false,
+        powerPolicy: FilamentPowerLoadPolicy = FilamentPowerLoadPolicy(),
     ): FilamentVignettePlan = resolveVignetteImpl(
         enabled = enabled,
         midPoint = midPoint,
         roundness = roundness,
         feather = feather,
+        deviceTier = deviceTier,
+        capOptionalPostFx = capOptionalPostFx,
+        powerPolicy = powerPolicy,
     )
 
     /**
@@ -605,6 +643,25 @@ object FilamentRenderPolicy {
         showSky = showSky,
         filter = filter,
         capOptionalPostFx = capOptionalPostFx,
+    )
+
+    /**
+     * Adaptive depth-raymarch tap count for crepuscular god rays scaled by [DeviceTier], thermal
+     * pressure (`PRE_THROTTLE` / `THROTTLED`), and [OffscreenPassBudgetTier]:
+     * - `12` taps on `HIGH_END` under normal thermal headroom and `FULL` budget;
+     * - `8` taps on `STANDARD`, `PRE_THROTTLE`, or `BALANCED` budget;
+     * - `6` taps under `THROTTLED`, `CONSERVE`, or `CONSTRAINED`.
+     */
+    fun resolveGodRaysSampleCount(
+        deviceTier: DeviceTier,
+        thermalPreThrottle: Boolean = false,
+        thermalThrottled: Boolean = false,
+        budgetTier: OffscreenPassBudgetTier = OffscreenPassBudgetTier.FULL,
+    ): Int = resolveGodRaysSampleCountImpl(
+        deviceTier = deviceTier,
+        thermalPreThrottle = thermalPreThrottle,
+        thermalThrottled = thermalThrottled,
+        budgetTier = budgetTier,
     )
 
     /** Bounded Filament sky-aurora strength respecting live diagnostic toggles. */

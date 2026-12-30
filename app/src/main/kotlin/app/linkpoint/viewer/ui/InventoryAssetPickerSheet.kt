@@ -369,8 +369,7 @@ internal fun InventoryAssetPickerSheet(
             if (visible.folders.isEmpty() && visible.items.isEmpty() && !fetchState.isLoading && activeFolderLoadError == null) {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLow,
-                    shape = MaterialTheme.shapes.small,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                    shape = LocalLinkpointLook.current.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -388,8 +387,7 @@ internal fun InventoryAssetPickerSheet(
                             currentFolderId = folder.id
                         },
                         containerColor = cs.surfaceContainerLow,
-                        shape = MaterialTheme.shapes.small,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                        shape = LocalLinkpointLook.current.tileShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
@@ -429,8 +427,7 @@ internal fun InventoryAssetPickerSheet(
                                 onDismiss()
                             },
                             containerColor = cs.surfaceContainerHigh,
-                            shape = MaterialTheme.shapes.small,
-                            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
+                            shape = LocalLinkpointLook.current.tileShape,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)

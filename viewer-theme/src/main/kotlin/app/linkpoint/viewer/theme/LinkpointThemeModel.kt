@@ -498,6 +498,7 @@ private data class ResolvedThemeSurfaces(
     val surfHighest: Color,
     val surfDim: Color,
     val surfBright: Color,
+    val surfVariant: Color,
     val panelSurfaces: List<Color>,
     val textSurfaces: List<Color>,
     val borderSurfaces: List<Color>,
@@ -663,14 +664,26 @@ private fun resolveThemeSurfaces(
         effectiveLight,
         highContrast,
     )
-
-    val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
-    val borderSurfaces = if (highContrast) {
-        listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
+    val colorSchemeOverrides = if (!forceVoid) palette.colorScheme else null
+    // Decoupled from surfaceContainerHigh (surfHigh) so recessed track/chip surfaces
+    // never collapse to 1.00:1 against elevated panels.
+    val synthesizedSurfVariant = if (effectiveLight) {
+        ColorContrast.blend(surf, Color.White, 0.45f)
     } else {
-        listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+        ColorContrast.blend(bg, surf, 0.45f)
     }
-    val mutedSurfaces = listOf(bg, surf, surfLowest, surfLow, surfDefault, surf2, surfHighest, surfBright, surfDim)
+    val surfVariant = colorSchemeOverrides?.surfaceVariant
+        ?.let { clampHighContrastSurface(Color(it), effectiveLight, highContrast) }
+        ?.takeUnless { it == surfHigh }
+        ?: synthesizedSurfVariant
+
+    val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim, surfVariant)
+    val borderSurfaces = if (highContrast) {
+        listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim, surfVariant)
+    } else {
+        listOf(bg, surf, surf2, surfHighest, surfBright, surfDim, surfVariant)
+    }
+    val mutedSurfaces = listOf(bg, surf, surfLowest, surfLow, surfDefault, surf2, surfHighest, surfBright, surfDim, surfVariant)
 
     return ResolvedThemeSurfaces(
         forceVoid = forceVoid,
@@ -687,6 +700,7 @@ private fun resolveThemeSurfaces(
         surfHighest = surfHighest,
         surfDim = surfDim,
         surfBright = surfBright,
+        surfVariant = surfVariant,
         panelSurfaces = panelSurfaces,
         textSurfaces = textSurfaces,
         borderSurfaces = borderSurfaces,
@@ -835,17 +849,7 @@ fun buildLinkpointColorScheme(
         ColorContrast.ensureMinContrastAgainstAll(Color(rawOutlineArgb), outlineSurfaces, outlineFloor)
     } ?: ink2
 
-    // Decoupled from surfaceContainerHigh (rawSurf2) so recessed track/chip surfaces
-    // never collapse to 1.00:1 against elevated panels.
-    val synthesizedSurfVariant = if (effectiveLight) {
-        ColorContrast.blend(rawSurf, Color.White, 0.45f)
-    } else {
-        ColorContrast.blend(rawBg, rawSurf, 0.45f)
-    }
-    val surfVariant = colorSchemeOverrides?.surfaceVariant
-        ?.let { clampHighContrastSurface(Color(it), effectiveLight, highContrast) }
-        ?.takeUnless { it == surfaces.surfHigh }
-        ?: synthesizedSurfVariant
+    val surfVariant = surfaces.surfVariant
 
     val inverseSurface = ink
     val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
@@ -995,7 +999,7 @@ fun buildLinkpointExtraColors(
     }
     val trackOutline = ColorContrast.ensureMinContrastAgainstAll(
         fg = rawOutv,
-        backgrounds = listOf(bg, surf, surf2, trackFill, hudScrim),
+        backgrounds = listOf(bg, surf, surf2, surfaces.surfHighest, trackFill, hudScrim),
         minRatio = panelChromeFloor,
     )
     val reticleHalo = ColorContrast.bestOnColor(
@@ -1137,14 +1141,30 @@ private fun resolveDynamicThemeSurfaces(
         effectiveLight,
         highContrast,
     )
-
-    val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
-    val borderSurfaces = if (highContrast) {
-        listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
+    // Decoupled from surfaceContainerHigh (surfHigh) so recessed track/chip surfaces
+    // never collapse to 1.00:1 against elevated panels.
+    val synthesizedSurfVariant = if (effectiveLight) {
+        ColorContrast.blend(surf, Color.White, 0.45f)
     } else {
-        listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+        ColorContrast.blend(bg, surf, 0.45f)
     }
-    val mutedSurfaces = listOf(bg, surf, surfLowest, surfLow, surfDefault, surf2, surfHighest, surfBright, surfDim)
+    val surfVariant = if (forceVoid) {
+        synthesizedSurfVariant
+    } else {
+        clampHighContrastSurface(
+            dynamicScheme.surfaceVariant.copy(alpha = 1f),
+            effectiveLight,
+            highContrast,
+        ).takeUnless { it == surfHigh } ?: synthesizedSurfVariant
+    }
+
+    val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim, surfVariant)
+    val borderSurfaces = if (highContrast) {
+        listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim, surfVariant)
+    } else {
+        listOf(bg, surf, surf2, surfHighest, surfBright, surfDim, surfVariant)
+    }
+    val mutedSurfaces = listOf(bg, surf, surfLowest, surfLow, surfDefault, surf2, surfHighest, surfBright, surfDim, surfVariant)
 
     return ResolvedThemeSurfaces(
         forceVoid = forceVoid,
@@ -1161,6 +1181,7 @@ private fun resolveDynamicThemeSurfaces(
         surfHighest = surfHighest,
         surfDim = surfDim,
         surfBright = surfBright,
+        surfVariant = surfVariant,
         panelSurfaces = panelSurfaces,
         textSurfaces = textSurfaces,
         borderSurfaces = borderSurfaces,
@@ -1374,22 +1395,7 @@ fun buildLinkpointColorScheme(
         )
     }
 
-    // Decoupled from surfaceContainerHigh (rawSurf2) so recessed track/chip surfaces
-    // never collapse to 1.00:1 against elevated panels.
-    val synthesizedSurfVariant = if (effectiveLight) {
-        ColorContrast.blend(rawSurf, Color.White, 0.45f)
-    } else {
-        ColorContrast.blend(rawBg, rawSurf, 0.45f)
-    }
-    val surfVariant = if (forceVoid) {
-        synthesizedSurfVariant
-    } else {
-        clampHighContrastSurface(
-            dynamicScheme.surfaceVariant.copy(alpha = 1f),
-            effectiveLight,
-            highContrast,
-        ).takeUnless { it == surfaces.surfHigh } ?: synthesizedSurfVariant
-    }
+    val surfVariant = surfaces.surfVariant
 
     val inverseSurface = ink
     val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
@@ -1570,7 +1576,7 @@ fun buildLinkpointExtraColors(
     }
     val trackOutline = ColorContrast.ensureMinContrastAgainstAll(
         fg = rawOutv,
-        backgrounds = listOf(bg, surf, surf2, trackFill, hudScrim),
+        backgrounds = listOf(bg, surf, surf2, surfaces.surfHighest, trackFill, hudScrim),
         minRatio = panelChromeFloor,
     )
     val reticleHalo = ColorContrast.bestOnColor(

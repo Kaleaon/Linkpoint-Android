@@ -194,7 +194,6 @@ internal fun EstatePathfindingTabContent(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()
@@ -326,7 +325,6 @@ internal fun EstatePathfindingTabContent(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus()
@@ -357,7 +355,6 @@ internal fun EstatePathfindingTabContent(
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainer,
-                    borderColor = cs.outlineVariant,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("pathfinding_terrain_walkability_bar"),
@@ -411,7 +408,6 @@ internal fun EstatePathfindingTabContent(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .linkpointPoliteStatus()
@@ -796,7 +792,6 @@ private fun PathfindingLinksetCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("pathfinding_linkset_card_${linkset.objectId}"),
@@ -894,7 +889,6 @@ private fun PathfindingCharacterCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("pathfinding_character_card_${character.objectId}"),

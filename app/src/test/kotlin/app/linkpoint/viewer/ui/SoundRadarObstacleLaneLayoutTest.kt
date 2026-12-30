@@ -733,4 +733,381 @@ class SoundRadarObstacleLaneLayoutTest {
             tabletopObstacle != null && tabletopObstacle.top <= 440f && tabletopObstacle.bottom >= 460f && tabletopObstacle.width == 720f,
         )
     }
+
+    @Test
+    fun defaultSlotHopItineraryObstaclePreventsRingOverlapOnLandscapeAndPortraitViewports() {
+        data class ViewportCase(
+            val label: String,
+            val widthDp: Float,
+            val heightDp: Float,
+            val hopSizeDp: Pair<Float, Float>,
+        )
+
+        val cases = listOf(
+            ViewportCase("844x390dp landscape measured", 844f, 390f, 320f to 48f),
+            ViewportCase("411x891dp portrait measured", 411f, 891f, 300f to 52f),
+            ViewportCase("411x891dp portrait frame-0 fallback", 411f, 891f, 0f to 0f),
+        )
+
+        for (case in cases) {
+            val hudTopClearance = HUD_MIN_TOP_BAR_HEIGHT.value + 8f
+            val stackedBottomClearance = HUD_MIN_BOTTOM_BAR_HEIGHT.value + 12f
+            val isCompactPhone = case.widthDp < 600f
+            val minimapClearance = computeMinimapAndBannerClearance(
+                viewportWidthDp = case.widthDp.dp,
+                viewportMaxHeightDp = case.heightDp.dp,
+                hudTopClearance = hudTopClearance.dp,
+                hudBottomClearance = stackedBottomClearance.dp,
+                measuredBannerHeight = 0.dp,
+                isCompactPhone = isCompactPhone,
+                bannerActive = false,
+                camFlyOnTrailingEdge = true,
+                measuredActionClusterHeight = 120.dp,
+                measuredMovementPadHeight = 120.dp,
+                isNarrowActionStack = isCompactPhone,
+                useDpad = false,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameterDp = computeJoystickDiameter(case.widthDp.dp, case.heightDp.dp),
+                zenMode = false,
+                imeVisible = false,
+                minimapScale = 1f,
+                extraHorizontalInsetDp = 0.dp,
+                minimapVisible = true,
+                minimapPanned = false,
+                anyBottomSheetExpanded = false,
+                trailingDrawerClearance = 0.dp,
+                hopItineraryInDefaultSlot = true,
+                measuredHopItineraryHeight = case.hopSizeDp.second.dp,
+            )
+            val expectedHopW = case.hopSizeDp.first.takeIf { it > 0f }
+                ?: minimapClearance.topBannerLayout.maxWidthDp.value
+            val expectedHopH = case.hopSizeDp.second.takeIf { it > 0f }
+                ?: HUD_MIN_TOP_BANNER_HEIGHT.value
+            val expectedHopRect = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
+                viewportWidthDp = case.widthDp,
+                viewportHeightDp = case.heightDp,
+                clusterWidthDp = expectedHopW,
+                clusterHeightDp = expectedHopH,
+                hudTopClearanceDp = hudTopClearance,
+                activeTopBanner = false,
+                measuredBannerHeightDp = 0f,
+                topBannerLayout = minimapClearance.topBannerLayout,
+            )
+
+            val obstacles = collectSoundRadarHudObstacles(
+                viewportWidthDp = case.widthDp,
+                viewportHeightDp = case.heightDp,
+                hopItineraryVisible = true,
+                hopItinerarySizeDp = case.hopSizeDp,
+                hudTopClearanceDp = hudTopClearance,
+                activeTopBanner = false,
+                measuredBannerHeightDp = 0f,
+                topBannerLayout = minimapClearance.topBannerLayout,
+            )
+            assertTrue("${case.label} must include default-slot HOP_ITINERARY obstacle", obstacles.contains(expectedHopRect))
+
+            val padStart = 8f
+            val overlayW = case.widthDp - 16f
+            val overlayH = case.heightDp - hudTopClearance - stackedBottomClearance
+            val layout = computeSoundRadarObstacleAwareLayout(
+                overlayWidthDp = overlayW,
+                overlayHeightDp = overlayH,
+                overlayOriginXdp = padStart,
+                overlayOriginYdp = hudTopClearance,
+                showRadarRing = true,
+                obstacleRects = obstacles,
+            )
+            assertTrue("${case.label} must apply positive ringTopInsetDp for HOP_ITINERARY", layout.ringTopInsetDp > 0f)
+            val ring = layout.ringBoundsLocal
+            assertNotNull("${case.label} must produce a radar ring", ring)
+            val ringViewport = HudRect(
+                left = ring!!.left + padStart,
+                top = ring.top + hudTopClearance,
+                right = ring.right + padStart,
+                bottom = ring.bottom + hudTopClearance,
+            )
+            assertFalse(
+                "${case.label} radar ring ($ringViewport) must not overlap HOP_ITINERARY ($expectedHopRect)",
+                ringViewport.overlaps(expectedHopRect),
+            )
+        }
+    }
+
+    @Test
+    fun inlineSubViewObstacleShrinksRadarRingOnTabletAndLiftedPortraitPhone() {
+        data class InlineCase(
+            val label: String,
+            val widthDp: Float,
+            val heightDp: Float,
+            val hudTopClearance: Float,
+            val stackedBottomClearance: Float,
+            val inlineRect: HudRect,
+        )
+
+        val cases = listOf(
+            InlineCase(
+                label = "1280x800dp tablet bottom-center inline strip",
+                widthDp = 1280f,
+                heightDp = 800f,
+                hudTopClearance = 66f,
+                stackedBottomClearance = 74f,
+                inlineRect = HudRect(left = 440f, top = 662f, right = 840f, bottom = 718f),
+            ),
+            InlineCase(
+                label = "411x891dp portrait phone lifted inline strip above Movement Pad",
+                widthDp = 411f,
+                heightDp = 891f,
+                hudTopClearance = 66f,
+                stackedBottomClearance = 78f,
+                // Sits well above overlayBottom - 8dp (813 - 8 = 805dp) to exercise lifted bottom-center inset handling.
+                inlineRect = HudRect(left = 24f, top = 601f, right = 387f, bottom = 657f),
+            ),
+        )
+
+        for (case in cases) {
+            val obstacles = collectSoundRadarHudObstacles(
+                viewportWidthDp = case.widthDp,
+                viewportHeightDp = case.heightDp,
+                inlineSubViewBounds = case.inlineRect,
+            )
+            assertTrue("${case.label} must include inlineSubViewBounds", obstacles.contains(case.inlineRect))
+
+            val padStart = 8f
+            val overlayW = case.widthDp - 16f
+            val overlayH = case.heightDp - case.hudTopClearance - case.stackedBottomClearance
+            val layout = computeSoundRadarObstacleAwareLayout(
+                overlayWidthDp = overlayW,
+                overlayHeightDp = overlayH,
+                overlayOriginXdp = padStart,
+                overlayOriginYdp = case.hudTopClearance,
+                showRadarRing = true,
+                obstacleRects = obstacles,
+            )
+            assertTrue("${case.label} must apply positive ringBottomInsetDp", layout.ringBottomInsetDp > 0f)
+            val ring = layout.ringBoundsLocal
+            assertNotNull("${case.label} must produce a radar ring", ring)
+            val ringViewport = HudRect(
+                left = ring!!.left + padStart,
+                top = ring.top + case.hudTopClearance,
+                right = ring.right + padStart,
+                bottom = ring.bottom + case.hudTopClearance,
+            )
+            assertFalse(
+                "${case.label} radar ring ($ringViewport) must not overlap inlineSubViewBounds (${case.inlineRect})",
+                ringViewport.overlaps(case.inlineRect),
+            )
+        }
+    }
+
+    @Test
+    fun defaultSlotVoiceCaptionsProtectedWhenFrameZeroOrDraggedAndClipsCleanlyWhenUnoffset() {
+        val widthDp = 411f
+        val heightDp = 891f
+        val hudTopClearance = 66f
+        val baseBottomClearance = 74f
+        val padStart = 8f
+        val overlayW = widthDp - 16f
+        val captionsBottomLayout = VoiceCaptionsBottomLayout(
+            bottomPaddingDp = baseBottomClearance.dp,
+            maxWidthDp = 395.dp,
+            startPaddingDp = 8.dp,
+            endPaddingDp = 8.dp,
+        )
+
+        // 1. Frame-0 unmeasured captions (size = 0x0, stackedBottomClearance does not include caption height yet).
+        val frameZeroObstacles = collectSoundRadarHudObstacles(
+            viewportWidthDp = widthDp,
+            viewportHeightDp = heightDp,
+            voiceCaptionsVisible = true,
+            voiceCaptionsSizeDp = 0f to 0f,
+            voiceCaptionsOffsetYDp = 0f,
+            voiceCaptionsBottomLayout = captionsBottomLayout,
+        )
+        assertEquals("Frame-0 voice captions must emit a fallback obstacle rect", 1, frameZeroObstacles.size)
+        val frameZeroRect = frameZeroObstacles.single()
+        val frameZeroLayout = computeSoundRadarObstacleAwareLayout(
+            overlayWidthDp = overlayW,
+            overlayHeightDp = heightDp - hudTopClearance - baseBottomClearance,
+            overlayOriginXdp = padStart,
+            overlayOriginYdp = hudTopClearance,
+            showRadarRing = true,
+            obstacleRects = frameZeroObstacles,
+        )
+        assertTrue("Frame-0 captions must shrink ringBottomInsetDp", frameZeroLayout.ringBottomInsetDp > 0f)
+        val frameZeroRing = frameZeroLayout.ringBoundsLocal!!
+        val frameZeroRingViewport = HudRect(
+            left = frameZeroRing.left + padStart,
+            top = frameZeroRing.top + hudTopClearance,
+            right = frameZeroRing.right + padStart,
+            bottom = frameZeroRing.bottom + hudTopClearance,
+        )
+        assertFalse(
+            "Radar ring ($frameZeroRingViewport) must not overlap frame-0 VOICE_CAPTIONS ($frameZeroRect)",
+            frameZeroRingViewport.overlaps(frameZeroRect),
+        )
+
+        // 2. Dragged upward captions (offsetY = -120dp; stackedHudBottomClearance drops back to baseBottomClearance).
+        val draggedObstacles = collectSoundRadarHudObstacles(
+            viewportWidthDp = widthDp,
+            viewportHeightDp = heightDp,
+            voiceCaptionsVisible = true,
+            voiceCaptionsSizeDp = 360f to 80f,
+            voiceCaptionsOffsetYDp = -120f,
+            voiceCaptionsBottomLayout = captionsBottomLayout,
+        )
+        assertEquals("Dragged voice captions must emit a shifted obstacle rect", 1, draggedObstacles.size)
+        val draggedRect = draggedObstacles.single()
+        val expectedDraggedTop = heightDp - baseBottomClearance - 80f - 120f
+        assertEquals(expectedDraggedTop, draggedRect.top, 0.5f)
+        assertEquals(expectedDraggedTop + 80f, draggedRect.bottom, 0.5f)
+        val draggedLayout = computeSoundRadarObstacleAwareLayout(
+            overlayWidthDp = overlayW,
+            overlayHeightDp = heightDp - hudTopClearance - baseBottomClearance,
+            overlayOriginXdp = padStart,
+            overlayOriginYdp = hudTopClearance,
+            showRadarRing = true,
+            obstacleRects = draggedObstacles,
+        )
+        assertTrue("Dragged captions must shrink ringBottomInsetDp", draggedLayout.ringBottomInsetDp > 0f)
+        val draggedRing = draggedLayout.ringBoundsLocal!!
+        val draggedRingViewport = HudRect(
+            left = draggedRing.left + padStart,
+            top = draggedRing.top + hudTopClearance,
+            right = draggedRing.right + padStart,
+            bottom = draggedRing.bottom + hudTopClearance,
+        )
+        assertFalse(
+            "Radar ring ($draggedRingViewport) must not overlap dragged VOICE_CAPTIONS ($draggedRect)",
+            draggedRingViewport.overlaps(draggedRect),
+        )
+
+        // 3. Unoffset measured captions already cleared by stackedHudBottomClearance clip outside overlay without double-shrinking.
+        val unoffsetObstacles = collectSoundRadarHudObstacles(
+            viewportWidthDp = widthDp,
+            viewportHeightDp = heightDp,
+            voiceCaptionsVisible = true,
+            voiceCaptionsSizeDp = 360f to 80f,
+            voiceCaptionsOffsetYDp = 0f,
+            voiceCaptionsBottomLayout = captionsBottomLayout,
+        )
+        val clearedStackedBottom = baseBottomClearance + 80f + HUD_SLOT_VERTICAL_GUTTER.value
+        val unoffsetLayout = computeSoundRadarObstacleAwareLayout(
+            overlayWidthDp = overlayW,
+            overlayHeightDp = heightDp - hudTopClearance - clearedStackedBottom,
+            overlayOriginXdp = padStart,
+            overlayOriginYdp = hudTopClearance,
+            showRadarRing = true,
+            obstacleRects = unoffsetObstacles,
+        )
+        assertEquals(
+            "Unoffset captions already below SoundRadarOverlay must not double-shrink ringBottomInsetDp",
+            0f,
+            unoffsetLayout.ringBottomInsetDp,
+            0.01f,
+        )
+    }
+
+    @Test
+    fun oneHandedModeCollectsMinimapPerfLagAndVoiceCaptionsToPreventEdgePillCollisions() {
+        val widthDp = 411f
+        val heightDp = 891f
+        val hudTopClearance = 66f
+        val stackedBottomClearance = 74f
+        val oneHanded = WorldHudSlotLayout.solveOneHandedSlots(
+            viewportWidthDp = widthDp,
+            viewportHeightDp = heightDp,
+            layoutSettings = HudOverlayLayoutSettings(oneHandedMode = OneHandedHudMode.RIGHT_THUMB),
+        )
+        assertNotNull("One-handed geometry must resolve on portrait phone", oneHanded)
+
+        val minimapRect = HudRect(left = 261f, top = 74f, right = 401f, bottom = 214f)
+        val perfLagSize = 156f to 64f
+        val perfLagTopOffset = 8f
+        val expectedPerfLagRect = WorldHudSlotLayout.computeDefaultClusterBounds(
+            clusterId = Hud2dClusterId.PERF_LAG,
+            viewportWidthDp = widthDp,
+            viewportHeightDp = heightDp,
+            clusterWidthDp = perfLagSize.first,
+            clusterHeightDp = perfLagSize.second,
+            perfLagTopOffsetDp = perfLagTopOffset,
+            perfLagEndPaddingDp = 8f,
+        )
+        val captionsBottomLayout = VoiceCaptionsBottomLayout(
+            bottomPaddingDp = 74.dp,
+            maxWidthDp = 395.dp,
+            startPaddingDp = 8.dp,
+            endPaddingDp = 8.dp,
+        )
+
+        val obstacles = collectSoundRadarHudObstacles(
+            viewportWidthDp = widthDp,
+            viewportHeightDp = heightDp,
+            effectiveOneHandedMode = OneHandedHudMode.RIGHT_THUMB,
+            minimapBounds = minimapRect,
+            movementPadVisible = true,
+            actionClusterVisible = true,
+            perfLagVisible = true,
+            perfLagSizeDp = perfLagSize,
+            perfLagTopOffsetDp = perfLagTopOffset,
+            perfLagEndPaddingDp = 8f,
+            oneHandedGeometry = oneHanded,
+            voiceCaptionsVisible = true,
+            voiceCaptionsSizeDp = 340f to 72f,
+            voiceCaptionsOffsetYDp = -96f,
+            voiceCaptionsBottomLayout = captionsBottomLayout,
+        )
+
+        assertTrue("One-handed obstacles must include MINIMAP", obstacles.contains(minimapRect))
+        assertTrue("One-handed obstacles must include PERF_LAG", obstacles.contains(expectedPerfLagRect))
+        assertTrue("One-handed obstacles must include Utility Rail", obstacles.contains(oneHanded!!.utilityRailBounds))
+        val expectedCaptionsTop = heightDp - 74f - 72f - 96f
+        val captionsRect = obstacles.firstOrNull {
+            kotlin.math.abs(it.top - expectedCaptionsTop) < 0.5f && kotlin.math.abs(it.height - 72f) < 0.5f
+        }
+        assertNotNull("One-handed obstacles must include dragged VOICE_CAPTIONS", captionsRect)
+
+        val padStart = 8f
+        val overlayW = widthDp - 16f
+        val overlayH = heightDp - hudTopClearance - stackedBottomClearance
+        val layout = computeSoundRadarObstacleAwareLayout(
+            overlayWidthDp = overlayW,
+            overlayHeightDp = overlayH,
+            overlayOriginXdp = padStart,
+            overlayOriginYdp = hudTopClearance,
+            showRadarRing = true,
+            obstacleRects = obstacles,
+        )
+
+        val leftPlaced = placeSoundRadarEdgePills(
+            requests = listOf(
+                SoundRadarPillLayoutRequest(0, minOf(150f, layout.leftEdgeMaxPillWidthDp), 44f, 12f),
+                SoundRadarPillLayoutRequest(1, minOf(150f, layout.leftEdgeMaxPillWidthDp), 44f, 120f),
+            ),
+            safeIntervals = layout.leftEdgeSafeIntervals,
+            isLeft = true,
+            overlayWidthDp = overlayW,
+        )
+        val rightPlaced = placeSoundRadarEdgePills(
+            requests = listOf(
+                SoundRadarPillLayoutRequest(0, minOf(150f, layout.rightEdgeMaxPillWidthDp), 44f, 40f),
+                SoundRadarPillLayoutRequest(1, minOf(150f, layout.rightEdgeMaxPillWidthDp), 44f, 160f),
+            ),
+            safeIntervals = layout.rightEdgeSafeIntervals,
+            isLeft = false,
+            overlayWidthDp = overlayW,
+        )
+        for (pill in leftPlaced + rightPlaced) {
+            val pillViewport = HudRect(
+                left = pill.boundsLocal.left + padStart,
+                top = pill.boundsLocal.top + hudTopClearance,
+                right = pill.boundsLocal.right + padStart,
+                bottom = pill.boundsLocal.bottom + hudTopClearance,
+            )
+            assertFalse("One-handed edge pill ($pillViewport) must not overlap MINIMAP ($minimapRect)", pillViewport.overlaps(minimapRect))
+            assertFalse("One-handed edge pill ($pillViewport) must not overlap PERF_LAG ($expectedPerfLagRect)", pillViewport.overlaps(expectedPerfLagRect))
+            assertFalse("One-handed edge pill ($pillViewport) must not overlap VOICE_CAPTIONS ($captionsRect)", pillViewport.overlaps(captionsRect!!))
+        }
+    }
 }

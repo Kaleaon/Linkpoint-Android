@@ -187,12 +187,12 @@ class HeadingSemanticsContractTest {
     fun systemSheetsAndCoreScreensExposeProgrammaticHeadings() {
         val systemDialogSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val containerFn = systemDialogSource
-            .substringAfter("private fun SystemDialogSheetContainer(")
-            .substringBefore("private fun RegionRestartSheetContent(")
+            .substringAfter("internal fun SystemDialogSheetContainer(")
+            .substringBefore("internal fun SystemDialogMetadataBox(")
         assertTrue(
-            "SystemDialogSheetContainer must attach linkpointHeading() to categoryLabel",
-            containerFn.contains("categoryLabel.uppercase(Locale.getDefault())") &&
-                containerFn.contains(".linkpointHeading()"),
+            "SystemDialogSheetContainer must delegate its categoryLabel heading to ThemedToolPanel",
+            containerFn.contains("ThemedToolPanel(") &&
+                containerFn.contains("title = categoryLabel"),
         )
         val regionRestartFn = systemDialogSource
             .substringAfter("private fun RegionRestartSheetContent(")

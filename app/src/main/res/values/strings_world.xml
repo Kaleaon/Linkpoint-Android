@@ -2228,6 +2228,8 @@
     <string name="world_build_studio_apply_texture_material">Apply Texture &amp; Material</string>
     <string name="world_build_studio_apply_transform">Apply Transform</string>
     <string name="world_build_studio_base_material_load_failed">Failed to load base material asset.</string>
+    <string name="world_build_studio_beam_off">Beam Off</string>
+    <string name="world_build_studio_beam_on">Beam On</string>
     <string name="world_build_studio_blank">Blank</string>
     <string name="world_build_studio_blank_texture_name">Blank Texture</string>
     <string name="world_build_studio_box_select">Box Select</string>
@@ -2340,6 +2342,7 @@
     <string name="world_build_studio_delink">Delink</string>
     <string name="world_build_studio_description">Description</string>
     <string name="world_build_studio_discard_body">You have unsaved object changes. Discard them and close the studio?</string>
+    <string name="world_build_studio_display_overlays_section_title">Display Overlays</string>
     <string name="world_build_studio_edit">Edit</string>
     <string name="world_build_studio_edit_linked">Edit linked</string>
     <string name="world_build_studio_edit_permissions">Edit Permissions</string>
@@ -2913,6 +2916,10 @@
     <string name="world_build_studio_shininess_low">Low</string>
     <string name="world_build_studio_shininess_medium">Medium</string>
     <string name="world_build_studio_shininess_none">None</string>
+    <string name="world_build_studio_show_hidden_selection_label">Show Hidden Selection</string>
+    <string name="world_build_studio_show_hidden_selection_summary">Draw selected object outlines through walls and geometry</string>
+    <string name="world_build_studio_show_light_radius_label">Show Light Radius for Selection</string>
+    <string name="world_build_studio_show_light_radius_summary">Preview 3D point-light reach around selected lights</string>
     <string name="world_build_studio_size_copied">Copied size</string>
     <string name="world_build_studio_size_lock_ratio_cd">Lock size aspect ratio</string>
     <string name="world_build_studio_size_lock_ratio_state_off">Unlocked</string>
@@ -4465,6 +4472,10 @@
     <string name="world_object_trait_particles">Particles</string>
     <string name="world_object_trait_root">Root</string>
     <string name="world_object_trait_shared_media">Shared Media</string>
+    <string name="world_object_updates_legend_full">Full</string>
+    <string name="world_object_updates_legend_kill">Kill</string>
+    <string name="world_object_updates_legend_material">Material</string>
+    <string name="world_object_updates_legend_terse">Terse</string>
     <string name="world_object_weights_download">Download</string>
     <string name="world_object_weights_error">Could not load object weights (%1$s).</string>
     <string name="world_object_weights_land_impact">Land Impact</string>
@@ -5239,6 +5250,10 @@
     <string name="world_quick_prefs_max_avatar_complexity_label">Max Avatar Complexity</string>
     <string name="world_quick_prefs_panel_title">Quick-Prefs</string>
     <string name="world_quick_prefs_parcel_section">Land &amp; Parcels</string>
+    <string name="world_quick_prefs_pointat_private_summary">Hide your selection beam from nearby residents</string>
+    <string name="world_quick_prefs_pointat_private_title">Don\'t send selection target hints</string>
+    <string name="world_quick_prefs_pointat_show_beam_summary">Display selection beams when editing objects</string>
+    <string name="world_quick_prefs_pointat_show_beam_title">Show selection beam</string>
     <string name="world_quick_prefs_presence_auto_response">Auto-Response</string>
     <string name="world_quick_prefs_privacy_section">Privacy</string>
     <string name="world_quick_prefs_privacy_shield_recording_summary">Active automatically while screen recording</string>
@@ -5447,6 +5462,8 @@
     <string name="world_shared_media_url_placeholder">Enter media URL</string>
     <string name="world_shared_media_video_cd">Shared media video player</string>
     <string name="world_shared_media_webview_cd">Shared media web page</string>
+    <string name="world_show_object_updates_summary">Flash rising 3D blips for terse, full, kill, and material updates</string>
+    <string name="world_show_object_updates_title">Show Object Updates</string>
     <string name="world_slider_milestone_cd">Milestone %1$s</string>
     <string name="world_snapshot_360_capturing">Capturing 6 cubemap faces…</string>
     <string name="world_snapshot_360_interrupted">360° capture interrupted</string>

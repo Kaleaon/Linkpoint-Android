@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -76,6 +77,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
@@ -99,6 +101,8 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -133,7 +137,9 @@ fun QuickPrefsDrawer(
     val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
     val glowOn by host.glowOn.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val controlCap = rememberGraphicsControlCapabilities(host)
+    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+    val controlCap = runtimePolicy.capabilities
+    val activeGovernorBudget = runtimePolicy.governorBudget
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val showHoverText by host.showHoverText.collectAsStateWithLifecycle()
     val avatarNameplateMode by host.avatarNameplateMode.collectAsStateWithLifecycle()
@@ -538,30 +544,119 @@ fun QuickPrefsDrawer(
                         QuickPrefsLayoutSettings.SECTION_GRAPHICS_PERF -> {
                             // Graphics & Performance Sliders (Draw Distance stays pinned; advanced controls collapse)
                             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
+                            val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+                                userDrawDistanceMeters = drawDistance,
+                                drawDistanceScale = activeGovernorBudget.drawDistanceScale,
+                            )
+                            val drawDistanceScaledDown = effectiveDrawDistance < drawDistance - 0.5f
+                            val drawDistanceBadgeLabel = controlCap.sliderGovernorBadgeKey(drawDistanceScaledDown)?.localizedLabel()
+                            val drawDistanceEffectiveLabel = if (drawDistanceBadgeLabel != null) {
+                                stringResource(
+                                    R.string.settings_graphics_slider_effective_value,
+                                    "${drawDistance.roundToInt()} m",
+                                    "${effectiveDrawDistance.roundToInt()} m",
+                                )
+                            } else {
+                                null
+                            }
                             ThemedLabeledSlider(
                                 label = stringResource(R.string.settings_graphics_draw_distance_label),
                                 value = drawDistance,
                                 onValueChange = { host.setDrawDistanceMeters(it) },
                                 valueRange = RenderSettingBounds.MIN_DRAW_DISTANCE_METERS..RenderSettingBounds.MAX_DRAW_DISTANCE_METERS,
                                 unit = SliderValueUnit.METERS,
-                                valueFormatter = { "${it.roundToInt()} m" },
+                                valueFormatter = { value ->
+                                    if (abs(value - drawDistance) < 0.5f && drawDistanceEffectiveLabel != null) {
+                                        drawDistanceEffectiveLabel
+                                    } else {
+                                        "${value.roundToInt()} m"
+                                    }
+                                },
+                                titleAccessory = drawDistanceBadgeLabel?.let { badgeLabel ->
+                                    {
+                                        BackendCapabilityBadge(
+                                            label = badgeLabel,
+                                            modifier = Modifier.testTag("quick_prefs_draw_distance_governor_badge"),
+                                            mergeSemantics = true,
+                                        )
+                                    }
+                                },
                                 sliderModifier = Modifier.testTag("quick_prefs_draw_distance"),
                             )
+                            val activeLocale = LocalConfiguration.current.locales.get(0)
+                                ?: LocaleFormatters.defaultLocale()
+                            val unlimitedArcLabel = stringResource(
+                                R.string.settings_graphics_max_non_impostor_avatars_unlimited,
+                            )
+                            val clampedMaxComplexity = RenderSettingBounds.clampMaxAvatarComplexity(maxComplexity)
+                            val effectiveMaxComplexity = controlCap.effectiveMaxAvatarComplexity(
+                                rawMaxAvatarComplexity = clampedMaxComplexity,
+                                avatarComplexityScale = runtimePolicy.governorBudget.avatarComplexityScale,
+                            )
+                            val maxComplexityCapped = controlCap.isMaxAvatarComplexityCapped(
+                                rawMaxAvatarComplexity = clampedMaxComplexity,
+                                effectiveMaxAvatarComplexity = effectiveMaxComplexity,
+                            )
+                            val maxComplexityBadgeLabel = controlCap.sliderGovernorBadgeKey(maxComplexityCapped)?.localizedLabel()
+                            val liveTargetFps = runtimePolicy.vsyncDecision.targetFps.roundToInt()
+                            val effectiveArcSummary = formatMaxAvatarComplexityCompactLabel(
+                                limit = effectiveMaxComplexity,
+                                unlimitedLabel = unlimitedArcLabel,
+                                locale = activeLocale,
+                            )
+                            val liveFpsSummary = stringResource(R.string.settings_graphics_fps_value, liveTargetFps)
                             ThemedAccordionSection(
                                 title = stringResource(R.string.world_quick_prefs_graphics_advanced_section),
                                 icon = LinkpointIcons.System.Sliders,
-                                summary = "${(maxComplexity / 1_000f).roundToInt()}k ARC · ${stringResource(frameRateCap.labelRes())}",
+                                summary = "$effectiveArcSummary · $liveFpsSummary",
                                 expanded = graphicsAdvancedExpanded,
                                 onToggle = { graphicsAdvancedExpanded = !graphicsAdvancedExpanded },
                                 modifier = Modifier.testTag("quick_prefs_accordion_graphics_advanced"),
                             ) {
+                                val effectiveComplexityReadout = if (maxComplexityCapped) {
+                                    stringResource(
+                                        R.string.settings_graphics_slider_effective_value,
+                                        formatMaxAvatarComplexityCompactLabel(
+                                            limit = clampedMaxComplexity,
+                                            unlimitedLabel = unlimitedArcLabel,
+                                            locale = activeLocale,
+                                        ),
+                                        effectiveArcSummary,
+                                    )
+                                } else {
+                                    null
+                                }
                                 ThemedLabeledSlider(
                                     label = stringResource(R.string.world_quick_prefs_max_avatar_complexity_label),
-                                    value = maxComplexity.toFloat(),
-                                    onValueChange = { host.setMaxAvatarComplexity((it / 5_000f).roundToInt() * 5_000) },
-                                    valueRange = 20_000f..350_000f,
+                                    value = maxAvatarComplexityToSliderValue(clampedMaxComplexity),
+                                    onValueChange = { incoming ->
+                                        val snapped = (incoming / MAX_AVATAR_COMPLEXITY_SLIDER_STEP).roundToInt() *
+                                            MAX_AVATAR_COMPLEXITY_SLIDER_STEP
+                                        host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(snapped))
+                                    },
+                                    valueRange = MAX_AVATAR_COMPLEXITY_SLIDER_MIN..MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
                                     unit = SliderValueUnit.INTEGER,
-                                    valueFormatter = { "${(it / 1_000f).roundToInt()}k ARC" },
+                                    valueFormatter = { sliderValue ->
+                                        val mapped = sliderValueToMaxAvatarComplexity(sliderValue)
+                                        if (mapped == clampedMaxComplexity && effectiveComplexityReadout != null) {
+                                            effectiveComplexityReadout
+                                        } else {
+                                            formatMaxAvatarComplexityCompactLabel(
+                                                limit = mapped,
+                                                unlimitedLabel = unlimitedArcLabel,
+                                                locale = activeLocale,
+                                            )
+                                        }
+                                    },
+                                    titleAccessory = maxComplexityBadgeLabel?.let { badgeLabel ->
+                                        {
+                                            BackendCapabilityBadge(
+                                                label = badgeLabel,
+                                                modifier = Modifier.testTag("quick_prefs_max_complexity_governor_badge"),
+                                                mergeSemantics = true,
+                                            )
+                                        }
+                                    },
                                     sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
                                 )
                                 ThemedCard(
@@ -627,13 +722,34 @@ fun QuickPrefsDrawer(
                                     onCheckedChange = host::setPocketModeEnabled,
                                     modifier = Modifier.testTag("quick_prefs_pocket_mode"),
                                 )
+                                val batterySaverBadgeLabel = controlCap.batterySaverBadgeKey?.localizedLabel()
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.world_quick_prefs_battery_saver_30fps),
-                                    checked = batterySaver,
+                                    summary = batterySaverQuickPrefsSummaryText(
+                                        controlCap.batterySaverSummaryKey(batterySaver),
+                                    ),
+                                    checked = controlCap.effectiveBatterySaverChecked(batterySaver),
+                                    enabled = controlCap.isBatterySaverControlEnabled,
                                     onCheckedChange = host::setBatterySaverEnabled,
+                                    titleAccessory = batterySaverBadgeLabel?.let { badgeLabel ->
+                                        { BackendCapabilityBadge(badgeLabel) }
+                                    },
                                     modifier = Modifier.testTag("quick_prefs_battery_saver"),
                                 )
-                                ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
+                                val frameRateCapBadgeLabel = runtimePolicy.frameRateCapBadgeKey?.localizedLabel()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                                ) {
+                                    ThemedSectionTitle(
+                                        title = stringResource(R.string.frame_rate_cap_title),
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    frameRateCapBadgeLabel?.let { badgeLabel ->
+                                        BackendCapabilityBadge(badgeLabel)
+                                    }
+                                }
                                 val frameRateCapEntries = FrameRateCap.entries.map { cap ->
                                     SubViewEntry(
                                         id = cap.key,
@@ -649,6 +765,16 @@ fun QuickPrefsDrawer(
                                     compact = true,
                                     hideOnLcars = false,
                                     testTagProvider = { entry -> "quick_prefs_frame_rate_cap_${entry.id}" },
+                                )
+                                Text(
+                                    text = formatVSyncLiveTargetCompactText(
+                                        decision = runtimePolicy.vsyncDecision,
+                                        displayTelemetry = runtimePolicy.displayTelemetry,
+                                        thermalProtectionActive = controlCap.thermalProtectionActive,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("quick_prefs_frame_rate_cap_live_summary"),
                                 )
                             }
                         }
@@ -876,6 +1002,7 @@ fun QuickPrefsDrawer(
                                 } +
                                     (if (renderDebugFilter.showWireframe) 1 else 0) +
                                     (if (renderDebugFilter.showPhysicsShapes) 1 else 0) +
+                                    (if (renderDebugFilter.showObjectUpdates) 1 else 0) +
                                     (if (renderDebugFilter.highlightTransparent) 1 else 0) +
                                     renderDebugFilter.activeRenderMetadataCount
                                 ThemedAccordionSection(
@@ -912,6 +1039,18 @@ fun QuickPrefsDrawer(
                                             unit = SliderValueUnit.METERS,
                                             valueFormatter = { "${it.roundToInt()} m" },
                                             sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
+                                        )
+                                    }
+                                    ThemedSwitchRow(
+                                        title = stringResource(R.string.world_show_object_updates_title),
+                                        summary = stringResource(R.string.world_show_object_updates_summary),
+                                        checked = renderDebugFilter.showObjectUpdates,
+                                        onCheckedChange = host::setShowObjectUpdates,
+                                        modifier = Modifier.testTag("quick_prefs_show_object_updates"),
+                                    )
+                                    if (renderDebugFilter.showObjectUpdates) {
+                                        ObjectUpdatesLegendRow(
+                                            modifier = Modifier.testTag("quick_prefs_object_updates_legend"),
                                         )
                                     }
                                     ThemedSwitchRow(
@@ -1257,7 +1396,23 @@ private fun QuickPrefsLookAtPrivacySection(host: ViewerHost) {
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
     val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
+    val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
+    val privatePointAtTarget by host.privatePointAtTarget.collectAsStateWithLifecycle()
 
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_pointat_show_beam_title),
+        summary = stringResource(R.string.world_quick_prefs_pointat_show_beam_summary),
+        checked = showSelectionBeam,
+        onCheckedChange = host::setShowSelectionBeam,
+        modifier = Modifier.testTag("quick_prefs_pointat_show_beam"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(R.string.world_quick_prefs_pointat_private_title),
+        summary = stringResource(R.string.world_quick_prefs_pointat_private_summary),
+        checked = privatePointAtTarget,
+        onCheckedChange = host::setPrivatePointAtTarget,
+        modifier = Modifier.testTag("quick_prefs_pointat_private"),
+    )
     ThemedSwitchRow(
         title = stringResource(R.string.world_quick_prefs_lookat_hide_others_title),
         summary = stringResource(R.string.world_quick_prefs_lookat_hide_others_summary),

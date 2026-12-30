@@ -38,6 +38,13 @@ internal fun ViewerHost.canSendImToImpl(targetId: UUID?, targetName: String? = n
     return RlvaImGate.canSendIm(session.rlva, targetId = targetId, targetName = resolvedName)
 }
 
+internal fun ViewerHost.canStartImToImpl(targetId: UUID?, targetName: String? = null): Boolean {
+    if (!rlvaEnabled.value) return true
+    val resolvedName = targetName?.takeIf { it.isNotBlank() }
+        ?: targetId?.let { session.knownName(it) }
+    return RlvaImGate.canStartIm(session.rlva, targetId = targetId, targetName = resolvedName)
+}
+
 internal fun ViewerHost.enqueuePrivateImImpl(
     peerId: UUID,
     text: String,

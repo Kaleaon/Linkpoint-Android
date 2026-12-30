@@ -103,6 +103,8 @@ class ChatDisplayPrefsAndBackupTest {
         assertEquals(ChatFontSize.MEDIUM, prefs.chatFontSize)
         assertTrue(prefs.showChatTimestamps)
         assertFalse(prefs.showChatTimestampSeconds)
+        assertFalse(prefs.showImsInLocalChat)
+        assertFalse(prefs.showGroupChatInLocalChat)
 
         for (size in ChatFontSize.entries) {
             prefs.chatFontSize = size
@@ -112,10 +114,16 @@ class ChatDisplayPrefsAndBackupTest {
 
         prefs.showChatTimestamps = false
         prefs.showChatTimestampSeconds = true
+        prefs.showImsInLocalChat = true
+        prefs.showGroupChatInLocalChat = true
         assertEquals(false, backing.data[ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMPS])
         assertEquals(true, backing.data[ChatDisplayPrefs.KEY_SHOW_CHAT_TIMESTAMP_SECONDS])
+        assertEquals(true, backing.data[ChatDisplayPrefs.KEY_SHOW_IMS_IN_LOCAL_CHAT])
+        assertEquals(true, backing.data[ChatDisplayPrefs.KEY_SHOW_GROUP_CHAT_IN_LOCAL_CHAT])
         assertFalse(Prefs(backing).showChatTimestamps)
         assertTrue(Prefs(backing).showChatTimestampSeconds)
+        assertTrue(Prefs(backing).showImsInLocalChat)
+        assertTrue(Prefs(backing).showGroupChatInLocalChat)
     }
 
     @Test
@@ -148,6 +156,8 @@ class ChatDisplayPrefsAndBackupTest {
         sourcePrefs.chatFontSize = ChatFontSize.HUGE
         sourcePrefs.showChatTimestamps = false
         sourcePrefs.showChatTimestampSeconds = true
+        sourcePrefs.showImsInLocalChat = true
+        sourcePrefs.showGroupChatInLocalChat = true
 
         val document = sourcePrefs.exportSettingsBackup(
             appVersion = "test",
@@ -163,20 +173,26 @@ class ChatDisplayPrefsAndBackupTest {
         assertEquals(ChatFontSize.MEDIUM, targetPrefs.chatFontSize)
         assertTrue(targetPrefs.showChatTimestamps)
         assertFalse(targetPrefs.showChatTimestampSeconds)
+        assertFalse(targetPrefs.showImsInLocalChat)
+        assertFalse(targetPrefs.showGroupChatInLocalChat)
 
         val importResult = targetPrefs.importSettingsBackup(
             document = decodedDoc,
             selectedCategories = setOf(SettingsCategory.APPEARANCE_UI),
         )
-        assertTrue(importResult.appliedEntryCount >= 3)
+        assertTrue(importResult.appliedEntryCount >= 5)
         assertEquals(ChatFontSize.HUGE, targetPrefs.chatFontSize)
         assertFalse(targetPrefs.showChatTimestamps)
         assertTrue(targetPrefs.showChatTimestampSeconds)
+        assertTrue(targetPrefs.showImsInLocalChat)
+        assertTrue(targetPrefs.showGroupChatInLocalChat)
 
         val _ = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.APPEARANCE_UI))
         assertEquals(ChatFontSize.MEDIUM, targetPrefs.chatFontSize)
         assertTrue(targetPrefs.showChatTimestamps)
         assertFalse(targetPrefs.showChatTimestampSeconds)
+        assertFalse(targetPrefs.showImsInLocalChat)
+        assertFalse(targetPrefs.showGroupChatInLocalChat)
     }
 
     @Test

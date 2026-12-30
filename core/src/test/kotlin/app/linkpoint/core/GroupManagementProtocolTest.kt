@@ -7,7 +7,9 @@ import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupPowers
 import app.linkpoint.core.model.GroupRoleData
 import app.linkpoint.core.model.GroupTitle
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Http
@@ -34,6 +36,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -49,6 +52,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * outgoing `ImDialog.GROUP_NOTICE`, multi-packet roster assembly, and `GroupPowers` gating.
  */
 class GroupManagementProtocolTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private class ManagementTestSim : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 150 }
         val agent: UUID = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
@@ -712,7 +718,7 @@ class GroupManagementProtocolTest {
             assertEquals("Text Only|No attachment this time.", sentPlainNotice.message)
             assertTrue("Plain-text group notice must emit an empty binaryBucket", sentPlainNotice.binaryBucket.isEmpty())
 
-            // Ineligible attachments (links, no-copy, no-transfer) are rejected before sending
+            // Ineligible attachments (links, no-copy, no-transfer, Library, Trash, Current Outfit) are rejected before sending
             val noticesBeforeRejected = sim.imsReceived.count { it.dialog == ImDialog.GROUP_NOTICE }
             val linkItem = landmark.copy(id = UUID.randomUUID(), assetType = 24)
             val noCopyItem = landmark.copy(id = UUID.randomUUID(), ownerMask = InventoryItem.PERM_TRANSFER)
@@ -725,6 +731,47 @@ class GroupManagementProtocolTest {
             }
             val _ = assertThrows(IllegalArgumentException::class.java) {
                 session.sendGroupNotice(groupId, "No Transfer", "Should fail", noTransferItem)
+            }
+
+            val rootFolderId = UUID.randomUUID()
+            val libraryRootId = UUID.randomUUID()
+            val trashFolderId = UUID.randomUUID()
+            val currentOutfitFolderId = UUID.randomUUID()
+            val libraryItem = landmark.copy(id = UUID.randomUUID(), parentId = libraryRootId, name = "Library Landmark")
+            val trashItem = landmark.copy(id = UUID.randomUUID(), parentId = trashFolderId, name = "Trashed Landmark")
+            val currentOutfitItem = landmark.copy(id = UUID.randomUUID(), parentId = currentOutfitFolderId, name = "Worn Landmark")
+            val previousInventory = session._inventory.value
+            try {
+                session._inventory.value =
+                    InventoryState(
+                        rootId = rootFolderId,
+                        libraryRootId = libraryRootId,
+                        folders = mapOf(
+                            rootFolderId to InventoryFolder(rootFolderId, null, "My Inventory", 8, 1),
+                            libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                            trashFolderId to InventoryFolder(trashFolderId, rootFolderId, "Trash", 14, 1),
+                            currentOutfitFolderId to InventoryFolder(currentOutfitFolderId, rootFolderId, "Current Outfit", 46, 1),
+                        ),
+                        items = mapOf(
+                            libraryRootId to listOf(libraryItem),
+                            trashFolderId to listOf(trashItem),
+                            currentOutfitFolderId to listOf(currentOutfitItem),
+                        ),
+                    )
+                val libraryError = assertThrows(IllegalArgumentException::class.java) {
+                    session.sendGroupNotice(groupId, "Library Item", "Should fail", libraryItem)
+                }
+                assertTrue(libraryError.message.orEmpty().contains("Library"))
+                val trashError = assertThrows(IllegalArgumentException::class.java) {
+                    session.sendGroupNotice(groupId, "Trash Item", "Should fail", trashItem)
+                }
+                assertTrue(trashError.message.orEmpty().contains("Trash"))
+                val currentOutfitError = assertThrows(IllegalArgumentException::class.java) {
+                    session.sendGroupNotice(groupId, "Current Outfit Item", "Should fail", currentOutfitItem)
+                }
+                assertTrue(currentOutfitError.message.orEmpty().contains("Current Outfit"))
+            } finally {
+                session._inventory.value = previousInventory
             }
             assertEquals(noticesBeforeRejected, sim.imsReceived.count { it.dialog == ImDialog.GROUP_NOTICE })
 

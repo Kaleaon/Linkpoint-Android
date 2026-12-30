@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.FilamentShadowType
 import app.linkpoint.core.scene.FilamentSsrQualityPlan
 import app.linkpoint.core.scene.FilamentTaaBoxType
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
+import app.linkpoint.core.scene.OffscreenPassBudgetTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.ToneMapperCurve
@@ -1659,6 +1660,60 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun refractionPassRedrawsImmediatelyOnFovRollAndDegenerateUpAndReusesSubEpsilonJitter() {
+        val basePose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 23f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+
+        val immediateRedrawPoses = listOf(
+            basePose.copy(fovYDegrees = 45f),
+            basePose.copy(fovYDegrees = Float.NaN),
+            basePose.copy(up = Vec3(0f, 0.04f, 1f)),
+            basePose.copy(up = Vec3(0f, 0f, 0f)),
+            basePose.copy(up = Vec3(Float.NaN, 0f, 1f)),
+            basePose.copy(up = Vec3(0f, Float.POSITIVE_INFINITY, 1f)),
+        )
+        for (pose in immediateRedrawPoses) {
+            assertTrue(
+                FilamentRenderPolicy.shouldRedrawRefractionPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = 0,
+                    previousPose = basePose,
+                    currentPose = pose,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose.copy(up = Vec3(Float.NaN, 0f, 1f)),
+                currentPose = basePose,
+                moderateLoad = true,
+            ),
+        )
+
+        // Sub-epsilon up jitter (1 - dot ~= 5e-5 < 4e-4) keeps stationary reuse.
+        val subEpsilonUpPose = basePose.copy(up = Vec3(0f, 0.01f, 1f))
+        assertFalse(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = FilamentRenderPolicy.REFRACTION_MAX_STALE_FRAMES - 1,
+                previousPose = basePose,
+                currentPose = subEpsilonUpPose,
+                moderateLoad = false,
+            ),
+        )
+    }
+
+    @Test
     fun particleDepthCompatibilityRejectsProjectionRollAndSnapBeforeCadence() {
         val base = CameraPose(
             eye = Vec3(0f, 0f, 0f),
@@ -2611,6 +2666,85 @@ class FilamentRenderPolicyTest {
     }
 
     @Test
+    fun `resolveVignette enforces deviceTier, capOptionalPostFx, and powerPolicy while preserving clamped geometry`() {
+        val standardEnabled = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.65f,
+            roundness = 0.4f,
+            feather = 0.25f,
+            deviceTier = DeviceTier.STANDARD,
+            capOptionalPostFx = false,
+            powerPolicy = FilamentPowerLoadPolicy(),
+        )
+        assertTrue(standardEnabled.enabled)
+        assertEquals(0.65f, standardEnabled.midPoint, 1e-5f)
+        assertEquals(0.4f, standardEnabled.roundness, 1e-5f)
+        assertEquals(0.25f, standardEnabled.feather, 1e-5f)
+
+        val highEndEnabled = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.65f,
+            roundness = 0.4f,
+            feather = 0.25f,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = false,
+            powerPolicy = FilamentPowerLoadPolicy(),
+        )
+        assertTrue(highEndEnabled.enabled)
+
+        val constrained = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 1.5f,
+            roundness = -0.2f,
+            feather = 0.01f,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertFalse("CONSTRAINED tier must disable vignette", constrained.enabled)
+        assertEquals(1.0f, constrained.midPoint, 1e-5f)
+        assertEquals(0.0f, constrained.roundness, 1e-5f)
+        assertEquals(0.05f, constrained.feather, 1e-5f)
+
+        val capped = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.6f,
+            roundness = 0.35f,
+            feather = 0.3f,
+            deviceTier = DeviceTier.HIGH_END,
+            capOptionalPostFx = true,
+        )
+        assertFalse("capOptionalPostFx must disable vignette", capped.enabled)
+        assertEquals(0.6f, capped.midPoint, 1e-5f)
+        assertEquals(0.35f, capped.roundness, 1e-5f)
+        assertEquals(0.3f, capped.feather, 1e-5f)
+
+        val batterySaver = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.6f,
+            roundness = 0.35f,
+            feather = 0.3f,
+            deviceTier = DeviceTier.HIGH_END,
+            powerPolicy = FilamentPowerLoadPolicy(batterySaverEnabled = true),
+        )
+        assertFalse("Battery Saver power policy must disable vignette", batterySaver.enabled)
+        assertEquals(0.6f, batterySaver.midPoint, 1e-5f)
+        assertEquals(0.35f, batterySaver.roundness, 1e-5f)
+        assertEquals(0.3f, batterySaver.feather, 1e-5f)
+
+        val thermalThrottled = FilamentRenderPolicy.resolveVignette(
+            enabled = true,
+            midPoint = 0.6f,
+            roundness = 0.35f,
+            feather = 0.3f,
+            deviceTier = DeviceTier.HIGH_END,
+            powerPolicy = FilamentPowerLoadPolicy(thermalThrottling = true),
+        )
+        assertFalse("Thermal throttling power policy must disable vignette", thermalThrottled.enabled)
+        assertEquals(0.6f, thermalThrottled.midPoint, 1e-5f)
+        assertEquals(0.35f, thermalThrottled.roundness, 1e-5f)
+        assertEquals(0.3f, thermalThrottled.feather, 1e-5f)
+    }
+
+    @Test
     fun `resolveViewQuality and resolveTaaQuality apply preset-tiered TAA policy with FSR sharpening exclusion and throttle step-downs`() {
         // Presets 0..3 (Low..Mid-High) do not enable TAA by default.
         for (preset in 0..3) {
@@ -3161,6 +3295,73 @@ class FilamentRenderPolicyTest {
             FilamentRenderPolicy.shouldUseWaterPlanarReflectionShadows(
                 shadowDetail = 3,
                 deviceTier = DeviceTier.CONSTRAINED,
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveGodRaysSampleCount scales taps across DeviceTier, thermal pressure, and budget tier`() {
+        assertEquals(
+            12,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.STANDARD,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = true,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            8,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.BALANCED,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = true,
+                budgetTier = OffscreenPassBudgetTier.FULL,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.CONSERVE,
+            ),
+        )
+        assertEquals(
+            6,
+            FilamentRenderPolicy.resolveGodRaysSampleCount(
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalPreThrottle = false,
+                thermalThrottled = false,
+                budgetTier = OffscreenPassBudgetTier.FULL,
             ),
         )
     }

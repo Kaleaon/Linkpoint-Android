@@ -236,6 +236,12 @@ interface ViewerSessionWorldApi {
     /** Bounded, expiration-pruned list of active incoming `EffectLookAt` targets per source avatar. */
     val lookAtTargets: StateFlow<List<LookAtTargetState>>
 
+    /** Suppress outgoing `EffectPointAt` selection target hints (`PrivatePointAtTarget`). */
+    val privatePointAtTarget: StateFlow<Boolean>
+
+    /** Bounded, expiration-pruned list of active incoming and local `EffectPointAt` targets per source avatar. */
+    val pointAtTargets: StateFlow<List<PointAtTargetState>>
+
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float
 
@@ -739,6 +745,14 @@ interface ViewerSessionWorldApi {
     suspend fun cancelConnection(preserveReconnectState: Boolean = false)
     suspend fun logout()
     fun setLookAtPrivacyPolicy(policy: LookAtPrivacyPolicy)
+    fun setPrivatePointAtTarget(enabled: Boolean)
+    fun setPointAtTarget(
+        targetId: UUID,
+        targetOffset: Vec3 = Vec3.ZERO,
+        pointAtType: Int = app.linkpoint.core.net.PointAtTargetType.SELECT,
+        force: Boolean = false,
+    ): Boolean
+    fun clearPointAtTarget(force: Boolean = false): Boolean
     fun updateDrawDistance(meters: Float)
     fun setFlying(enabled: Boolean)
     fun setMouselook(active: Boolean)

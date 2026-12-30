@@ -78,6 +78,12 @@ internal class FilamentTerrainChunkController<T : Any>(
     private var lastCompGridY = Int.MIN_VALUE
     private val lastCompStartHeights = FloatArray(4)
     private val lastCompHeightRanges = FloatArray(4)
+    private var lastOffsetX = 0f
+    private var lastOffsetY = 0f
+    private var lastScaleX = 1f
+    private var lastScaleY = 1f
+    private var lastNeighborsVersion = 0L
+    private var lastNeighborsMask = 0
 
     val pendingChunkCount: Int get() = pendingDirtyCount
     val hasBuiltChunks: Boolean get() = hasBuiltAnyChunk
@@ -104,6 +110,11 @@ internal class FilamentTerrainChunkController<T : Any>(
         minStep: Int = TerrainLodPolicy.STEP_FULL,
         maxChunksPerFrame: Int = defaultMaxChunksPerFrame,
         shadowRadiusMeters: Float = this.shadowRadiusMeters,
+        offsetX: Float = 0f,
+        offsetY: Float = 0f,
+        scaleX: Float = 1f,
+        scaleY: Float = 1f,
+        neighbors: AdjacentTerrainHeights? = null,
     ): TerrainUpdateResult {
         if (h.patchCount == 0) {
             if (hasBuiltAnyChunk || pendingDirtyCount > 0) {
@@ -112,6 +123,29 @@ internal class FilamentTerrainChunkController<T : Any>(
                 return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = hadBuiltChunks)
             }
             return TerrainUpdateResult(rebuiltChunks = 0, shadowDirty = false)
+        }
+
+        val transformChanged = offsetX != lastOffsetX || offsetY != lastOffsetY ||
+            scaleX != lastScaleX || scaleY != lastScaleY
+        if (transformChanged) {
+            lastOffsetX = offsetX
+            lastOffsetY = offsetY
+            lastScaleX = scaleX
+            lastScaleY = scaleY
+            if (hasBuiltAnyChunk) {
+                for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+                    if (appliedSteps[idx] != 0) markChunkDirty(idx)
+                }
+            }
+        }
+        val neighborsVer = neighbors?.version ?: 0L
+        val neighborsMask = neighborsMask(neighbors)
+        if (neighborsVer != lastNeighborsVersion || neighborsMask != lastNeighborsMask) {
+            lastNeighborsVersion = neighborsVer
+            lastNeighborsMask = neighborsMask
+            if (hasBuiltAnyChunk) {
+                markBorderChunksDirty()
+            }
         }
 
         val budget = maxChunksPerFrame.coerceAtLeast(1)
@@ -221,7 +255,7 @@ internal class FilamentTerrainChunkController<T : Any>(
 
             val cx = idx % TerrainChunkGrid.CHUNKS_PER_EDGE
             val cy = idx / TerrainChunkGrid.CHUNKS_PER_EDGE
-            TerrainChunkGrid.computeChunkHeightRange(heights, cx, cy, chunkMinZ, chunkMaxZ, idx)
+            TerrainChunkGrid.computeChunkHeightRange(heights, cx, cy, chunkMinZ, chunkMaxZ, idx, neighbors = neighbors)
             val targetStep = targetStepForChunk(idx, useDistanceLod, camX, camY, camZ)
             val desiredCast = if (hasCamera) {
                 val dist = chunkDistance(idx, camX, camY, camZ)
@@ -235,7 +269,7 @@ internal class FilamentTerrainChunkController<T : Any>(
                 shadowsAllowedWithoutCamera
             }
 
-            if (rebuildChunk(idx, cx, cy, heights, targetStep, desiredCast)) {
+            if (rebuildChunk(idx, cx, cy, heights, targetStep, desiredCast, neighbors)) {
                 val prevInitialized = chunkShadowInitialized[idx]
                 val prevCast = chunkCastShadows[idx]
                 appliedSteps[idx] = targetStep
@@ -283,6 +317,12 @@ internal class FilamentTerrainChunkController<T : Any>(
         lastCompGridY = Int.MIN_VALUE
         lastCompStartHeights.fill(0f)
         lastCompHeightRanges.fill(0f)
+        lastOffsetX = 0f
+        lastOffsetY = 0f
+        lastScaleX = 1f
+        lastScaleY = 1f
+        lastNeighborsVersion = 0L
+        lastNeighborsMask = 0
         throttle.reset()
     }
 
@@ -333,6 +373,32 @@ internal class FilamentTerrainChunkController<T : Any>(
         }
     }
 
+    private fun markBorderChunksDirty() {
+        val lastEdge = TerrainChunkGrid.CHUNKS_PER_EDGE - 1
+        for (cy in 0..lastEdge) {
+            for (cx in 0..lastEdge) {
+                if (cx == 0 || cx == lastEdge || cy == 0 || cy == lastEdge) {
+                    val idx = cy * TerrainChunkGrid.CHUNKS_PER_EDGE + cx
+                    if (appliedSteps[idx] != 0) markChunkDirty(idx)
+                }
+            }
+        }
+    }
+
+    private fun neighborsMask(neighbors: AdjacentTerrainHeights?): Int {
+        if (neighbors == null) return 0
+        var mask = 0
+        if (neighbors.east != null) mask = mask or 1
+        if (neighbors.west != null) mask = mask or 2
+        if (neighbors.north != null) mask = mask or 4
+        if (neighbors.south != null) mask = mask or 8
+        if (neighbors.northEast != null) mask = mask or 16
+        if (neighbors.northWest != null) mask = mask or 32
+        if (neighbors.southEast != null) mask = mask or 64
+        if (neighbors.southWest != null) mask = mask or 128
+        return mask
+    }
+
     private fun chunkDistance(idx: Int, camX: Float, camY: Float, camZ: Float): Float {
         val cx = idx % TerrainChunkGrid.CHUNKS_PER_EDGE
         val cy = idx / TerrainChunkGrid.CHUNKS_PER_EDGE
@@ -344,6 +410,10 @@ internal class FilamentTerrainChunkController<T : Any>(
             camZ = camZ,
             minZ = chunkMinZ[idx],
             maxZ = chunkMaxZ[idx],
+            offsetX = lastOffsetX,
+            offsetY = lastOffsetY,
+            scaleX = lastScaleX,
+            scaleY = lastScaleY,
         )
     }
 
@@ -395,8 +465,14 @@ internal class FilamentTerrainChunkController<T : Any>(
         heights: FloatArray,
         step: Int,
         castShadows: Boolean,
+        neighbors: AdjacentTerrainHeights?,
     ): Boolean {
-        val bounds = TerrainChunkGrid.chunkBounds(cx, cy)
+        val bounds = TerrainChunkGrid.chunkBounds(
+            cx = cx,
+            cy = cy,
+            stitchEast = neighbors?.hasEast == true,
+            stitchNorth = neighbors?.hasNorth == true,
+        )
         val w = TerrainChunkGrid.chunkSampleWidth(bounds, step)
         val hSamples = TerrainChunkGrid.chunkSampleHeight(bounds, step)
         val vertCount = TerrainChunkGrid.chunkVertexCount(w, hSamples, includeSkirts = true)
@@ -425,6 +501,11 @@ internal class FilamentTerrainChunkController<T : Any>(
                 uv = scratch.uvs,
                 step = step,
                 includeSkirts = true,
+                offsetX = lastOffsetX,
+                offsetY = lastOffsetY,
+                scaleX = lastScaleX,
+                scaleY = lastScaleY,
+                neighbors = neighbors,
             )
             if (sink.updateChunkVertices(idx, existing, scratch)) {
                 if (!chunkShadowInitialized[idx] || chunkCastShadows[idx] != castShadows) {
@@ -438,7 +519,18 @@ internal class FilamentTerrainChunkController<T : Any>(
             sink.destroyChunk(idx, existing)
             chunks[idx] = null
         }
-        val meshFace = TerrainChunkGrid.buildChunkMesh(heights, cx, cy, step = step, includeSkirts = true)
+        val meshFace = TerrainChunkGrid.buildChunkMesh(
+            heights = heights,
+            cx = cx,
+            cy = cy,
+            step = step,
+            includeSkirts = true,
+            offsetX = lastOffsetX,
+            offsetY = lastOffsetY,
+            scaleX = lastScaleX,
+            scaleY = lastScaleY,
+            neighbors = neighbors,
+        )
         val built = sink.uploadChunk(idx, meshFace, castShadows) ?: return false
         chunks[idx] = built
         return true

@@ -54,7 +54,6 @@ internal fun ParcelMediaConfigCard(
     val selectedMimeLabel = draft.mediaType.trim().ifBlank { mimeAutoLabel }
 
     ThemedSurface(
-        shape = MaterialTheme.shapes.medium,
         containerColor = cs.surfaceContainerLow,
         modifier =
         Modifier

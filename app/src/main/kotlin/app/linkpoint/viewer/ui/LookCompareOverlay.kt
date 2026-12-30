@@ -38,11 +38,8 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -86,10 +83,12 @@ import app.linkpoint.viewer.setCinematicLookBypass
 import app.linkpoint.viewer.setCinematicLookSplitRatio
 import app.linkpoint.viewer.setCinematicLookSplitWipeEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -99,6 +98,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -524,21 +524,11 @@ private fun PressAndHoldCompareChip(
         }
 
     if (hairlineTokens != null) {
-        val underlineModifier = hairlineTokens.underlineColor?.let { ruleColor ->
-            Modifier.drawBehind {
-                val barPx = 2.dp.toPx()
-                drawRect(
-                    color = ruleColor,
-                    topLeft = Offset(0f, size.height - barPx),
-                    size = Size(size.width, barPx),
-                )
-            }
-        } ?: Modifier
         Box(
             modifier = interactiveModifier
                 .clip(hairlineTokens.shape)
                 .background(hairlineTokens.containerColor)
-                .then(underlineModifier),
+                .hairlineChipTabUnderline(hairlineTokens),
             contentAlignment = Alignment.Center,
         ) {
             CompositionLocalProvider(LocalContentColor provides hairlineTokens.contentColor) {
@@ -818,14 +808,21 @@ private fun SplitWipeDividerChrome(
             )
         }
 
-        // Vertical divider line with subtle scrim halo for legibility over bright skies.
+        // Vertical divider line with luminance-opposing halo for legibility over dark and bright scenes.
+        val dividerColors = cs.viewportDualToneStrokeColors(
+            strokeColor = cs.inverseOnSurface,
+            look = look,
+            extra = LocalLinkpoint.current,
+            preferredHaloAlpha = 0.80f,
+            preferredStrokeAlpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f,
+        )
         Box(
             modifier = Modifier
                 .align(AbsoluteAlignment.TopLeft)
                 .fillMaxHeight()
                 .width(4.dp)
                 .absoluteOffset { IntOffset(splitXPx - scrimHalfWidthPx, 0) }
-                .background(cs.scrim.copy(alpha = 0.45f)),
+                .background(dividerColors.halo),
         )
         Box(
             modifier = Modifier
@@ -833,7 +830,7 @@ private fun SplitWipeDividerChrome(
                 .fillMaxHeight()
                 .width(2.dp)
                 .absoluteOffset { IntOffset(splitXPx - lineHalfWidthPx, 0) }
-                .background(cs.inverseOnSurface.copy(alpha = if (look.hudOverlaySurfaceAlpha >= 1f) 1f else 0.92f)),
+                .background(dividerColors.stroke),
         )
 
         // Dedicated 48dp touch strip centered on the split line so drags move the seam
@@ -1075,6 +1072,30 @@ internal fun PhototoolsLookCompareBarHost(
     )
 }
 
+internal fun shouldShowViewportLookCompareOverlay(
+    liveSplitAvailable: Boolean,
+    splitWipeEnabled: Boolean,
+    bypassActive: Boolean,
+    capturingPhoto: Boolean,
+    capturing360: Boolean,
+    showSnapshotPreview: Boolean,
+    isInPip: Boolean,
+    zenMode: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    hudEditLayoutMode: Boolean,
+    cameraPassthroughActive: Boolean,
+): Boolean = liveSplitAvailable &&
+    splitWipeEnabled &&
+    !bypassActive &&
+    !capturingPhoto &&
+    !capturing360 &&
+    !showSnapshotPreview &&
+    !isInPip &&
+    !zenMode &&
+    !hud2dEditLayoutMode &&
+    !hudEditLayoutMode &&
+    !cameraPassthroughActive
+
 @Composable
 internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
     val liveComparison by state.host.cinematicLookComparison.collectAsStateWithLifecycle()
@@ -1089,13 +1110,19 @@ internal fun WorldViewportLookCompareHost(state: WorldScreenState) {
         capturingPanorama = state.capturing360,
     )
     ViewportLookCompareOverlay(
-        visible = liveSplitAvailability.available &&
-            liveComparison.splitWipeEnabled &&
-            !liveComparison.bypassActive &&
-            !state.capturingPhoto &&
-            !state.capturing360 &&
-            !state.showSnapshotPreview &&
-            !state.isInPip,
+        visible = shouldShowViewportLookCompareOverlay(
+            liveSplitAvailable = liveSplitAvailability.available,
+            splitWipeEnabled = liveComparison.splitWipeEnabled,
+            bypassActive = liveComparison.bypassActive,
+            capturingPhoto = state.capturingPhoto,
+            capturing360 = state.capturing360,
+            showSnapshotPreview = state.showSnapshotPreview,
+            isInPip = state.isInPip,
+            zenMode = state.zenMode,
+            hud2dEditLayoutMode = state.hud2dEditLayoutMode,
+            hudEditLayoutMode = state.hudEditLayoutMode,
+            cameraPassthroughActive = state.cameraPassthroughState.active,
+        ),
         splitRatio = liveComparison.splitRatio,
         beforeLabel = liveComparison.referenceLabel,
         onSplitRatioChange = { state.host.setCinematicLookSplitRatio(it) },

@@ -388,7 +388,7 @@ class PhototoolsCameraAndGradingTest {
     }
 
     @Test
-    fun vignetteAloneActivatesColorGradingAndClampsFeatherFloor() {
+    fun vignetteAloneKeepsColorGradingInactiveWhilePreservingActivePostFlagAndFeatherFloor() {
         val vignetteOnly = CinematicLook.resolve(
             CinematicLookSettings(
                 vignetteEnabled = true,
@@ -398,11 +398,21 @@ class PhototoolsCameraAndGradingTest {
             ),
         )
         assertTrue("Vignette must activate post-processing", vignetteOnly.active)
-        assertTrue("Vignette alone must activate colorGradingActive so post-processing stays enabled", vignetteOnly.colorGradingActive)
+        assertFalse("Vignette alone must not mark colorGradingActive", vignetteOnly.colorGradingActive)
         assertTrue(vignetteOnly.vignetteEnabled)
         assertEquals(0.65f, vignetteOnly.vignetteMidPoint, 1e-5f)
         assertEquals(0.4f, vignetteOnly.vignetteRoundness, 1e-5f)
         assertEquals(0.05f, vignetteOnly.vignetteFeather, 1e-5f)
+
+        val vignetteWithExposure = CinematicLook.resolve(
+            CinematicLookSettings(
+                vignetteEnabled = true,
+                exposureEv = 0.25f,
+            ),
+        )
+        assertTrue(vignetteWithExposure.active)
+        assertTrue(vignetteWithExposure.vignetteEnabled)
+        assertTrue(vignetteWithExposure.colorGradingActive)
 
         val nonFinite = CinematicLookSettings(
             vignetteEnabled = true,

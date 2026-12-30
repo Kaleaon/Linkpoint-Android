@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.net.EndpointPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -10,6 +11,7 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Rule
 import org.junit.Test
 import java.io.FilterOutputStream
 import java.io.IOException
@@ -35,6 +37,8 @@ import kotlin.concurrent.thread
  * [OkHttpViewerHttp.evictIdleConnections].
  */
 class OkHttpViewerHttpDeadlineTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun okHttpViewerHttpSetsCallTimeoutEqualToTimeoutMsAndStopsTricklingResponse(): Unit = runBlocking {
