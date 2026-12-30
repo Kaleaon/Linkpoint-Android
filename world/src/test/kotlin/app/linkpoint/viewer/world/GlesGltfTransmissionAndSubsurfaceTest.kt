@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
@@ -25,6 +26,7 @@ import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
@@ -39,6 +41,9 @@ import java.util.UUID
  * - [GlesDrawListPlanner], [RetainedGlesDrawCache], [GlesProgram], and [GlesDrawShadowState] integration
  */
 class GlesGltfTransmissionAndSubsurfaceTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val identityMatrix = floatArrayOf(
         1f, 0f, 0f, 0f,
         0f, 1f, 0f, 0f,
