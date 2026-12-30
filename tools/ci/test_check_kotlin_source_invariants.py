@@ -5470,6 +5470,93 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertEqual(len(wash_violations), 1, msg=f"Unexpected wash violations: {wash_violations}")
             self.assertIn("FeatureCard.kt:3:", wash_violations[0])
 
+    def test_themed_surface_material_shapes_scanner(self) -> None:
+        from ui_semantic_token_invariants import find_themed_surface_material_shapes_violations
+
+        src = "\n".join(
+            [
+                "ThemedSurface(role = ThemedSurfaceRole.CARD, shape = MaterialTheme.shapes.medium) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, shape = MaterialTheme.shapes.small) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = MaterialTheme.shapes.extraSmall) {}",
+                "ThemedClickableSurface(onClick = {}, shape = MaterialTheme.shapes.small) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.CARD) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, shape = look.tileShape) {}",
+                "// ThemedSurface(shape = MaterialTheme.shapes.medium) {}",
+            ]
+        )
+        hits = find_themed_surface_material_shapes_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 4, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:4:", hits[3])
+
+    def test_themed_surface_outline_variant_border_scanner(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_themed_surface_outline_variant_border_violations,
+        )
+
+        src = "\n".join(
+            [
+                "ThemedSurface(role = ThemedSurfaceRole.CARD, borderColor = cs.outlineVariant) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, borderColor = if (selected) cs.primary else cs.outlineVariant) {}",
+                "ThemedClickableSurface(onClick = {}, border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)) {}",
+                "ThemedCard(borderColor = cs.outlineVariant) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.CARD) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.TILE, borderColor = if (selected) cs.primary else null) {}",
+                "ThemedSurface(role = ThemedSurfaceRole.BADGE, borderColor = cs.primary) {}",
+                "// ThemedSurface(borderColor = cs.outlineVariant) {}",
+            ]
+        )
+        hits = find_themed_surface_outline_variant_border_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 4, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:4:", hits[3])
+
+    def test_clip_material_shapes_scanner(self) -> None:
+        from ui_semantic_token_invariants import find_clip_material_shapes_violations
+
+        src = "\n".join(
+            [
+                "Box(Modifier.clip(MaterialTheme.shapes.small))",
+                "Box(Modifier.clip(MaterialTheme.shapes.medium))",
+                "Box(Modifier.clip(if (compact) MaterialTheme.shapes.extraSmall else look.tileShape))",
+                "Box(Modifier.clip(look.tileShape))",
+                "Box(Modifier.clip(LocalLinkpointLook.current.cardShape))",
+                "// Box(Modifier.clip(MaterialTheme.shapes.small))",
+            ]
+        )
+        hits = find_clip_material_shapes_violations(src, "Sample.kt")
+        self.assertEqual(len(hits), 3, msg=f"Unexpected hits: {hits}")
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:3:", hits[2])
+
+    def test_evaluate_ratcheted_count_map_binary_rejection_and_stale_pruning_without_ceiling(self) -> None:
+        from ui_semantic_token_invariants import _evaluate_ratcheted_count_map
+
+        allowlist = {
+            "ListedGrowing.kt": 1,
+            "StaleClean.kt": 2,
+        }
+        observed = {
+            "ListedGrowing.kt": ["ListedGrowing.kt:1: hit1", "ListedGrowing.kt:2: hit2", "ListedGrowing.kt:3: hit3"],
+            "UnlistedNew.kt": ["UnlistedNew.kt:10: unlisted hit"],
+        }
+        violations = _evaluate_ratcheted_count_map(
+            observed,
+            allowlist,
+            allowlist_name="test_allowlist",
+            label="test bypass",
+            display_prefix_for_key=lambda k: k,
+            strict_manifest_checks=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
+        )
+        # ListedGrowing.kt has 3 hits > budget 1, must NOT fail (no numeric count ceiling).
+        self.assertFalse(any("ListedGrowing.kt" in v for v in violations), msg=f"Unexpected ceiling failure: {violations}")
+        # UnlistedNew.kt must fail.
+        self.assertTrue(any("UnlistedNew.kt:10:" in v for v in violations), msg=f"Missing unlisted failure: {violations}")
+        # StaleClean.kt has 0 hits, must fail with stale entry message.
+        self.assertTrue(any("StaleClean.kt:1: stale test_allowlist entry" in v for v in violations), msg=f"Missing stale failure: {violations}")
+
 
 if __name__ == "__main__":
     unittest.main()

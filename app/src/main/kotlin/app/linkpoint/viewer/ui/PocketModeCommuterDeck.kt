@@ -115,7 +115,6 @@ internal fun PocketModeHeaderPill(
             shape = pillShape,
             containerColor = cs.secondaryContainer,
             contentColor = cs.onSecondaryContainer,
-            borderColor = cs.outlineVariant,
         ) {
             Row(
                 modifier = Modifier.padding(

@@ -284,9 +284,8 @@ fun EstateCovenantViewer(
         when (state) {
             CovenantLoadState.Loading -> {
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 2.dp)
@@ -340,9 +339,8 @@ fun EstateCovenantViewer(
 
             is CovenantLoadState.Loaded -> {
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = LocalLinkpointLook.current.tileShape,
                     containerColor = cs.surfaceContainerLowest,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 84.dp, max = maxHeight)
@@ -482,9 +480,7 @@ fun BuyLandModal(
             // 1. Segmented ownership toggle: Buy for Myself / Buy for Group
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 ThemedSurface(
-                    shape = MaterialTheme.shapes.medium,
                     containerColor = cs.surfaceContainerLow,
-                    border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -669,7 +665,7 @@ fun BuyLandModal(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(LocalLinkpointLook.current.tileShape)
                             .audioToggleable(
                                 value = covenantAccepted,
                                 role = Role.Checkbox,
@@ -801,7 +797,7 @@ private fun OwnershipTogglePill(
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(LocalLinkpointLook.current.cardShape)
             .background(if (selected) cs.primaryContainer else cs.surfaceContainerLow)
             .audioSelectable(
                 selected = selected,

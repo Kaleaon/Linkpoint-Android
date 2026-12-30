@@ -911,6 +911,25 @@ internal fun GlesEnvironmentPasses.createParticleDrawSink(): GlesParticleDrawSin
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
         activeParticleCounters?.recordIndexedTriangles(indexCount)
     }
+
+    override fun drawObjectUpdateBlips(
+        indexCount: Int,
+        indexByteOffset: Int,
+    ) {
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
+        GLES20.glUniform1f(activeParticleTexFlipYLoc, 0f)
+        if (activeParticleUseSceneDepthLoc >= 0) {
+            GLES20.glUniform1f(activeParticleUseSceneDepthLoc, GlesEnvironmentPasses.PARTICLE_SOFT_FADE_DISABLED)
+        }
+        if (activeParticleFogModeLoc >= 0) {
+            GLES20.glUniform1f(activeParticleFogModeLoc, GlesEnvironmentPasses.PARTICLE_FOG_MODE_DISABLED)
+        }
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glDepthFunc(GLES20.GL_ALWAYS)
+        GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, indexByteOffset)
+        GLES20.glDepthFunc(GLES20.GL_LESS)
+        activeParticleCounters?.recordIndexedTriangles(indexCount)
+    }
 }
 
 internal fun GlesEnvironmentPasses.drawParticlesAndBeaconImpl(
@@ -995,10 +1014,12 @@ internal fun GlesEnvironmentPasses.drawParticlesAndBeaconImpl(
     cameraFar: Float = 512f,
     sceneDepthTexId: Int = 0,
     softFadeDistance: Float = app.linkpoint.viewer.world.ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS,
+    objectUpdateBlips: List<app.linkpoint.core.scene.ObjectUpdateBlip> = emptyList(),
+    nowNanos: Long = 0L,
 ) {
     if (program == null) return
     val hasParticles = particleBatches.hasAnySprites() && maxSpritesTotal > 0
-    if (!hasParticles && beacon == null && categoryBeacons.isEmpty()) return
+    if (!hasParticles && beacon == null && categoryBeacons.isEmpty() && objectUpdateBlips.isEmpty()) return
 
     // Pre-upload particle textures outside the VBO/attribute draw state before glDrawElements.
     if (hasParticles) {
@@ -1067,6 +1088,8 @@ internal fun GlesEnvironmentPasses.drawParticlesAndBeaconImpl(
             camY = camY,
             camZ = camZ,
             shouldRenderTexture = shouldRenderParticleTexture,
+            objectUpdateBlips = objectUpdateBlips,
+            nowNanos = nowNanos,
         )
     if (totalQuads <= 0) return
 

@@ -495,7 +495,6 @@ internal fun MiniMapView(
             shape = look.cardShape,
             containerColor = look.tileSurface,
             border = look.cardBorder,
-            borderColor = cs.outlineVariant,
         ) {
             Column(
                 modifier = Modifier
@@ -754,7 +753,6 @@ internal fun MiniMapNearbyCountBadge(
             modifier = modifier,
             shape = look.chipShape,
             containerColor = cs.hudOverlaySurface(look),
-            borderColor = cs.outlineVariant,
         ) {
             Text(
                 text = pluralStringResource(R.plurals.world_map_mini_status, nearbyCount, nearbyCount),

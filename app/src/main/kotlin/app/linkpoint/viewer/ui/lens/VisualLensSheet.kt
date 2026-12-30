@@ -179,7 +179,6 @@ fun VisualLensSheet(
                     ThemedSurface(
                         shape = look.cardShape,
                         containerColor = cs.surfaceContainerLow,
-                        border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("visual_lens_empty_state"),
@@ -629,7 +628,6 @@ private fun VisualLensExtractedTextSection(
         ThemedSurface(
             shape = look.cardShape,
             containerColor = cs.surfaceContainerLow,
-            border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             modifier = Modifier.fillMaxWidth(),
         ) {
             SelectionContainer {
@@ -731,7 +729,6 @@ private fun VisualLensTranslationFeedback(
             ThemedSurface(
                 shape = look.cardShape,
                 containerColor = cs.themedSubtleContainerTint(ContainerTone.SECONDARY),
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .linkpointPoliteStatus()

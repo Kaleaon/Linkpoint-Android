@@ -108,6 +108,7 @@ interface ViewerHostChatDomain {
     val chatIntelligenceController: ChatIntelligenceController
     val chatLogStore: app.linkpoint.viewer.data.ChatLogStore
     val notecardDraftStore: app.linkpoint.viewer.data.NotecardDraftStore
+    val groupNoticeComposerStore: app.linkpoint.viewer.data.GroupNoticeComposerStore
     val pendingSpatialPinImport: MutableStateFlow<PendingSpatialPinImport?>
     val localChatRange: StateFlow<LocalChatRange>
     val aoRuntime: MutableStateFlow<AoRuntimeState>
@@ -161,6 +162,7 @@ interface ViewerHostChatDomain {
     fun activeChatSessionGridKey(): String?
     fun activeChatSessionAccountId(): UUID?
     fun canSendImTo(targetId: UUID?, targetName: String? = null): Boolean
+    fun canStartImTo(targetId: UUID?, targetName: String? = null): Boolean
     fun enqueuePrivateIm(
         peerId: UUID,
         text: String,
@@ -643,6 +645,11 @@ internal class ViewerHostChatDomainImpl(
         maxTotalBytes = prefs.deviceTierDefaults.notecardDraftMaxBytes,
     ).also { notecardDraftStoreRef = it }
 
+    /** Grid- and account-scoped persistent store for group notice drafts, templates, and scheduled notices. */
+    override val groupNoticeComposerStore = GroupNoticeComposerStore(
+        rootDir = File(app.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
+    ).also { runtime.groupNoticeComposerStoreRef = it }
+
     override val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
 
     internal var chatHydrationJob: kotlinx.coroutines.Job? = null
@@ -888,6 +895,14 @@ internal class ViewerHostChatDomainImpl(
      */
     override fun canSendImTo(targetId: UUID?, targetName: String?): Boolean = with(host) {
         canSendImToImpl(targetId = targetId, targetName = targetName)
+    }
+
+    /**
+     * Returns `true` if starting an IM thread with [targetId] / [targetName] is permitted under
+     * the active RLVa `@startim` rules (respecting `rlvaEnabled` and Linden Lab staff exemptions).
+     */
+    override fun canStartImTo(targetId: UUID?, targetName: String?): Boolean = with(host) {
+        canStartImToImpl(targetId = targetId, targetName = targetName)
     }
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */

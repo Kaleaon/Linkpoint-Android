@@ -42,6 +42,7 @@ class WireframeAndPhysicsOverlayCoreTest {
         val defaultFilter = RenderDebugFilter()
         assertFalse(defaultFilter.showWireframe)
         assertFalse(defaultFilter.showPhysicsShapes)
+        assertFalse(defaultFilter.showObjectUpdates)
         assertEquals(RenderDebugFilter.DEFAULT_PHYSICS_OVERLAY_RANGE_METERS, defaultFilter.physicsOverlayRangeMeters, 0.001f)
         assertEquals(RenderDebugFilter.DEFAULT_PHYSICS_OVERLAY_OPACITY, defaultFilter.physicsOverlayOpacity, 0.001f)
         assertFalse(defaultFilter.hasActiveDiagnosticOverlays)
@@ -55,9 +56,14 @@ class WireframeAndPhysicsOverlayCoreTest {
         assertTrue(physicsOnly.hasActiveDiagnosticOverlays)
         assertTrue(physicsOnly.hasActiveOverrides)
 
+        val objectUpdatesOnly = defaultFilter.copy(showObjectUpdates = true)
+        assertTrue(objectUpdatesOnly.hasActiveDiagnosticOverlays)
+        assertTrue(objectUpdatesOnly.hasActiveOverrides)
+
         val cleared = defaultFilter.copy(
             showWireframe = true,
             showPhysicsShapes = true,
+            showObjectUpdates = true,
             highlightTransparent = true,
             physicsOverlayRangeMeters = 96f,
             physicsOverlayOpacity = 0.60f,
@@ -65,6 +71,7 @@ class WireframeAndPhysicsOverlayCoreTest {
 
         assertFalse(cleared.showWireframe)
         assertFalse(cleared.showPhysicsShapes)
+        assertFalse(cleared.showObjectUpdates)
         assertFalse(cleared.highlightTransparent)
         assertFalse(cleared.hasActiveDiagnosticOverlays)
         // User-tuned range/opacity preferences are preserved when clearing active overlays.
