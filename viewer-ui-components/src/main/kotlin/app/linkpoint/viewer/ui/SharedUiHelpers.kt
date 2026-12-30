@@ -128,6 +128,7 @@ fun RlvaLockedModalPlaceholder(
             active = true,
             accent = cs.error,
             onClick = onEmergencyClear,
+            labelMaxLines = 3,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("rlva_locked_emergency_clear"),

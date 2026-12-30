@@ -690,6 +690,8 @@ internal fun OfflineOutboxItemCard(
                         text = tsLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 OfflineOutboxStatusBadge(status = item.status)

@@ -28,6 +28,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -469,6 +470,8 @@ internal fun ProfileExtrasDialog(
         }
 
         val hasUnsavedChanges = state.hasUnsavedChanges()
+        val fontScale = currentEffectiveFontScale()
+        val compactWidth = currentLinkpointWindowClass().widthDp < 360
         val profileBodyHeaderReserve = 136.dp +
             (if (!isConnected) 56.dp else 0.dp) +
             (if (statusText != null) 64.dp else 0.dp)
@@ -537,6 +540,7 @@ internal fun ProfileExtrasDialog(
 
             val imeVisible = rememberImeVisible()
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+            val scrollQuickActionsWithBody = imeVisible || unifiedScroll || compactWidth || fontScale >= 1.5f
             val quickActionsBarContent: @Composable () -> Unit = {
                 QuickActionsBar(
                     host = host,
@@ -626,12 +630,12 @@ internal fun ProfileExtrasDialog(
                         )
                     }
                 }
-                if (imeVisible) {
+                if (scrollQuickActionsWithBody) {
                     movableQuickActionsBar()
                 }
             }
 
-            if (!imeVisible) {
+            if (!scrollQuickActionsWithBody) {
                 movableQuickActionsBar()
             }
         }

@@ -288,6 +288,8 @@ internal fun ContactSetsManagerContent(
                                             text = "$memberText · $alertText",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = frostedCs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     trailingContent = {

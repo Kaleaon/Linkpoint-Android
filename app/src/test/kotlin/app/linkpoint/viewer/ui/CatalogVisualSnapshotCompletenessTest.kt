@@ -717,6 +717,57 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
+    fun fontScale200AndFlipPhoneShellChromeSnapshotsDifferFromBaselineCounterparts() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val responsivePrefix = ModalSheetVisualSnapshotSpec.SNAPSHOT_PREFIX
+        val phonePrefix = PhoneCatalogVisualSnapshotSpec.SNAPSHOT_PREFIX
+
+        val fontScalePairs = listOf(
+            "$responsivePrefix.compactPhone360dpFontScale200NotecardBottomSheet.png" to
+                "$responsivePrefix.compactPhone360dpNotecardBottomSheet.png",
+            "$responsivePrefix.compactPhone360dpFontScale200AppearanceBottomSheet.png" to
+                "$responsivePrefix.compactPhone360dpAppearanceBottomSheet.png",
+            "$responsivePrefix.compactPhone360dpFontScale200InventoryCreateMenuBottomSheet.png" to
+                "$responsivePrefix.compactPhone360dpInventoryCreateMenuBottomSheet.png",
+        ) + ModalSheetVisualSnapshotSpec.REQUIRED_SHEETS.map { sheetId ->
+            ModalSheetVisualSnapshotSpec.snapshotFileName(
+                bucket = ModalSheetVisualSnapshotSpec.BUCKET_PHONE_360DP_FONT_SCALE_200,
+                sheetId = sheetId,
+            ) to ModalSheetVisualSnapshotSpec.snapshotFileName(
+                bucket = ModalSheetVisualSnapshotSpec.BUCKET_PHONE_360DP,
+                sheetId = sheetId,
+            )
+        }
+
+        val flipPhonePairs = PhoneCatalogVisualSnapshotSpec
+            .expectedScreenIdsForBucket(PhoneCatalogVisualSnapshotSpec.BUCKET_FLIP_PHONE_320DP_SHELL_CHROME)
+            .map { screenId ->
+                "$phonePrefix.${PhoneCatalogVisualSnapshotSpec.BUCKET_FLIP_PHONE_320DP_SHELL_CHROME}_$screenId.png" to
+                    "$phonePrefix.${PhoneCatalogVisualSnapshotSpec.BUCKET_COMPACT_PHONE_320DP}_$screenId.png"
+            }
+
+        val identicalPairs = mutableListOf<String>()
+        for ((variantFileName, baselineFileName) in fontScalePairs + flipPhonePairs) {
+            val variantFile = File(snapshotsDir, variantFileName)
+            val baselineFile = File(snapshotsDir, baselineFileName)
+            assertTrue("Missing expected snapshot PNG: ${variantFile.path}", variantFile.isFile)
+            assertTrue("Missing expected baseline snapshot PNG: ${baselineFile.path}", baselineFile.isFile)
+            val variantHash = sha256Hex(variantFile)
+            val baselineHash = sha256Hex(baselineFile)
+            if (variantHash == baselineHash) {
+                identicalPairs += "$variantFileName == $baselineFileName (sha256=$variantHash)"
+            }
+        }
+
+        assertTrue(
+            "Expected FontScale200 modal sheets and flipPhone320dpShellChrome snapshots to differ " +
+                "in SHA-256 hash from their 1.0x / compactPhone320dp counterparts (${identicalPairs.size} identical):\n" +
+                identicalPairs.joinToString("\n"),
+            identicalPairs.isEmpty(),
+        )
+    }
+
+    @Test
     fun orphanValidatorDetectsUnexpectedSpecManagedPngs() {
         val dir = tempFolder.newFolder("orphan_check")
         val payload = PNG_SIGNATURE + byteArrayOf(1, 2, 3, 4)
@@ -1165,8 +1216,11 @@ class CatalogVisualSnapshotCompletenessTest {
          * Canonical cross-suite anchors where `LayoutPackMatrixVisualSnapshotTest`'s default
          * `m3_expressive` pack on `settings` (at `360dp` dark/light/RTL and `1024dp` tablet light)
          * intentionally matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings`
-         * captures, and `PhoneCatalogVisualSnapshotTest`'s `flipPhone320dp_login` intentionally
-         * matches `CatalogFormFactorVisualSnapshotTest`'s `catalog_login_flip_phone_320dp` capture.
+         * captures, `PhoneCatalogVisualSnapshotTest`'s `flipPhone320dp_login` intentionally
+         * matches `CatalogFormFactorVisualSnapshotTest`'s `catalog_login_flip_phone_320dp` capture,
+         * and `PhoneCatalogVisualSnapshotTest`'s `compactPhone360dpShellChromePack_orbital_chat`
+         * intentionally matches `LayoutPackMatrixVisualSnapshotTest`'s `layout_pack_orbital_phone_360dp_chat`
+         * capture (same `orbital` pack, `chat` screen, `360dp` dark shell chrome).
          */
         val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
             setOf(
@@ -1188,6 +1242,30 @@ class CatalogVisualSnapshotCompletenessTest {
             setOf(
                 "catalog_login_landscape_640x360dp.png",
                 "layout_pack_m3_expressive_landscape_640dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.compactPhone360dpShellChromePack_orbital_chat.png",
+                "layout_pack_orbital_phone_360dp_chat.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_friends.png",
+                "catalog_friends_flip_phone_320dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_inventory.png",
+                "catalog_inventory_flip_phone_320dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_more.png",
+                "catalog_more_flip_phone_320dp.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dpShellChrome_world.png",
+                "catalog_world_flip_phone_320dp.png",
+            ),
+            setOf(
+                "catalog_login_font_scale_2.0x.png",
+                "layout_pack_m3_expressive_font_scale_2.0x.png",
             ),
         )
 

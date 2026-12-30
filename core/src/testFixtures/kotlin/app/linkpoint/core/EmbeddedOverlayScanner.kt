@@ -46,17 +46,39 @@ object EmbeddedOverlayScanner {
     fun scanDirectory(
         uiRoot: File,
         fileSuffixes: Set<String> = DEFAULT_EMBEDDED_FILE_SUFFIXES,
+    ): List<DiscoveredEmbeddedOverlay> = scanDirectories(
+        uiRoots = listOf(uiRoot),
+        fileSuffixes = fileSuffixes,
+    )
+
+    fun scanDirectories(
+        uiRoots: List<File>,
+        fileSuffixes: Set<String> = DEFAULT_EMBEDDED_FILE_SUFFIXES,
     ): List<DiscoveredEmbeddedOverlay> {
         val discovered = mutableListOf<DiscoveredEmbeddedOverlay>()
-        uiRoot.walkTopDown()
-            .filter { file -> file.isFile && fileSuffixes.any { suffix -> file.name.endsWith(suffix) } }
-            .sortedBy { file -> file.relativeTo(uiRoot).invariantSeparatorsPath }
-            .forEach { file ->
-                val relativePath = file.relativeTo(uiRoot).invariantSeparatorsPath
-                discovered += scanSource(relativePath, file.readText(Charsets.UTF_8))
-            }
+        val seenCanonicalPaths = HashSet<String>()
+        for (uiRoot in uiRoots) {
+            if (!uiRoot.isDirectory) continue
+            uiRoot.walkTopDown()
+                .filter { file -> file.isFile && fileSuffixes.any { suffix -> file.name.endsWith(suffix) } }
+                .sortedBy { file -> file.relativeTo(uiRoot).invariantSeparatorsPath }
+                .forEach { file ->
+                    if (seenCanonicalPaths.add(file.canonicalPath)) {
+                        val relativePath = file.relativeTo(uiRoot).invariantSeparatorsPath
+                        discovered += scanSource(relativePath, file.readText(Charsets.UTF_8))
+                    }
+                }
+        }
         return discovered
     }
+
+    fun scanManifestUiRoots(
+        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+        fileSuffixes: Set<String> = DEFAULT_EMBEDDED_FILE_SUFFIXES,
+    ): List<DiscoveredEmbeddedOverlay> = scanDirectories(
+        uiRoots = UiSourceRootManifest.resolveUiDirs(repoRoot),
+        fileSuffixes = fileSuffixes,
+    )
 
     fun scanSource(
         relativeFilePath: String,

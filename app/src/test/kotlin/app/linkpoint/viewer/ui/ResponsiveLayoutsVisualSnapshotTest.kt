@@ -51,6 +51,7 @@ import org.junit.Test
 import org.junit.rules.TestName
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -183,6 +184,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
 
     @After
     fun restoreTimeZone() {
+        RuntimeEnvironment.setFontScale(1.0f)
         TimeZone.setDefault(previousTimeZone)
     }
 
@@ -475,6 +477,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpFontScale200NotecardBottomSheet() {
+        RuntimeEnvironment.setFontScale(2.0f)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -512,6 +515,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpFontScale200AppearanceBottomSheet() {
+        RuntimeEnvironment.setFontScale(2.0f)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
@@ -537,6 +541,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpFontScale200InventoryCreateMenuBottomSheet() {
+        RuntimeEnvironment.setFontScale(2.0f)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             val baseDensity = LocalDensity.current
@@ -946,6 +951,7 @@ class ResponsiveLayoutsVisualSnapshotTest {
         viewportHeightDp: Float,
         fontScale: Float,
     ) {
+        RuntimeEnvironment.setFontScale(fontScale)
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val sheets = ModalSheetVisualSnapshotSpec.REQUIRED_SHEETS
         val deterministicFolderId = UUID.fromString("00000000-0000-0000-0000-000000000042")
