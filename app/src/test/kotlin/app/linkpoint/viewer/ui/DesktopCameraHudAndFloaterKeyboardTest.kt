@@ -104,4 +104,99 @@ class DesktopCameraHudAndFloaterKeyboardTest {
         assertEquals(ActiveWorldTool.QUICK_PREFS, withTool.activeTool)
         assertFalse(withTool.camControlsExpanded)
     }
+
+    @Test
+    fun desktopCameraHudToggleIntoMouselookRequestsViewportFocusWhenActiveWithoutOverlays() {
+        val rig = CameraRig()
+        var viewportFocusRequests = 0
+
+        // Non-toggle actions must preserve floater focus.
+        for (action in listOf(
+            DesktopCameraHudAction.ORBIT_UP,
+            DesktopCameraHudAction.ORBIT_DOWN,
+            DesktopCameraHudAction.ORBIT_LEFT,
+            DesktopCameraHudAction.ORBIT_RIGHT,
+            DesktopCameraHudAction.RESET,
+        )) {
+            handleDesktopCameraHudAction(
+                cameraRig = rig,
+                action = action,
+                avatarYawRadians = 0.25f,
+                isWorldActive = true,
+                anyOverlayOpen = false,
+                onRequestViewportFocus = { viewportFocusRequests++ },
+            )
+        }
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals("Non-Mouselook actions must not clear floater focus", 0, viewportFocusRequests)
+
+        // Toggling ORBIT -> MOUSELOOK clears non-modal floater focus.
+        handleDesktopCameraHudAction(
+            cameraRig = rig,
+            action = DesktopCameraHudAction.TOGGLE_MODE,
+            avatarYawRadians = 0.25f,
+            isWorldActive = true,
+            anyOverlayOpen = false,
+            onRequestViewportFocus = { viewportFocusRequests++ },
+        )
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals("Entering Mouselook must request viewport focus once", 1, viewportFocusRequests)
+
+        // Toggling MOUSELOOK -> ORBIT must not request viewport focus again.
+        handleDesktopCameraHudAction(
+            cameraRig = rig,
+            action = DesktopCameraHudAction.TOGGLE_MODE,
+            avatarYawRadians = 0.25f,
+            isWorldActive = true,
+            anyOverlayOpen = false,
+            onRequestViewportFocus = { viewportFocusRequests++ },
+        )
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals("Exiting Mouselook to ORBIT must not request viewport focus", 1, viewportFocusRequests)
+    }
+
+    @Test
+    fun desktopCameraHudToggleRespectsOverlaysInactiveWorldAndRlvaForcedMouselook() {
+        val rig = CameraRig()
+        var viewportFocusRequests = 0
+
+        // Open modal overlay blocks focus clearing even when entering Mouselook.
+        handleDesktopCameraHudAction(
+            cameraRig = rig,
+            action = DesktopCameraHudAction.TOGGLE_MODE,
+            avatarYawRadians = 0f,
+            isWorldActive = true,
+            anyOverlayOpen = true,
+            onRequestViewportFocus = { viewportFocusRequests++ },
+        )
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals("Open overlay must prevent clearing modal focus", 0, viewportFocusRequests)
+
+        // Inactive world also blocks focus clearing.
+        rig.selectMode(CameraMode.ORBIT, 0f)
+        handleDesktopCameraHudAction(
+            cameraRig = rig,
+            action = DesktopCameraHudAction.TOGGLE_MODE,
+            avatarYawRadians = 0f,
+            isWorldActive = false,
+            anyOverlayOpen = false,
+            onRequestViewportFocus = { viewportFocusRequests++ },
+        )
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals("Inactive world must not request viewport focus", 0, viewportFocusRequests)
+
+        // Under RLVa forced Mouselook, TOGGLE_MODE stays in MOUSELOOK and restores viewport focus safely.
+        rig.applyDistanceLimits(minMeters = 0f, maxMeters = 0f, allowCameraUnlock = false)
+        assertTrue(rig.isMouselookForced())
+        handleDesktopCameraHudAction(
+            cameraRig = rig,
+            action = DesktopCameraHudAction.TOGGLE_MODE,
+            avatarYawRadians = 0f,
+            isWorldActive = true,
+            anyOverlayOpen = false,
+            onRequestViewportFocus = { viewportFocusRequests++ },
+        )
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals("RLVa forced Mouselook toggle must restore viewport focus", 1, viewportFocusRequests)
+    }
 }

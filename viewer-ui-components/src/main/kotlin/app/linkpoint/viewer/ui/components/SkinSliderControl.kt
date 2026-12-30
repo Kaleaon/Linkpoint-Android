@@ -225,7 +225,10 @@ fun SkinSlider(
 
                         SliderThumbStyle.STARGATE_CHAMFER -> {
                             val shape = ChamferedCornerShape(3.dp)
-                            val stargateThumbColors = resolveStargateSliderThumbColors(cs)
+                            val stargateThumbColors = resolveStargateSliderThumbColors(
+                                colorScheme = cs,
+                                chromeFloor = resolved.chromeFloor,
+                            )
                             Box(
                                 modifier = Modifier
                                     .size(width = 14.dp, height = 20.dp)

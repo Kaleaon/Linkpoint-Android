@@ -60,25 +60,35 @@ internal fun ViewerSession.resolveWorldObjectTarget(localId: Long, actionLabel: 
 }
 
 /** Delete an in-world object (ObjectDelete Low 89). */
-internal fun ViewerSession.deleteObjectImpl(localId: Long): Boolean {
+internal fun ViewerSession.deleteObjectImpl(localId: Long): Boolean = deleteObjectResultImpl(localId).isExecuted
+
+internal fun ViewerSession.deleteObjectResultImpl(localId: Long): SessionActionResult {
     requireConnected()
-    val target = resolveWorldObjectTarget(localId, "delete") ?: return false
-    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
-    val activeCircuit = circuit ?: return false
+    val target = resolveWorldObjectTarget(localId, "delete")
+        ?: return SessionActionResult.Skipped("Cannot delete target object #$localId")
+    val decision = worldInteractionRlvaGate.requireRlvaEditAllowedDecision(localId = localId, objectId = target.obj?.fullId)
+    if (decision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return SessionActionResult.BlockedByRlva(reason = decision.reason, typedReason = decision.typedReason)
+    }
+    val activeCircuit = circuit ?: return SessionActionResult.Skipped("Not connected to a region")
     activeCircuit.send(Messages.objectDelete(agentId, sessionId, listOf(target.localId)))
-    return true
+    return SessionActionResult.Executed
 }
 
-private fun ViewerSession.deRezObjectToFolder(
+private fun ViewerSession.deRezObjectToFolderResult(
     localId: Long,
     action: String,
     folderType: Int,
     destination: Int,
-): Boolean {
+): SessionActionResult {
     requireConnected()
-    val target = resolveWorldObjectTarget(localId, action) ?: return false
-    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
-    val activeCircuit = circuit ?: return false
+    val target = resolveWorldObjectTarget(localId, action)
+        ?: return SessionActionResult.Skipped("Cannot $action target object #$localId")
+    val decision = worldInteractionRlvaGate.requireRlvaEditAllowedDecision(localId = localId, objectId = target.obj?.fullId)
+    if (decision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return SessionActionResult.BlockedByRlva(reason = decision.reason, typedReason = decision.typedReason)
+    }
+    val activeCircuit = circuit ?: return SessionActionResult.Skipped("Not connected to a region")
     val destFolder = _inventory.value.personalSystemFolderId(folderType) ?: UUID(0, 0)
     val activeGroup = _activeGroupId.value ?: UUID(0, 0)
     val txId = UUID.randomUUID()
@@ -100,11 +110,13 @@ private fun ViewerSession.deRezObjectToFolder(
             transactionId = txId,
         ),
     )
-    return true
+    return SessionActionResult.Executed
 }
 
 /** Take an in-world object into inventory (DeRezObject Low 291, destination 4). */
-internal fun ViewerSession.takeObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take", 6, Messages.DEST_TAKE_TO_INVENTORY)
+internal fun ViewerSession.takeObjectImpl(localId: Long): Boolean = takeObjectResultImpl(localId).isExecuted
+
+internal fun ViewerSession.takeObjectResultImpl(localId: Long): SessionActionResult = deRezObjectToFolderResult(localId, "take", 6, Messages.DEST_TAKE_TO_INVENTORY)
 
 /** Client-side identity fence for automated unpack cleanup; never sends a delete. */
 internal fun ViewerSession.takeObjectIfCurrentImpl(
@@ -156,28 +168,40 @@ internal fun ViewerSession.takeObjectIfCurrentImpl(
 }
 
 /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
-internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY)
+internal fun ViewerSession.takeCopyObjectImpl(localId: Long): Boolean = deRezObjectToFolderResult(localId, "take a copy of", 6, Messages.DEST_TAKE_COPY).isExecuted
 
 /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
-internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean = returnObjectCheckedImpl(localId)
+internal fun ViewerSession.returnObjectImpl(localId: Long): Boolean = returnObjectResultImpl(localId).isExecuted
+
+internal fun ViewerSession.returnObjectResultImpl(localId: Long): SessionActionResult = returnObjectCheckedResultImpl(localId)
 
 internal fun ViewerSession.returnObjectCheckedImpl(
     localId: Long,
     scope: app.linkpoint.core.model.ParcelBudgetScope? = null,
     expectedFullId: UUID? = null,
-): Boolean {
+): Boolean = returnObjectCheckedResultImpl(localId, scope, expectedFullId).isExecuted
+
+internal fun ViewerSession.returnObjectCheckedResultImpl(
+    localId: Long,
+    scope: app.linkpoint.core.model.ParcelBudgetScope? = null,
+    expectedFullId: UUID? = null,
+): SessionActionResult {
     requireConnected()
-    val activeCircuit = circuit ?: return false
-    val target = resolveWorldObjectTarget(localId, "return") ?: return false
+    val activeCircuit = circuit ?: return SessionActionResult.Skipped("Not connected to a region")
+    val target = resolveWorldObjectTarget(localId, "return")
+        ?: return SessionActionResult.Skipped("Cannot return target object #$localId")
     if (scope != null) {
-        val obj = target.obj ?: return false
+        val obj = target.obj ?: return SessionActionResult.Skipped("Object #$localId is not loaded")
         if (expectedFullId == null || obj.fullId != expectedFullId || obj.localId != localId ||
             !scope.containsRoot(obj) || !canReturnParcelBudgetObjects(scope)
         ) {
-            return false
+            return SessionActionResult.Skipped("Object #$localId is not eligible for parcel return")
         }
     }
-    if (!worldInteractionRlvaGate.requireRlvaEditAllowed(localId = localId, objectId = target.obj?.fullId)) return false
+    val decision = worldInteractionRlvaGate.requireRlvaEditAllowedDecision(localId = localId, objectId = target.obj?.fullId)
+    if (decision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return SessionActionResult.BlockedByRlva(reason = decision.reason, typedReason = decision.typedReason)
+    }
     val lostAndFoundFolder = _inventory.value.personalSystemFolderId(16)?.takeIf { it != Messages.NULL_UUID }
     val ownerId = target.obj?.ownerId?.takeIf { it != Messages.NULL_UUID }
         ?: target.obj?.fullId?.let { _objectOwners.value[it] }?.takeIf { it != Messages.NULL_UUID }
@@ -198,7 +222,7 @@ internal fun ViewerSession.returnObjectCheckedImpl(
             )
     ) {
         val _ = pendingDeRezFolders.remove(txId)
-        return false
+        return SessionActionResult.Skipped("Object #$localId changed before return could be sent")
     }
     activeCircuit.send(
         Messages.deRezObject(
@@ -211,11 +235,11 @@ internal fun ViewerSession.returnObjectCheckedImpl(
             transactionId = txId,
         ),
     )
-    return true
+    return SessionActionResult.Executed
 }
 
 /** Move an in-world object to Trash (DeRezObject Low 291, destination 6). */
-internal fun ViewerSession.trashObjectImpl(localId: Long): Boolean = deRezObjectToFolder(localId, "trash", 14, Messages.DEST_TRASH)
+internal fun ViewerSession.trashObjectImpl(localId: Long): Boolean = deRezObjectToFolderResult(localId, "trash", 14, Messages.DEST_TRASH).isExecuted
 
 /** Edit an object's world position, rotation, and/or scale (MultipleObjectUpdate Medium 2). */
 internal fun ViewerSession.editObjectTransformImpl(localId: Long, position: Vec3? = null, rotationXyz: Vec3? = null, scale: Vec3? = null) {

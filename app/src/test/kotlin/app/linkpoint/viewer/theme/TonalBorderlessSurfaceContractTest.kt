@@ -1072,12 +1072,13 @@ class TonalBorderlessSurfaceContractTest {
             )
 
             val expectNull = pack.navChrome == NavChrome.PIP_BOY ||
+                pack.navChrome == NavChrome.STARGATE_COMMAND ||
                 pack.look.card == CardStyle.TONAL ||
                 resolved.usesRetroBevelChrome()
 
             if (expectNull) {
                 assertNull(
-                    "${pack.key} HUD segmented bar (SegStyle.FILL) must omit flat border for TONAL/retro-bevel/Pip-Boy",
+                    "${pack.key} HUD segmented bar (SegStyle.FILL) must omit flat border for TONAL/retro-bevel/Pip-Boy/Stargate",
                     hudFillBorder,
                 )
             } else {

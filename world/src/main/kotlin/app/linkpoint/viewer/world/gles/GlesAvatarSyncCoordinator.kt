@@ -119,22 +119,34 @@ internal object GlesAvatarSyncCoordinator {
         cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
         posedBoundsScratch: FloatArray? = null,
         updateRiggedVertices: ((GlesMeshBuffer, MeshFace, Int) -> Unit)? = null,
+        maxAvatarDistanceMeters: Float? = null,
+        isolatedLocalId: Long? = null,
     ): Boolean {
         var drawCacheInvalidated = false
         val maxSkinD2 = maxSkinDistance * maxSkinDistance
         val maxGpuSkinD2 = maxGpuSkinDistance * maxGpuSkinDistance
+        val clampedAvatarLimit = maxAvatarDistanceMeters?.takeIf { it.isFinite() && it >= 0f }
+        val avatarMaxSkinDist = if (clampedAvatarLimit != null) minOf(maxSkinDistance, clampedAvatarLimit) else maxSkinDistance
+        val avatarMaxGpuSkinDist = if (clampedAvatarLimit != null) minOf(maxGpuSkinDistance, clampedAvatarLimit) else maxGpuSkinDistance
+        val avatarMaxSkinD2 = avatarMaxSkinDist * avatarMaxSkinDist
+        val avatarMaxGpuSkinD2 = avatarMaxGpuSkinDist * avatarMaxGpuSkinDist
         val ownerCache = ownerTransformCache ?: SharedAvatarPoseCoordinator.OwnerTransformCache()
         ownerCache.beginFrame()
 
         fun isWithinReskinDistance(
             worldPos: Vec3,
             isGpuSkinned: Boolean,
+            useAvatarLimit: Boolean = false,
         ): Boolean {
             if (camPos == null || camPos.size < 3) return true
             val dx = worldPos.x - camPos[0]
             val dy = worldPos.y - camPos[1]
             val dz = worldPos.z - camPos[2]
-            val limitD2 = if (isGpuSkinned) maxGpuSkinD2 else maxSkinD2
+            val limitD2 = if (useAvatarLimit) {
+                if (isGpuSkinned) avatarMaxGpuSkinD2 else avatarMaxSkinD2
+            } else {
+                if (isGpuSkinned) maxGpuSkinD2 else maxSkinD2
+            }
             return dx * dx + dy * dy + dz * dz <= limitD2
         }
 
@@ -159,8 +171,10 @@ internal object GlesAvatarSyncCoordinator {
             ownerLocalId: Long,
             isAnimesh: Boolean,
             worldPos: Vec3,
+            useAvatarLimit: Boolean = false,
+            isSelf: Boolean = false,
         ) {
-            if (!isWithinReskinDistance(worldPos, d.isGpuSkinned)) return
+            if (!isSelf && !isWithinReskinDistance(worldPos, d.isGpuSkinned, useAvatarLimit = useAvatarLimit)) return
             val skin = d.riggedSkin ?: return
             val pose: AvatarPose
             val poseRevision: Long
@@ -199,11 +213,15 @@ internal object GlesAvatarSyncCoordinator {
                 }
                 val st = avatarTracker.stateFor(localId) ?: continue
                 val worldPos = ownerEntry?.worldPos ?: d.worldCenterPos
+                val isAvatarDistanceExempt = d.isSelfAvatar || (isolatedLocalId != null && localId == isolatedLocalId)
                 if (d.appliedJellyDoll ||
                     d.geometryKind == "AvatarJellyDoll" ||
                     (
                         d.appliedPoseRevision >= 0L &&
-                            (st.jellyDolled || (!d.isSelfAvatar && !isWithinReskinDistance(worldPos, d.isGpuSkinned)))
+                            (
+                                st.jellyDolled ||
+                                    (!d.isSelfAvatar && !isWithinReskinDistance(worldPos, d.isGpuSkinned, useAvatarLimit = !isAvatarDistanceExempt))
+                                )
                         )
                 ) {
                     continue
@@ -329,7 +347,17 @@ internal object GlesAvatarSyncCoordinator {
                                 d.appliedAttachmentTransformSignature = attachSig
                             }
                         }
-                        reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, d.worldCenterPos)
+                        val isSelfOwner = d.isSelfAvatar || d.isSelfAttachment
+                        val isDistanceExempt = isSelfOwner ||
+                            (isolatedLocalId != null && (d.ownerAvatarLocalId == isolatedLocalId || localId == isolatedLocalId))
+                        reskinRiggedIfNeeded(
+                            d = d,
+                            ownerLocalId = animeshRootId,
+                            isAnimesh = true,
+                            worldPos = d.worldCenterPos,
+                            useAvatarLimit = !isDistanceExempt,
+                            isSelf = isSelfOwner,
+                        )
                     }
                 } else {
                     val poseRoot = scene.get(animeshRootId) ?: o
@@ -338,7 +366,13 @@ internal object GlesAvatarSyncCoordinator {
                         if (animeshRootId != localId) {
                             updateObjectTransform(d, o, wt.first, wt.second, null, null)
                         }
-                        reskinRiggedIfNeeded(d, animeshRootId, isAnimesh = true, wt.first)
+                        reskinRiggedIfNeeded(
+                            d = d,
+                            ownerLocalId = animeshRootId,
+                            isAnimesh = true,
+                            worldPos = wt.first,
+                            useAvatarLimit = false,
+                        )
                     }
                 }
             } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
@@ -367,7 +401,17 @@ internal object GlesAvatarSyncCoordinator {
                     }
                 }
                 if (d.isRiggedAttachment && d.riggedSkin != null && ownerEntry != null) {
-                    reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false, ownerEntry.worldPos)
+                    val isSelfOwner = d.isSelfAvatar || d.isSelfAttachment
+                    val isDistanceExempt = isSelfOwner ||
+                        (isolatedLocalId != null && (d.ownerAvatarLocalId == isolatedLocalId || localId == isolatedLocalId))
+                    reskinRiggedIfNeeded(
+                        d = d,
+                        ownerLocalId = d.ownerAvatarLocalId,
+                        isAnimesh = false,
+                        worldPos = ownerEntry.worldPos,
+                        useAvatarLimit = !isDistanceExempt,
+                        isSelf = isSelfOwner,
+                    )
                 }
             }
         }

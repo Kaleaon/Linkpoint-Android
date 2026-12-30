@@ -497,6 +497,10 @@ fun AppearanceBottomSheet(
                                 isLightPalette = isLightPaletteDraft,
                             )
                         }
+                        val latestCustomizeContent by rememberUpdatedState(customizeContent)
+                        val movableCustomizeContent = remember {
+                            movableContentOf { latestCustomizeContent() }
+                        }
                         if (unifiedScroll) {
                             Column(
                                 modifier = Modifier
@@ -504,7 +508,7 @@ fun AppearanceBottomSheet(
                                     .padding(sheetPad),
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
-                                customizeContent()
+                                movableCustomizeContent()
                             }
                         } else {
                             LazyColumn(
@@ -515,7 +519,7 @@ fun AppearanceBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(sheetGap),
                             ) {
                                 item(key = "custom_theme_studio_body") {
-                                    customizeContent()
+                                    movableCustomizeContent()
                                 }
                             }
                         }

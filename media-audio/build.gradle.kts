@@ -8,6 +8,7 @@ import java.time.Duration
 
 plugins {
     id("linkpoint.android-library")
+    id("linkpoint.android-library-robolectric")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
     // Intentionally omits alias(libs.plugins.kotlin.compose) and
@@ -52,9 +53,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.common)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
-    // api: public LinkpointAudioProcessingFactory extends org.webrtc.AudioProcessingFactory,
-    // so consumers (app androidTest) need the supertype on their compile classpath.
-    api(libs.stream.webrtc.android)
+    implementation(libs.stream.webrtc.android)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)

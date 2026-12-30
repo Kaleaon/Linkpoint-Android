@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -818,68 +819,93 @@ fun ThemedModalDialog(
                 } else {
                     keyDispatchModifier
                 }
-                val dialogBody: @Composable () -> Unit = {
-                    val safeAreaModifier = when {
-                        !applySafeAreaInsets -> Modifier
+                val safeAreaModifier = when {
+                    !applySafeAreaInsets -> Modifier
 
-                        renderSoftKeyBar -> Modifier.safeAreaChromePadding(
-                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                        )
-
-                        else -> Modifier.safeAreaChromePadding()
-                    }
-                    val insetModifier = safeAreaModifier.then(
-                        if (applyImePadding) Modifier.imePadding() else Modifier,
+                    renderSoftKeyBar -> Modifier.safeAreaChromePadding(
+                        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                     )
-                    if (hingeSafe) {
-                        HingeSafeModalFrame(
-                            paneContentAlignment = paneContentAlignment,
-                            fillWindowWhenUnconstrained = false,
-                            onScrimClick = if (properties.dismissOnClickOutside) {
-                                {
-                                    if (currentCanDismiss || currentOnDismissBlocked != null) {
-                                        handleDismiss()
-                                    }
+
+                    else -> Modifier.safeAreaChromePadding()
+                }
+                val insetModifier = safeAreaModifier.then(
+                    if (applyImePadding) Modifier.imePadding() else Modifier,
+                )
+                if (hingeSafe) {
+                    HingeSafeModalFrame(
+                        modifier = rootModifier,
+                        paneContentAlignment = paneContentAlignment,
+                        fillWindowWhenUnconstrained = false,
+                        onScrimClick = if (properties.dismissOnClickOutside) {
+                            {
+                                if (currentCanDismiss || currentOnDismissBlocked != null) {
+                                    handleDismiss()
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        paneTestTag = paneTestTag,
+                    ) { safePane ->
+                        // Keep a single stable Column -> Box tree inside HingeSafeModalFrame so
+                        // toggling ModalSoftKeyBar visibility on IME open/close never detaches
+                        // FocusTargetNode or TextInputSession while bounding ModalSoftKeyBar to
+                        // the hinge-safe modal pane.
+                        Column(
+                            modifier = if (safePane.isConstrained) Modifier.fillMaxSize() else Modifier,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f, fill = safePane.isConstrained)
+                                    .then(if (safePane.isConstrained) Modifier.fillMaxWidth() else Modifier),
+                                contentAlignment = if (safePane.isConstrained) {
+                                    paneContentAlignment
+                                } else {
+                                    Alignment.TopStart
+                                },
+                            ) {
+                                Box(
+                                    modifier = insetModifier.then(
+                                        if (safePane.isConstrained && properties.dismissOnClickOutside) {
+                                            Modifier.pointerInput(Unit) {
+                                                // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
+                                                detectTapGestures {}
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                                ) {
+                                    content(handleDismiss)
+                                }
+                            }
+                            if (renderSoftKeyBar) {
+                                ModalSoftKeyBar(
+                                    applySystemBarPadding = !properties.decorFitsSystemWindows,
+                                    clampToBookLeadingPane = false,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Keep a single stable Column -> Box tree around dialog content so toggling
+                    // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
+                    // or TextInputSession.
+                    Column(modifier = rootModifier) {
+                        Box(modifier = Modifier.weight(1f, fill = false)) {
+                            if (applySafeAreaInsets || applyImePadding) {
+                                Box(modifier = insetModifier) {
+                                    content(handleDismiss)
                                 }
                             } else {
-                                null
-                            },
-                            paneTestTag = paneTestTag,
-                        ) { safePane ->
-                            Box(
-                                modifier = insetModifier.then(
-                                    if (safePane.isConstrained && properties.dismissOnClickOutside) {
-                                        Modifier.pointerInput(Unit) {
-                                            // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
-                                            detectTapGestures {}
-                                        }
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                            ) {
                                 content(handleDismiss)
                             }
                         }
-                    } else if (applySafeAreaInsets || applyImePadding) {
-                        Box(modifier = insetModifier) {
-                            content(handleDismiss)
+                        if (renderSoftKeyBar) {
+                            ModalSoftKeyBar(
+                                applySystemBarPadding = !properties.decorFitsSystemWindows,
+                            )
                         }
-                    } else {
-                        content(handleDismiss)
-                    }
-                }
-                // Keep a single stable Column -> Box tree around dialogBody() so toggling
-                // ModalSoftKeyBar visibility on IME open/close never detaches FocusTargetNode
-                // or TextInputSession.
-                Column(modifier = rootModifier) {
-                    Box(modifier = Modifier.weight(1f, fill = false)) {
-                        dialogBody()
-                    }
-                    if (renderSoftKeyBar) {
-                        ModalSoftKeyBar(
-                            applySystemBarPadding = !properties.decorFitsSystemWindows,
-                        )
                     }
                 }
             }

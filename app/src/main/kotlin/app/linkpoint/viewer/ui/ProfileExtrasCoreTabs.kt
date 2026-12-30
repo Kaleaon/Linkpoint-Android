@@ -176,7 +176,6 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("profile_portraits_card"),
@@ -552,7 +551,6 @@ internal fun ProfileExtrasDialogState.GroupsTabContent(
                         onClick = { inspectedGroup = group },
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerLow,
-                        borderColor = cs.outlineVariant,
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 56.dp)

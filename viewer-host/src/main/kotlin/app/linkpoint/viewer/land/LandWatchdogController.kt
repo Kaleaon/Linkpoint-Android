@@ -166,6 +166,10 @@ class LandWatchdogController(
      */
     fun scheduleLocaleReconciliation(refreshContext: Context = context) {
         synchronized(lock) {
+            // Deferred post-login/locale path: hydrate the bound account's leases
+            // (bindAccount itself stays lazy) so in-memory state is available and
+            // wins over persisted copies during the locale refresh.
+            ensureHydratedLocked()
             localeReconciliationJob?.cancel()
             localeReconciliationJob = scope.launch(ioDispatcher) {
                 refreshLocale(refreshContext)

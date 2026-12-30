@@ -504,4 +504,88 @@ class ThemedSurfaceAndTabContrastContractTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun surfaceVariantTokensMeetStandardAndHighContrastFloorsAcrossAll64Palettes() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val expectedTextFloor = ColorContrast.textFloor(highContrast)
+            val expectedChromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT, cs, highContrast = highContrast)
+                val surfaceVariant = cs.surfaceVariant
+                val tag = "${palette.key}(hc=$highContrast)"
+
+                if (surfaceVariant == cs.surfaceContainerHigh) {
+                    failures += "$tag surfaceVariant must stay decoupled from surfaceContainerHigh"
+                }
+
+                val textTokens = listOf(
+                    "onSurface" to cs.onSurface,
+                    "onSurfaceVariant" to cs.onSurfaceVariant,
+                    "error" to cs.error,
+                    "warn" to extra.warn,
+                    "mutedOnSurface" to extra.mutedOnSurface,
+                )
+                for ((tokenName, fg) in textTokens) {
+                    val ratio = ColorContrast.contrastRatio(fg, surfaceVariant)
+                    if (ratio < expectedTextFloor - epsilon) {
+                        failures += "$tag $tokenName on surfaceVariant ${"%.2f".format(ratio)}:1 < $expectedTextFloor:1"
+                    }
+                }
+
+                val chromeTokens = listOf(
+                    "outlineVariant" to cs.outlineVariant,
+                    "outline" to cs.outline,
+                )
+                for ((tokenName, fg) in chromeTokens) {
+                    val ratio = ColorContrast.contrastRatio(fg, surfaceVariant)
+                    if (ratio < expectedChromeFloor - epsilon) {
+                        failures += "$tag $tokenName on surfaceVariant ${"%.2f".format(ratio)}:1 < $expectedChromeFloor:1"
+                    }
+                }
+            }
+        }
+
+        // Explicit metro_cyan acceptance check in both Standard and High-Contrast modes.
+        val metroCyan = Palettes.byKey("metro_cyan")
+        val stdCs = buildLinkpointColorScheme(metroCyan, LayoutPacks.DEFAULT, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(metroCyan, LayoutPacks.DEFAULT, stdCs, highContrast = false)
+        assertTrue(
+            "metro_cyan Standard mutedOnSurface on surfaceVariant must meet 4.5:1",
+            ColorContrast.contrastRatio(stdExtra.mutedOnSurface, stdCs.surfaceVariant) >= ColorContrast.WCAG_AA_TEXT - epsilon,
+        )
+        assertTrue(
+            "metro_cyan Standard error on surfaceVariant must meet 4.5:1",
+            ColorContrast.contrastRatio(stdCs.error, stdCs.surfaceVariant) >= ColorContrast.WCAG_AA_TEXT - epsilon,
+        )
+
+        val hcCs = buildLinkpointColorScheme(metroCyan, LayoutPacks.DEFAULT, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(metroCyan, LayoutPacks.DEFAULT, hcCs, highContrast = true)
+        assertTrue(
+            "metro_cyan HC error on surfaceVariant must meet 7.0:1",
+            ColorContrast.contrastRatio(hcCs.error, hcCs.surfaceVariant) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon,
+        )
+        assertTrue(
+            "metro_cyan HC warn on surfaceVariant must meet 7.0:1",
+            ColorContrast.contrastRatio(hcExtra.warn, hcCs.surfaceVariant) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon,
+        )
+        assertTrue(
+            "metro_cyan HC mutedOnSurface on surfaceVariant must meet 7.0:1",
+            ColorContrast.contrastRatio(hcExtra.mutedOnSurface, hcCs.surfaceVariant) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT - epsilon,
+        )
+        assertTrue(
+            "metro_cyan HC outlineVariant on surfaceVariant must meet 4.5:1",
+            ColorContrast.contrastRatio(hcCs.outlineVariant, hcCs.surfaceVariant) >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME - epsilon,
+        )
+
+        assertTrue(
+            "surfaceVariant contrast failures (${failures.size}):\n" + failures.take(40).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }
