@@ -10070,6 +10070,83 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
+    fun terminalCrtResolvesPrimaryChipAndUnfocusedInputBordersAcrossAllPalettes() {
+        val terminalCrtPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        for (pack in terminalCrtPacks) {
+            for (highContrast in listOf(false, true)) {
+                val expectedChromeFloor = if (highContrast) {
+                    LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+                } else {
+                    ColorContrast.WCAG_AA_CHROME
+                }
+                for (palette in Palettes.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack)
+                    val look = LookResolver.resolve(
+                        layout = pack,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = highContrast,
+                    )
+                    assertEquals(ChromeProfile.TERMINAL_CRT, look.chromeProfile)
+                    val expectedChipBorder = ColorContrast.ensureMinContrast(
+                        cs.primary,
+                        look.chipInactiveContainer,
+                        expectedChromeFloor,
+                    )
+                    val expectedInputUnfocusedBorder = ColorContrast.ensureMinContrast(
+                        cs.primary,
+                        look.inputContainer,
+                        expectedChromeFloor,
+                    )
+                    val tag = "${pack.key}/${palette.key}/hc=$highContrast"
+                    assertEquals(
+                        "$tag chipBorderColor must resolve from colorScheme.primary",
+                        expectedChipBorder,
+                        look.chipBorderColor,
+                    )
+                    assertEquals(
+                        "$tag inputUnfocusedBorder must resolve from colorScheme.primary",
+                        expectedInputUnfocusedBorder,
+                        look.inputUnfocusedBorder,
+                    )
+                    assertTrue(
+                        "$tag chipBorderColor contrast must meet $expectedChromeFloor",
+                        ColorContrast.contrastRatio(look.chipBorderColor, look.chipInactiveContainer) >= expectedChromeFloor - 0.01,
+                    )
+                    assertTrue(
+                        "$tag inputUnfocusedBorder contrast must meet $expectedChromeFloor",
+                        ColorContrast.contrastRatio(look.inputUnfocusedBorder, look.inputContainer) >= expectedChromeFloor - 0.01,
+                    )
+                }
+            }
+        }
+
+        // Non-terminal CardStyle.BOX layout (Brutalist) stays on outlineVariant rather than primary.
+        val palette = Palettes.ALL.first()
+        val brutalistCs = buildLinkpointColorScheme(palette, LayoutPacks.BRUTALIST)
+        val brutalistExtra = buildLinkpointExtraColors(palette, LayoutPacks.BRUTALIST)
+        val brutalistLook = LookResolver.resolve(LayoutPacks.BRUTALIST, brutalistCs, brutalistExtra)
+        assertEquals(ChromeProfile.BRUTALIST, brutalistLook.chromeProfile)
+        assertEquals(
+            ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.chipInactiveContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+            brutalistLook.chipBorderColor,
+        )
+        assertEquals(
+            ColorContrast.ensureMinContrast(
+                brutalistCs.outlineVariant,
+                brutalistLook.inputContainer,
+                ColorContrast.WCAG_AA_CHROME,
+            ),
+            brutalistLook.inputUnfocusedBorder,
+        )
+    }
+
+    @Test
     fun lookAwareContrastResolversDoNotHardcodeWcagAaLiterals() {
         val repoRoot = resolveRepoRoot()
         val guardedBlocks = listOf(
