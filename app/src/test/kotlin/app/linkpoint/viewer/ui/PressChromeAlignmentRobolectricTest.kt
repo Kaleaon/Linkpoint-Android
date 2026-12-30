@@ -1494,4 +1494,104 @@ class PressChromeAlignmentRobolectricTest {
         val _ = composeRule.onNodeWithTag("panel_double_editorial_divider", useUnmergedTree = true).assertExists()
         val _ = composeRule.onNodeWithTag("language_sheet_close").assertIsDisplayed()
     }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressAutoReplaceDialogHostClampsTo520dpAndRendersEditorialMastheadOn1024dp() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setPressContent {
+            AutoReplaceSettingsDialogHost(
+                host = app.host,
+                onDismiss = {},
+            )
+        }
+
+        val paneBounds = composeRule.onNodeWithTag("hinge_safe_auto_replace_settings_pane")
+            .getUnclippedBoundsInRoot()
+        val frameBounds = composeRule.onNodeWithTag("auto_replace_settings_modal_frame")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(frameBounds, paneBounds, "Press AutoReplaceSettingsDialogHost 1024dp")
+
+        val _ = composeRule.onNodeWithTag("auto_replace_editorial_divider", useUnmergedTree = true).assertExists()
+        val titleNode = composeRule.onNodeWithText("Auto-Replace Settings").assertIsDisplayed().fetchSemanticsNode()
+        val families = extractFontFamilies(titleNode)
+        assertTrue(
+            "Expected AutoReplaceSettingsDialogHost title under Press to use serif bodyFontFamily (${LayoutPacks.PRESS.bodyFontFamily}), got $families",
+            families.contains(LayoutPacks.PRESS.bodyFontFamily),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressAutoReplaceDialogHostClampsTo520dpOn1280dpDesktop() {
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setPressContent {
+            AutoReplaceSettingsDialogHost(
+                host = app.host,
+                onDismiss = {},
+            )
+        }
+
+        val paneBounds = composeRule.onNodeWithTag("hinge_safe_auto_replace_settings_pane")
+            .getUnclippedBoundsInRoot()
+        val frameBounds = composeRule.onNodeWithTag("auto_replace_settings_modal_frame")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertHorizontallyCenteredWithinMeasure(frameBounds, paneBounds, "Press AutoReplaceSettingsDialogHost 1280dp")
+        val _ = composeRule.onNodeWithTag("auto_replace_editorial_divider", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun pressAutoReplaceScreenAlignsTopBarWithReadingColumnAndRendersDoubleEditorialDivider() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeLayout by mutableStateOf(LayoutPacks.PRESS)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activeLayout) {
+                AutoReplaceSettingsScreen(
+                    host = app.host,
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val topBarBounds = composeRule.onNodeWithTag("auto_replace_top_bar_content", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dividerBounds = composeRule.onNodeWithTag("auto_replace_editorial_divider", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        val switchBounds = composeRule.onNodeWithTag("auto_replace_master_switch")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertHorizontallyCenteredWithinMeasure(topBarBounds, rootBounds, "Press AutoReplace top bar content")
+        assertHorizontallyCenteredWithinMeasure(dividerBounds, rootBounds, "Press AutoReplace editorial divider")
+        assertWithinCenteredColumn(switchBounds, rootBounds, "Press AutoReplace master switch")
+
+        composeRule.runOnIdle { activeLayout = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("auto_replace_editorial_divider", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun pressAutoReplaceDialogHostRemainsFullScreenOn360dpCompactPhone() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        setPressContent {
+            AutoReplaceSettingsDialogHost(
+                host = app.host,
+                onDismiss = {},
+            )
+        }
+
+        val _ = composeRule.onNodeWithTag("auto_replace_settings_screen").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("auto_replace_back_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("auto_replace_settings_modal_frame").assertDoesNotExist()
+    }
 }
