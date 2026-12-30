@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -311,7 +312,7 @@ internal fun EstatePathfindingTabContent(
                     )
                 }
 
-                ThemedTextField(
+                ThemedSearchTextField(
                     value = filterQuery,
                     onValueChange = { filterQuery = it },
                     label = { Text(stringResource(R.string.settings_estate_pathfinding_filter_placeholder)) },

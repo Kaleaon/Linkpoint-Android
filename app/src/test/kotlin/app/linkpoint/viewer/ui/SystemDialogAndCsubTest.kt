@@ -1655,7 +1655,7 @@ class SystemDialogAndCsubTest {
             "BorderedBoxRadioSheet.kt" to "Box(modifier = Modifier.themedBorder(color = cs.primary, shape = shape).audioSelectable(selected = true, role = Role.RadioButton, onClick = {})) {}",
             "BorderedSurfaceRadioSheet.kt" to "ThemedSurface(border = look.borderStroke(color = cs.primary), modifier = Modifier.audioSelectable(selected = true, role = Role.RadioButton, onClick = {})) {}",
             "BorderedWrapperRadioSheet.kt" to "ThemedSurface(borderColor = cs.primary) { Box(Modifier.audioClickable(role = Role.RadioButton) {}) {} }",
-            "GroupsScreen.kt" to "ThemedSurface(borderColor = cs.outlineVariant, modifier = Modifier.audioSelectable(selected = false, role = Role.RadioButton, onClick = {})) {}",
+            "InviteGroupMemberDialog.kt" to "ThemedSurface(borderColor = cs.outlineVariant, modifier = Modifier.audioSelectable(selected = false, role = Role.RadioButton, onClick = {})) {}",
         )
         val violations = findUnapprovedBorderedRadioButtonFiles(fixtureSources)
         assertEquals(
@@ -2106,7 +2106,7 @@ class SystemDialogAndCsubTest {
             "AppearancePackSections.kt",
             "CommandPaletteSheet.kt",
             "GraphicsSettingsSection.kt",
-            "GroupsScreen.kt",
+            "InviteGroupMemberDialog.kt",
             "LocalTextureSketchpadDialog.kt",
             "OutfitColorMatcherUi.kt",
             "SpatialPinSheets.kt",
