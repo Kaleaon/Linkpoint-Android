@@ -51,6 +51,9 @@ val COMPACT_MAP_SEARCH_HUD_MIN_WIDTH: Dp = 340.dp
 val COMPACT_DISCONNECT_LIST_MIN_HEIGHT: Dp = 360.dp
 val COMPACT_HUD_OVERLAY_MAX_HEIGHT_BUDGET: Dp = 140.dp
 val COMPACT_DPAD_TOOLBAR_MIN_HEIGHT: Dp = 400.dp
+val ADAPTIVE_THREE_COLUMN_METRIC_MIN_WIDTH: Dp = 360.dp
+val ADAPTIVE_TWO_COLUMN_METRIC_MIN_WIDTH: Dp = 240.dp
+const val ADAPTIVE_TWO_COLUMN_METRIC_COLLAPSE_FONT_SCALE: Float = 1.6f
 
 /**
  * Remembers the leading (logical start) book-pane width in dp for floating shells using
@@ -160,6 +163,34 @@ fun resolveAdaptiveColumnCount(
         1
     } else {
         maxColumns
+    }
+}
+
+/**
+ * Resolves a 1-, 2-, or 3-column count for adaptive compact metric grids based on
+ * [containerWidth] and [effectiveFontScale]:
+ * - `3` columns when [containerWidth] >= [minThreeColumnWidth] (default `360.dp`) and
+ *   [effectiveFontScale] < [threeColumnCollapseFontScale] (default `1.3f`).
+ * - `2` columns when [containerWidth] >= [minTwoColumnWidth] (default `240.dp`) and
+ *   [effectiveFontScale] < [twoColumnCollapseFontScale] (default `1.6f`).
+ * - `1` column otherwise.
+ */
+fun resolveAdaptiveMetricColumnCount(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minThreeColumnWidth: Dp = ADAPTIVE_THREE_COLUMN_METRIC_MIN_WIDTH,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_METRIC_MIN_WIDTH,
+    threeColumnCollapseFontScale: Float = HEADER_COLLAPSE_FONT_SCALE_THRESHOLD,
+    twoColumnCollapseFontScale: Float = ADAPTIVE_TWO_COLUMN_METRIC_COLLAPSE_FONT_SCALE,
+): Int {
+    val safeWidth = if (containerWidth.value.isFinite()) containerWidth.coerceAtLeast(0.dp) else 0.dp
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    val safeThreeWidth = minThreeColumnWidth.coerceAtLeast(0.dp)
+    val safeTwoWidth = minTwoColumnWidth.coerceAtLeast(0.dp)
+    return when {
+        safeWidth >= safeThreeWidth && safeScale < threeColumnCollapseFontScale -> 3
+        safeWidth >= safeTwoWidth && safeScale < twoColumnCollapseFontScale -> 2
+        else -> 1
     }
 }
 
@@ -395,7 +426,6 @@ fun isCompactWorldOverlayViewport(
     containerHeight: Dp,
 ): Boolean = containerWidth < COMPACT_WORLD_OVERLAY_MIN_WIDTH &&
     containerHeight < COMPACT_WORLD_OVERLAY_MIN_HEIGHT
-
 
 /**
  * Returns `true` when the floating map search bar and coordinate HUD should sit side-by-side

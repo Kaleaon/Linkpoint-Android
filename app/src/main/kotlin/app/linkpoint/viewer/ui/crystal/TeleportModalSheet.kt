@@ -639,9 +639,12 @@ fun TeleportModalSheetContent(
                     val errorMessage = teleport.error
                     if (!errorMessage.isNullOrBlank() && errorMessage != teleport.statusText) {
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                        ThemedInlineStatusBanner(
+                            message = errorMessage,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.bodySmall,
+                            liveRegionMode = null,
+                            modifier = Modifier.testTag("teleport_error_message"),
                         )
                     }
                     val currentRating = accountMaturity.current

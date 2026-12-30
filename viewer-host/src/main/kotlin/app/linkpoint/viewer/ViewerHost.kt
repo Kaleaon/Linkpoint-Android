@@ -696,6 +696,7 @@ class ViewerHost private constructor(
             accountGridDomain.disconnectAllInProgress = value
         }
     internal fun syncAgentLanguageToSession(systemLocale: Locale = AppLocaleController.resolveSystemLocale(app)) = accountGridDomain.syncAgentLanguageToSession(systemLocale)
+    internal fun invalidateGridHealthState(vararg gridKeys: String) = accountGridDomain.invalidateGridHealthState(*gridKeys)
     internal val _hudClusterVisibility get() = hudQuickPrefsDomain._hudClusterVisibility
     internal val multiHudPersistence get() = hudQuickPrefsDomain.multiHudPersistence
     internal val _hudTapMacros = hudQuickPrefsDomain._hudTapMacros

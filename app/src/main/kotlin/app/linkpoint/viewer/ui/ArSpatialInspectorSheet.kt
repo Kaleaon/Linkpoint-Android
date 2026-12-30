@@ -69,12 +69,14 @@ import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.metadataLineHeight
+import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -827,7 +829,15 @@ private fun ArInspectorMetricCallouts(
     isCompactHeight: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val reticleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f)
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
+    val reticleColors = cs.viewportDualToneStrokeColors(
+        strokeColor = cs.primary,
+        look = look,
+        extra = lp,
+        preferredStrokeAlpha = 0.8f,
+    )
     val density = LocalLinkpointDensity.current
     BoxWithConstraints(
         modifier = modifier.padding(horizontal = density.cardPadding),
@@ -879,11 +889,20 @@ private fun ArInspectorMetricCallouts(
                             .size(width = 240.dp, height = 88.dp),
                     ) {
                         val strokePx = 1.5.dp.toPx()
-                        val halfStroke = strokePx / 2f
+                        val haloStrokePx = strokePx + 2.dp.toPx()
+                        val halfHalo = haloStrokePx / 2f
+                        val ovalTopLeft = Offset(halfHalo, halfHalo)
+                        val ovalSize = Size(size.width - haloStrokePx, size.height - haloStrokePx)
                         drawOval(
-                            color = reticleColor,
-                            topLeft = Offset(halfStroke, halfStroke),
-                            size = Size(size.width - strokePx, size.height - strokePx),
+                            color = reticleColors.halo,
+                            topLeft = ovalTopLeft,
+                            size = ovalSize,
+                            style = Stroke(width = haloStrokePx),
+                        )
+                        drawOval(
+                            color = reticleColors.stroke,
+                            topLeft = ovalTopLeft,
+                            size = ovalSize,
                             style = Stroke(width = strokePx),
                         )
                     }

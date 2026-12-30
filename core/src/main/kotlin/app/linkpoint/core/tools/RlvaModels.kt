@@ -295,6 +295,9 @@ sealed class RlvaEffect {
         val canonicalBehaviour: String,
         val option: String = "",
         val param: String,
+        val globalEpoch: Long = 0L,
+        val objectEpoch: Long = 0L,
+        val commandSeq: Long = 0L,
     ) : RlvaEffect()
     data class ForceDetachAttachments(val pointName: String = "") : RlvaEffect()
     data class ForceRemoveOutfit(val layerName: String = "") : RlvaEffect()

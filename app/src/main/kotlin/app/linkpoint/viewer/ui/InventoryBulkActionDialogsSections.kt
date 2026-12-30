@@ -489,8 +489,6 @@ internal fun InventoryBulkPermanentDeleteDialog(dialogs: InventoryBulkDialogsCon
                                         }
                                         pruneOrphanedInventoryTagsAsync(
                                             host = host,
-                                            uiState = uiState,
-                                            uiScope = uiScope,
                                             removedIds = removedTagIds,
                                         )
                                         result
