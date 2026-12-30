@@ -103,10 +103,10 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.adaptiveGridMinCellSize
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -786,7 +786,7 @@ private fun OfflineChatLogsTab(
                         }
                     }
 
-                    ThemedTextField(
+                    ThemedSearchTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
                         label = { Text(stringResource(R.string.offline_hub_chat_search_label)) },
@@ -1111,7 +1111,7 @@ private fun OfflineLandmarksTab(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.offline_hub_landmarks_search_label)) },
@@ -1497,7 +1497,7 @@ private fun OfflineOutfitsTab(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(listSpacing),
         ) {
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 label = { Text(stringResource(R.string.offline_hub_outfits_search_label)) },

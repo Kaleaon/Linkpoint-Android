@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedExposedDropdownMenuBox
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
@@ -189,7 +190,7 @@ internal fun AreaSearchQueryField(
     onQueryChange: (String) -> Unit,
     host: ViewerHost,
 ) {
-    ThemedTextField(
+    ThemedSearchTextField(
         value = queryText,
         onValueChange = onQueryChange,
         label = { Text(stringResource(R.string.world_area_search_search_nearby_objects_avatars)) },
@@ -657,7 +658,7 @@ internal fun AreaSearchFilterSheet(
                 )
             }
 
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = draft.descriptionQuery,
                 onValueChange = { draft = draft.copy(descriptionQuery = it) },
                 label = { Text(stringResource(R.string.world_build_studio_description)) },
@@ -668,7 +669,7 @@ internal fun AreaSearchFilterSheet(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("area_filter_description"),
             )
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = draft.ownerQuery,
                 onValueChange = { draft = draft.copy(ownerQuery = it) },
                 label = { Text(stringResource(R.string.inventory_properties_owner)) },
@@ -679,7 +680,7 @@ internal fun AreaSearchFilterSheet(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("area_filter_owner"),
             )
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = draft.creatorQuery,
                 onValueChange = { draft = draft.copy(creatorQuery = it) },
                 label = { Text(stringResource(R.string.inventory_properties_creator)) },
@@ -690,7 +691,7 @@ internal fun AreaSearchFilterSheet(
                     .worldTextInputFocus(host.worldInput)
                     .testTag("area_filter_creator"),
             )
-            ThemedTextField(
+            ThemedSearchTextField(
                 value = draft.groupQuery,
                 onValueChange = { draft = draft.copy(groupQuery = it) },
                 label = { Text(stringResource(R.string.world_build_studio_perms_group)) },
