@@ -111,6 +111,41 @@ internal fun Messages.viewerEffectLookAtImpl(
     return Outgoing(Msg.ViewerEffect, w.toByteArray(), reliable = false, zeroCoded = true)
 }
 
+internal fun Messages.viewerEffectPointAtImpl(
+    agentId: UUID,
+    sessionId: UUID,
+    effectId: UUID,
+    sourceId: UUID,
+    targetId: UUID,
+    targetOffsetX: Double,
+    targetOffsetY: Double,
+    targetOffsetZ: Double,
+    pointAtType: Int,
+    duration: Float,
+    colorArgb: Int,
+): Outgoing {
+    val typeData = WireWriter()
+        .uuid(sourceId)
+        .uuid(targetId)
+        .vec3d(targetOffsetX, targetOffsetY, targetOffsetZ)
+        .u8(pointAtType)
+        .toByteArray()
+    val r = (colorArgb ushr 16) and 0xFF
+    val g = (colorArgb ushr 8) and 0xFF
+    val b = colorArgb and 0xFF
+    val a = (colorArgb ushr 24) and 0xFF
+    val w = agentData(agentId, sessionId)
+        .u8(1) // Effect block count
+        .uuid(effectId)
+        .uuid(agentId)
+        .u8(ViewerEffectType.POINT_AT)
+        .f32(duration)
+        .u8(r).u8(g).u8(b).u8(a)
+        .u8(typeData.size)
+        .bytes(typeData)
+    return Outgoing(Msg.ViewerEffect, w.toByteArray(), reliable = false, zeroCoded = true)
+}
+
 internal fun Messages.scriptDialogReplyImpl(agentId: UUID, sessionId: UUID, objectId: UUID, channel: Int, buttonIndex: Int, buttonLabel: String) = Outgoing(
     Msg.ScriptDialogReply,
     agentData(agentId, sessionId).uuid(objectId).s32(channel).s32(buttonIndex).str1(buttonLabel).toByteArray(),

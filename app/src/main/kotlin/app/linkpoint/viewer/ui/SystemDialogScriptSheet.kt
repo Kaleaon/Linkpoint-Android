@@ -184,7 +184,7 @@ internal fun ScriptDialogSheetContent(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.themedSubtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
                     contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
-                    border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant),
+                    borderColor = if (activeRecording != null) cs.tertiary else null,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)

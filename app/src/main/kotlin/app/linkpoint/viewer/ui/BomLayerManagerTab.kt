@@ -534,9 +534,8 @@ fun BomLayerManagerTab(
 
         item(key = "bom_channel_matrix") {
             ThemedSurface(
-                shape = MaterialTheme.shapes.small,
+                shape = LocalLinkpointLook.current.tileShape,
                 containerColor = cs.surfaceContainerLow,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.cardPadding),
