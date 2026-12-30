@@ -40,6 +40,9 @@ class GlesDrawShadowStateTest {
                 "uSheenParams",
                 "uSubsurfaceParams",
                 "uSubsurfaceColor",
+                "uTransmissionParams",
+                "uVolumeAbsorption",
+                "uTransmissionMapParams",
                 "uKhrBaseXform",
                 "uKhrBaseRot",
                 "uKhrNormalXform",
@@ -52,6 +55,10 @@ class GlesDrawShadowStateTest {
                 "uKhrOcclusionRot",
                 "uKhrSpecularXform",
                 "uKhrSpecularRot",
+                "uKhrTransmissionXform",
+                "uKhrTransmissionRot",
+                "uKhrThicknessXform",
+                "uKhrThicknessRot",
                 "uEmissiveFactor",
                 "uEmissiveMask",
                 "uLegacyNormalUv",
@@ -126,40 +133,47 @@ class GlesDrawShadowStateTest {
         assertEquals(11, prog.uSheenParamsLoc)
         assertEquals(12, prog.uSubsurfaceParamsLoc)
         assertEquals(13, prog.uSubsurfaceColorLoc)
-        assertEquals(14, prog.uKhrBaseXformLoc)
-        assertEquals(15, prog.uKhrBaseRotLoc)
-        assertEquals(16, prog.uKhrNormalXformLoc)
-        assertEquals(17, prog.uKhrNormalRotLoc)
-        assertEquals(18, prog.uKhrMrXformLoc)
-        assertEquals(19, prog.uKhrMrRotLoc)
-        assertEquals(20, prog.uKhrEmissiveXformLoc)
-        assertEquals(21, prog.uKhrEmissiveRotLoc)
-        assertEquals(22, prog.uKhrOcclusionXformLoc)
-        assertEquals(23, prog.uKhrOcclusionRotLoc)
-        assertEquals(24, prog.uKhrSpecularXformLoc)
-        assertEquals(25, prog.uKhrSpecularRotLoc)
-        assertEquals(26, prog.uEmissiveFactorLoc)
-        assertEquals(27, prog.uEmissiveMaskLoc)
-        assertEquals(28, prog.uLegacyNormalUvLoc)
-        assertEquals(29, prog.uLegacySpecularModeLoc)
-        assertEquals(30, prog.uSpecColorLoc)
-        assertEquals(31, prog.uSpecExpLoc)
-        assertEquals(32, prog.uEnvIntensityLoc)
-        assertEquals(33, prog.uModelLoc)
-        assertEquals(34, prog.uColorLoc)
-        assertEquals(35, prog.uUvTransformLoc)
-        assertEquals(36, prog.uUvRotLoc)
-        assertEquals(37, prog.uTexFlipYLoc)
-        assertEquals(38, prog.uColorTexLinearLoc)
-        assertEquals(39, prog.uAlphaCutoffLoc)
-        assertEquals(40, prog.uGlowLoc)
-        assertEquals(41, prog.uFullbrightLoc)
-        assertEquals(42, prog.uPremulAlphaLoc)
-        assertEquals(43, prog.uOrthoProjLoc)
-        assertEquals(44, prog.uTexLoc)
-        assertEquals(49, prog.uMirrorParamsLoc)
-        assertEquals(50, prog.uMirrorViewProjLoc)
-        assertEquals(51, prog.uBlendAlphaLoc)
+        assertEquals(14, prog.uTransmissionParamsLoc)
+        assertEquals(15, prog.uVolumeAbsorptionLoc)
+        assertEquals(16, prog.uTransmissionMapParamsLoc)
+        assertEquals(17, prog.uKhrBaseXformLoc)
+        assertEquals(18, prog.uKhrBaseRotLoc)
+        assertEquals(19, prog.uKhrNormalXformLoc)
+        assertEquals(20, prog.uKhrNormalRotLoc)
+        assertEquals(21, prog.uKhrMrXformLoc)
+        assertEquals(22, prog.uKhrMrRotLoc)
+        assertEquals(23, prog.uKhrEmissiveXformLoc)
+        assertEquals(24, prog.uKhrEmissiveRotLoc)
+        assertEquals(25, prog.uKhrOcclusionXformLoc)
+        assertEquals(26, prog.uKhrOcclusionRotLoc)
+        assertEquals(27, prog.uKhrSpecularXformLoc)
+        assertEquals(28, prog.uKhrSpecularRotLoc)
+        assertEquals(29, prog.uKhrTransmissionXformLoc)
+        assertEquals(30, prog.uKhrTransmissionRotLoc)
+        assertEquals(31, prog.uKhrThicknessXformLoc)
+        assertEquals(32, prog.uKhrThicknessRotLoc)
+        assertEquals(33, prog.uEmissiveFactorLoc)
+        assertEquals(34, prog.uEmissiveMaskLoc)
+        assertEquals(35, prog.uLegacyNormalUvLoc)
+        assertEquals(36, prog.uLegacySpecularModeLoc)
+        assertEquals(37, prog.uSpecColorLoc)
+        assertEquals(38, prog.uSpecExpLoc)
+        assertEquals(39, prog.uEnvIntensityLoc)
+        assertEquals(40, prog.uModelLoc)
+        assertEquals(41, prog.uColorLoc)
+        assertEquals(42, prog.uUvTransformLoc)
+        assertEquals(43, prog.uUvRotLoc)
+        assertEquals(44, prog.uTexFlipYLoc)
+        assertEquals(45, prog.uColorTexLinearLoc)
+        assertEquals(46, prog.uAlphaCutoffLoc)
+        assertEquals(47, prog.uGlowLoc)
+        assertEquals(48, prog.uFullbrightLoc)
+        assertEquals(49, prog.uPremulAlphaLoc)
+        assertEquals(50, prog.uOrthoProjLoc)
+        assertEquals(51, prog.uTexLoc)
+        assertEquals(56, prog.uMirrorParamsLoc)
+        assertEquals(57, prog.uMirrorViewProjLoc)
+        assertEquals(58, prog.uBlendAlphaLoc)
         assertEquals(100, prog.aPositionLoc)
         assertEquals(101, prog.aNormalLoc)
         assertEquals(102, prog.aUvLoc)

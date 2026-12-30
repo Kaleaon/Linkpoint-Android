@@ -669,10 +669,83 @@ internal fun isGlesAvatarSkinSubsurfaceAllowed(
     !thermalThrottling
 
 /**
- * Pure-Kotlin draw-submission helper that uploads Filament-parity default skin subsurface uniforms
- * (`Materials.DEFAULT_SKIN_SUBSURFACE_*`) for eligible opaque/masked skin faces when
- * [allowAvatarSkinSubsurface] is `true`, clamps them to zero otherwise, deduplicates uploads
- * through [drawShadowState], and skips GL uniform writes whenever a uniform location is `-1`.
+ * Pure-Kotlin draw-submission helper that uploads per-item subsurface uniforms for both classic/BoM
+ * avatar skin (`Materials.DEFAULT_SKIN_SUBSURFACE_*`) and explicit glTF 2.0 PBR
+ * `KHR_materials_diffuse_transmission` faces when [allowSubsurface] is `true`, clamps them to zero
+ * otherwise (including constrained/throttled policy gates and transparent faces), deduplicates
+ * uploads through [drawShadowState], and skips GL uniform writes whenever a uniform location is `-1`.
+ */
+internal inline fun uploadGlesSubsurfaceUniforms(
+    drawShadowState: GlesDrawShadowState,
+    subsurfaceParamsLoc: Int,
+    subsurfaceColorLoc: Int,
+    avatarSkinSubsurface: Boolean,
+    pbrDiffuseTransmissionSubsurface: Boolean = false,
+    subsurfaceThickness: Float = 0f,
+    subsurfacePower: Float = 0f,
+    subsurfaceColorR: Float = 0f,
+    subsurfaceColorG: Float = 0f,
+    subsurfaceColorB: Float = 0f,
+    isTransparent: Boolean = false,
+    allowSubsurface: Boolean,
+    uploadSubsurfaceParams: (loc: Int, thickness: Float, power: Float) -> Unit,
+    uploadSubsurfaceColor: (loc: Int, r: Float, g: Float, b: Float) -> Unit,
+) {
+    val activePbr = allowSubsurface && pbrDiffuseTransmissionSubsurface && !isTransparent
+    val activeSkin = allowSubsurface && !activePbr && avatarSkinSubsurface && !isTransparent
+    val effectiveThickness =
+        when {
+            activePbr -> subsurfaceThickness.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+            activeSkin -> Materials.DEFAULT_SKIN_SUBSURFACE_THICKNESS
+            else -> 0f
+        }
+    val effectivePower =
+        when {
+            activePbr -> subsurfacePower.takeIf { it.isFinite() }?.coerceAtLeast(0.001f) ?: 0f
+            activeSkin -> Materials.DEFAULT_SKIN_SUBSURFACE_POWER
+            else -> 0f
+        }
+    if (subsurfaceParamsLoc >= 0 &&
+        drawShadowState.shouldUploadSubsurfaceParams(
+            subsurfaceParamsLoc,
+            effectiveThickness,
+            effectivePower,
+        )
+    ) {
+        uploadSubsurfaceParams(subsurfaceParamsLoc, effectiveThickness, effectivePower)
+    }
+    val effectiveR =
+        when {
+            activePbr -> subsurfaceColorR.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+            activeSkin -> Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_R
+            else -> 0f
+        }
+    val effectiveG =
+        when {
+            activePbr -> subsurfaceColorG.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+            activeSkin -> Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_G
+            else -> 0f
+        }
+    val effectiveB =
+        when {
+            activePbr -> subsurfaceColorB.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+            activeSkin -> Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_B
+            else -> 0f
+        }
+    if (subsurfaceColorLoc >= 0 &&
+        drawShadowState.shouldUploadSubsurfaceColor(
+            subsurfaceColorLoc,
+            effectiveR,
+            effectiveG,
+            effectiveB,
+        )
+    ) {
+        uploadSubsurfaceColor(subsurfaceColorLoc, effectiveR, effectiveG, effectiveB)
+    }
+}
+
+/**
+ * Backward-compatible avatar-skin-only entry point delegating to [uploadGlesSubsurfaceUniforms].
  */
 internal inline fun uploadGlesAvatarSkinSubsurfaceUniforms(
     drawShadowState: GlesDrawShadowState,
@@ -684,29 +757,48 @@ internal inline fun uploadGlesAvatarSkinSubsurfaceUniforms(
     uploadSubsurfaceParams: (loc: Int, thickness: Float, power: Float) -> Unit,
     uploadSubsurfaceColor: (loc: Int, r: Float, g: Float, b: Float) -> Unit,
 ) {
-    val active = allowAvatarSkinSubsurface && avatarSkinSubsurface && !isTransparent
-    val effectiveThickness = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_THICKNESS else 0f
-    val effectivePower = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_POWER else 0f
-    if (subsurfaceParamsLoc >= 0 &&
-        drawShadowState.shouldUploadSubsurfaceParams(
-            subsurfaceParamsLoc,
-            effectiveThickness,
-            effectivePower,
-        )
-    ) {
-        uploadSubsurfaceParams(subsurfaceParamsLoc, effectiveThickness, effectivePower)
-    }
-    val effectiveR = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_R else 0f
-    val effectiveG = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_G else 0f
-    val effectiveB = if (active) Materials.DEFAULT_SKIN_SUBSURFACE_COLOR_B else 0f
-    if (subsurfaceColorLoc >= 0 &&
-        drawShadowState.shouldUploadSubsurfaceColor(
-            subsurfaceColorLoc,
-            effectiveR,
-            effectiveG,
-            effectiveB,
-        )
-    ) {
-        uploadSubsurfaceColor(subsurfaceColorLoc, effectiveR, effectiveG, effectiveB)
-    }
+    uploadGlesSubsurfaceUniforms(
+        drawShadowState = drawShadowState,
+        subsurfaceParamsLoc = subsurfaceParamsLoc,
+        subsurfaceColorLoc = subsurfaceColorLoc,
+        avatarSkinSubsurface = avatarSkinSubsurface,
+        pbrDiffuseTransmissionSubsurface = false,
+        isTransparent = isTransparent,
+        allowSubsurface = allowAvatarSkinSubsurface,
+        uploadSubsurfaceParams = uploadSubsurfaceParams,
+        uploadSubsurfaceColor = uploadSubsurfaceColor,
+    )
+}
+
+/**
+ * Returns `true` when [item] is an opaque explicit glTF 2.0 PBR face authoring
+ * `KHR_materials_transmission` (`transmissionFactor > 0`) that must be separated from the opaque
+ * pass so it draws after the half-resolution screen-space refraction snapshot.
+ */
+internal fun <T> isGlesTransmissiveDrawItem(item: GlesDrawItem<T>): Boolean = !item.isTransparent &&
+    !item.isSilhouette &&
+    !item.fullbright &&
+    item.isPbr &&
+    !item.legacySpecularMode &&
+    item.transmissionFactor.isFinite() &&
+    item.transmissionFactor > 0f
+
+/**
+ * Pure-Kotlin frame-pass coordinator for the shared half-resolution pre-water / pre-transmissive
+ * refraction snapshot (`GlesPostBloomPass.capturePreWaterSnapshot`).
+ *
+ * Guarantees at most one `glBlitFramebuffer` snapshot per frame when both water and transmissive
+ * PBR faces are present, captures on demand when water is disabled or skipped but transmissive PBR
+ * faces are queued, and never captures when [refractionReady] is `false` or during offscreen
+ * reflection passes.
+ */
+internal inline fun ensureGlesRefractionSnapshot(
+    alreadyCapturedThisFrame: Boolean,
+    refractionReady: Boolean,
+    offscreenReflectionPassActive: Boolean = false,
+    captureSnapshot: () -> Boolean,
+): Boolean {
+    if (alreadyCapturedThisFrame) return true
+    if (offscreenReflectionPassActive || !refractionReady) return false
+    return captureSnapshot()
 }
