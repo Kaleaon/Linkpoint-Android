@@ -4,15 +4,19 @@ import android.app.UiModeManager
 import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class CarModeMonitorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class FakeCarModeAccess(
         var uiModeCar: Boolean = false,

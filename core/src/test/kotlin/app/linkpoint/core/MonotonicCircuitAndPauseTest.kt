@@ -5,6 +5,7 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import kotlinx.coroutines.*
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -23,6 +24,9 @@ import java.util.concurrent.atomic.AtomicLong
  * watchdog ping-timeout escalation, rebind reset, and AgentPause/AgentResume background lifecycle.
  */
 class MonotonicCircuitAndPauseTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val noHttp = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) }
 
     private fun login(port: Int, agent: UUID, seed: String = "") = LoginResult(
