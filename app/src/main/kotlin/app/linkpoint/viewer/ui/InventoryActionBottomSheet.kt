@@ -681,15 +681,19 @@ internal fun InventoryActionBottomSheet(
                                     onClick = { onOpenAttachmentPicker(item) },
                                 )
                             }
-                            if (isAttachedItem) {
-                                val liveAttachedObj = remember(targetId, item.id, sceneStructuralRevision) {
-                                    host.session.scene.findByAttachItemId(targetId)
-                                        ?: if (item.id != targetId) {
-                                            host.session.scene.findByAttachItemId(item.id)
-                                        } else {
-                                            null
-                                        }
+                            val liveAttachedObj = if (isAttachedItem) {
+                                remember(targetId, item.id, host.session.selfId, sceneStructuralRevision) {
+                                    InventoryActionLogic.findSelfAttachedSceneObject(
+                                        scene = host.session.scene,
+                                        selfId = host.session.selfId,
+                                        targetId = targetId,
+                                        itemId = item.id,
+                                    )
                                 }
+                            } else {
+                                null
+                            }
+                            if (isAttachedItem) {
                                 val canActOnLiveAttachment = isConnected && !isOutfitSwapBusy && liveAttachedObj != null
                                 val touchLabel = stringResource(R.string.outfits_worn_attachment_touch)
                                 val editLabel = stringResource(R.string.outfits_worn_attachment_edit)
@@ -848,14 +852,6 @@ internal fun InventoryActionBottomSheet(
                                 )
                             }
                             if (isAttachedItem) {
-                                val liveAttachedObj = remember(targetId, item.id, sceneStructuralRevision) {
-                                    host.session.scene.findByAttachItemId(targetId)
-                                        ?: if (item.id != targetId) {
-                                            host.session.scene.findByAttachItemId(item.id)
-                                        } else {
-                                            null
-                                        }
-                                }
                                 val isTempAttached = liveAttachedObj?.isTemporaryOnRez == true
                                 if (!isTempAttached) {
                                     val canDropAttached =

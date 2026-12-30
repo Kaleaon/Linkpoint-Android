@@ -4,14 +4,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -21,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -37,6 +43,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,6 +52,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Behavioral Compose Robolectric tests verifying LCARS [app.linkpoint.viewer.theme.DesktopSweepTokens]
@@ -437,5 +446,123 @@ class LcarsDesktopSweepChromeRobolectricTest {
                 pressKey(Key.Escape)
             }
         assertTrue("Escape key must dismiss high-contrast 2.0x LCARS DesktopCameraHud", closed)
+    }
+
+    private fun SemanticsNodeInteraction.resolveTextLayoutResult(label: String): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        val action = fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertNotNull("Expected GetTextLayoutResult action on $label", action)
+        assertTrue("Expected GetTextLayoutResult to succeed on $label", requireNotNull(action).invoke(layouts))
+        assertTrue("Expected non-empty TextLayoutResult list on $label", layouts.isNotEmpty())
+        return layouts.first()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lcarsDesktopCameraHudTitleRendersWithoutHorizontalOverflowAt100And075Scales() {
+        var hudScale by mutableFloatStateOf(1.0f)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = {},
+                    hudScale = hudScale,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val interactiveTags = listOf(
+            "desktop_camera_hud_close",
+            "desktop_camera_hud_orbit_up",
+            "desktop_camera_hud_mode_toggle",
+            "desktop_camera_hud_orbit_down",
+            "desktop_camera_hud_orbit_left",
+            "desktop_camera_hud_reset",
+            "desktop_camera_hud_orbit_right",
+        )
+
+        for (scale in listOf(1.0f, 0.75f)) {
+            composeRule.runOnIdle { hudScale = scale }
+            composeRule.waitForIdle()
+
+            val hudBounds = composeRule.onNodeWithTag("desktop_camera_hud")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val titleNode = composeRule.onNodeWithTag("desktop_camera_hud_title")
+            val _ = titleNode.assertIsDisplayed()
+            val titleLayout = titleNode.resolveTextLayoutResult("desktop_camera_hud_title@$scale")
+            assertFalse(
+                "LCARS desktop_camera_hud_title must not overflow horizontally at ${scale}x HUD scale",
+                titleLayout.hasVisualOverflow,
+            )
+            assertFalse(
+                "LCARS desktop_camera_hud_title must not ellipsize at ${scale}x HUD scale",
+                titleLayout.isLineEllipsized(0),
+            )
+            assertTrue(
+                "LCARS DesktopCameraHud width (${hudBounds.width}) must not exceed max width ($DESKTOP_CAMERA_HUD_MAX_WIDTH) at ${scale}x",
+                hudBounds.width <= DESKTOP_CAMERA_HUD_MAX_WIDTH + 1.dp,
+            )
+
+            val closeBounds = composeRule.onNodeWithTag("desktop_camera_hud_close")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "Close button right edge (${closeBounds.right}) must stay inside HUD (${hudBounds.right}) at ${scale}x",
+                closeBounds.right <= hudBounds.right + 1.dp,
+            )
+            for (tag in interactiveTags) {
+                val _ = composeRule.onNodeWithTag(tag)
+                    .assertIsDisplayed()
+                    .assertWidthIsAtLeast(48.dp)
+                    .assertHeightIsAtLeast(48.dp)
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lcarsDesktopCameraHudEllipsizesTitleSafelyUnderNarrowMaxWidth() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("lcars_tng"),
+                layout = LayoutPacks.LCARS,
+            ) {
+                DesktopCameraHud(
+                    camMode = CameraMode.ORBIT,
+                    onAction = {},
+                    onClose = {},
+                    maxWidthDp = 160.dp,
+                    hudScale = 1.0f,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val hudBounds = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val titleNode = composeRule.onNodeWithTag("desktop_camera_hud_title")
+        val _ = titleNode.assertIsDisplayed()
+        val titleLayout = titleNode.resolveTextLayoutResult("desktop_camera_hud_title@narrow")
+        assertTrue(
+            "LCARS desktop_camera_hud_title must ellipsize safely when maxWidthDp is narrow",
+            titleLayout.hasVisualOverflow || titleLayout.isLineEllipsized(0),
+        )
+
+        val closeBounds = composeRule.onNodeWithTag("desktop_camera_hud_close")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Close button (${closeBounds.right}) must remain inside narrow HUD (${hudBounds.right})",
+            closeBounds.right <= hudBounds.right + 1.dp,
+        )
     }
 }

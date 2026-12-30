@@ -2162,10 +2162,6 @@ class MetroVisualSnapshotTest {
         val PLACES_FAVORITES_ID: UUID = UUID.fromString("40000000-0000-4000-8000-000000000002")
         val PLACES_LANDMARKS_ID: UUID = UUID.fromString("40000000-0000-4000-8000-000000000003")
 
-        val SNAPSHOT_OPTIONS = RoborazziOptions(
-            compareOptions = RoborazziOptions.CompareOptions(
-                changeThreshold = 0.002f,
-            ),
-        )
+        val SNAPSHOT_OPTIONS: RoborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS
     }
 }

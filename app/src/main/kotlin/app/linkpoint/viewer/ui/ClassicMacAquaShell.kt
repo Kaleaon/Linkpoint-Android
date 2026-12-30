@@ -153,7 +153,7 @@ internal fun MacAquaShell(
                         ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     }
                     state.navLayout.wideItems.forEach { dest ->
-                        val active = state.isDestinationActive(dest)
+                        val active = state.isWideDestinationActive(dest)
                         val itemModifier = Modifier
                             .fillMaxWidth()
                             .railItemModifier(selected = active, destination = dest)

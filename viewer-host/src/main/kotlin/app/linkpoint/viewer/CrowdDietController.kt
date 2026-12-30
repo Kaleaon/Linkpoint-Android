@@ -612,13 +612,15 @@ class CrowdDietController(
                 }
 
                 result.blockedSlots.isNotEmpty() || result.unresolvedItems.isNotEmpty() -> {
-                    val blockedPoints = result.blockedSlots.mapNotNull { it.pointId }.toSet()
-                    val blockedLabels = result.blockedSlots.map { it.slotLabel.lowercase() }.toSet()
+                    val (itemScopedBlocked, legacyBlocked) = result.blockedSlots.partition { it.itemId != null }
+                    val blockedItemIds = itemScopedBlocked.mapNotNull { it.itemId }.toSet()
+                    val legacyBlockedPoints = legacyBlocked.mapNotNull { it.pointId }.toSet()
+                    val legacyBlockedLabels = legacyBlocked.map { it.slotLabel.lowercase() }.toSet()
                     val unresolvedIds = result.unresolvedItems.map { it.itemId }.toSet()
                     val remainingItems = current.shedItems.filter { item ->
-                        (item.itemId != null && item.itemId in unresolvedIds) ||
-                            (item.pointId > 0 && item.pointId in blockedPoints) ||
-                            item.pointLabel.lowercase() in blockedLabels
+                        (item.itemId != null && (item.itemId in unresolvedIds || item.itemId in blockedItemIds)) ||
+                            (item.pointId > 0 && item.pointId in legacyBlockedPoints) ||
+                            item.pointLabel.lowercase() in legacyBlockedLabels
                     }.ifEmpty { current.shedItems }
                     val remainingIds = remainingItems.mapNotNull { it.itemId }.toSet()
                     _state.value = current.copy(
@@ -713,6 +715,7 @@ class CrowdDietController(
             slotLabel = cand.pointLabel.ifBlank { cand.name },
             reason = cand.rlvaBlockReason ?: ViewerHostStringKey.CROWD_DIET_RLVA_DETACH_RESTRICTED.fallbackText,
             pointId = cand.pointId.takeIf { it > 0 },
+            itemId = cand.itemId?.takeUnless { it == Messages.NULL_UUID },
         )
     }
 
