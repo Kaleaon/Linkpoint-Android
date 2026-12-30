@@ -27,6 +27,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -61,6 +62,8 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MotionPhotoAndAnimatedWebpTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()

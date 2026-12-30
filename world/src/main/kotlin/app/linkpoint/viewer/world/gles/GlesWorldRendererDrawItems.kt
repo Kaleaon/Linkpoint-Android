@@ -346,6 +346,19 @@ internal fun GlesWorldRenderer.buildDrawItems(tex: GlesTextureCache): Boolean {
             anyPendingTextures = true
         }
     }
+    if (appendNeighborDrawItems(
+            tex = tex,
+            fogEye = fogEye,
+            budget = budget,
+            tierPolicy = tierPolicy,
+            discardBoost = discardBoost,
+            maxDim = maxDim,
+            highlightTransparent = highlightTransparent,
+            outItems = scratchDrawItems,
+        )
+    ) {
+        anyPendingTextures = true
+    }
     return anyPendingTextures
 }
 

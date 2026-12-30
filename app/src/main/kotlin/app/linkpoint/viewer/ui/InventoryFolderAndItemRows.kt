@@ -109,6 +109,7 @@ internal fun FolderRow(
             isSelected = isSelected,
             isPipBoyInverted = isPipBoyInverted,
             busy = busy,
+            tagEntry = tagEntry,
             onOpenActions = onOpenActions,
             modifier = rowInteractionModifier.defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET),
         )
@@ -389,6 +390,7 @@ internal fun ItemRow(
             isSelected = isSelected,
             isPipBoyInverted = isPipBoyInverted,
             busy = busy,
+            tagEntry = tagEntry,
             onOpenActions = onOpenActions,
             modifier = itemRowModifier.defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET),
         )

@@ -647,6 +647,7 @@ class PrefsFileBackedBlobStoreTest {
                     purgePriority = 24,
                     bytesUsedProvider = { blobStore.sharedLegacyUserBlobBytesOnDisk() },
                     perGridBytesProvider = { blobStore.perGridUserBlobBytesOnDisk() },
+                    reclaimer = { bytesToFree -> blobStore.reclaimUserBlobBytes(bytesToFree) },
                     clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
                 ),
             ),
@@ -670,6 +671,20 @@ class PrefsFileBackedBlobStoreTest {
         assertEquals(expectedUserBytes, blobStore.perGridUserBlobBytesOnDisk()[osgridScope])
         assertEquals(expectedLegacyBytes, blobStore.sharedLegacyUserBlobBytesOnDisk())
         assertEquals(1, prefs.loadAssetBlacklist(osgridAccount).size)
+
+        // Tier 4 LOW_DISK_SPACE reclamation reclaims preserved user blobs and invalidates in-memory cache.
+        manager.setDiskSpacePolicy(
+            DiskSpacePolicy(
+                minFreeDiskBytes = Long.MAX_VALUE / 2L,
+                autoPurgeEnabled = true,
+            ),
+        )
+        val emergencySummary = manager.autoPurgeIfNeeded(nowMs = 1_000_000L)
+        assertEquals(app.linkpoint.core.cache.PurgeReason.LOW_DISK_SPACE, emergencySummary.reason)
+        assertTrue(emergencySummary.bytesFreed >= expectedUserBytes + expectedLegacyBytes)
+        assertTrue(blobStore.perGridUserBlobBytesOnDisk().isEmpty())
+        assertEquals(0L, blobStore.sharedLegacyUserBlobBytesOnDisk())
+        assertTrue(prefs.loadAssetBlacklist(osgridAccount).isEmpty())
     }
 
     @Test

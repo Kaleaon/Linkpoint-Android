@@ -504,6 +504,22 @@ class BuildTransformGridSolverTest {
         assertEquals(backMine.localId, filtered!!.obj.localId)
     }
 
+    @Test
+    fun displayOverlayTogglesDefaultOffAndSurviveSanitization() {
+        val defaults = BuildGridSettings()
+        assertFalse(defaults.showLightRadius)
+        assertFalse(defaults.showHiddenSelection)
+
+        val enabled = defaults.copy(
+            showLightRadius = true,
+            showHiddenSelection = true,
+            gridUnitMeters = 99f,
+        ).sanitized()
+        assertTrue(enabled.showLightRadius)
+        assertTrue(enabled.showHiddenSelection)
+        assertEquals(BuildGridSettings.MAX_GRID_UNIT_METERS, enabled.gridUnitMeters, 1e-6f)
+    }
+
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
         assertEquals("x mismatch", expected.x, actual.x, eps)
         assertEquals("y mismatch", expected.y, actual.y, eps)

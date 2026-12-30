@@ -502,7 +502,17 @@ object WorldRenderOptimization {
         filamentViewRequiresPostProcessing: Boolean,
         linearOutputRequiresSrgbEncode: Boolean = true,
         postProcessingSupported: Boolean = true,
-    ): Boolean = resolveMainViewPostProcessingEnabledImpl(bloomEnabled = bloomEnabled, colorGradingActive = colorGradingActive, dofEnabled = dofEnabled, taaOrSsrRequired = taaOrSsrRequired, filamentViewRequiresPostProcessing = filamentViewRequiresPostProcessing, linearOutputRequiresSrgbEncode = linearOutputRequiresSrgbEncode, postProcessingSupported = postProcessingSupported)
+        vignetteEnabled: Boolean = false,
+    ): Boolean = resolveMainViewPostProcessingEnabledImpl(
+        bloomEnabled = bloomEnabled,
+        colorGradingActive = colorGradingActive,
+        dofEnabled = dofEnabled,
+        taaOrSsrRequired = taaOrSsrRequired,
+        filamentViewRequiresPostProcessing = filamentViewRequiresPostProcessing,
+        linearOutputRequiresSrgbEncode = linearOutputRequiresSrgbEncode,
+        postProcessingSupported = postProcessingSupported,
+        vignetteEnabled = vignetteEnabled,
+    )
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 

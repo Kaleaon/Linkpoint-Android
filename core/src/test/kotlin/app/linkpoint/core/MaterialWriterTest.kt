@@ -22,6 +22,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 
@@ -35,6 +36,9 @@ import java.util.UUID
  * with no retry; 255 pending updates is the flush trigger.
  */
 class MaterialWriterTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val objectId = UUID.fromString("11111111-2222-3333-4444-555555555555")
     private val assetId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
     private val baseUuid = UUID.fromString("22222222-3333-4444-5555-666666666666")

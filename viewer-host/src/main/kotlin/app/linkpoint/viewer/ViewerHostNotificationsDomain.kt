@@ -23,10 +23,6 @@ import app.linkpoint.core.scene.GriefGuardAntiSpamConfig
 import app.linkpoint.core.scene.GriefGuardCoordinator
 import app.linkpoint.core.scene.GriefGuardIncident
 import app.linkpoint.core.scene.GriefGuardState
-import app.linkpoint.viewer.ViewerHost.Companion.CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED
-import app.linkpoint.viewer.ViewerHost.Companion.CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED
-import app.linkpoint.viewer.ViewerHost.Companion.EVENT_QUEUE_HTTP_MAX_REQUESTS
-import app.linkpoint.viewer.ViewerHost.Companion.EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST
 import app.linkpoint.viewer.ViewerHost.CrossGridReminderTeleportPrompt
 import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.NotificationTonePreviewController
@@ -35,7 +31,6 @@ import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.*
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
@@ -43,12 +38,16 @@ import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -61,6 +60,7 @@ interface ViewerHostNotificationsDomain {
     fun closeNotificationDrawer()
     fun playEventReminderForegroundChime()
     val privacyShieldState: StateFlow<PrivacyShieldState>
+    val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy>
     val pocketModeEnabled: StateFlow<Boolean>
     val griefPanicShieldState: StateFlow<GriefPanicShieldState>
     val safeArrivalOverrideState: StateFlow<SafeArrivalOverrideState>
@@ -343,6 +343,34 @@ internal class ViewerHostNotificationsDomainImpl(
     )
 
     override val privacyShieldState: StateFlow<PrivacyShieldState> = privacyShieldController.state
+
+    private val displayPrivacyPolicyScope by lazy {
+        CoroutineScope(scope.coroutineContext + Dispatchers.Unconfined)
+    }
+
+    /**
+     * Reactive effective display privacy policy combining Privacy Shield, `rlvaEnabled`,
+     * `session.rlva.canShowNames()`, and `session.rlva.canShowLocation()`.
+     */
+    override val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy> by lazy {
+        with(host) {
+            combine(
+                privacyShieldState,
+                rlvaEnabled,
+                session.rlvaRestrictions,
+            ) { shield, rlvaOn, _ ->
+                PrivacyShieldPolicy.resolveNotificationPrivacy(
+                    privacyShieldActive = shield.isActive,
+                    canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                    canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+                )
+            }.stateIn(
+                scope = displayPrivacyPolicyScope,
+                started = SharingStarted.Eagerly,
+                initialValue = currentNotificationPrivacyPolicy(),
+            )
+        }
+    }
 
     /** Persistent Pocket 3D-Off mode: unmounts 3D viewport, pauses scene downloads, and lowers simulator throttle. */
     internal val _pocketModeEnabled = MutableStateFlow(prefs.pocketModeEnabled)
@@ -659,6 +687,21 @@ internal class ViewerHostNotificationsDomainImpl(
     /** Currently selected companion alt account scope inside the Alt Monitor bottom sheet. */
     override val selectedCompanionAccountScope = MutableStateFlow<String?>(null)
 
+    internal fun companionCapabilityHttpFor(
+        grid: Grid,
+        gridPolicy: EndpointPolicy,
+    ): Http {
+        with(host) {
+            if (httpOverride != null || grid.key.equals(activeGrid.value.key, ignoreCase = true)) {
+                return capabilityHttp
+            }
+            return createPolicyScopedHttpClient(
+                endpointPolicy = gridPolicy,
+                dispatcher = runtime.companionCapabilityHttpDispatcher,
+            )
+        }
+    }
+
     internal fun companionHttpClientsFor(
         grid: Grid,
         gridPolicy: EndpointPolicy,
@@ -667,19 +710,13 @@ internal class ViewerHostNotificationsDomainImpl(
             if (httpOverride != null || grid.key.equals(activeGrid.value.key, ignoreCase = true)) {
                 return capabilityHttp to eventQueueHttp
             }
-            val companionCapabilityHttp = OkHttpViewerHttp(
+            val companionCapabilityHttp = createPolicyScopedHttpClient(
                 endpointPolicy = gridPolicy,
-                maxRequestsPerHost = CAPABILITY_HTTP_MAX_REQUESTS_PER_HOST_CONSTRAINED,
-                maxRequests = CAPABILITY_HTTP_MAX_REQUESTS_CONSTRAINED,
-                connectionPool = sharedHttpConnectionPool,
-                proxyConfigProvider = { _proxyConfig.value },
+                dispatcher = runtime.companionCapabilityHttpDispatcher,
             )
-            val companionEventQueueHttp = OkHttpViewerHttp(
+            val companionEventQueueHttp = createPolicyScopedHttpClient(
                 endpointPolicy = gridPolicy,
-                maxRequestsPerHost = EVENT_QUEUE_HTTP_MAX_REQUESTS_PER_HOST,
-                maxRequests = EVENT_QUEUE_HTTP_MAX_REQUESTS,
-                connectionPool = sharedHttpConnectionPool,
-                proxyConfigProvider = { _proxyConfig.value },
+                dispatcher = runtime.companionEventQueueHttpDispatcher,
             )
             return companionCapabilityHttp to companionEventQueueHttp
         }
@@ -795,6 +832,7 @@ internal class ViewerHostNotificationsDomainImpl(
             canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
             canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
             canShowNearby = canShowNearby.value,
+            canOpenInventory = !rlvaEnabled.value || session.rlva.canOpenInventory(),
         )
     }
 

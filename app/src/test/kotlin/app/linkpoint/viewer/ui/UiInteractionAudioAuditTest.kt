@@ -20,11 +20,11 @@ class UiInteractionAudioAuditTest {
 
     @Test
     fun zeroRawClickableSelectableOrToggleableInUiScreens() {
-        val viewerRoot = UiInteractionAudioScanner.resolveViewerRoot()
-        val violations = UiInteractionAudioScanner.scanDirectory(viewerRoot)
+        val viewerRoots = UiInteractionAudioScanner.resolveViewerRoots()
+        val violations = UiInteractionAudioScanner.scanDirectories(viewerRoots)
 
         assertTrue(
-            "UI interaction audio violations found in app/src/main/kotlin/app/linkpoint/viewer/:\n" +
+            "UI interaction audio violations found across manifest viewer roots:\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -1188,6 +1188,53 @@ class UiInteractionAudioAuditTest {
         assertEquals(
             listOf(UiInteractionAudioScanner.SILENT_SEMANTICS_CLICK_VIOLATION),
             UiInteractionAudioScanner.scanSource("RegularScreen.kt", primitiveSample).map { it.modifierName },
+        )
+    }
+
+    @Test
+    fun scannerAcceptsThemedAudioModifiersAndRejectsDoubleFiringWithDetectTapGestures() {
+        val approvedSample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.semantics.Role
+            fun ThemedAudioSampleScreen() {
+                val a = Modifier.themedAudioClickable(role = Role.Button) { }
+                val b = Modifier.themedAudioSelectable(selected = true, role = Role.Tab) { }
+                val c = Modifier.themedAudioToggleable(value = false, role = Role.Switch) { }
+            }
+            """.trimIndent()
+        assertTrue(
+            "themedAudioClickable, themedAudioSelectable, and themedAudioToggleable must be accepted",
+            UiInteractionAudioScanner.scanSource("ThemedAudioSampleScreen.kt", approvedSample).isEmpty(),
+        )
+
+        val doubleFireSample =
+            """
+            package app.linkpoint.viewer.ui
+            import androidx.compose.foundation.gestures.detectTapGestures
+            import androidx.compose.ui.Modifier
+            import androidx.compose.ui.input.pointer.pointerInput
+            fun DoubleFireThemedAudioScreen() {
+                val badForward = Modifier
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { performUiAudio(UiInteractionSound.BUTTON_TAP) })
+                    }
+                    .themedAudioClickable { }
+                val badBackward = Modifier
+                    .themedAudioClickable { }
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { performUiAudio(UiInteractionSound.BUTTON_TAP) })
+                    }
+            }
+            """.trimIndent()
+        val doubleFireViolations = UiInteractionAudioScanner.scanSource("DoubleFireThemedAudioScreen.kt", doubleFireSample)
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.DOUBLE_FIRING_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.DOUBLE_FIRING_GESTURE_VIOLATION,
+            ),
+            doubleFireViolations.map { it.modifierName },
         )
     }
 }

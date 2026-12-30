@@ -320,8 +320,19 @@ object TrackJournalCodec {
  */
 class StreamLibraryStore(
     private val storageFile: File,
+    maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
     private val lock = Any()
+
+    /** Total bytes currently occupied by the persisted stream library file on disk. */
+    fun totalBytesOnDisk(): Long = synchronized(lock) {
+        if (storageFile.isFile) storageFile.length().coerceAtLeast(0L) else 0L
+    }
 
     /**
      * Loads the persisted [StreamLibrarySnapshot] from disk.
@@ -346,15 +357,129 @@ class StreamLibraryStore(
 
     /**
      * Atomically writes [snapshot]'s bookmarks to disk via a sibling temp file, always clearing
-     * `trackJournal` in the global file. Returns `false` on any I/O failure without destroying a
-     * previously saved file.
+     * `trackJournal` in the global file and trimming oldest bookmarks if the serialized payload
+     * exceeds [maxTotalBytes]. Returns `false` on any I/O failure without destroying a previously
+     * saved file.
      */
     fun save(snapshot: StreamLibrarySnapshot): Boolean = synchronized(lock) {
+        val bounded = trimBookmarksToByteCap(snapshot.bookmarks, effectiveMaxTotalBytes)
+        if (bounded.isEmpty() && effectiveMaxTotalBytes > 0L &&
+            StreamLibraryCodec.encode(StreamLibrarySnapshot()).toByteArray(Charsets.UTF_8).size > effectiveMaxTotalBytes
+        ) {
+            if (storageFile.exists()) {
+                val _ = storageFile.delete()
+            }
+            return@synchronized true
+        }
         val bookmarksOnly = StreamLibrarySnapshot(
             trackJournal = emptyList(),
-            bookmarks = snapshot.bookmarks,
+            bookmarks = bounded,
         )
         saveLocked(bookmarksOnly)
+    }
+
+    /**
+     * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by dropping the oldest
+     * bookmarks (ordered by `lastPlayedAtMs ?: createdAtMs`) and rewriting or deleting the file.
+     *
+     * When [onReclaimed] is supplied, it is invoked strictly *after* [lock] is released with the
+     * remaining [StreamLibrarySnapshot] so callers can synchronize in-memory bookmark state
+     * without lock-order inversion.
+     */
+    fun reclaimBytes(
+        bytesToFree: Long,
+        onReclaimed: ((StreamLibrarySnapshot) -> Unit)? = null,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        var reclaimedSnapshot: StreamLibrarySnapshot? = null
+        val result = synchronized(lock) {
+            if (!storageFile.isFile) return@synchronized PurgeResult()
+            val beforeBytes = storageFile.length().coerceAtLeast(0L)
+            if (beforeBytes <= 0L) return@synchronized PurgeResult()
+            val raw = runCatching { storageFile.readText(Charsets.UTF_8) }.getOrNull()
+            val decoded = raw?.let(StreamLibraryCodec::decode)
+            if (decoded == null || decoded.bookmarks.isEmpty()) {
+                return@synchronized if (runCatching { storageFile.delete() }.getOrDefault(false)) {
+                    reclaimedSnapshot = StreamLibrarySnapshot()
+                    PurgeResult(filesRemoved = 1, bytesFreed = beforeBytes)
+                } else {
+                    PurgeResult()
+                }
+            }
+            val oldestOrderIds = decoded.bookmarks
+                .sortedWith(
+                    compareBy<StreamBookmark> { it.lastPlayedAtMs ?: it.createdAtMs }
+                        .thenBy { it.createdAtMs }
+                        .thenBy { it.id },
+                )
+                .map { it.id }
+            val droppedIds = HashSet<String>()
+            var remaining = decoded.bookmarks
+            for (dropId in oldestOrderIds) {
+                val _ = droppedIds.add(dropId)
+                remaining = decoded.bookmarks.filterNot { it.id in droppedIds }
+                if (remaining.isEmpty()) break
+                val candidateSize = StreamLibraryCodec
+                    .encode(StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = remaining))
+                    .toByteArray(Charsets.UTF_8)
+                    .size
+                    .toLong()
+                if (beforeBytes - candidateSize >= bytesToFree) break
+            }
+            if (remaining.isEmpty()) {
+                if (runCatching { storageFile.delete() }.getOrDefault(false)) {
+                    reclaimedSnapshot = StreamLibrarySnapshot()
+                    PurgeResult(filesRemoved = 1, bytesFreed = beforeBytes)
+                } else {
+                    PurgeResult()
+                }
+            } else {
+                val updated = StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = remaining)
+                if (saveLocked(updated)) {
+                    val afterBytes = storageFile.length().coerceAtLeast(0L)
+                    reclaimedSnapshot = updated
+                    PurgeResult(filesRemoved = 0, bytesFreed = (beforeBytes - afterBytes).coerceAtLeast(0L))
+                } else {
+                    PurgeResult()
+                }
+            }
+        }
+        reclaimedSnapshot?.let { snapshot -> onReclaimed?.invoke(snapshot) }
+        return result
+    }
+
+    private fun trimBookmarksToByteCap(
+        bookmarks: List<StreamBookmark>,
+        capBytes: Long,
+    ): List<StreamBookmark> {
+        if (capBytes <= 0L || bookmarks.isEmpty()) return bookmarks
+        val initialSize = StreamLibraryCodec
+            .encode(StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = bookmarks))
+            .toByteArray(Charsets.UTF_8)
+            .size
+            .toLong()
+        if (initialSize <= capBytes) return bookmarks
+        val oldestOrderIds = bookmarks
+            .sortedWith(
+                compareBy<StreamBookmark> { it.lastPlayedAtMs ?: it.createdAtMs }
+                    .thenBy { it.createdAtMs }
+                    .thenBy { it.id },
+            )
+            .map { it.id }
+        val droppedIds = HashSet<String>()
+        var remaining = bookmarks
+        for (dropId in oldestOrderIds) {
+            val _ = droppedIds.add(dropId)
+            remaining = bookmarks.filterNot { it.id in droppedIds }
+            if (remaining.isEmpty()) break
+            val size = StreamLibraryCodec
+                .encode(StreamLibrarySnapshot(trackJournal = emptyList(), bookmarks = remaining))
+                .toByteArray(Charsets.UTF_8)
+                .size
+                .toLong()
+            if (size <= capBytes) break
+        }
+        return remaining
     }
 
     private fun saveLocked(snapshot: StreamLibrarySnapshot): Boolean = runCatching {
@@ -374,7 +499,8 @@ class StreamLibraryStore(
     }.getOrDefault(false)
 
     companion object {
-        private const val FILE_NAME = "stream_library.json"
+        const val FILE_NAME: String = "stream_library.json"
+        const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
         private const val TMP_SUFFIX = ".tmp"
 
         fun defaultFile(context: Context): File = File(context.applicationContext.filesDir, FILE_NAME)

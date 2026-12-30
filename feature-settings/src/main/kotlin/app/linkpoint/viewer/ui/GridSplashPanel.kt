@@ -783,14 +783,13 @@ fun InfoLinkRow(
 @Stable
 class SlurlWebViewController {
     var canGoBack by mutableStateOf(false)
-        internal set
     var isLoading by mutableStateOf(false)
         internal set
     var loadProgress by mutableIntStateOf(0)
         internal set
 
-    internal var onGoBack: (() -> Unit)? = null
-    internal var onReload: (() -> Unit)? = null
+    var onGoBack: (() -> Unit)? = null
+    var onReload: (() -> Unit)? = null
 
     fun goBack() {
         if (canGoBack) {
@@ -802,13 +801,13 @@ class SlurlWebViewController {
         onReload?.invoke()
     }
 
-    internal fun onPageStarted(canGoBack: Boolean) {
+    fun onPageStarted(canGoBack: Boolean) {
         this.isLoading = true
         this.loadProgress = 0
         this.canGoBack = canGoBack
     }
 
-    internal fun onProgressChanged(newProgress: Int, canGoBack: Boolean) {
+    fun onProgressChanged(newProgress: Int, canGoBack: Boolean) {
         val clamped = newProgress.coerceIn(0, 100)
         this.loadProgress = clamped
         this.canGoBack = canGoBack
@@ -817,19 +816,19 @@ class SlurlWebViewController {
         }
     }
 
-    internal fun onPageFinished(canGoBack: Boolean) {
+    fun onPageFinished(canGoBack: Boolean) {
         this.isLoading = false
         this.loadProgress = 100
         this.canGoBack = canGoBack
     }
 
-    internal fun onError() {
+    fun onError() {
         this.isLoading = false
         this.loadProgress = 0
         this.canGoBack = false
     }
 
-    internal fun reset() {
+    fun reset() {
         this.canGoBack = false
         this.isLoading = false
         this.loadProgress = 0

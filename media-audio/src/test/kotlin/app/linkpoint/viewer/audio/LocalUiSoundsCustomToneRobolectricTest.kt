@@ -18,6 +18,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -49,6 +51,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class LocalUiSoundsCustomToneRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private lateinit var app: Application
 
     @Before
@@ -781,7 +786,7 @@ class LocalUiSoundsCustomToneRobolectricTest {
     }
 
     @Test
-    fun reclaimCachedWavsDuringActiveCustomToneStopsPlayerAndReleasesFocusImmediately() = withTempDir { dir ->
+    fun reclaimCachedWavsDuringActiveCustomTonePreservesPlayerUntilTimeout() = withTempDir { dir ->
         val dispatcher = StandardTestDispatcher()
         val testScope = TestScope(dispatcher)
         val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
@@ -817,9 +822,9 @@ class LocalUiSoundsCustomToneRobolectricTest {
 
         val _ = sounds.reclaimCachedWavs(Long.MAX_VALUE)
         testScope.runCurrent()
-        assertEquals(1, player.stopCount)
-        assertEquals(1, player.releaseCount)
-        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, player.stopCount)
+        assertEquals(0, player.releaseCount)
+        assertTrue(coordinator.isFocusHeld)
 
         testScope.advanceTimeBy(LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS)
         testScope.runCurrent()
