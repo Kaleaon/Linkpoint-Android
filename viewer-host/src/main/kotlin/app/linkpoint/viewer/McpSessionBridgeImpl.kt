@@ -12,8 +12,10 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.renameObjectResult
 import app.linkpoint.core.scene.AvatarPoser
+import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.sendChatResult
 import app.linkpoint.core.teleportResult
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -172,6 +174,15 @@ class McpSessionBridgeImpl(
                 if (preset !in valid) {
                     return McpExecutionResult(isError = true, text = "Unknown preset '$preset'. Use one of: ${valid.joinToString(", ")}")
                 }
+                val mouselookForced = session.rlva.maxCameraDistanceMeters()?.let {
+                    it <= CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE
+                } == true
+                if (mouselookForced) {
+                    return McpExecutionResult(
+                        isError = true,
+                        text = "Camera preset '$preset' is blocked while RLVa forces mouselook (@camdistmax).",
+                    )
+                }
                 host.requestCameraPreset(preset)
                 McpExecutionResult(text = "Camera preset '$preset' applied.")
             }
@@ -193,10 +204,9 @@ class McpSessionBridgeImpl(
                     "shout" -> 2
                     else -> 1
                 }
-                if (channel == 0 && !session.rlva.canSendChat(0)) {
-                    return McpExecutionResult(isError = true, text = "Local chat is blocked by active RLVa @sendchat restriction.")
-                }
-                session.sendChat(message, chatType = chatType, channel = channel)
+                session.sendChatResult(message, chatType = chatType, channel = channel)
+                    .toMcpErrorOrNull()
+                    ?.let { return it }
                 McpExecutionResult(text = "Sent $range on channel $channel (${message.length} chars).")
             }
 

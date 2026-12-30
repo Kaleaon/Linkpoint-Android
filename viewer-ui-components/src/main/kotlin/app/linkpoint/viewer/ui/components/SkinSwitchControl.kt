@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -51,7 +52,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SwitchControlStyle
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 /**
  * Skin-native visual indicator for [ThemedSwitchRow].
@@ -190,6 +190,7 @@ private fun SkinSwitchIndicatorContent(
                             ViewerResourceBridge.stringResByName("shell_skin_switch_metro_off", "Off")
                         },
                     ),
+                    modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     color = if (checked) cs.primary else cs.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -280,7 +281,12 @@ private fun SkinSwitchIndicatorContent(
 
         SwitchControlStyle.STARGATE_CHAMFER -> {
             val shape = ChamferedCornerShape(4.dp)
-            val stargateSwitchColors = resolveStargateSwitchColors(cs, stateTokens, checked)
+            val stargateSwitchColors = resolveStargateSwitchColors(
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                checked = checked,
+                chromeFloor = resolved.chromeFloor,
+            )
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -327,6 +333,7 @@ private fun SkinSwitchIndicatorContent(
                     text = stringResource(
                         if (checked) ViewerResourceBridge.stringResByName("shell_skin_switch_on", "ON") else ViewerResourceBridge.stringResByName("shell_skin_switch_off", "OFF"),
                     ),
+                    modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = resolveWinampLedSwitchLabelColor(cs, checked),
@@ -356,6 +363,7 @@ private fun SkinSwitchIndicatorContent(
                     text = stringResource(
                         if (checked) ViewerResourceBridge.stringResByName("shell_skin_switch_on", "ON") else ViewerResourceBridge.stringResByName("shell_skin_switch_off", "OFF"),
                     ),
+                    modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (checked) cs.onPrimaryContainer else cs.onSurface,

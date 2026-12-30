@@ -723,7 +723,6 @@ internal fun PhototoolsDofControls(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = resolvePhototoolsDofStatusRowBorder(look, cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),

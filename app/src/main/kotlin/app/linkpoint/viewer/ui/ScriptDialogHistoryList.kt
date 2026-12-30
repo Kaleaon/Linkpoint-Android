@@ -89,7 +89,6 @@ internal fun ScriptDialogHistoryList(
                         role = ThemedSurfaceRole.CARD,
                         containerColor = cs.surfaceContainerHigh,
                         contentColor = cs.onSurface,
-                        border = look.borderStroke(color = cs.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("script_dialog_history_item_$index"),

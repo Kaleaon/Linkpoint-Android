@@ -533,37 +533,109 @@ class AdaptiveOptimizationPipelineTest {
 
     @Test
     fun `world renderer feeds presented intervals and skipped frames to governor while keeping ADPF CPU-only`() {
-        val src = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
-            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererHudDelegate") +
-            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
-            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererSceneSyncDelegate")
+        val pacing = app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val sixtyFpsIntervalNs = 16_666_667L
 
-        // Presented-frame interval tracking and baseline resets across start(), stop(), and V-Sync target changes.
-        assertTrue(src.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
-        val startIdx = src.indexOf("\n    fun start() {")
-        val stopIdx = src.indexOf("\n    fun stop() {")
-        val surfaceCreatedIdx = src.indexOf("\n    fun surfaceCreated(holder: SurfaceHolder) {")
-        assertTrue(startIdx in 0 until stopIdx && stopIdx < surfaceCreatedIdx)
-        assertTrue(src.substring(startIdx, stopIdx).contains("framePacing.resetOnLifecycleTransition("))
-        assertTrue(src.substring(stopIdx, surfaceCreatedIdx).contains("framePacing.resetOnLifecycleTransition("))
+        // Lifecycle reset clears presentation baseline cleanly.
+        val _ = pacing.resetOnLifecycleTransition(resetRenderedTimestamp = true, resetLoadState = true)
+        assertEquals(0L, pacing.lastPresentedFrameNanos)
 
-        val syncVsyncStart = src.indexOf("fun syncVSyncAndDisplayInfo() {")
-        val applySurfaceStart = src.indexOf("private fun applyTransformIfChanged(", startIndex = syncVsyncStart)
-        assertTrue(syncVsyncStart in 0 until applySurfaceStart)
-        assertTrue(src.substring(syncVsyncStart, applySurfaceStart).contains("framePacing.syncDisplayTelemetry("))
+        // Feed healthy rendered frames: CPU work stays low and ADPF duration remains CPU-only.
+        var nowNs = 1_000_000_000L
+        val healthyResult = pacing.recordRenderedFrame(
+            frameTimeNanos = nowNs,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+        )
+        assertEquals(5_000_000L, healthyResult.adpfCpuDurationNanos)
+        assertFalse(healthyResult.deadlineMissed)
 
-        // doFrame delegates rendered and skipped frames to SharedFramePacingCoordinator,
-        // marks sunShadowsDirty and qualityPostDirty when frame health or budget transitions,
-        // and reports FrameCompletionResult timings to performanceHintController.
-        val doFrameStart = src.indexOf("\n    fun doFrame(frameTimeNanos: Long) {")
-        val doFrameEnd = src.indexOf("private fun recordSkippedFrameTelemetry(", startIndex = doFrameStart)
-        assertTrue(doFrameStart in 0 until doFrameEnd)
-        val doFrameBody = src.substring(doFrameStart, doFrameEnd)
-        assertTrue(doFrameBody.contains("framePacing.recordRenderedFrame("))
-        assertTrue(doFrameBody.contains("framePacing.recordSkippedFrame("))
-        assertTrue(doFrameBody.contains("performanceHintController.reportActualWorkDuration("))
-        assertTrue(doFrameBody.contains("sunShadowsDirty = true"))
-        assertTrue(doFrameBody.contains("qualityPostDirty = true"))
+        // Drive sustained frame pressure via slow presented frames and skipped frames until the governor
+        // downgrades budget tier and marks shadows/post-processing dirty.
+        var sunShadowsDirty = false
+        var qualityPostDirty = false
+        var vsyncDirty = false
+        var dynamicResDirty = false
+        var secondaryMapsChangedTo: Boolean? = null
+        var budgetTierChangedCount = 0
+        var lastAllowSecondaryMaps = pacing.currentBudget.allowSecondaryMaterialMaps
+
+        repeat(40) { idx ->
+            nowNs += 40_000_000L
+            val result = if (idx % 5 == 0) {
+                pacing.recordSkippedFrame(
+                    batterySaverEnabled = false,
+                    thermalPressure = ThermalPressure.NONE,
+                )
+            } else {
+                pacing.recordRenderedFrame(
+                    frameTimeNanos = nowNs,
+                    workNanos = 18_000_000L,
+                    batterySaverEnabled = false,
+                    thermalPressure = ThermalPressure.NONE,
+                )
+            }
+            if (idx % 5 != 0) {
+                // ADPF CPU duration must reflect CPU work rather than inflated presentation interval.
+                assertEquals(18_000_000L, result.adpfCpuDurationNanos)
+            }
+            PostFrameGovernorReconciliation.apply(
+                frameResult = result,
+                lastBudgetAllowSecondaryMaps = lastAllowSecondaryMaps,
+                onVsyncDirty = { vsyncDirty = true },
+                onDynamicResDirty = { dynamicResDirty = true },
+                onSunShadowsDirty = { sunShadowsDirty = true },
+                onQualityPostDirty = { qualityPostDirty = true },
+                onSecondaryMaterialMapsChanged = { allow ->
+                    lastAllowSecondaryMaps = allow
+                    secondaryMapsChangedTo = allow
+                },
+                onBudgetTierChanged = { budgetTierChangedCount++ },
+            )
+        }
+
+        assertTrue("Expected budget tier transition under sustained 40ms frame pressure", budgetTierChangedCount > 0)
+        assertTrue("Expected sunShadowsDirty transition via PostFrameGovernorReconciliation.apply", sunShadowsDirty)
+        assertTrue("Expected qualityPostDirty transition via PostFrameGovernorReconciliation.apply", qualityPostDirty)
+        assertTrue("Expected dynamicResDirty or vsyncDirty transition", dynamicResDirty || vsyncDirty)
+
+        // Verify explicit PostFrameGovernorReconciliation.apply dirty flag routing for all flags.
+        var explicitVsync = false
+        var explicitDynamicRes = false
+        var explicitShadows = false
+        var explicitQualityPost = false
+        var explicitSecondary: Boolean? = null
+        var explicitTierChanged = false
+        val syntheticResult = app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator.FrameCompletionResult(
+            presentedIntervalNanos = sixtyFpsIntervalNs,
+            effectiveFrameDurationNanos = sixtyFpsIntervalNs,
+            adpfCpuDurationNanos = 6_000_000L,
+            deadlineMissed = false,
+            vsyncDirty = true,
+            renderScaleDirty = true,
+            shadowsDirty = true,
+            postProcessingDirty = true,
+            budgetTierChanged = true,
+            budget = pacing.currentBudget.copy(allowSecondaryMaterialMaps = !lastAllowSecondaryMaps),
+        )
+        PostFrameGovernorReconciliation.apply(
+            frameResult = syntheticResult,
+            lastBudgetAllowSecondaryMaps = lastAllowSecondaryMaps,
+            onVsyncDirty = { explicitVsync = true },
+            onDynamicResDirty = { explicitDynamicRes = true },
+            onSunShadowsDirty = { explicitShadows = true },
+            onQualityPostDirty = { explicitQualityPost = true },
+            onSecondaryMaterialMapsChanged = { explicitSecondary = it },
+            onBudgetTierChanged = { explicitTierChanged = true },
+        )
+        assertTrue(explicitVsync)
+        assertTrue(explicitDynamicRes)
+        assertTrue(explicitShadows)
+        assertTrue(explicitQualityPost)
+        assertTrue(explicitTierChanged)
+        assertEquals(!lastAllowSecondaryMaps, explicitSecondary)
+        assertTrue(secondaryMapsChangedTo == null || secondaryMapsChangedTo == lastAllowSecondaryMaps)
     }
 
     @Test

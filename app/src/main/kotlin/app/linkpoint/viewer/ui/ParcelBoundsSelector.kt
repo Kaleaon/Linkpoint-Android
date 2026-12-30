@@ -485,9 +485,7 @@ internal fun ParcelBoundsSelectorSection(
 
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
-            shape = MaterialTheme.shapes.medium,
             containerColor = cs.surfaceContainerHigh,
-            borderColor = cs.outlineVariant,
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
                 .viewportBoundedAspectRatio(
@@ -495,7 +493,7 @@ internal fun ParcelBoundsSelectorSection(
                     compactHeightFraction = PARCEL_GRID_COMPACT_HEIGHT_FRACTION,
                     minHeight = PARCEL_GRID_COMPACT_MIN_HEIGHT,
                 )
-                .clip(MaterialTheme.shapes.medium),
+                .clip(LocalLinkpointLook.current.cardShape),
         ) {
             Box(Modifier.fillMaxSize()) {
                 Canvas(

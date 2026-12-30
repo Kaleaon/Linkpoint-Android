@@ -307,7 +307,7 @@ internal fun ColumnScope.RadarObjectListSection(
                                 leadingContent = {
                                     ThemedSurface(
                                         role = ThemedSurfaceRole.BADGE,
-                                        shape = MaterialTheme.shapes.small,
+                                        shape = LocalLinkpointLook.current.tileShape,
                                         containerColor = cs.themedSurfaceTint(bandColor, alpha = 0.14f),
                                         borderColor = cs.themedBorderTint(bandColor, alpha = 0.45f),
                                         modifier = Modifier.size(36.dp),

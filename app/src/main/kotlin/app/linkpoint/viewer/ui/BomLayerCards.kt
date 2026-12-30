@@ -165,7 +165,6 @@ internal fun WearableSlotStackCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(LocalLinkpointDensity.current.listSpacing),
@@ -233,9 +232,8 @@ internal fun WearableSlotStackCard(
             stack.layers.forEachIndexed { idx, layer ->
                 ThemedSurface(
                     role = ThemedSurfaceRole.TILE,
-                    shape = MaterialTheme.shapes.extraSmall,
+                    shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = cs.surfaceContainer,
-                    borderColor = cs.outlineVariant,
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
@@ -244,7 +242,6 @@ internal fun WearableSlotStackCard(
                     ) {
                         ThemedSurface(
                             role = ThemedSurfaceRole.BADGE,
-                            shape = MaterialTheme.shapes.extraSmall,
                             containerColor = cs.surfaceContainerHighest,
                             useDefaultBorder = false,
                         ) {
@@ -342,7 +339,6 @@ internal fun AttachmentSummaryRow(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
-        borderColor = cs.outlineVariant,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
