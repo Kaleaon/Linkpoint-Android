@@ -142,6 +142,7 @@ class LiveStudioLightPoolTest {
         assertEquals(3, allowedFilamentStudioLightCount(8, normal, DeviceTier.STANDARD))
 
         assertEquals(2, allowedFilamentStudioLightCount(6, normal, DeviceTier.CONSTRAINED))
+        assertEquals(2, allowedFilamentStudioLightCount(8, normal, DeviceTier.CONSTRAINED))
         assertEquals(1, allowedFilamentStudioLightCount(1, normal, DeviceTier.CONSTRAINED))
         assertEquals(0, allowedFilamentStudioLightCount(0, normal, DeviceTier.CONSTRAINED))
 
@@ -380,6 +381,7 @@ class LiveStudioLightPoolTest {
         )
         assertTrue(resolvedThrottled.any { it.thermallyCapped })
 
+        // Uncapped count keeps all 3 slots -> thermal cap is active because Rim/Fill are capped.
         assertTrue(
             syncStudioLightPool(
                 pool = pool,
@@ -390,6 +392,7 @@ class LiveStudioLightPoolTest {
             ),
         )
 
+        // Thermal throttling constrains allowed count to 1 -> only Key (25f, not capped) remains.
         val throttledPartition = partitionFilamentStudioLights(
             resolvedStudioLights = resolvedThrottled,
             maxFilamentLocalLights = 8,

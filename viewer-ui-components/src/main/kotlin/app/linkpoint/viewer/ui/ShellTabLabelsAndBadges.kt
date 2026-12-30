@@ -45,8 +45,8 @@ import app.linkpoint.viewer.theme.PackFontRegistry
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import kotlinx.coroutines.flow.map
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
+import kotlinx.coroutines.flow.map
 
 /**
  * Formats an unread badge count as `"1"`..`"99"` or `"99+"`, returning `null` for `<= 0`.
@@ -102,7 +102,7 @@ fun shouldUseCompactShortTabLabel(
  * produces no badge so unbadged tabs are not penalized.
  */
 @Composable
-internal fun rememberInlineTabBadgeReservedWidthDp(
+fun rememberInlineTabBadgeReservedWidthDp(
     badgeCount: Int,
     gap: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
 ): Dp {
@@ -129,7 +129,7 @@ internal fun rememberInlineTabBadgeReservedWidthDp(
  * measured badge pill width. Returns `0.dp` when [badgeCount] is `<= 0`.
  */
 @Composable
-internal fun rememberInlineBadgedTabIconExtraWidthDp(
+fun rememberInlineBadgedTabIconExtraWidthDp(
     badgeCount: Int,
     iconSize: Dp = 16.dp,
 ): Dp {

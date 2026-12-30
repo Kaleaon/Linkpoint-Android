@@ -407,10 +407,10 @@ remains strictly isolated from debug signing.
 ### Build performance & memory tuning
 
 - **Debug ABI scoping (`-Plinkpoint.debugAbis`):** Debug builds default to
-  `arm64-v8a,x86_64` (instead of all four NDK ABIs) and CMake compiles native
+  `arm64-v8a` (instead of all four NDK ABIs) and CMake compiles native
   libraries with `-O1` in `Debug` builds while retaining `-O3` for `Release` /
-  `RelWithDebInfo`. Pass `-Plinkpoint.debugAbis=arm64-v8a` for single-ABI
-  device iteration or `-Plinkpoint.debugAbis=x86_64` for emulator / GMD runs.
+  `RelWithDebInfo`. Pass `-Plinkpoint.debugAbis=x86_64` for emulator / GMD runs
+  or `-Plinkpoint.debugAbis=arm64-v8a,x86_64` for multi-ABI debug builds.
   Release builds always package `arm64-v8a` and `armeabi-v7a`.
 - **Test worker parallelism & memory tuning:** Unit test tasks across `:app`,
   `:core`, `:mockgrid`, and `:wear` cap `maxParallelForks` at `2` by default

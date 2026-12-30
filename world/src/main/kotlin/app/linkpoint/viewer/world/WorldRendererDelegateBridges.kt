@@ -219,6 +219,8 @@ internal fun WorldRenderer.clearParcelOverlayRenderables() = avatarEffectsDelega
 
 internal fun WorldRenderer.destroyCategoryBeaconResources() = avatarEffectsDelegate.destroyCategoryBeaconResources()
 
+internal fun WorldRenderer.destroyObjectUpdateBlipResources() = avatarEffectsDelegate.destroyObjectUpdateBlipResources()
+
 internal fun WorldRenderer.syncLights(
     dt: Float,
     shouldSyncNow: Boolean,

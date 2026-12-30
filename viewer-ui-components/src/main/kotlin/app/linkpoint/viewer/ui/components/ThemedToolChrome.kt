@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
@@ -110,7 +111,6 @@ import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.LocalShellOverlayInsets
-import app.linkpoint.viewer.host.ViewerResourceBridge
 
 enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
 
@@ -1947,7 +1947,7 @@ fun ThemedSectionTitle(
                     metallic = LocalLinkpoint.current.metallic,
                     fallbackAccent = titleColor,
                     showSteppedTicks = true,
-                    surfaceBackground = cs.surface,
+                    surfaceBackground = LocalThemedSurfaceBackdropColor.current ?: cs.surface,
                 )
             }
 
