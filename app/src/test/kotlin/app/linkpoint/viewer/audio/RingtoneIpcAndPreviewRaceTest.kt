@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.KeywordAlertsUiTest.ShadowPreviewRingtone
 import app.linkpoint.viewer.ui.KeywordAlertsUiTest.ShadowPreviewRingtoneManager
 import app.linkpoint.viewer.ui.NotificationAlertsAndTonesPanel
 import app.linkpoint.viewer.ui.NotificationsSettingsPanel
+import app.linkpoint.viewer.ui.SOUND_UI_SOUNDS_PANEL_KEY
 import app.linkpoint.viewer.ui.SoundScreen
 import app.linkpoint.viewer.ui.rememberResolvedNotificationToneTitle
 import app.linkpoint.viewer.writeDebugSetting
@@ -207,6 +208,7 @@ class RingtoneIpcAndPreviewRaceTest {
             host.audioFocusCoordinator.isTonePreviewFocusActive
         }
 
+        host.openSoundTargetKey.value = SOUND_UI_SOUNDS_PANEL_KEY
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.byKey("ink")) {
                 SoundScreen(host = host)

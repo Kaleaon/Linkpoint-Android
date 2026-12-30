@@ -120,6 +120,9 @@ object ScheduledGroupNoticeCoordinator {
     private var cachedFallbackStore: GroupNoticeComposerStore? = null
 
     @Volatile
+    private var cachedFallbackRootDir: File? = null
+
+    @Volatile
     private var registeredHost: ViewerHost? = null
 
     @Volatile
@@ -144,14 +147,24 @@ object ScheduledGroupNoticeCoordinator {
         testStoreOverride?.let { return it }
         registeredHost?.groupNoticeComposerStore?.let { return it }
         ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return it }
-        cachedFallbackStore?.let { return it }
+        val expectedRootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME)
+        val existingFallback = cachedFallbackStore
+        if (existingFallback != null && cachedFallbackRootDir == expectedRootDir) {
+            return existingFallback
+        }
         return synchronized(storeLock) {
             testStoreOverride?.let { return@synchronized it }
             registeredHost?.groupNoticeComposerStore?.let { return@synchronized it }
             ViewerHostBridge.hostOrNull(context)?.groupNoticeComposerStore?.let { return@synchronized it }
-            cachedFallbackStore ?: GroupNoticeComposerStore(
-                rootDir = File(context.applicationContext.filesDir, GroupNoticeComposerStore.DIRECTORY_NAME),
-            ).also { cachedFallbackStore = it }
+            val lockedFallback = cachedFallbackStore
+            if (lockedFallback != null && cachedFallbackRootDir == expectedRootDir) {
+                lockedFallback
+            } else {
+                GroupNoticeComposerStore(rootDir = expectedRootDir).also {
+                    cachedFallbackStore = it
+                    cachedFallbackRootDir = expectedRootDir
+                }
+            }
         }
     }
 
@@ -159,6 +172,7 @@ object ScheduledGroupNoticeCoordinator {
         synchronized(storeLock) {
             testStoreOverride = storeOverride
             cachedFallbackStore = null
+            cachedFallbackRootDir = null
         }
         synchronized(hostLock) {
             registeredHost = null
@@ -459,13 +473,13 @@ object ScheduledGroupNoticeCoordinator {
         toneUri: String?,
         resolveSound: (String?) -> Uri?,
     ) {
-        val channelSpec = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
-        val channel = NotificationChannel(
+        val channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
+        val created = NotificationChannel(
             channelId,
-            localized.getString(channelSpec.displayNameRes),
-            sourceChannel?.importance ?: channelSpec.importance,
+            localized.getString(channel.displayNameRes),
+            sourceChannel?.importance ?: channel.importance,
         ).apply {
-            description = localized.getString(channelSpec.descriptionRes)
+            description = localized.getString(channel.descriptionRes)
             if (sourceChannel != null) {
                 val shouldVibrate = sourceChannel.shouldVibrate()
                 enableVibration(shouldVibrate)
@@ -479,7 +493,7 @@ object ScheduledGroupNoticeCoordinator {
                 setShowBadge(sourceChannel.canShowBadge())
                 setAllowBubbles(sourceChannel.canBubble())
             } else {
-                setShowBadge(channelSpec.showBadge)
+                setShowBadge(channel.showBadge)
             }
             if (sourceChannel != null && preserveExistingSound) {
                 setSound(sourceChannel.sound, sourceChannel.audioAttributes)
@@ -492,7 +506,7 @@ object ScheduledGroupNoticeCoordinator {
                 )
             }
         }
-        val _ = runCatching { nm.createNotificationChannel(channel) }
+        val _ = runCatching { nm.createNotificationChannel(created) }
             .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
     }
 
@@ -583,7 +597,13 @@ object ScheduledGroupNoticeCoordinator {
                 channel,
                 result.newRevision,
             )
-            return channel.versionedChannelId(result.newRevision)
+            val rotatedChannelId = channel.versionedChannelId(result.newRevision)
+            val _ = RetiredNotificationChannelCleanupQueue.drain(
+                context = context,
+                protectedChannelIds = setOf(rotatedChannelId),
+                prefs = prefs,
+            )
+            return rotatedChannelId
         }
         createOfflineReminderChannel(
             nm = nm,
@@ -606,7 +626,10 @@ object ScheduledGroupNoticeCoordinator {
         context: Context,
         notice: ScheduledGroupNotice,
     ): Boolean {
-        val isEnabled = runCatching { Prefs(context).notifyScheduledGroupNotices }
+        val prefs = runCatching { Prefs(context) }
+            .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
+            .getOrNull()
+        val isEnabled = runCatching { prefs?.notifyScheduledGroupNotices ?: true }
             .onFailure { throwable -> if (throwable is CancellationException) throw throwable }
             .getOrDefault(true)
         if (!isEnabled) return false
@@ -618,7 +641,15 @@ object ScheduledGroupNoticeCoordinator {
             if (!granted) return false
         }
         val nm = context.getSystemService(NotificationManager::class.java) ?: return false
-        val channelId = ensureOfflineReminderChannel(context)
+        val reconcileSoundMismatch = runCatching {
+            prefs?.pendingNotificationChannelRestoreReconcile == true
+        }.onFailure { throwable ->
+            if (throwable is CancellationException) throw throwable
+        }.getOrDefault(false)
+        val channelId = ensureOfflineReminderChannel(
+            context = context,
+            reconcileSoundMismatch = reconcileSoundMismatch,
+        )
         val privacyPolicy = resolveOfflineReminderPrivacyPolicy(context)
         val shouldRedact = privacyPolicy.hideNames
         val launchIntent = buildOfflineReminderLaunchIntent(

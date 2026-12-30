@@ -13,7 +13,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 import java.util.UUID
 
 class ViewerUriRouterTest {
@@ -524,17 +523,13 @@ class ViewerUriRouterTest {
 
     @Test
     fun linkifiedMessageTextIsWiredIntoChatMiniFeedAndGroupNotices() {
-        fun resolveAppFile(relativePath: String): File {
-            val direct = File(relativePath)
-            return if (direct.exists()) direct else File("app/$relativePath")
-        }
-
+        val root = KotlinPackageSourceLookup.findRepoRoot()
         val linkified =
-            resolveAppFile(
-                "src/main/kotlin/app/linkpoint/viewer/ui/components/LinkifiedMessageText.kt",
+            root.resolve(
+                "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkifiedMessageText.kt",
             ).readText()
-        assertTrue(linkified.contains("LinkAnnotation.Clickable"))
-        assertTrue(linkified.contains("remember(messageId, rawText, linkColor)"))
+        assertTrue(linkified.contains("LinkAnnotation.Clickable("))
+        assertTrue(linkified.contains("remember(messageId, rawText) {"))
 
         listOf(
             "src/main/kotlin/app/linkpoint/viewer/ui/ChatTranscriptList.kt",
@@ -542,7 +537,7 @@ class ViewerUriRouterTest {
         ).forEach { path ->
             assertTrue(
                 "Expected $path to wire LinkifiedMessageText",
-                resolveAppFile(path).readText().contains("LinkifiedMessageText("),
+                root.resolve("app/$path").readText().contains("LinkifiedMessageText("),
             )
         }
 

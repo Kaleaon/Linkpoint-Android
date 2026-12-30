@@ -154,7 +154,7 @@ var Prefs.notifyEventReminders: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, v) }
 
-/** Post offline reminder notifications for scheduled group notices ready to send after reconnecting. */
+/** Post offline reminder notifications for scheduled group notices when not connected. */
 var Prefs.notifyScheduledGroupNotices: Boolean
     get() = sp.getBoolean(Prefs.KEY_NOTIFY_SCHEDULED_GROUP_NOTICES, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_NOTIFY_SCHEDULED_GROUP_NOTICES, v) }

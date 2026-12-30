@@ -186,12 +186,10 @@
         <item quantity="many">Заменить %1$d предметов</item>
         <item quantity="other">Заменить %1$d предмета</item>
     </plurals>
-    <string name="conflict_resolver_action_replace_on_point">Заменить на «%1$s» (%2$d/%3$d)</string>
     <string name="conflict_resolver_action_retry_attach">Прикрепить «%1$s» сейчас</string>
     <string name="conflict_resolver_cap_ready_subtitle">Сейчас надето %1$d / %2$d прикреплённых предметов. Можно прикрепить «%3$s».</string>
     <string name="conflict_resolver_cap_subtitle">Second Life позволяет носить до %1$d прикреплённых предметов. Открепите предмет ниже, чтобы освободить место для «%2$s».</string>
     <string name="conflict_resolver_cap_title">Достигнут лимит креплений (%1$d / %2$d)</string>
-    <string name="conflict_resolver_rlva_locked">Заблокировано RLVa</string>
     <plurals name="conflict_resolver_slot_subtitle">
         <item quantity="one">Надевание «%1$s» заменит %2$d предмет на «%3$s»</item>
         <item quantity="few">Надевание «%1$s» заменит %2$d предмета на «%3$s»</item>
@@ -210,7 +208,6 @@
     <string name="contact_sheet_action_saving_frames">Сохранение кадров…</string>
     <string name="contact_sheet_action_saving_sheet">Сохранение…</string>
     <string name="contact_sheet_action_upload_sl">Загрузить в SL</string>
-    <string name="contact_sheet_close_cd">Закрыть контрольный лист</string>
     <string name="contact_sheet_empty_slot">Пусто</string>
     <string name="contact_sheet_grid_2x2">Сетка 2×2</string>
     <string name="contact_sheet_grid_3x2">Витрина 3×2</string>
@@ -275,6 +272,16 @@
     <string name="core_appearance_success_synced_to_grid">Внешность синхронизирована с гридом</string>
     <string name="core_appearance_upload_shape">Загрузка формы в грид…</string>
     <string name="core_appearance_upload_wearable">Загрузка: %1$s…</string>
+    <string name="core_avatar_health_character_test_blocked_rlva">Тест персонажа заблокирован активными ограничениями RLVa.</string>
+    <string name="core_avatar_health_character_test_blocked_rlva_detail">Тест персонажа заблокирован RLVa: %1$s</string>
+    <string name="core_avatar_health_character_test_complete">Тест персонажа завершён: применён %1$s и обновлён внешний вид.</string>
+    <string name="core_avatar_health_character_test_complete_with_backup">Тест персонажа завершён: сохранена копия \"%2$s\", применён %1$s и обновлён внешний вид.</string>
+    <string name="core_avatar_health_character_test_failed">Тест персонажа завершился ошибкой; текущий наряд не изменён.</string>
+    <string name="core_avatar_health_character_test_failed_detail">Ошибка теста персонажа: %1$s</string>
+    <string name="core_avatar_health_character_test_in_progress_female">Сброс на женский аватар по умолчанию…</string>
+    <string name="core_avatar_health_character_test_in_progress_male">Сброс на мужской аватар по умолчанию…</string>
+    <string name="core_avatar_health_character_test_missing_female">Не удалось найти стандартный женский стартовый аватар в Library/Clothing/Initial Outfits.</string>
+    <string name="core_avatar_health_character_test_missing_male">Не удалось найти стандартный мужской стартовый аватар в Library/Clothing/Initial Outfits.</string>
     <string name="core_avatar_health_full_reset_complete">Полный сброс аватара завершён.</string>
     <string name="core_avatar_health_no_animation_selected">Анимация не выбрана.</string>
     <string name="core_avatar_health_offline">Не в сети — сначала подключитесь к региону.</string>
@@ -705,7 +712,6 @@
     <string name="document_audio_previous_paragraph_cd">Предыдущий абзац</string>
     <string name="document_audio_resume_action">Продолжить</string>
     <string name="document_audio_speed_cd">Скорость воспроизведения %1$s. Нажмите, чтобы изменить.</string>
-    <string name="document_audio_stop_action">Стоп</string>
     <string name="document_audio_stop_cd">Остановить чтение вслух</string>
     <string name="document_audio_tts_language_missing_notice">Голосовые данные для «%1$s» не установлены на этом устройстве. Будет использован голос по умолчанию, если он доступен.</string>
     <string name="document_audio_tts_unavailable_notice">На устройстве отсутствует движок синтеза речи. Включите речевые сервисы в настройках Android, чтобы слушать документы.</string>
@@ -1037,7 +1043,6 @@
     <string name="group_mute_option_15m">Отложить на 15 мин</string>
     <string name="group_mute_option_1h">Отложить на 1 час</string>
     <string name="group_mute_option_indefinite">Отключить звук навсегда</string>
-    <string name="group_mute_option_rules">Правила уведомлений…</string>
     <string name="group_mute_option_unmute">Включить звук</string>
     <string name="group_mute_option_until_relog">Отключить до перезахода</string>
     <string name="group_mute_status_indefinite">Без звука</string>
@@ -1718,7 +1723,6 @@
         <item quantity="many">%1$d объектов</item>
         <item quantity="other">%1$d объекта</item>
     </plurals>
-    <string name="inventory_hygiene_jump_to_folder_cd">Открыть папку в инвентаре</string>
     <string name="inventory_hygiene_jump_to_item_cd">Перейти к объекту в инвентаре</string>
     <plurals name="inventory_hygiene_keep_links">
         <item quantity="one">Оставить · %1$d ссылка</item>
@@ -2520,7 +2524,12 @@
     <string name="outfits_arc_unavailable">Сложность аватара недоступна, пока не загрузится сцена региона.</string>
     <string name="outfits_arc_unlimited">Без ограничений</string>
     <string name="outfits_arc_within_limit">В пределах лимита %1$s</string>
-    <string name="outfits_attachment_budget_count">Крепления: %1$d / %2$d</string>
+    <plurals name="outfits_attachment_budget_count">
+        <item quantity="one">Крепления: %1$d / %2$d</item>
+        <item quantity="few">Крепления: %1$d / %2$d</item>
+        <item quantity="many">Крепления: %1$d / %2$d</item>
+        <item quantity="other">Крепления: %1$d / %2$d</item>
+    </plurals>
     <string name="outfits_attachment_budget_full">Лимит достигнут</string>
     <string name="outfits_attachment_budget_percent">Заполнено на %1$d%%</string>
     <string name="outfits_attachments_view_list">Список</string>
@@ -2585,7 +2594,6 @@
     <string name="outfits_favorites_empty_title">Пока нет избранных носимых</string>
     <string name="outfits_favorites_filter_label">Фильтровать избранную одежду</string>
     <string name="outfits_favorites_filter_placeholder">Фильтр избранных носимых…</string>
-    <string name="outfits_favorites_loading">Загрузка избранных носимых…</string>
     <string name="outfits_favorites_remove_failed">Не удалось удалить «%1$s» из избранного.</string>
     <string name="outfits_favorites_removed_notice">«%1$s» удалено из избранного</string>
     <string name="outfits_favorites_sort_cd">Сортировка избранных носимых: %1$s</string>
@@ -2728,7 +2736,6 @@
     <string name="outfits_search_clear_cd">Очистить поиск нарядов</string>
     <string name="outfits_search_placeholder">Поиск нарядов и надетых вещей…</string>
     <string name="outfits_slot_empty_region_hint">Все слоты в этой области свободны.</string>
-    <string name="outfits_slot_free_badge">Свободно</string>
     <string name="outfits_slot_move_to_free">Переместить в свободный слот</string>
     <string name="outfits_slot_occupied_count">Занято %1$d / %2$d</string>
     <string name="outfits_slot_region_arms_hands">Руки и кисти</string>
@@ -2835,7 +2842,6 @@
     <string name="phototools_turnaround_retake_step">Пересъёмка %1$s…</string>
     <string name="phototools_turnaround_rlva_blocked">Круговой облёт заблокирован ограничением камеры RLVa (@camunlock=n или принудительный вид от первого лица).</string>
     <string name="phototools_turnaround_status_cancelled">Круговая съёмка отменена; камера и фон восстановлены.</string>
-    <string name="phototools_turnaround_status_composing">Сборка контрольного листа…</string>
     <string name="phototools_turnaround_status_failed">Ошибка круговой съёмки; камера и фон восстановлены.</string>
     <plurals name="phototools_turnaround_status_ready">
         <item quantity="one">Контрольный лист готов (%1$d ракурс)</item>
@@ -2893,8 +2899,6 @@
     <string name="pip_announcement_exited">Режим «картинка в картинке» выключен</string>
     <string name="pocket_mode_distance_m">%1$d м</string>
     <string name="pocket_mode_hold_to_talk">Удерживайте для речи</string>
-    <string name="pocket_mode_menu_disable">Возобновить 3D-мир</string>
-    <string name="pocket_mode_menu_enable">Карманный режим (3D выкл.)</string>
     <string name="pocket_mode_mic_muted">Микрофон выкл.</string>
     <string name="pocket_mode_mute_mic">Выкл. микрофон</string>
     <string name="pocket_mode_nearby_empty">Рядом нет резидентов в %1$s</string>

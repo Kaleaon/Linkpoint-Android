@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -25,6 +26,7 @@ import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RetiredNotificationChannelCleanupQueue
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
@@ -1066,7 +1068,7 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
     }
 
     @Test
-    fun disabledNotifyScheduledGroupNoticesSuppressesOfflineNotificationWhileKeepingOfflineQueue() {
+    fun offlineDueNoticeQueuesOfflineWithoutPostingWhenNotifyScheduledGroupNoticesDisabled() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val prefs = Prefs(app)
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -1078,9 +1080,9 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
                 context = context,
                 accountScope = accountScope,
                 groupId = groupId,
-                groupName = "Builders Guild",
-                subject = "Quiet Offline Notice",
-                body = "Should queue without posting notification",
+                groupName = "Quiet Guild",
+                subject = "Muted Reminder",
+                body = "Should still queue offline",
                 attachmentItemId = null,
                 attachmentName = null,
                 scheduledAtMs = 5_000L,
@@ -1099,7 +1101,7 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
             )
             val updated = store.loadScheduledNotices(accountScope, groupId).single()
             assertEquals(ScheduledNoticeStatus.DUE_OFFLINE, updated.status)
-            assertFalse(ScheduledGroupNoticeCoordinator.postOfflineReminderNotification(context, scheduled))
+            assertFalse(ScheduledGroupNoticeCoordinator.postOfflineReminderNotification(context, updated))
 
             // Queued offline notice still dispatches cleanly after reconnect.
             val fakeSession = FakeSessionAdapter(accountScope = accountScope, isConnected = true)
@@ -1193,37 +1195,112 @@ class ScheduledGroupNoticeCoordinatorRobolectricTest {
     }
 
     @Test
-    fun ensureOfflineReminderChannelPreservesExistingChannelWithoutRotatingWhenNotPendingReconcile() {
-        val prefs = Prefs(app)
-        val nm = context.getSystemService(NotificationManager::class.java)
+    fun ensureOfflineReminderChannelRotatesMismatchedChannelOnRestoreReconcileRecordsDndLossAndDrainsCleanupQueue() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
-        val v1Id = channel.versionedChannelId(1)
-        val staleRetiredId = "scheduled_group_notices_v98"
-        val customToneUri = "content://media/internal/audio/media/77"
+        val prefs = Prefs(app)
+        val nm = context.getSystemService(NotificationManager::class.java)!!
+        for (existing in nm.notificationChannels.orEmpty()) {
+            nm.deleteNotificationChannel(existing.id)
+        }
         try {
+            prefs.notifyScheduledGroupNotices = true
             prefs.setNotificationChannelRevision(channel.channelId, 1)
-            prefs.setNotificationToneUri(channel.channelId, customToneUri)
-            prefs.pendingNotificationChannelRestoreReconcile = false
-            prefs.setRetiredNotificationChannelIds(setOf(staleRetiredId))
+            prefs.setNotificationToneUri(channel.channelId, Prefs.NOTIFICATION_TONE_SILENT)
+            prefs.setDndOverrideLostChannelIds(emptySet())
+            prefs.pendingNotificationChannelRestoreReconcile = true
 
+            val oldChannelId = channel.versionedChannelId(1)
             nm.createNotificationChannel(
-                NotificationChannel(staleRetiredId, "Stale Scheduled Notices", NotificationManager.IMPORTANCE_HIGH),
-            )
-            nm.createNotificationChannel(
-                NotificationChannel(v1Id, "Scheduled Group Notices", NotificationManager.IMPORTANCE_HIGH).apply {
+                NotificationChannel(
+                    oldChannelId,
+                    "Scheduled Group Notices",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    setBypassDnd(true)
                     setSound(Settings.System.DEFAULT_NOTIFICATION_URI, audioAttributes)
                 },
             )
+            val staleRetiredId = channel.versionedChannelId(99)
+            nm.createNotificationChannel(
+                NotificationChannel(staleRetiredId, "Retired", NotificationManager.IMPORTANCE_HIGH),
+            )
+            prefs.setRetiredNotificationChannelIds(setOf(staleRetiredId))
+
+            val notice = ScheduledGroupNotice(
+                id = "notice-cold-start-rotate",
+                accountScope = accountScope,
+                groupId = groupId.toString(),
+                groupName = "Builders Guild",
+                subject = "Restored Tone Check",
+                body = "Body",
+                attachmentItemId = null,
+                attachmentName = null,
+                scheduledAtMs = 5_000L,
+                createdAtMs = 1_000L,
+                status = ScheduledNoticeStatus.DUE_OFFLINE,
+            )
+            assertTrue(ScheduledGroupNoticeCoordinator.postOfflineReminderNotification(context, notice))
+
+            val expectedRotatedId = channel.versionedChannelId(2)
+            assertEquals(2, prefs.notificationChannelRevision(channel.channelId))
+            val rotated = nm.getNotificationChannel(expectedRotatedId)
+            assertNotNull("Expected rotated channel $expectedRotatedId", rotated)
+            assertNull("Expected restored Silent tone (null sound) on rotated channel", rotated!!.sound)
+            assertTrue(
+                "Expected DND override loss recorded for ${channel.channelId}",
+                channel.channelId in prefs.dndOverrideLostChannelIds(),
+            )
+            assertNull("Expected stale retired channel to be drained", nm.getNotificationChannel(staleRetiredId))
+            assertTrue(
+                "Expected cleanup queue to be drained",
+                RetiredNotificationChannelCleanupQueue.pendingChannelIds(app, prefs).isEmpty(),
+            )
+            val posted = Shadows.shadowOf(nm).allNotifications.single()
+            assertEquals(expectedRotatedId, posted.channelId)
+        } finally {
+            prefs.pendingNotificationChannelRestoreReconcile = false
+            prefs.setNotificationToneUri(channel.channelId, null)
+            prefs.setNotificationChannelRevision(channel.channelId, 1)
+            prefs.setDndOverrideLostChannelIds(emptySet())
+            prefs.setRetiredNotificationChannelIds(emptySet())
+        }
+    }
+
+    @Test
+    fun ensureOfflineReminderChannelPreservesExistingOsSoundWhenRestoreReconcileIsFalse() {
+        val channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES
+        val prefs = Prefs(app)
+        val nm = context.getSystemService(NotificationManager::class.java)!!
+        for (existing in nm.notificationChannels.orEmpty()) {
+            nm.deleteNotificationChannel(existing.id)
+        }
+        try {
+            val osCustomSound = Uri.parse("content://media/internal/audio/media/42")
+            prefs.setNotificationChannelRevision(channel.channelId, 1)
+            prefs.setNotificationToneUri(channel.channelId, Prefs.NOTIFICATION_TONE_SILENT)
+            prefs.pendingNotificationChannelRestoreReconcile = false
+
+            val v1Id = channel.versionedChannelId(1)
+            nm.createNotificationChannel(
+                NotificationChannel(v1Id, "Scheduled Group Notices", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setSound(osCustomSound, audioAttributes)
+                },
+            )
+            val staleRetiredId = channel.versionedChannelId(88)
+            nm.createNotificationChannel(
+                NotificationChannel(staleRetiredId, "Retired", NotificationManager.IMPORTANCE_HIGH),
+            )
+            prefs.setRetiredNotificationChannelIds(setOf(staleRetiredId))
 
             val resolvedId = ScheduledGroupNoticeCoordinator.ensureOfflineReminderChannel(
                 context = context,
-                resolveSound = { uri -> uri?.toUri() ?: Settings.System.DEFAULT_NOTIFICATION_URI },
+                reconcileSoundMismatch = false,
             )
-
             assertEquals(v1Id, resolvedId)
             assertEquals(1, prefs.notificationChannelRevision(channel.channelId))
-            assertEquals(Settings.System.DEFAULT_NOTIFICATION_URI, nm.getNotificationChannel(v1Id)?.sound)
-            assertNull("Expected stale retired channel to be drained even without rotation", nm.getNotificationChannel(staleRetiredId))
+            assertEquals(osCustomSound, nm.getNotificationChannel(v1Id)?.sound)
+            assertNull("Expected retired channel to be drained", nm.getNotificationChannel(staleRetiredId))
             assertTrue(prefs.retiredNotificationChannelIds().isEmpty())
         } finally {
             prefs.setNotificationToneUri(channel.channelId, null)

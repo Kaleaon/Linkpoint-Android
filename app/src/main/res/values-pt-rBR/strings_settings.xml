@@ -658,6 +658,8 @@
     <string name="settings_audio_voice_head_tracked_summary_on">Áudio espacial com rastreamento de cabeça ativado para fones compatíveis</string>
     <string name="settings_audio_voice_master_note">Controla o áudio do mundo, a música e a mídia do terreno.</string>
     <string name="settings_audio_voice_master_volume_label">Volume principal</string>
+    <string name="settings_audio_voice_mute_when_minimized_summary">Silenciar áudio 3D do mundo, música e mídia do terreno ao alternar aplicativos</string>
+    <string name="settings_audio_voice_mute_when_minimized_title">Silenciar áudio ao minimizar</string>
     <string name="settings_audio_voice_open_mixer_button">Abrir mixer de som ao vivo</string>
     <string name="settings_audio_voice_open_ui_sounds_button">Abrir sons de interface e prévias</string>
     <string name="settings_audio_voice_open_voice_button">Abrir mixer de voz e roteamento</string>
@@ -1011,7 +1013,7 @@
     <string name="settings_chat_auto_split_long_messages_summary_on">Dividir mensagens acima de 1.023 bytes nos limites de palavras em pacotes ordenados</string>
     <string name="settings_chat_auto_split_long_messages_title">Dividir mensagens longas automaticamente</string>
     <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; palavras simples vão para o chat local</string>
-    <string name="settings_chat_bar_command_line_summary_on">Executar comandos Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sem barra inicial</string>
+    <string name="settings_chat_bar_command_line_summary_on">Executar comandos Firestorm (gth, gtp, flr, tp2cam, rezplat, dd, cao, calc) sem barra inicial</string>
     <string name="settings_chat_bar_command_line_title">Linha de comando da barra de chat</string>
     <string name="settings_chat_behavior_panel_title">Comportamento e entrada do chat</string>
     <string name="settings_chat_behavior_subtitle_auto_replace">Substituição automática</string>
@@ -1042,6 +1044,8 @@
     <string name="settings_chat_play_typing_animation_summary_off">Desativado — o avatar mantém a pose atual ao digitar no chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Ativado — reproduzir a animação de digitação do avatar no chat local</string>
     <string name="settings_chat_play_typing_animation_title">Reproduzir animação de digitação</string>
+    <string name="settings_chat_rez_platform_size_summary">Largura padrão em metros usada por /rezplat e Build Studio</string>
+    <string name="settings_chat_rez_platform_size_title">Tamanho padrão da plataforma</string>
     <string name="settings_chat_send_im_typing_indicators_summary_off">Desativado — ocultar seu indicador de digitação durante mensagens instantâneas 1 a 1</string>
     <string name="settings_chat_send_im_typing_indicators_summary_on">Ativado — avisar o outro residente quando você estiver digitando em IMs 1 a 1</string>
     <string name="settings_chat_send_im_typing_indicators_title">Enviar notificações de digitação em IM</string>
@@ -1156,11 +1160,6 @@
     <string name="settings_compact_density_summary_off">Espaçamento padrão do layout — ative para margens e espaçamento de listas mais compactos em todos os layouts</string>
     <string name="settings_compact_density_summary_on">Ativado — margens e espaçamento de listas mais compactos em todos os layouts mantendo alvos de toque de 48dp</string>
     <string name="settings_compact_density_title">Modo de densidade compacta</string>
-    <string name="settings_compact_groups_pin_summary_off">Manter a barra inferior compacta padrão de 6 itens.</string>
-    <string name="settings_compact_groups_pin_summary_on">Grupos substitui %1$s na barra inferior compacta de 6 itens.</string>
-    <string name="settings_compact_groups_pin_title">Fixar Grupos na barra inferior compacta</string>
-    <string name="settings_compact_groups_slot_label">Espaço da barra compacta para substituir por Grupos</string>
-    <string name="settings_compact_groups_slot_replace">Substituir %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Desativado — uma conexão interrompida permanece desconectada até que você faça login novamente</string>
     <string name="settings_connection_auto_reconnect_summary_on">Ativo - se a conexão cair ou você mudar de rede, Linkpoint loga de volta em sua última localização automaticamente</string>
     <string name="settings_connection_auto_reconnect_title">Auto-reconectar após mudança de rede</string>
@@ -1283,6 +1282,8 @@
     <string name="settings_controller_stick_deflection_right">direita %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">cima %1$d%%</string>
     <string name="settings_controls_alternate_key_cd">%1$s, tecla alternativa de %2$s</string>
+    <string name="settings_controls_automatic_fly_summary">Segure Pular no chão para começar a voar, ou segure Agachar voando para pousar</string>
+    <string name="settings_controls_automatic_fly_title">Segurar pular ou agachar para voar</string>
     <string name="settings_controls_binding_add_alt">+ Altern.</string>
     <string name="settings_controls_binding_bound">Vinculado</string>
     <string name="settings_controls_binding_pad_none">Controle —</string>
@@ -1333,6 +1334,8 @@
     <string name="settings_controls_subtitle_gamepad">%1$s · Controle %2$s</string>
     <string name="settings_controls_subtitle_haptics_active">Vibração tátil ativa · Controles SL %1$s</string>
     <string name="settings_controls_subtitle_haptics_off">Vibração tátil desativada · Controles SL %1$s</string>
+    <string name="settings_controls_tap_tap_hold_run_summary">Pressione duas vezes e segure Avançar no teclado ou controle para correr temporariamente</string>
+    <string name="settings_controls_tap_tap_hold_run_title">Toque duplo e segurar para correr</string>
     <string name="settings_controls_unit_multiplier">%1$s×</string>
     <string name="settings_controls_unit_rad_per_sec">%1$s rad/s</string>
     <string name="settings_desktop_floaters_summary_off">Usar o cockpit dividido em dois painéis em telas de 1440dp ou maiores</string>
@@ -3479,7 +3482,6 @@
     <string name="sound_ui_preview_teleport">Teleporte</string>
     <string name="sound_ui_reset_button">Redefinir</string>
     <string name="sound_ui_source_android_tone">Toque do Android</string>
-    <string name="sound_ui_source_android_tone_silent">Toque do Android · Silencioso</string>
     <string name="sound_ui_source_custom">Som SL personalizado</string>
     <string name="sound_ui_source_custom_named">Som SL personalizado · %1$s</string>
     <string name="sound_ui_source_default_chime">Som padrão</string>

@@ -1226,12 +1226,12 @@ internal fun WorldMapFloatingSearchResultsOverlay(
 @Composable
 internal fun WorldMapAdaptiveZoomStack(
     layout: MapScreenAccessibility.MapZoomStackLayout,
+    modifier: Modifier = Modifier,
     showControlsSheet: Boolean = false,
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
     onRecenter: () -> Unit,
     onOpenControls: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val zoomInButton: @Composable () -> Unit = {
@@ -1503,10 +1503,10 @@ internal fun MapDestinationBar(
     destinationError: String?,
     isConnected: Boolean,
     isSearching: Boolean,
+    modifier: Modifier = Modifier,
     onCopySlurl: (() -> Unit)? = null,
     onFind: () -> Unit,
     onTeleport: () -> Unit,
-    modifier: Modifier = Modifier,
     inputModifier: Modifier = Modifier,
     parsedLocalCoordinates: LocalCoordinates? = null,
 ) {

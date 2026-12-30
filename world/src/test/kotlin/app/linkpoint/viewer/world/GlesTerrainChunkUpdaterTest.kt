@@ -11,16 +11,24 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainPatch
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
+import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesGeometryBuilder
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkSink
 import app.linkpoint.viewer.world.gles.GlesTerrainChunkUpdater
+import app.linkpoint.viewer.world.gles.GlesTerrainCompositionGlOps
+import app.linkpoint.viewer.world.gles.createNeighborTerrain
 import app.linkpoint.viewer.world.gles.isGlesTerrainChunkVisible
+import app.linkpoint.viewer.world.gles.uploadLuminanceCompositionTexture
+import app.linkpoint.viewer.world.gles.uploadTerrainComposition
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import sun.misc.Unsafe
+import java.nio.ByteBuffer
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -1209,5 +1217,406 @@ class GlesTerrainChunkUpdaterTest {
         assertEquals(0, updater.pendingChunkCount)
         assertTrue(updater.isReady)
         assertEquals(expectedDirtyCount, updater.activeChunkCount)
+    }
+
+    private data class SubUploadCall(
+        val x: Int,
+        val y: Int,
+        val width: Int,
+        val height: Int,
+        val bytes: ByteArray,
+    )
+
+    private class RecordingCompositionGlOps(
+        var nextTextureId: Int = 10,
+    ) : GlesTerrainCompositionGlOps {
+        val events = mutableListOf<String>()
+        val fullUploads = mutableListOf<Pair<Int, ByteArray>>()
+        val subUploads = mutableListOf<SubUploadCall>()
+
+        override fun genTexture(): Int {
+            events += "gen"
+            val id = nextTextureId
+            if (id != 0) nextTextureId++
+            return id
+        }
+
+        override fun activeTexture0() {
+            events += "active0"
+        }
+
+        override fun bindTexture2d(textureId: Int) {
+            events += "bind:$textureId"
+        }
+
+        override fun pixelStoreUnpackAlignment1() {
+            events += "unpack1"
+        }
+
+        override fun setLinearClampParameters() {
+            events += "params"
+        }
+
+        override fun texImage2dLuminance(size: Int, buffer: ByteBuffer) {
+            events += "texImage2D:$size"
+            val dup = buffer.duplicate()
+            val out = ByteArray(dup.remaining())
+            dup.get(out)
+            fullUploads += size to out
+        }
+
+        override fun texSubImage2dLuminance(
+            x: Int,
+            y: Int,
+            width: Int,
+            height: Int,
+            buffer: ByteBuffer,
+        ) {
+            events += "texSubImage2D:$x,$y,${width}x$height"
+            val dup = buffer.duplicate()
+            val out = ByteArray(dup.remaining())
+            dup.get(out)
+            subUploads += SubUploadCall(x, y, width, height, out)
+        }
+
+        fun reset() {
+            events.clear()
+            fullUploads.clear()
+            subUploads.clear()
+        }
+    }
+
+    private fun allocateEnvPassesWithGlOps(glOps: GlesTerrainCompositionGlOps): GlesEnvironmentPasses {
+        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe")
+        unsafeField.isAccessible = true
+        val unsafe = unsafeField.get(null) as Unsafe
+        val env = unsafe.allocateInstance(GlesEnvironmentPasses::class.java) as GlesEnvironmentPasses
+        env.terrainCompositionGlOps = glOps
+        return env
+    }
+
+    @Test
+    fun sharedLuminanceCompositionUploaderPreservesUnflippedRowsSubRectsAndGlStateIsolation() {
+        val glOps = RecordingCompositionGlOps(nextTextureId = 42)
+        var texId = 0
+        var texSize = 0
+        var uploadBuffer: ByteBuffer? = null
+
+        // Asymmetric 4x4 grid where row 0 != row 3 so any vertical flip fails immediately.
+        val fullBytes =
+            byteArrayOf(
+                1, 2, 3, 4,
+                11, 12, 13, 14,
+                21, 22, 23, 24,
+                31, 32, 33, 34,
+            )
+        val okFull =
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 4,
+                bytes = fullBytes,
+                rect = TerrainComposition.DirtyRect(0, 0, 4, 4),
+                fullUpload = true,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            )
+        assertTrue(okFull)
+        assertEquals(42, texId)
+        assertEquals(4, texSize)
+        assertEquals(16, uploadBuffer?.capacity())
+        assertEquals(
+            listOf("gen", "active0", "bind:42", "unpack1", "params", "texImage2D:4", "bind:0"),
+            glOps.events,
+        )
+        assertEquals(1, glOps.fullUploads.size)
+        assertEquals(0, glOps.subUploads.size)
+        assertEquals(4, glOps.fullUploads.single().first)
+        assertArrayEquals(fullBytes, glOps.fullUploads.single().second)
+
+        // Incremental 2x2 dirty-rect upload at (1, 2) must reuse texture and buffer and upload only 4 unflipped bytes.
+        val initialBuffer = uploadBuffer
+        glOps.reset()
+        val subRectBytes = byteArrayOf(71, 72, 81, 82, 99, 99)
+        val okSub =
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 4,
+                bytes = subRectBytes,
+                rect = TerrainComposition.DirtyRect(1, 2, 2, 2),
+                fullUpload = false,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            )
+        assertTrue(okSub)
+        assertEquals(42, texId)
+        assertEquals(4, texSize)
+        assertSame("Dirty-rect upload must reuse existing direct ByteBuffer", initialBuffer, uploadBuffer)
+        assertEquals(
+            listOf("active0", "bind:42", "unpack1", "texSubImage2D:1,2,2x2", "bind:0"),
+            glOps.events,
+        )
+        assertEquals(0, glOps.fullUploads.size)
+        assertEquals(1, glOps.subUploads.size)
+        val sub = glOps.subUploads.single()
+        assertEquals(1, sub.x)
+        assertEquals(2, sub.y)
+        assertEquals(2, sub.width)
+        assertEquals(2, sub.height)
+        assertArrayEquals(byteArrayOf(71, 72, 81, 82), sub.bytes)
+    }
+
+    @Test
+    fun sharedLuminanceCompositionUploaderRejectsPartialBeforeAllocationResizeAndInvalidBounds() {
+        val glOps = RecordingCompositionGlOps(nextTextureId = 7)
+        var texId = 0
+        var texSize = 0
+        var uploadBuffer: ByteBuffer? = null
+
+        // Partial upload before texture allocation must be rejected without touching GL.
+        assertFalse(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 4,
+                bytes = ByteArray(4),
+                rect = TerrainComposition.DirtyRect(0, 0, 2, 2),
+                fullUpload = false,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertEquals(0, texId)
+        assertTrue(glOps.events.isEmpty())
+
+        // Full upload flag with a non-full rect during initial allocation must be rejected.
+        assertFalse(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 4,
+                bytes = ByteArray(16),
+                rect = TerrainComposition.DirtyRect(1, 0, 3, 4),
+                fullUpload = true,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertTrue(glOps.events.isEmpty())
+
+        // Invalid size, out-of-bounds rect, and short byte array are rejected safely.
+        assertFalse(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 0,
+                bytes = ByteArray(16),
+                rect = TerrainComposition.DirtyRect(0, 0, 1, 1),
+                fullUpload = true,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertFalse(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 4,
+                bytes = ByteArray(16),
+                rect = TerrainComposition.DirtyRect(2, 2, 3, 2),
+                fullUpload = true,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertFalse(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 4,
+                bytes = ByteArray(15),
+                rect = TerrainComposition.DirtyRect(0, 0, 4, 4),
+                fullUpload = true,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertTrue(glOps.events.isEmpty())
+
+        // Failed glGenTextures (returning 0) returns false cleanly.
+        glOps.nextTextureId = 0
+        assertFalse(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 4,
+                bytes = ByteArray(16),
+                rect = TerrainComposition.DirtyRect(0, 0, 4, 4),
+                fullUpload = true,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertEquals(0, texId)
+        assertEquals(listOf("gen"), glOps.events)
+
+        // Allocate at size 4, then verify partial upload at a different size (8) is rejected until fullUpload = true.
+        glOps.reset()
+        glOps.nextTextureId = 9
+        assertTrue(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 4,
+                bytes = ByteArray(16) { it.toByte() },
+                rect = TerrainComposition.DirtyRect(0, 0, 4, 4),
+                fullUpload = true,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertEquals(9, texId)
+        assertEquals(4, texSize)
+
+        glOps.reset()
+        assertFalse(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 8,
+                bytes = ByteArray(4),
+                rect = TerrainComposition.DirtyRect(0, 0, 2, 2),
+                fullUpload = false,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertTrue(glOps.events.isEmpty())
+        assertEquals(4, texSize)
+
+        // Full upload at the new size (8) reallocates via glTexImage2D and updates texSize.
+        val resizedBytes = ByteArray(64) { (it + 1).toByte() }
+        assertTrue(
+            uploadLuminanceCompositionTexture(
+                currentTexId = texId,
+                currentTexSize = texSize,
+                currentBuffer = uploadBuffer,
+                size = 8,
+                bytes = resizedBytes,
+                rect = TerrainComposition.DirtyRect(0, 0, 8, 8),
+                fullUpload = true,
+                glOps = glOps,
+                setTexId = { texId = it },
+                setTexSize = { texSize = it },
+                setBuffer = { uploadBuffer = it },
+            ),
+        )
+        assertEquals(9, texId)
+        assertEquals(8, texSize)
+        assertEquals(1, glOps.fullUploads.size)
+        assertEquals(8, glOps.fullUploads.single().first)
+        assertArrayEquals(resizedBytes, glOps.fullUploads.single().second)
+    }
+
+    @Test
+    fun neighborAndRootCompositionPathsShareUnflippedLuminanceDirtyRectUpload() {
+        val glOps = RecordingCompositionGlOps(nextTextureId = 100)
+        val env = allocateEnvPassesWithGlOps(glOps)
+        val neighbor = env.createNeighborTerrain()
+
+        val fullBytes =
+            byteArrayOf(
+                5, 6, 7, 8,
+                15, 16, 17, 18,
+                25, 26, 27, 28,
+                35, 36, 37, 38,
+            )
+        val subRect = TerrainComposition.DirtyRect(2, 1, 2, 2)
+        val subBytes = byteArrayOf(91, 92, 93, 94)
+
+        // Neighbor sink must reject partial upload before initial allocation.
+        assertFalse(neighbor.updater.sink.uploadComposition(4, subBytes, subRect, fullUpload = false))
+        assertEquals(0, neighbor.compTex)
+        assertTrue(glOps.events.isEmpty())
+
+        // Neighbor sink full upload allocates 1-byte GL_LUMINANCE texture with unflipped rows and unbinds GL_TEXTURE_2D.
+        assertTrue(
+            neighbor.updater.sink.uploadComposition(
+                size = 4,
+                bytes = fullBytes,
+                rect = TerrainComposition.DirtyRect(0, 0, 4, 4),
+                fullUpload = true,
+            ),
+        )
+        assertEquals(100, neighbor.compTex)
+        assertEquals(4, neighbor.compTexSize)
+        assertEquals(16, neighbor.compUploadBuffer?.capacity())
+        assertArrayEquals(fullBytes, glOps.fullUploads.single().second)
+        assertEquals("bind:0", glOps.events.last())
+
+        // Neighbor sink dirty-rect upload forwards rect and fullUpload = false to glTexSubImage2D.
+        glOps.reset()
+        assertTrue(neighbor.updater.sink.uploadComposition(4, subBytes, subRect, fullUpload = false))
+        assertEquals(0, glOps.fullUploads.size)
+        assertEquals(1, glOps.subUploads.size)
+        assertEquals(subRect.x, glOps.subUploads.single().x)
+        assertEquals(subRect.y, glOps.subUploads.single().y)
+        assertEquals(subRect.width, glOps.subUploads.single().width)
+        assertEquals(subRect.height, glOps.subUploads.single().height)
+        assertArrayEquals(subBytes, glOps.subUploads.single().bytes)
+        assertEquals("bind:0", glOps.events.last())
+
+        // Root uploadTerrainComposition produces identical unflipped GL_LUMINANCE full and sub-rect uploads.
+        glOps.reset()
+        assertTrue(
+            env.uploadTerrainComposition(
+                size = 4,
+                bytes = fullBytes,
+                rect = TerrainComposition.DirtyRect(0, 0, 4, 4),
+                fullUpload = true,
+            ),
+        )
+        assertEquals(101, env.terrainCompTex)
+        assertEquals(4, env.terrainCompTexSize)
+        assertArrayEquals(fullBytes, glOps.fullUploads.single().second)
+        assertEquals("bind:0", glOps.events.last())
+
+        glOps.reset()
+        assertTrue(env.uploadTerrainComposition(4, subBytes, subRect, fullUpload = false))
+        assertEquals(0, glOps.fullUploads.size)
+        assertEquals(1, glOps.subUploads.size)
+        assertArrayEquals(subBytes, glOps.subUploads.single().bytes)
+        assertEquals("bind:0", glOps.events.last())
     }
 }
