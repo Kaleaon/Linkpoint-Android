@@ -78,8 +78,6 @@ internal const val LINKSET_PARTS_PROPS_BATCH_SIZE = 6
 internal const val LINKSET_PARTS_PROPS_BATCH_DELAY_MS = 120L
 internal const val LINKSET_PARTS_INITIAL_VISIBLE_LIMIT = 25
 
-private fun UUID?.takeNonZeroUuid(): UUID? = this?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
-
 /**
  * Formats a Second Life object [rotation] quaternion as three 1-decimal Euler degree values
  * `(x°, y°, z°)`. Non-finite values and `-0.0` rounding artifacts are normalized to `0.0°`.

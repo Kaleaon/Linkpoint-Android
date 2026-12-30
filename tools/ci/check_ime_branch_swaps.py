@@ -4,11 +4,11 @@
 Scans all production Kotlin source roots (e.g., ``app/src/main/kotlin/``,
 ``viewer-ui-components/src/main/kotlin/``, ``feature-settings/src/main/kotlin/``,
 ``feature-build-studio/src/main/kotlin/``, ``wear/src/main/kotlin/``, and any
-other discovered production module roots) for statement-level ``if/else`` blocks
-and same-block complementary ``if (cond) { ... }`` / ``if (!cond) { ... }`` pairs
-conditioned on IME visibility, soft-key bar visibility, compact unified scroll,
-compact height, or chrome unpinning that emit composable UI in both branches
-without preserving slot identity via ``movableContentOf``.
+other discovered production module roots) for statement-level ``if/else`` (including
+``else if``) blocks and function-scoped complementary ``if (cond) { ... }`` /
+``if (!cond) { ... }`` pairs conditioned on IME visibility, soft-key bar visibility,
+compact unified scroll, compact height, or chrome unpinning that emit composable UI
+in both branches without preserving slot identity via ``movableContentOf``.
 
 Existing legacy sites are tracked in ``tools/ci/ime_branch_swaps_allowlist.txt`` as a
 downward-only ratchet baseline so CI fails immediately on any newly introduced branch
@@ -83,6 +83,10 @@ BRANCH_SWAP_CONDITION_RE = re.compile(
 _BLOCK_TOKEN_RE = re.compile(r"\bif\b|\{|\}")
 _BRACE_RE = re.compile(r"[{}]")
 _PAREN_RE = re.compile(r"[()]")
+_FUN_DECL_RE = re.compile(
+    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?[A-Za-z_][A-Za-z0-9_]*\s*\("
+)
+_FUN_SIG_STOP_RE = re.compile(r"[{(;=]|\b(?:fun|class|interface|object|val|var|typealias)\b")
 
 
 def _build_delimiter_map(text: str, regex: re.Pattern[str], open_ch: str) -> dict[int, int]:
@@ -96,6 +100,33 @@ def _build_delimiter_map(text: str, regex: re.Pattern[str], open_ch: str) -> dic
         elif stack:
             matches[stack.pop()] = idx + 1
     return matches
+
+
+def _find_fun_body_braces(masked: str, paren_map: dict[int, int]) -> frozenset[int]:
+    """Return the set of opening ``{`` indices that begin block-bodied ``fun`` declarations."""
+    body_braces: set[int] = set()
+    n = len(masked)
+    for match in _FUN_DECL_RE.finditer(masked):
+        open_paren = match.end() - 1
+        close_paren = paren_map.get(open_paren, -1)
+        if close_paren < 0:
+            continue
+        pos = close_paren
+        while pos < n:
+            stop = _FUN_SIG_STOP_RE.search(masked, pos)
+            if stop is None:
+                break
+            tok = stop.group(0)
+            if tok == "(":
+                next_pos = paren_map.get(stop.start(), -1)
+                if next_pos < 0:
+                    break
+                pos = next_pos
+                continue
+            if tok == "{":
+                body_braces.add(stop.start())
+            break
+    return frozenset(body_braces)
 
 # Prefix immediately before `if (` indicating a value-expression context rather than a
 # statement-level composition branch (e.g. `val x = if (...)`, `modifier = if (...)`,
@@ -204,6 +235,37 @@ def _skip_whitespace(text: str, pos: int, end: int) -> int:
     return pos
 
 
+def _pair_complementary_ifs(
+    single_ifs: Sequence[tuple[int, str, str]],
+    rel_path: str,
+    movable_names: frozenset[str],
+    findings: list[BranchSwapFinding],
+) -> None:
+    matched_indices: set[int] = set()
+    for idx_a in range(len(single_ifs)):
+        if idx_a in matched_indices:
+            continue
+        line_a, cond_a, body_a = single_ifs[idx_a]
+        for idx_b in range(idx_a + 1, len(single_ifs)):
+            if idx_b in matched_indices:
+                continue
+            line_b, cond_b, body_b = single_ifs[idx_b]
+            if _is_complementary_condition(cond_a, cond_b):
+                if not _is_guarded_by_movable_content(body_a, body_b, movable_names):
+                    findings.append(
+                        BranchSwapFinding(
+                            rel_path=rel_path,
+                            line=line_a,
+                            kind="complementary-if",
+                            condition=f"{_normalize_condition(cond_a)} / {_normalize_condition(cond_b)}",
+                            pair_line=line_b,
+                        )
+                    )
+                matched_indices.add(idx_a)
+                matched_indices.add(idx_b)
+                break
+
+
 def _scan_block(
     source: str,
     masked: str,
@@ -213,10 +275,17 @@ def _scan_block(
     movable_names: frozenset[str],
     brace_map: dict[int, int],
     paren_map: dict[int, int],
+    fun_body_braces: frozenset[int],
     findings: list[BranchSwapFinding],
+    function_single_ifs: list[tuple[int, str, str]] | None = None,
 ) -> None:
     pos = start
-    sibling_single_ifs: list[tuple[int, str, str]] = []
+    local_single_ifs: list[tuple[int, str, str]] | None = (
+        [] if function_single_ifs is None else None
+    )
+    active_single_ifs = function_single_ifs if function_single_ifs is not None else local_single_ifs
+    # Tracks whether an ongoing `if (...) { ... } else if (...)` chain began in a value context.
+    chain_value_context = False
 
     while pos < end:
         match = _BLOCK_TOKEN_RE.search(masked, pos, end)
@@ -226,24 +295,45 @@ def _scan_block(
         tok_start = match.start()
 
         if tok == "}":
+            chain_value_context = False
             pos = match.end()
             continue
 
         if tok == "{":
+            chain_value_context = False
             close_brace = brace_map.get(tok_start, -1)
             if close_brace < 0 or close_brace > end:
                 break
-            _scan_block(
-                source,
-                masked,
-                tok_start + 1,
-                close_brace - 1,
-                rel_path,
-                movable_names,
-                brace_map,
-                paren_map,
-                findings,
-            )
+            if tok_start in fun_body_braces:
+                fn_single_ifs: list[tuple[int, str, str]] = []
+                _scan_block(
+                    source,
+                    masked,
+                    tok_start + 1,
+                    close_brace - 1,
+                    rel_path,
+                    movable_names,
+                    brace_map,
+                    paren_map,
+                    fun_body_braces,
+                    findings,
+                    fn_single_ifs,
+                )
+                _pair_complementary_ifs(fn_single_ifs, rel_path, movable_names, findings)
+            else:
+                _scan_block(
+                    source,
+                    masked,
+                    tok_start + 1,
+                    close_brace - 1,
+                    rel_path,
+                    movable_names,
+                    brace_map,
+                    paren_map,
+                    fun_body_braces,
+                    findings,
+                    function_single_ifs,
+                )
             pos = close_brace
             continue
 
@@ -252,26 +342,32 @@ def _scan_block(
         is_else_if = pre.endswith("else") and (
             len(pre) == 4 or not (pre[-5].isalnum() or pre[-5] == "_")
         )
-        is_value_context = bool(_VALUE_CONTEXT_PREFIX_RE.search(pre))
+        is_value_context = (
+            chain_value_context if is_else_if else bool(_VALUE_CONTEXT_PREFIX_RE.search(pre))
+        )
 
         paren_pos = _skip_whitespace(masked, match.end(), end)
         if paren_pos >= end or masked[paren_pos] != "(":
+            chain_value_context = False
             pos = match.end()
             continue
 
         close_paren = paren_map.get(paren_pos, -1)
         if close_paren < 0 or close_paren > end:
+            chain_value_context = False
             pos = match.end()
             continue
 
         cond_raw = masked[paren_pos + 1 : close_paren - 1]
         then_brace = _skip_whitespace(masked, close_paren, end)
         if then_brace >= end or masked[then_brace] != "{":
+            chain_value_context = False
             pos = close_paren
             continue
 
         end_then = brace_map.get(then_brace, -1)
         if end_then < 0 or end_then > end:
+            chain_value_context = False
             pos = close_paren
             continue
 
@@ -285,7 +381,9 @@ def _scan_block(
             movable_names,
             brace_map,
             paren_map,
+            fun_body_braces,
             findings,
+            function_single_ifs,
         )
 
         after_then = _skip_whitespace(masked, end_then, end)
@@ -313,11 +411,12 @@ def _scan_block(
                         movable_names,
                         brace_map,
                         paren_map,
+                        fun_body_braces,
                         findings,
+                        function_single_ifs,
                     )
                     if (
                         not is_value_context
-                        and not is_else_if
                         and BRANCH_SWAP_CONDITION_RE.search(cond_raw)
                         and _has_composable_ui(then_body)
                         and _has_composable_ui(else_body)
@@ -332,46 +431,27 @@ def _scan_block(
                                 condition=_normalize_condition(cond_raw),
                             )
                         )
+                    chain_value_context = False
                     pos = end_else
                     continue
 
         # Single `if (...) { ... }` without an `else` block: record as candidate for
-        # complementary `if (cond) { ... }` / `if (!cond) { ... }` pair detection.
+        # function-scoped complementary `if (cond) { ... }` / `if (!cond) { ... }` pair detection.
         if (
             not has_else
             and not is_value_context
-            and not is_else_if
             and BRANCH_SWAP_CONDITION_RE.search(cond_raw)
             and _has_composable_ui(then_body)
+            and active_single_ifs is not None
         ):
             line = source.count("\n", 0, tok_start) + 1
-            sibling_single_ifs.append((line, cond_raw, then_body))
+            active_single_ifs.append((line, cond_raw, then_body))
 
+        chain_value_context = is_value_context if has_else else False
         pos = end_then
 
-    matched_indices: set[int] = set()
-    for idx_a in range(len(sibling_single_ifs)):
-        if idx_a in matched_indices:
-            continue
-        line_a, cond_a, body_a = sibling_single_ifs[idx_a]
-        for idx_b in range(idx_a + 1, len(sibling_single_ifs)):
-            if idx_b in matched_indices:
-                continue
-            line_b, cond_b, body_b = sibling_single_ifs[idx_b]
-            if _is_complementary_condition(cond_a, cond_b):
-                if not _is_guarded_by_movable_content(body_a, body_b, movable_names):
-                    findings.append(
-                        BranchSwapFinding(
-                            rel_path=rel_path,
-                            line=line_a,
-                            kind="complementary-if",
-                            condition=f"{_normalize_condition(cond_a)} / {_normalize_condition(cond_b)}",
-                            pair_line=line_b,
-                        )
-                    )
-                matched_indices.add(idx_a)
-                matched_indices.add(idx_b)
-                break
+    if local_single_ifs is not None:
+        _pair_complementary_ifs(local_single_ifs, rel_path, movable_names, findings)
 
 
 def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]:
@@ -386,9 +466,19 @@ def analyze_kotlin_source(source: str, rel_path: str) -> list[BranchSwapFinding]
     )
     brace_map = _build_delimiter_map(masked, _BRACE_RE, "{")
     paren_map = _build_delimiter_map(masked, _PAREN_RE, "(")
+    fun_body_braces = _find_fun_body_braces(masked, paren_map)
     findings: list[BranchSwapFinding] = []
     _scan_block(
-        source, masked, 0, len(masked), rel_path, movable_names, brace_map, paren_map, findings
+        source,
+        masked,
+        0,
+        len(masked),
+        rel_path,
+        movable_names,
+        brace_map,
+        paren_map,
+        fun_body_braces,
+        findings,
     )
     findings.sort(key=lambda item: (item.line, item.kind, item.condition))
     return findings

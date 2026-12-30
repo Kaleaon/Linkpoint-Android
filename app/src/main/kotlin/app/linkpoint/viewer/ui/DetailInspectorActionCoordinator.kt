@@ -173,10 +173,6 @@ internal class DetailInspectorActionCoordinator(
         current.onConfirm()
     }
 
-    fun clearBanner() {
-        statusBanner = null
-    }
-
     fun onDestinationChanged() {
         pendingConfirmation = null
         statusBanner = null

@@ -16,9 +16,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainPatch
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -258,6 +256,7 @@ class MultiRegionFederationTest {
                     eventQueueBaseBackoffMs = 20L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     eventQueueMinHeldPollMs = 0L,
+                    logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
                 )
                 try {
                     session.connect(loginResult(west, "https://caps.test/west/seed"))
@@ -279,9 +278,10 @@ class MultiRegionFederationTest {
                         ),
                     )
                     val _ = east.awaitPacket(Msg.UseCircuitCode)
-                    withTimeout(5_000) {
-                        while (session.worldRegions.get(eastHandle) == null) delay(20)
-                    }
+                    val _ = session.worldRegions.revision.awaitState(
+                        timeoutMs = 5_000L,
+                        what = "east child region registered",
+                    ) { session.worldRegions.get(eastHandle) != null }
 
                     // Inject an ObjectUpdateCached from east child simulator -> verify RequestMultipleObjects is sent on east!
                     val cachedPayload = WireWriter().apply {
@@ -314,9 +314,10 @@ class MultiRegionFederationTest {
                     }.toByteArray()
                     east.inject(Outgoing(Msg.CoarseLocationUpdate, coarsePayload, reliable = false))
 
-                    withTimeout(5_000) {
-                        while (session.nearby.value.none { it.id == neighborAvId }) delay(20)
-                    }
+                    val _ = session.nearby.awaitState(
+                        timeoutMs = 5_000L,
+                        what = "east neighbor aggregated into nearby",
+                    ) { nearby -> nearby.any { it.id == neighborAvId } }
                     val aggregated = session.nearby.value.first { it.id == neighborAvId }
                     assertEquals(eastHandle, aggregated.regionHandle)
                     assertEquals(296, aggregated.x)
@@ -337,12 +338,14 @@ class MultiRegionFederationTest {
                             ),
                         ),
                     )
-                    withTimeout(5_000) {
-                        while (session.worldRegions.get(eastHandle) != null) delay(20)
-                    }
-                    withTimeout(5_000) {
-                        while (session.nearby.value.any { it.id == neighborAvId }) delay(20)
-                    }
+                    val _ = session.worldRegions.revision.awaitState(
+                        timeoutMs = 5_000L,
+                        what = "east child region removed",
+                    ) { session.worldRegions.get(eastHandle) == null }
+                    val _ = session.nearby.awaitState(
+                        timeoutMs = 5_000L,
+                        what = "east neighbor removed from nearby",
+                    ) { nearby -> nearby.none { it.id == neighborAvId } }
                     assertNull(session.worldRegions.get(eastHandle))
                     assertFalse(session.nearby.value.any { it.id == neighborAvId })
                 } finally {
@@ -380,6 +383,7 @@ class MultiRegionFederationTest {
                     eventQueueBaseBackoffMs = 20L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                     eventQueueMinHeldPollMs = 0L,
+                    logoutTimeoutMs = DEFAULT_TEST_LOGOUT_TIMEOUT_MS,
                 )
                 try {
                     session.connect(loginResult(west, "https://caps.test/west/seed"))

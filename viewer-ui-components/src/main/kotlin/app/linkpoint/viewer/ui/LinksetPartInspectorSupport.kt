@@ -2,11 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.core.ViewerSession
-import java.util.UUID
 import kotlinx.coroutines.delay
+import java.util.UUID
 
 private const val LINKSET_FLAG_SCRIPTED_MASK: Long = 0x00000004L
 private const val LINKSET_PARTS_PROPS_BATCH_SIZE: Int = 6

@@ -1686,8 +1686,24 @@ class OrbitalHudFrostedContrastTest {
                 )
                 assertEquals("${palette.key} $modeLabel radio selected ringBorder == controlTrackOn", calibratedLook.controlTrackOn, radioOn.ringBorder)
 
-                val sliderThumb = resolveOrbitalSliderThumbColors(calibratedLook, extra.specularHighlight)
+                val sliderThumb = resolveOrbitalSliderThumbColors(
+                    resolved = calibratedLook,
+                    specularHighlight = extra.specularHighlight,
+                    activeTrack = scheme.primary,
+                )
                 assertEquals("${palette.key} $modeLabel slider thumb fill == controlTrackOn", calibratedLook.controlTrackOn, sliderThumb.fill)
+                assertMinContrast(
+                    "${palette.key} $modeLabel slider thumb border vs fill",
+                    sliderThumb.border,
+                    sliderThumb.fill,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                assertMinContrast(
+                    "${palette.key} $modeLabel slider thumb border vs primary track",
+                    sliderThumb.border,
+                    scheme.primary,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
 
                 spec.compositeEnvelope.forEachIndexed { idx, bg ->
                     val surfaceLabel = if (idx == 0) "opaque" else "frosted[$idx]"
@@ -1777,8 +1793,24 @@ class OrbitalHudFrostedContrastTest {
                 ColorContrast.WCAG_AA_CHROME,
             )
 
-            val opaqueSliderThumb = resolveOrbitalSliderThumbColors(look, extra.specularHighlight)
+            val opaqueSliderThumb = resolveOrbitalSliderThumbColors(
+                resolved = look,
+                specularHighlight = extra.specularHighlight,
+                activeTrack = scheme.primary,
+            )
             assertMinContrast("${palette.key} opaque slider thumb", opaqueSliderThumb.fill, opaqueSurface, ColorContrast.WCAG_AA_CHROME)
+            assertMinContrast(
+                "${palette.key} opaque slider thumb border vs fill",
+                opaqueSliderThumb.border,
+                opaqueSliderThumb.fill,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertMinContrast(
+                "${palette.key} opaque slider thumb border vs primary track",
+                opaqueSliderThumb.border,
+                scheme.primary,
+                ColorContrast.WCAG_AA_CHROME,
+            )
 
             if (palette.key in regressionPalettes) {
                 checkedRegressions++
@@ -1993,6 +2025,31 @@ class OrbitalHudFrostedContrastTest {
                     hcTextFloor,
                 )
             }
+
+            // 5. resolveOrbitalSliderThumbColors >= 4.5:1 (fill vs cardContrastSurface, border vs fill & primary track)
+            val hcSliderThumb = resolveOrbitalSliderThumbColors(
+                resolved = look,
+                specularHighlight = extra.specularHighlight,
+                activeTrack = scheme.primary,
+            )
+            assertMinContrast(
+                "${palette.key} HC slider thumb fill vs cardContrastSurface",
+                hcSliderThumb.fill,
+                look.cardContrastSurface.copy(alpha = 1f),
+                hcChromeFloor,
+            )
+            assertMinContrast(
+                "${palette.key} HC slider thumb border vs fill",
+                hcSliderThumb.border,
+                hcSliderThumb.fill,
+                hcChromeFloor,
+            )
+            assertMinContrast(
+                "${palette.key} HC slider thumb border vs primary track",
+                hcSliderThumb.border,
+                scheme.primary,
+                hcChromeFloor,
+            )
         }
     }
 

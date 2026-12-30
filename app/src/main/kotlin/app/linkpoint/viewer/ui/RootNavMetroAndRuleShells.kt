@@ -438,6 +438,12 @@ internal fun RuleAndRailShell(
         primary = cs.primary,
         primaryContainer = cs.primaryContainer,
         onPrimaryContainer = cs.onPrimaryContainer,
+        chromeFloor = state.look.chromeFloor,
+    )
+    val railAccentColor = ColorContrast.ensureMinContrast(
+        fg = cs.primary,
+        bg = cs.surfaceContainerLow,
+        minRatio = state.look.chromeFloor,
     )
 
     Row(
@@ -508,7 +514,7 @@ internal fun RuleAndRailShell(
                         Modifier
                             .width(24.dp)
                             .height(2.dp)
-                            .background(cs.primary),
+                            .background(railAccentColor),
                     )
                     Spacer(Modifier.height(accentSpacer))
                 }
@@ -523,7 +529,7 @@ internal fun RuleAndRailShell(
                     container = cs.primaryContainer,
                     preferred = cs.onPrimaryContainer,
                     alternate = cs.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = state.look.textFloor,
                 )
                 for (dest in state.navLayout.wideItems) {
                     val active = state.isWideDestinationActive(dest)
@@ -664,7 +670,7 @@ internal fun RuleAndRailShell(
                         val headerTitleColor = ColorContrast.ensureMinContrast(
                             fg = cs.primary,
                             bg = cs.surface,
-                            minRatio = ColorContrast.WCAG_AA_TEXT,
+                            minRatio = state.look.textFloor,
                         )
                         val subscreenHeader = state.subscreenHeader
                         val activeRuleSubtitle = if (subscreenHeader != null) {
@@ -713,7 +719,7 @@ internal fun RuleAndRailShell(
                                     color = ColorContrast.ensureMinContrast(
                                         fg = cs.onSurfaceVariant,
                                         bg = cs.surface,
-                                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                                        minRatio = state.look.textFloor,
                                     ),
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
@@ -744,7 +750,7 @@ internal fun RuleAndRailShell(
                     ThemedHorizontalDivider(
                         modifier = Modifier.testTag("shell_rule_rail_bottom_divider"),
                         thickness = chromeRuleWidth,
-                        color = cs.primary,
+                        color = railAccentColor,
                         style = ThemedDividerStyle.DOUBLE_EDITORIAL,
                     )
                     val barHorizontalPadding = (spacingUnit * 0.25f).coerceIn(0.dp, 4.dp)
@@ -752,7 +758,7 @@ internal fun RuleAndRailShell(
                         container = cs.primaryContainer,
                         preferred = cs.onPrimaryContainer,
                         alternate = cs.onSurface,
-                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                        minRatio = state.look.textFloor,
                     )
                     val ruleRailTabLabelStyle = MaterialTheme.typography.labelSmall
                     val ruleRailTabHorizontalPadding = 2.dp
