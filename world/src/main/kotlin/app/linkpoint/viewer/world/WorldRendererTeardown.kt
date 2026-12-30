@@ -77,7 +77,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             }
             beaconMaterial = null
             beaconUsesCustomFilamat = false
-            clearParcelOverlayRenderables()
+            clearParcelOverlayRenderables(resetSyncState = true)
             for (avId in avatarSilhouetteOverlays.keys.toList()) destroyAvatarSilhouetteOverlay(avId)
             for (avId in loadingAvatarSilhouetteMaterials.keys.toList()) destroyLoadingAvatarSilhouetteMaterial(avId)
             avatarRevealCoordinator.clear()

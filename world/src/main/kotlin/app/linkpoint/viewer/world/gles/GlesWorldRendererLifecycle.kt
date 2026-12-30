@@ -23,12 +23,14 @@ import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.WorldRenderOptimization.RenderResolutionProfile
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.world.isParcelOverlayActive
 import app.linkpoint.viewer.world.recomputeMemoryBudgetForDeviceTier
 import app.linkpoint.viewer.world.resizeAndSweepGpuGeometryCaches
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SplitAvatarBodyOwnership
 import app.linkpoint.viewer.world.shouldRunHeadlessBackgroundWarmup
+import app.linkpoint.viewer.world.trimParcelOverlayResources
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
@@ -999,6 +1001,18 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             if (aggressive || !renderDebugFilter.hasActiveRenderMetadataGeometry) {
                 renderMetadataOverlayRenderer.clearGpuResources()
             }
+            val parcelOverlayActive = isParcelOverlayActive(
+                showPropertyLines = showPropertyLines,
+                showLandOwners = showLandOwners,
+                banLineMode = banLineMode,
+                filter = renderDebugFilter,
+            )
+            val _ = trimParcelOverlayResources(
+                tier = trimTier,
+                fromStoppedHandler = fromStoppedHandler,
+                parcelOverlayActive = parcelOverlayActive,
+                clearOverlay = { parcelOverlayRenderer.clearGpuResources() },
+            )
         },
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
