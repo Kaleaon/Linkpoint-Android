@@ -575,6 +575,17 @@ class LocalizedCoreMessagesTest {
         assertFalse(missingCap.contains("ViewerAsset"))
         assertFalse(missingCap.contains("11111111-2222-3333-4444-555555555555"))
 
+        val missingExtEnv = IOException("This region does not advertise ExtEnvironment")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_capability_unavailable), missingExtEnv)
+        assertFalse(missingExtEnv.contains("ExtEnvironment"))
+
+        val extEnvHttpFailure = IOException("ExtEnvironment update failed (HTTP 503)")
+            .toUserFacingError(context)
+        assertEquals(context.getString(R.string.core_error_server_request_failed), extEnvHttpFailure)
+        assertFalse(extEnvHttpFailure.contains("ExtEnvironment"))
+        assertFalse(extEnvHttpFailure.contains("503"))
+
         val invFetchCapMissing = InventoryFetchException(
             message = "FetchInventoryDescendents2 capability is not available.",
         ).toUserFacingError(context)

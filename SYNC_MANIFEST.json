@@ -1,12 +1,11 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 2711,
+  "import_build_file_count": 2728,
   "included_exact_files": [
     "tools/ci/app_test_shard_timings.json",
     "tools/ci/baseline_common.py",
     "tools/ci/benchmark_baseline.json",
     "tools/ci/canonical_workloads.json",
-    "tools/ci/collect_as_state_allowlist.txt",
     "tools/ci/device_baseline_ratchet.json",
     "tools/ci/macrobenchmark_baseline.json",
     "tools/ci/macrobenchmark_baseline_physical.json",
@@ -61,7 +60,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "2711d077a74c9439510cb6cccbc32368ec5767cc",
-  "tests_only_file_count": 7186,
-  "tests_only_total_files": 7187
+  "source_sha": "5000e4e1b51ca0d4b848d4a17aae340379d35add",
+  "tests_only_file_count": 8546,
+  "tests_only_total_files": 8547
 }

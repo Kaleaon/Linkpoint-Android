@@ -18,11 +18,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -49,6 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 class LoginImeFocusStabilityComposeRobolectricTest {
@@ -422,5 +425,81 @@ class LoginImeFocusStabilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = nameNode.assertTextContains("WideScreenUser", substring = true)
         val _ = nameNode.assertIsFocused()
+    }
+
+    @Test
+    fun loginStartupOverlayShrinksHostedContentByImeInset() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val softKeyHost = SoftKeyHost()
+        var hostView: View? = null
+
+        composeRule.setContent {
+            EmulatorTestShell(
+                softKeyHost = softKeyHost,
+                keypadMode = emulatorTouchDpadMode,
+            ) {
+                hostView = LocalView.current
+                LoginStartupOverlay(
+                    host = app.host,
+                    startupOverlay = StartupOverlay.MCP_AGENT,
+                    gridKey = "secondlife",
+                    name = "Test Resident",
+                    onBack = {},
+                    onNavigateOverlay = {},
+                    onOpenDiagnosticsFromDev = {},
+                    onOpenMcpFromDev = {},
+                    onConnectAndTeleport = { _, _ -> },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(hostView) { "Expected LoginStartupOverlay host view to be attached" }
+        val density = view.resources.displayMetrics.density
+        val imeBottomPx = 280
+        val navBarBottomPx = 64
+        val imeBottomDp = (imeBottomPx / density).dp
+        val toleranceDp = 1.dp
+
+        val listNode = composeRule.onNodeWithTag("mcp_control_center_list")
+        val _ = listNode.assertIsDisplayed()
+        val baselineBounds = listNode.getUnclippedBoundsInRoot()
+
+        dispatchImeInsets(view, imeBottomPx = imeBottomPx)
+        val imeBounds = listNode.getUnclippedBoundsInRoot()
+        val imeBottomRise = baselineBounds.bottom - imeBounds.bottom
+        val imeHeightShrink = baselineBounds.height - imeBounds.height
+        assertTrue(
+            "Expected hosted overlay bottom to rise by $imeBottomDp under IME insets, got $imeBottomRise",
+            abs((imeBottomRise - imeBottomDp).value) <= toleranceDp.value,
+        )
+        assertTrue(
+            "Expected hosted overlay height to shrink by $imeBottomDp under IME insets, got $imeHeightShrink",
+            abs((imeHeightShrink - imeBottomDp).value) <= toleranceDp.value,
+        )
+
+        // System nav bar insets consumed by safeAreaChromePadding() must not double-count with IME.
+        composeRule.runOnUiThread {
+            val combinedInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navBarBottomPx))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, combinedInsets)
+        }
+        composeRule.waitForIdle()
+
+        val combinedBounds = listNode.getUnclippedBoundsInRoot()
+        val combinedBottomRise = baselineBounds.bottom - combinedBounds.bottom
+        assertTrue(
+            "Expected navBar + IME insets not to double-count bottom padding (expected $imeBottomDp, got $combinedBottomRise)",
+            abs((combinedBottomRise - imeBottomDp).value) <= toleranceDp.value,
+        )
+
+        dispatchImeInsets(view, imeBottomPx = 0)
+        val restoredBounds = listNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected hosted overlay bottom to return to baseline when IME closes (baseline=${baselineBounds.bottom}, restored=${restoredBounds.bottom})",
+            abs((restoredBounds.bottom - baselineBounds.bottom).value) <= toleranceDp.value,
+        )
     }
 }
