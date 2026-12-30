@@ -5303,6 +5303,243 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `shouldRebindForExtPbrRoutingChange and isExtPbrReadyForFace track projector, probe, FL2, and tier-downgrade transitions`() {
+        // 1. FL1 projector activation on resident prim_lit_ext_probe face triggers rebind when proj material is ready,
+        //    and stays steady (no thrashing) when proj material is not yet loaded.
+        val projNotLoaded = shouldRebindForExtPbrRoutingChange(
+            hasExtendedTexture = true,
+            appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            extMaterialReady = true,
+            extProbeMaterialReady = true,
+            hasActiveProjector = true,
+            extProjMaterialReady = false,
+        )
+        assertFalse("Unloaded projector material must not thrash resident probe face", projNotLoaded)
+
+        val projActivated = shouldRebindForExtPbrRoutingChange(
+            hasExtendedTexture = true,
+            appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            extMaterialReady = true,
+            extProbeMaterialReady = true,
+            hasActiveProjector = true,
+            extProjMaterialReady = true,
+        )
+        assertTrue("Active projector with ready proj material must rebind prim_lit_ext_probe face", projActivated)
+        assertTrue(
+            "hasRefreshFaceShaderTierChange must propagate extPbrRoutingChanged",
+            hasRefreshFaceShaderTierChange(
+                gateStateChanged = false,
+                mirrorTierChanged = false,
+                refractTierChanged = false,
+                bomSkinSssTierChanged = false,
+                coreLitMaterialChanged = false,
+                localProbeBucketChanged = false,
+                extProbeUpgradePending = false,
+                blendTierChanged = false,
+                extPbrRoutingChanged = projActivated,
+            ),
+        )
+
+        // Steady state once bound to prim_lit_ext_proj.
+        assertFalse(
+            "Steady-state prim_lit_ext_proj face should stay on fast path",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+                extMaterialReady = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+            ),
+        )
+
+        // 2. Projector deactivation rebinds prim_lit_ext_proj back to prim_lit_ext_probe to restore local probes.
+        assertTrue(
+            "Deactivating projector must rebind prim_lit_ext_proj back to probe variant",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+                extMaterialReady = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = false,
+                extProjMaterialReady = true,
+            ),
+        )
+
+        // 3. FL2 routing transitions: anisotropy + projector or probe + projector promotes to FL2 and demotes back.
+        assertTrue(
+            "FL2 device with anisotropy + active projector must promote prim_lit_ext to prim_lit_ext_fl2",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                hasActiveProjector = true,
+                supportsFeatureLevel2 = true,
+                extFl2MaterialReady = true,
+            ),
+        )
+        assertFalse(
+            "Steady-state prim_lit_ext_fl2 face with anisotropy + active projector should not rebind",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                hasActiveProjector = true,
+                supportsFeatureLevel2 = true,
+                extFl2MaterialReady = true,
+            ),
+        )
+        assertTrue(
+            "FL2 face with anisotropy must demote back to prim_lit_ext when projector and probe both clear",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+                extMaterialReady = true,
+                hasAnisotropyTexture = true,
+                hasActiveProjector = false,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+            ),
+        )
+        assertTrue(
+            "FL2 blend 2-pass face must rebind when projector turns off without anisotropy",
+            shouldRebindForExtPbrRoutingChange(
+                hasExtendedTexture = true,
+                appliedShaderPath = WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+                extMaterialReady = true,
+                extProbeMaterialReady = true,
+                hasActiveProjector = false,
+                wantTwoPassBlend = true,
+                extTwoPassMaterialReady = true,
+                extProbeTwoPassMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = true,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+            ),
+        )
+
+        // 4. Tier downgrade retirement invalidates resident probe, projector, and FL2 opaque/mask/blend faces.
+        for (retiredPath in listOf(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        )) {
+            assertTrue(
+                "Retired $retiredPath must trigger rebind when extended materials are unloaded",
+                shouldRebindForExtPbrRoutingChange(
+                    hasExtendedTexture = true,
+                    appliedShaderPath = retiredPath,
+                    extMaterialReady = false,
+                    extProbeMaterialReady = false,
+                    hasActiveProjector = true,
+                    extProjMaterialReady = false,
+                    wantTwoPassBlend = retiredPath.endsWith("_2pass"),
+                    extTwoPassMaterialReady = false,
+                    extProbeTwoPassMaterialReady = false,
+                    extProjTwoPassMaterialReady = false,
+                    supportsFeatureLevel2 = true,
+                    hasLocalProbe = true,
+                    extFl2MaterialReady = false,
+                    extFl2TwoPassMaterialReady = false,
+                ),
+            )
+        }
+
+        // 5. Non-extended shader paths never trigger extPbrRoutingChanged.
+        for (nonExtPath in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim", "hidden", "prim_lit_refract")) {
+            assertFalse(
+                "Non-extended shader path $nonExtPath must not trigger extPbrRoutingChanged",
+                shouldRebindForExtPbrRoutingChange(
+                    hasExtendedTexture = true,
+                    appliedShaderPath = nonExtPath,
+                    extMaterialReady = true,
+                    extProbeMaterialReady = true,
+                    hasActiveProjector = true,
+                    extProjMaterialReady = true,
+                    supportsFeatureLevel2 = true,
+                    hasLocalProbe = true,
+                    extFl2MaterialReady = true,
+                ),
+            )
+        }
+
+        // 6. isExtPbrReadyForFace includes projector and FL2 readiness per alpha mode.
+        assertTrue(
+            "Opaque face with only proj ready and active projector must report extPbrReadyForFace",
+            isExtPbrReadyForFace(
+                hasExtendedTexture = true,
+                alphaMode = AlphaMode.OPAQUE,
+                hasAnisotropyTexture = false,
+                hasActiveProjector = true,
+                hasLocalProbe = false,
+                supportsFeatureLevel2 = false,
+                extMaterialReady = false,
+                extProbeMaterialReady = false,
+                extProjMaterialReady = true,
+                extFl2MaterialReady = false,
+            ),
+        )
+        assertFalse(
+            "Opaque face with only proj ready but no active projector must not report extPbrReadyForFace",
+            isExtPbrReadyForFace(
+                hasExtendedTexture = true,
+                alphaMode = AlphaMode.OPAQUE,
+                hasAnisotropyTexture = false,
+                hasActiveProjector = false,
+                hasLocalProbe = false,
+                supportsFeatureLevel2 = false,
+                extMaterialReady = false,
+                extProbeMaterialReady = false,
+                extProjMaterialReady = true,
+                extFl2MaterialReady = false,
+            ),
+        )
+        assertTrue(
+            "Blend face with only FL2 2-pass ready on FL2 with anisotropy + probe must report extPbrReadyForFace",
+            isExtPbrReadyForFace(
+                hasExtendedTexture = true,
+                alphaMode = AlphaMode.BLEND,
+                hasAnisotropyTexture = true,
+                hasActiveProjector = false,
+                hasLocalProbe = true,
+                supportsFeatureLevel2 = true,
+                extMaterialReady = false,
+                extProbeMaterialReady = false,
+                extProjMaterialReady = false,
+                extFl2MaterialReady = false,
+                extFl2TwoPassMaterialReady = true,
+            ),
+        )
+        assertTrue(
+            "Masked face with only FL2 mask ready on FL2 with probe + projector must report extPbrReadyForFace",
+            isExtPbrReadyForFace(
+                hasExtendedTexture = true,
+                alphaMode = AlphaMode.MASK,
+                hasAnisotropyTexture = false,
+                hasActiveProjector = true,
+                hasLocalProbe = true,
+                supportsFeatureLevel2 = true,
+                extMaterialReady = false,
+                extProbeMaterialReady = false,
+                extProjMaterialReady = false,
+                extFl2MaterialReady = true,
+            ),
+        )
+    }
+
+    @Test
     fun `shouldRebindForBomSkinSssTierChange keeps PBR diffuse transmission faces on native lit shaders`() {
         val dtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0.7f), null)
         val zeroDtPbr = ResolvedPbr.resolve(GltfMaterial(diffuseTransmissionFactor = 0f), null)
@@ -5324,13 +5561,16 @@ class WorldRenderOptimizationTest {
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND,
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
             WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT,
             "hidden",
             RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,

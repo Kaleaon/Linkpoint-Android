@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.diagnostics.CoreTrace
 import app.linkpoint.core.diagnostics.PerfettoTraceCatalog
 import app.linkpoint.core.diagnostics.TraceBridge
@@ -7,9 +8,12 @@ import app.linkpoint.viewer.world.FirstFrameSignalGate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class WorldFrameTraceFirst3DFrameTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun firstFrameGateEmitsLinkpointFirst3DFrameExactlyOnce() {
