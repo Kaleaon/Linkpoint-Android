@@ -128,7 +128,6 @@ EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
 )
 EXPECTED_SHARD_TIMINGS_HASH = "hashFiles('tools/ci/app_test_shard_timings.json')"
 EXPECTED_CONFIG_CACHE_SAVE_KEY = "${{ steps.restore-config-cache.outputs.cache-key }}"
-EXPECTED_CONFIG_CACHE_KEY_SUFFIX = "${{ github.run_id }}-${{ github.run_attempt }}"
 
 EXPECTED_DEPENDENCIES_ACCESSORS_PATH = "~/.gradle/caches/*/dependencies-accessors"
 EXPECTED_BUILD_LOGIC_GRADLE_PATH = "build-logic/.gradle"
@@ -622,6 +621,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", build_save_if)
                     self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
                     self.assertIn("steps.restore-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    self.assertIn(
+                        ".outputs.has_new_build_cache_entries == 'true'",
+                        build_save_if,
+                        f"{job_id}: canonical build-cache save must gate on new build-cache-1 entries",
+                    )
 
                     prune_steps = [
                         (idx, s)
@@ -723,6 +727,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.event_name != 'pull_request'", pkg_if)
                     self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", pkg_if)
                     self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", pkg_if)
+                    self.assertIn(
+                        ".outputs.has_new_build_cache_entries == 'true'",
+                        pkg_if,
+                        f"{job_id}: lint build-cache delta packaging must gate on new build-cache-1 entries",
+                    )
 
                     lint_delta_saves = [
                         (idx, s)
@@ -746,6 +755,11 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                     self.assertIn("github.ref == 'refs/heads/main'", build_save_if)
                     self.assertIn("steps.restore-lint-build-cache.outcome == 'success'", build_save_if)
                     self.assertIn("steps.restore-lint-build-cache.outputs.cache-hit != 'true'", build_save_if)
+                    self.assertIn(
+                        ".outputs.has_new_build_cache_entries == 'true'",
+                        build_save_if,
+                        f"{job_id}: lint build-cache save must gate on new build-cache-1 entries",
+                    )
                     self.assertIn("steps.package-lint-build-cache-delta.outputs.has_entries == 'true'", build_save_if)
 
                     prune_steps = [
@@ -908,8 +922,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 self.assertEqual(restore_with.get("key-version"), "v5")
                 self.assertEqual(
                     str(restore_with.get("key-suffix") or "").strip(),
-                    EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
-                    f"{job_id}: v5 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+                    "",
+                    f"{job_id}: v5 config-cache restore must omit key-suffix to use content-addressed keys",
                 )
                 self.assertTrue(
                     str(restore_with.get("task-signature") or "").strip(),
@@ -1102,6 +1116,23 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         prune_on = prune_wf.get("on") or prune_wf.get("true") or {}
         self.assertIn("schedule", prune_on, "prune-actions-caches.yml must run on schedule")
         self.assertIn("workflow_dispatch", prune_on, "prune-actions-caches.yml must allow workflow_dispatch")
+        self.assertIn("workflow_run", prune_on, "prune-actions-caches.yml must trigger on workflow_run after CI")
+        prune_workflow_run = prune_on.get("workflow_run") or {}
+        self.assertEqual(
+            prune_workflow_run.get("workflows"),
+            ["CI"],
+            "prune-actions-caches.yml workflow_run must watch the CI workflow",
+        )
+        self.assertEqual(
+            prune_workflow_run.get("types"),
+            ["completed"],
+            "prune-actions-caches.yml workflow_run must trigger on completed runs",
+        )
+        self.assertEqual(
+            prune_workflow_run.get("branches"),
+            ["main"],
+            "prune-actions-caches.yml workflow_run must be scoped to main",
+        )
         self.assertEqual(prune_wf.get("permissions"), {"contents": "read"})
         prune_concurrency = prune_wf.get("concurrency") or {}
         self.assertTrue(str(prune_concurrency.get("group") or "").strip())
@@ -1386,8 +1417,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(restore_with.get("key-version"), "v5")
         self.assertEqual(
             str(restore_with.get("key-suffix") or "").strip(),
-            EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
-            f"{job_label}: v5 config-cache restore must pass run-scoped key-suffix for miss-aware refresh",
+            "",
+            f"{job_label}: v5 config-cache restore must omit key-suffix to use content-addressed keys",
         )
         self.assertTrue(
             str(restore_with.get("task-signature") or "").strip(),
@@ -4416,7 +4447,7 @@ fi
         self.assertEqual(sync_config_restores[0]["with"]["key-version"], "v5")
         self.assertEqual(
             str(sync_config_restores[0]["with"].get("key-suffix") or "").strip(),
-            EXPECTED_CONFIG_CACHE_KEY_SUFFIX,
+            "",
         )
         self.assertTrue(
             str(sync_config_restores[0]["with"].get("task-signature") or "").strip(),
