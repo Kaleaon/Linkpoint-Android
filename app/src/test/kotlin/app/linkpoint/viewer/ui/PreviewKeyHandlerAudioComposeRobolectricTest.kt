@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.TestLinkpointApp
@@ -44,6 +45,8 @@ import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class PreviewKeyHandlerAudioComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -25,6 +26,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,6 +36,8 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
 class ViewerHostRoleplayIsolationRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionFlow(host: ViewerHost, fieldName: String, value: T) {

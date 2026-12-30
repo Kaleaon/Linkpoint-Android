@@ -3,10 +3,12 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -14,6 +16,8 @@ import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class DesktopMenuActivationRepeatTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
     fun f10AutoRepeatIsConsumedWithoutTogglingMenuOrPlayingAnotherCue() {

@@ -231,10 +231,10 @@ object LookResolver {
 
         CardStyle.CAP, CardStyle.TONAL, CardStyle.GLOSS, CardStyle.FROSTED -> PILL_CORNER_SHAPE
 
-        CardStyle.CHAMFER -> {
-            val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
-            resolveChamferShape(layout = layout, cyberpunkCutSize = cutSize, symmetricCutSize = cutSize)
-        }
+        CardStyle.CHAMFER -> resolveChamferShape(
+            layout = layout,
+            role = ChamferSurfaceRole.BADGE,
+        )
 
         CardStyle.BOX, CardStyle.CRT -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 

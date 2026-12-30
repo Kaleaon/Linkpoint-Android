@@ -77,6 +77,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.inventory.LinkMatch
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.viewer.theme.CardStyle
@@ -122,6 +123,8 @@ import java.util.UUID
  */
 @RunWith(RobolectricTestRunner::class)
 class ThemedControlStatesComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()

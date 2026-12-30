@@ -126,6 +126,31 @@ class SceneDiagnosticsTest {
     }
 
     @Test
+    fun `render debug filter tracks and clears light radius and hidden selection overlay flags`() {
+        val defaults = RenderDebugFilter()
+        assertFalse(defaults.showLightRadius)
+        assertFalse(defaults.showHiddenSelection)
+        assertFalse(defaults.hasActiveDiagnosticOverlays)
+        assertFalse(defaults.hasActiveOverrides)
+
+        val withLightRadius = defaults.copy(showLightRadius = true)
+        assertTrue(withLightRadius.hasActiveDiagnosticOverlays)
+        assertTrue(withLightRadius.hasActiveOverrides)
+
+        val withHiddenSelection = defaults.copy(showHiddenSelection = true)
+        assertTrue(withHiddenSelection.hasActiveDiagnosticOverlays)
+        assertTrue(withHiddenSelection.hasActiveOverrides)
+
+        val cleared = defaults.copy(
+            showLightRadius = true,
+            showHiddenSelection = true,
+        ).clearDiagnosticOverlays()
+        assertFalse(cleared.showLightRadius)
+        assertFalse(cleared.showHiddenSelection)
+        assertFalse(cleared.hasActiveDiagnosticOverlays)
+    }
+
+    @Test
     fun `attachment point classifies exact 14 head-region slots and excludes non-head and HUD slots`() {
         val expectedHeadRegionIds = setOf(2, 11, 12, 13, 14, 15, 16, 17, 47, 48, 49, 50, 51, 52)
         assertEquals(14, expectedHeadRegionIds.size)
