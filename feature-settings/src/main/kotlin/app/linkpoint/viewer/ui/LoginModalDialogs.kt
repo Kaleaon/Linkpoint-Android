@@ -83,7 +83,9 @@ fun LoginModalDialogs(
     pendingRemoveAccount?.let { (profile, gridLabel) ->
         ConfirmDestructiveDialog(
             title = viewerStringResource("social_confirm_remove_account_title", "Remove Saved Account?"),
-            message = viewerStringResource("social_confirm_remove_account_message", "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
+            message = viewerStringResource(
+                "social_confirm_remove_account_message",
+                "Removes \"%1\$s\" (%2\$s) and any Keystore-encrypted password stored on this device.",
                 profile.residentName,
                 gridLabel,
             ),
@@ -100,13 +102,18 @@ fun LoginModalDialogs(
             countAffectedSavedAccountsForCustomGrid(targetGrid, customGrids, savedAccounts)
         }
         val message = if (affectedAccountCount > 0) {
-            viewerPluralStringResource("shell_login_confirm_delete_grid_message_with_accounts", "Removes \"%1\$s\", %2\$d saved account, and its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.", "Removes \"%1\$s\", %2\$d saved accounts, and its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.",
+            viewerPluralStringResource(
+                "shell_login_confirm_delete_grid_message_with_accounts",
+                "Removes \"%1\$s\", %2\$d saved account, and its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.",
+                "Removes \"%1\$s\", %2\$d saved accounts, and its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.",
                 affectedAccountCount,
                 targetGrid.label,
                 affectedAccountCount,
             )
         } else {
-            viewerStringResource("shell_login_confirm_delete_grid_message_no_accounts", "Removes \"%1\$s\" and erases its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.",
+            viewerStringResource(
+                "shell_login_confirm_delete_grid_message_no_accounts",
+                "Removes \"%1\$s\" and erases its local data on this device, including saved credentials, chat logs, notecard drafts, lookbook entries, caches, and reminders.",
                 targetGrid.label,
             )
         }
