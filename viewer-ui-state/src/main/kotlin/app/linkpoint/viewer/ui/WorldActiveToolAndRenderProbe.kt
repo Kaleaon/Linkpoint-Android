@@ -62,7 +62,7 @@ enum class ActiveWorldTool(
     PHOTOTOOLS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
     POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    PLACES(WorldToolPresentationMode.DOCKED_VIEWPORT),
+    PLACES(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
     BODY_SHAPE(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
     OUTFITS(WorldToolPresentationMode.DOCKED_VIEWPORT, DockedToolHostWidthTier.CREATIVE_STUDIO),
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),

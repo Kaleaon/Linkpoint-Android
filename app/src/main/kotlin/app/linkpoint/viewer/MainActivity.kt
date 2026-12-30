@@ -51,6 +51,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.enableTransparentEdgeToEdge
 import app.linkpoint.viewer.theme.refreshWindowBackgroundForConfigChange
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.openGroupNotices
 import app.linkpoint.viewer.ui.toUserFacingError
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.voice.dispatchHardwarePttKeyEvent
@@ -634,7 +635,7 @@ class MainActivity :
         handleIncomingIntent(h, intent)
     }
 
-    private fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
+    internal fun handleIncomingIntent(host: ViewerHost, intent: android.content.Intent?) {
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
         if (BuildConfig.BUILD_TYPE == "benchmark") handleBenchmarkIntent(host, intent)
@@ -683,15 +684,18 @@ class MainActivity :
         if (scheduledNoticeGroupId != null || intent.hasExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID)) {
             intent.removeExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_GROUP_ID)
             intent.removeExtra(ScheduledGroupNoticeCoordinator.EXTRA_SCHEDULED_NOTICE_ID)
-            if (!handledNotificationDeepLink && scheduledNoticeGroupId != null) {
+            if (scheduledNoticeGroupId != null) {
                 runCatching { java.util.UUID.fromString(scheduledNoticeGroupId) }.getOrNull()?.let { groupUuid ->
-                    host.handleNotificationDeepLink(
-                        NotificationDeepLink(
-                            destination = NotificationDestination.GROUP_CHAT,
-                            targetId = groupUuid,
-                            showNotices = true,
-                        ),
-                    )
+                    if (!handledNotificationDeepLink) {
+                        host.handleNotificationDeepLink(
+                            NotificationDeepLink(
+                                destination = NotificationDestination.GROUP_CHAT,
+                                targetId = groupUuid,
+                                showNotices = true,
+                            ),
+                        )
+                    }
+                    host.openGroupNotices(groupUuid)
                 }
             }
         }

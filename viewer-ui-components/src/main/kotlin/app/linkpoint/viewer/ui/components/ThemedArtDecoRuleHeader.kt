@@ -19,6 +19,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 data class ArtDecoRuleHeaderColors(
     val eyebrow: Color,
@@ -28,16 +29,17 @@ data class ArtDecoRuleHeaderColors(
 fun resolveArtDecoRuleHeaderColors(
     colorScheme: ColorScheme,
     surfaceBackground: Color,
+    textFloor: Double = ColorContrast.WCAG_AA_TEXT,
 ): ArtDecoRuleHeaderColors = ArtDecoRuleHeaderColors(
     eyebrow = ColorContrast.ensureMinContrast(
         fg = colorScheme.primary,
         bg = surfaceBackground,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     ),
     subtitle = ColorContrast.ensureMinContrast(
         fg = colorScheme.onSurfaceVariant,
         bg = surfaceBackground,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     ),
 )
 
@@ -52,11 +54,13 @@ fun ThemedArtDecoRuleHeader(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
     val metallic = LocalLinkpoint.current.metallic
     val eyebrowTracking = headerLetterSpacing.coerceAtMost(LayoutPacks.MAX_LABEL_SMALL_LETTER_SPACING).sp
     val colors = resolveArtDecoRuleHeaderColors(
         colorScheme = cs,
         surfaceBackground = surfaceBackground,
+        textFloor = look.textFloor,
     )
     Column(
         modifier = modifier.fillMaxWidth(),

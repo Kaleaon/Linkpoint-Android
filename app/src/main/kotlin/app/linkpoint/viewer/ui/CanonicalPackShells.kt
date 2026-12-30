@@ -5,6 +5,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -255,23 +256,25 @@ internal fun SwissGridShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth) },
                     ) {
                         ShellHeaderRow(
                             state = state,
                             modifier = Modifier.padding(
                                 horizontal = swissSpacing.headerHorizontalPadding,
-                                vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else swissSpacing.headerVerticalPadding,
+                                vertical = if (collapseHeader) 0.dp else swissSpacing.headerVerticalPadding,
                             ),
                             titleStyle = MaterialTheme.typography.titleLarge,
                             titleColor = cs.onSurface,
                             titleFontWeight = FontWeight.SemiBold,
+                            collapseToSingleLine = collapseHeader,
                         )
                     }
                 }
@@ -291,12 +294,14 @@ internal fun SwissGridShell(
                         ),
                         horizontalArrangement = Arrangement.Start,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(0.dp, 4.dp)),
+                        overflowFadeColor = cs.surfaceContainerLow,
                         overflowLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val tabColors = resolveSwissGridTabColors(cs, active)
                         Column(
                             modifier = itemModifier
+                                .then(if (isScrollable) Modifier.width(IntrinsicSize.Max) else Modifier)
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
                                 .clip(navShape)
                                 .background(tabColors.container)
@@ -313,7 +318,14 @@ internal fun SwissGridShell(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(3.dp)
-                                    .background(tabColors.indicator),
+                                    .background(tabColors.indicator)
+                                    .then(
+                                        if (active) {
+                                            Modifier.testTag("nav_tab_indicator_${dest.testTagKey}")
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                             )
                             Column(
                                 modifier = Modifier.padding(

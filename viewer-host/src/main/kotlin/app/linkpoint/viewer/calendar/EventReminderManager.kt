@@ -1006,11 +1006,14 @@ object EventReminderScheduler {
         reminders: List<ScheduledEventReminder> = EventReminderStore.loadAll(context),
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean {
-        val hasFutureReminder = reminders.any { it.triggerAtUtcMs > nowMs }
         val appContext = context.applicationContext ?: context
-        val pm = appContext.packageManager ?: return hasFutureReminder
+        val hasFutureReminder = reminders.any { it.triggerAtUtcMs > nowMs }
+        val hasFutureScheduledNotice = app.linkpoint.viewer.groups.ScheduledGroupNoticeWorkScheduler
+            .hasFuturePendingNotices(appContext, nowMs)
+        val shouldEnable = hasFutureReminder || hasFutureScheduledNotice
+        val pm = appContext.packageManager ?: return shouldEnable
         val component = ComponentName(appContext, EventReminderBootReceiver::class.java)
-        val desiredState = if (hasFutureReminder) {
+        val desiredState = if (shouldEnable) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         } else {
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED
@@ -1020,7 +1023,7 @@ object EventReminderScheduler {
                 pm.setComponentEnabledSetting(component, desiredState, PackageManager.DONT_KILL_APP)
             }
         }
-        return hasFutureReminder
+        return shouldEnable
     }
 
     /**

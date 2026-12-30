@@ -29,6 +29,8 @@ import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.maxDrawnObjects
 import app.linkpoint.viewer.data.maxNonImpostorAvatars
 import app.linkpoint.viewer.data.predictiveTexturePreloading
+import app.linkpoint.viewer.data.progressiveDrawDistanceEnabled
+import app.linkpoint.viewer.data.progressiveDrawDistanceIntervalSeconds
 import app.linkpoint.viewer.data.renderFriendsOnly
 import app.linkpoint.viewer.data.shadowResolutionScale
 import app.linkpoint.viewer.data.showOwnNameplate
@@ -92,6 +94,18 @@ internal object RenderingPrefBindings {
         RenderingPrefBinding("adaptive_exposure", tierDependent = false, { it.adaptiveExposure }, { it.adaptiveExposure }),
         // World geometry, draw distance, and frame pacing
         RenderingPrefBinding("draw_distance_meters", tierDependent = true, { it.drawDistanceMeters }, { it.drawDistanceMeters }),
+        RenderingPrefBinding(
+            "progressive_draw_distance_enabled",
+            tierDependent = false,
+            { it.progressiveDrawDistanceEnabled },
+            { it.progressiveDrawDistanceEnabled },
+        ),
+        RenderingPrefBinding(
+            "progressive_draw_distance_interval_seconds",
+            tierDependent = false,
+            { it.progressiveDrawDistanceIntervalSeconds },
+            { it.progressiveDrawDistanceIntervalSeconds },
+        ),
         RenderingPrefBinding("max_drawn_objects", tierDependent = true, { it.maxDrawnObjects }, { it.maxDrawnObjects }),
         RenderingPrefBinding("mesh_lod_factor", tierDependent = true, { it.lodFactor }, { it.lodFactor }),
         RenderingPrefBinding("dynamic_resolution_enabled", tierDependent = false, { it.dynamicResolutionEnabled }, { it.dynamicResolutionEnabled }),

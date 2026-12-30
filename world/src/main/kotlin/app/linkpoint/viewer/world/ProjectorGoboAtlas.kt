@@ -566,59 +566,114 @@ internal fun selectLitExtShaderPathImpl(
     extFl2TwoPassMaterialReady: Boolean = extFl2MaterialReady,
 ): String {
     if (!hasExtendedTexture) return baseShaderPath
-    val needsFl2 = supportsFeatureLevel2 && (
-        (hasAnisotropyTexture && (hasActiveProjector || hasLocalProbe)) ||
-            (hasActiveProjector && hasLocalProbe)
+    val useTwoPass = baseShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS
+    val routing = when (baseShaderPath) {
+        "prim_lit" -> resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = supportsFeatureLevel2,
+            hasAnisotropyMap = hasAnisotropyTexture,
+            hasActiveProjector = hasActiveProjector,
+            localProbeId = if (hasLocalProbe) 1L else 0L,
+            useTwoPass = false,
+            resolveFl2Material = {
+                if (extFl2MaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2 else null
+            },
+            resolveProjMaterial = {
+                if (extProjMaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ else null
+            },
+            extendedProbeMaterial = if (extProbeMaterialReady) {
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE
+            } else {
+                null
+            },
+            extendedProbeIsTwoPass = false,
+            extendedMaterial = if (extMaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT else null,
+            extendedIsTwoPass = false,
         )
-    if (baseShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS) {
-        val useTwoPassFl2 = needsFl2 && extFl2TwoPassMaterialReady
-        val useSinglePassFl2 = needsFl2 && !useTwoPassFl2 && extFl2MaterialReady
-        val useFl2 = useTwoPassFl2 || useSinglePassFl2
-        val useTwoPassProj = !useFl2 && !hasAnisotropyTexture && hasActiveProjector && extProjTwoPassMaterialReady
-        val useSinglePassProj = !useFl2 && !useTwoPassProj && !hasAnisotropyTexture && hasActiveProjector && extProjMaterialReady
-        val useProj = useTwoPassProj || useSinglePassProj
-        val useTwoPassProbe = !useFl2 && !useProj && !hasAnisotropyTexture && extProbeTwoPassMaterialReady
-        val useSinglePassProbe = !useFl2 && !useProj && !useTwoPassProbe && !hasAnisotropyTexture && extProbeMaterialReady
-        return when {
-            useTwoPassFl2 -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS
-            useSinglePassFl2 -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND
-            useTwoPassProj -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS
-            useSinglePassProj -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND
-            useTwoPassProbe -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS
-            useSinglePassProbe -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND
-            extTwoPassMaterialReady -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS
-            extMaterialReady -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND
-            else -> baseShaderPath
-        }
+
+        "prim_lit_mask" -> resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = supportsFeatureLevel2,
+            hasAnisotropyMap = hasAnisotropyTexture,
+            hasActiveProjector = hasActiveProjector,
+            localProbeId = if (hasLocalProbe) 1L else 0L,
+            useTwoPass = false,
+            resolveFl2Material = {
+                if (extFl2MaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK else null
+            },
+            resolveProjMaterial = {
+                if (extProjMaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK else null
+            },
+            extendedProbeMaterial = if (extProbeMaterialReady) {
+                WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK
+            } else {
+                null
+            },
+            extendedProbeIsTwoPass = false,
+            extendedMaterial = if (extMaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK else null,
+            extendedIsTwoPass = false,
+        )
+
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS,
+        -> resolveExtendedPbrRouting(
+            wantsExtendedPbr = true,
+            supportsFeatureLevel2 = supportsFeatureLevel2,
+            hasAnisotropyMap = hasAnisotropyTexture,
+            hasActiveProjector = hasActiveProjector,
+            localProbeId = if (hasLocalProbe) 1L else 0L,
+            useTwoPass = useTwoPass,
+            resolveFl2Material = { twoPass ->
+                if (twoPass) {
+                    if (extFl2TwoPassMaterialReady) {
+                        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS
+                    } else {
+                        null
+                    }
+                } else if (extFl2MaterialReady) {
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND
+                } else {
+                    null
+                }
+            },
+            resolveProjMaterial = { twoPass ->
+                if (twoPass) {
+                    if (extProjTwoPassMaterialReady) {
+                        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS
+                    } else {
+                        null
+                    }
+                } else if (extProjMaterialReady) {
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND
+                } else {
+                    null
+                }
+            },
+            extendedProbeMaterial = when {
+                useTwoPass && extProbeTwoPassMaterialReady ->
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS
+
+                extProbeMaterialReady ->
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND
+
+                else -> null
+            },
+            extendedProbeIsTwoPass = useTwoPass && extProbeTwoPassMaterialReady,
+            extendedMaterial = when {
+                useTwoPass && extTwoPassMaterialReady ->
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS
+
+                extMaterialReady ->
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND
+
+                else -> null
+            },
+            extendedIsTwoPass = useTwoPass && extTwoPassMaterialReady,
+        )
+
+        else -> return baseShaderPath
     }
-    val useFl2Variant = needsFl2 && extFl2MaterialReady
-    val useProjVariant = !useFl2Variant && !hasAnisotropyTexture && hasActiveProjector && extProjMaterialReady
-    val useProbeVariant = !useFl2Variant && !useProjVariant && !hasAnisotropyTexture && extProbeMaterialReady
-    if (!useFl2Variant && !useProjVariant && !useProbeVariant && !extMaterialReady) return baseShaderPath
-    return when (baseShaderPath) {
-        "prim_lit" -> when {
-            useFl2Variant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2
-            useProjVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ
-            useProbeVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE
-            else -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT
-        }
-
-        "prim_lit_mask" -> when {
-            useFl2Variant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK
-            useProjVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK
-            useProbeVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK
-            else -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK
-        }
-
-        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND -> when {
-            useFl2Variant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND
-            useProjVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND
-            useProbeVariant -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND
-            else -> WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND
-        }
-
-        else -> baseShaderPath
-    }
+    return routing.selectedMaterial ?: baseShaderPath
 }
 
 internal fun shouldForceSyncOnOptionalMaterialAttachImpl(materialName: String): Boolean = when (materialName) {
@@ -634,6 +689,14 @@ internal fun shouldForceSyncOnOptionalMaterialAttachImpl(materialName: String): 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,

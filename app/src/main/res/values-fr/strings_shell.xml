@@ -479,6 +479,8 @@
     <string name="notif_channel_event_reminders_name">Rappels d’événements</string>
     <string name="notif_channel_mcp_approvals_desc">Alertes prioritaires pour approuver, refuser ou prolonger les demandes d’outils d’agent MCP en arrière-plan ou en mode Picture-in-Picture</string>
     <string name="notif_channel_mcp_approvals_name">Approbations MCP</string>
+    <string name="notif_channel_scheduled_group_notices_desc">Rappels hors ligne pour les annonces de groupe programmées prêtes à être envoyées après reconnexion</string>
+    <string name="notif_channel_scheduled_group_notices_name">Annonces de groupe programmées</string>
     <string name="offline_build_advisory_li_note">Estimation indicative : GetObjectCost du simulateur fait foi une fois connecté.</string>
     <string name="offline_build_advisory_li_summary">Impact terrain est. (indicatif) : ~%1$d LI</string>
     <string name="offline_build_advisory_li_summary_with_budget">Impact terrain est. (indicatif) : ~%1$d / %2$d LI</string>

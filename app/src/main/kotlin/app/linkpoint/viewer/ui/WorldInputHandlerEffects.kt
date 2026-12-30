@@ -14,6 +14,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -275,7 +276,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                         )?.let(performUiAudio)
                     } else if (!zenMode && selectedPick == null) {
                         val focusedInline = focusInlineWorldChatOrFallback(
-                            requestFocus = { worldChatFocusRequester.requestFocus() },
+                            requestFocus = { worldChatFocusRequester.requestFocusSafely() },
                             openChatDestination = onFocusChat,
                         )
                         resolveDiscreteWorldActionSound(

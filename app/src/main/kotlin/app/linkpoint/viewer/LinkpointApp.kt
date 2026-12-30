@@ -186,6 +186,7 @@ open class LinkpointApp : Application() {
         }
         onHostCreated(created)
         _host = created
+        app.linkpoint.viewer.groups.ScheduledGroupNoticeCoordinator.registerActiveHost(created)
         created
     }
 
