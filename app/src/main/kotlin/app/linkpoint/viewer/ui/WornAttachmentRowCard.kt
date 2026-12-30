@@ -45,6 +45,8 @@ internal fun WornAttachmentRowCard(
     canDetach: Boolean,
     onDetach: () -> Unit,
     onOpenActions: () -> Unit,
+    isSelected: Boolean = false,
+    onSelect: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
@@ -56,9 +58,9 @@ internal fun WornAttachmentRowCard(
         entry.name,
     )
     ThemedSurface(
-        onClick = onOpenActions,
+        onClick = onSelect ?: onOpenActions,
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.surfaceContainerLow,
+        containerColor = if (isSelected) cs.secondaryContainer else cs.surfaceContainerLow,
         modifier = Modifier
             .semantics {
                 role = Role.Button

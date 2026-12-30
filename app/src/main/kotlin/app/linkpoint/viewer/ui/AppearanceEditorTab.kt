@@ -248,6 +248,16 @@ internal fun AppearanceEditorTab(
     val wornEntry = slotLayers.firstOrNull { it.itemId == selectedLayerId } ?: slotLayers.lastOrNull()
     val wornItemId = wornEntry?.itemId
     val wornAssetId = wornEntry?.assetId
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    LaunchedEffect(splitSelection, isSplitDetailPaneActive, selectedSlot, wornItemId) {
+        if (isSplitDetailPaneActive) {
+            splitSelection.selectAppearanceSlot(
+                wearableType = selectedSlot,
+                itemId = wornItemId,
+            )
+        }
+    }
     LaunchedEffect(selectedSlot, wornItemId) {
         lastFailedWearableSave = null
         showTintPickerDialog = false

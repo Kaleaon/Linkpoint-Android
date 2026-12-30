@@ -67,6 +67,18 @@ fun OutfitsAppearanceScreen(
     val pendingWearableEdit by host.pendingWearableEdit.collectAsStateWithLifecycle()
     val inventoryLocked = rememberRlvaInventoryLocked(host)
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val isSplitDetailPaneActive = splitSelection?.isSplitDetailPaneActive == true
+    val resolvedDetailSubView = OutfitsDetailSubView.fromScreenState(
+        activeSubView = activeSubView,
+        showLayerManager = showLayerManager,
+    )
+
+    LaunchedEffect(splitSelection, isSplitDetailPaneActive, resolvedDetailSubView) {
+        if (isSplitDetailPaneActive) {
+            splitSelection.selectOutfitsSubView(resolvedDetailSubView)
+        }
+    }
 
     LaunchedEffect(pendingWearableEdit) {
         if (pendingWearableEdit != null) {
