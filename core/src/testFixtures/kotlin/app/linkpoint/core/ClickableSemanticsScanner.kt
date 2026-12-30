@@ -31,7 +31,29 @@ object ClickableSemanticsScanner {
     private val ON_LONG_CLICK_ARG_REGEX = Regex("""\bonLongClick\s*=\s*([^\n,]+)""")
     private val ON_LONG_CLICK_LABEL_ARG_REGEX = Regex("""\bonLongClickLabel\s*=\s*([^\n,]+)""")
 
-    fun resolveUiRoot(): File = UiInteractionAudioScanner.resolveUiRoot()
+    fun resolveUiRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
+
+    fun resolveUiRoot(): File = resolveUiRoots().first()
+
+    fun scanDirectories(uiRoots: List<File> = resolveUiRoots()): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        val seenPaths = HashSet<String>()
+        for ((relativePath, file) in UiSourceRootManifest.listKotlinFiles(uiRoots)) {
+            seenPaths += relativePath
+            violations += scanSource(relativePath, file.readText())
+        }
+        for (exemptFile in EXEMPT_FILES.sorted()) {
+            if (exemptFile !in seenPaths) {
+                violations += Violation(
+                    filePath = exemptFile,
+                    lineNumber = 1,
+                    reason = "stale EXEMPT_FILES entry (file not found in manifest ui_kotlin_source_roots)",
+                    line = exemptFile,
+                )
+            }
+        }
+        return violations
+    }
 
     fun scanDirectory(uiRoot: File): List<Violation> {
         val violations = mutableListOf<Violation>()

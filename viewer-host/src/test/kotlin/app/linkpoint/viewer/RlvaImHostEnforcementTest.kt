@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginResult
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,6 +32,8 @@ import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class RlvaImHostEnforcementTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private class RecordingPoster : BackgroundNotificationPoster {
         val posted = ArrayList<UnreadConversationSnapshot>()

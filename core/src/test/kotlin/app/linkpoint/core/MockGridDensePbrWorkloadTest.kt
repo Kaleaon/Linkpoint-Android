@@ -27,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.util.Random
 import java.util.UUID
@@ -43,6 +44,9 @@ import java.util.UUID
  *   4. [TextureFetcher] decoding all referenced 256x256 and 512x512 J2K PBR slot textures.
  */
 class MockGridDensePbrWorkloadTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private fun deterministicUuid(key: String): UUID = UUID.nameUUIDFromBytes(key.toByteArray(Charsets.UTF_8))
 
     private fun proceduralJ2kTexture(

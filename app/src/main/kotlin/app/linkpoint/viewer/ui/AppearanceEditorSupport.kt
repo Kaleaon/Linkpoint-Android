@@ -133,7 +133,7 @@ internal fun WearableTextureThumbnail(
         }
     }
 
-    val shape = MaterialTheme.shapes.extraSmall
+    val shape = look.tileShape
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
